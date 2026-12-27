@@ -1,1 +1,116 @@
-{}
+{
+  "problems": "Problems",
+  "edit": "Edit",
+  "authorOnly": "Author only",
+  "view": { "label": "Layout", "page": "Page", "split": "Page and chat", "chat": "Chat", "newMessages": "New messages", "chatWidth": "Chat width" },
+  "save": { "saving": "Saving…", "saved": "Saved", "failed": "Not saved. Try again", "conflict": "Not saved" },
+  "missing": { "title": "This problem does not exist", "text": "The link may be incomplete, or the problem may have been archived.", "action": "See problems" },
+  "loadFailed": "This page could not be loaded",
+  "loading": "Loading problem",
+  "menu": {
+    "favorite": "Add to favorites",
+    "unfavorite": "Remove from favorites",
+    "copyLink": "Copy link",
+    "more": "More actions",
+    "new": "New problem",
+    "archive": "Archive"
+  },
+  "title": "Problem title",
+  "icon": { "add": "Add icon", "change": "Change icon" },
+  "properties": { "status": "Status", "priority": "Priority", "owner": "Owner", "tags": "Tags", "createdBy": "Created by" },
+  "body": {
+    "label": "Problem description",
+    "placeholder": "Describe the problem, its context and what is in the way. Type / for blocks.",
+    "placeholderLine": "Type / for blocks",
+    "placeholderHeading": "Heading {level}",
+    "emptyCheckbox": "Checkbox without text",
+    "conflict": "<b>Someone changed this page.</b> Your text is kept here, but it is not saved yet.",
+    "loadTheirs": "Load their version",
+    "keepMine": "Keep mine",
+    "theirsLoaded": "Their version is loaded",
+    "restoreMine": "Restore mine"
+  },
+  "blocks": {
+    "label": "Blocks",
+    "filter": "Filter…",
+    "text": { "name": "Text", "words": "paragraph plain" },
+    "heading1": { "name": "Heading 1", "words": "h1 title big" },
+    "heading2": { "name": "Heading 2", "words": "h2 title medium" },
+    "heading3": { "name": "Heading 3", "words": "h3 title small" },
+    "bullets": { "name": "Bulleted list", "words": "bullet points unordered" },
+    "numbers": { "name": "Numbered list", "words": "number digits ordered" },
+    "tasks": { "name": "To-do list", "words": "todo task checkbox checklist" },
+    "quote": { "name": "Quote", "words": "blockquote citation" },
+    "code": { "name": "Code", "words": "code block snippet" },
+    "divider": { "name": "Divider", "words": "line separator rule" }
+  },
+  "format": {
+    "label": "Formatting",
+    "bold": "Bold",
+    "italic": "Italic",
+    "strike": "Strikethrough",
+    "code": "Code",
+    "link": "Link",
+    "address": "Link address",
+    "addressPlaceholder": "Paste a link",
+    "apply": "Apply",
+    "openLink": "Open link",
+    "removeLink": "Remove link",
+    "refused": "This link is not valid. Check the address."
+  },
+  "ask": {
+    "action": "Ask the agents",
+    "problem": "Debate this problem. Which solutions do you propose, what compromise does each one need, and which one do you recommend?",
+    "solution": "What do you think of the solution “{title}”? Say whether you approve it, approve it with reservations or reject it, and what should change for it to work.",
+    "off": "No agent is turned on. Turn one on in <link>Settings, Agents</link>.",
+    "unavailable": "No agent can answer right now. See why in <link>Settings, Agents</link>.",
+    "untitled": "Give the problem a title so that the agents can debate it.",
+    "one": "{name} reads the page and answers in the conversation.",
+    "many": "{names} read the page, debate in a thread, then post their consensus in the conversation."
+  },
+  "solutions": {
+    "title": "Solutions",
+    "add": "Add solution",
+    "addAction": "Add solution",
+    "added": "Solution added",
+    "saved": "Solution saved",
+    "none": "No solutions yet.",
+    "deletedMeanwhile": "This solution was deleted while you were editing it. Your text is kept here.",
+    "status": "Status: {status}",
+    "actions": "Solution actions",
+    "ask": "Ask the agents what they think",
+    "up": "Move up",
+    "down": "Move down",
+    "deleteTitle": "Delete this solution?",
+    "deleteText": "“{title}” and its votes will be deleted for everyone.",
+    "deleted": "Solution deleted"
+  },
+  "fields": { "title": "Title", "summary": "Summary", "pros": "Pros", "cons": "Cons", "compromise": "Compromise" },
+  "form": {
+    "title": "What you propose to do",
+    "summary": "How it works, what it costs, how long it takes. You can use Markdown.",
+    "onePerLine": "One per line.",
+    "compromise": "What we give up to make this solution work",
+    "needTitle": "Give the solution a title.",
+    "clash": "Someone changed these while you were typing: {fields}. Saving will replace their text with yours."
+  },
+  "votes": {
+    "label": "Votes",
+    "none": "No votes",
+    "takeBack": "Click to remove your vote",
+    "comments": "{count, plural, one {# comment} other {# comments}}",
+    "yourComment": "Comment on your vote",
+    "placeholder": "Say why, if you like",
+    "comment": "Comment",
+    "skip": "Skip"
+  },
+  "decision": {
+    "title": "Decision",
+    "write": "Write decision",
+    "placeholder": "What is decided, why, and who does what. You can use Markdown.",
+    "clash": "Someone changed the decision while you were typing. Saving will replace their text with yours.",
+    "saveAndDecide": "Save and mark as decided",
+    "saved": "Decision saved",
+    "decided": "Problem marked as decided"
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "title": "Problemi",
+  "loading": "Caricamento dei problemi",
+  "loadFailed": "Impossibile caricare i problemi",
+  "noMatch": "Nessun problema trovato",
+  "noMatchHint": "Modifica la ricerca o rimuovi un filtro.",
+  "clearFilters": "Cancella filtri",
+  "shown": "{total, plural, one {{shown} di # problema mostrato} other {{shown} di # problemi mostrati}}",
+  "first": {
+    "question": "Qual è il problema?",
+    "example": "Questo mese le iscrizioni si sono dimezzate",
+    "hint": "Basta una frase. Poi potrai discuterne con gli agenti e confrontare le soluzioni.",
+    "create": "Crea problema"
+  },
+  "new": "Nuovo",
+  "newProblem": "Nuovo problema",
+  "agentBusy": "Un agente sta rispondendo",
+  "unread": "Messaggi non letti",
+  "open": "Apri",
+  "changeIcon": "Cambia l’icona di “{title}”",
+  "changeStatus": "Cambia stato",
+  "property": "{name}: {value}",
+  "columns": {
+    "title": "Titolo",
+    "status": "Stato",
+    "priority": "Priorità",
+    "owner": "Responsabile",
+    "tags": "Tag",
+    "solutions": "Soluzioni",
+    "messages": "Messaggi",
+    "updated": "Aggiornato"
+  },
+  "view": { "label": "Vista", "table": "Tabella", "board": "Bacheca" },
+  "groupByStatus": "Raggruppa per stato",
+  "ungroup": "Non raggruppare più per stato",
+  "filter": "Filtra",
+  "filterBy": "Filtra per…",
+  "filters": {
+    "status": { "name": "Stato", "search": "Cerca uno stato", "remove": "Rimuovi il filtro per stato" },
+    "priority": { "name": "Priorità", "search": "Cerca una priorità", "remove": "Rimuovi il filtro per priorità" },
+    "owner": { "name": "Responsabile", "search": "Cerca una persona", "remove": "Rimuovi il filtro per responsabile" },
+    "tag": { "name": "Tag", "search": "Cerca un tag", "remove": "Rimuovi il filtro per tag" }
+  },
+  "sort": "Ordina",
+  "sortBy": "Ordina per",
+  "sorts": {
+    "updated": { "name": "Ultimo aggiornamento", "natural": "Prima i più recenti", "reverse": "Prima i meno recenti" },
+    "created": { "name": "Data di creazione", "natural": "Prima i più recenti", "reverse": "Prima i meno recenti" },
+    "priority": { "name": "Priorità", "natural": "Prima i più urgenti", "reverse": "Prima i meno urgenti" },
+    "title": { "name": "Titolo", "natural": "Dalla A alla Z", "reverse": "Dalla Z alla A" },
+    "status": { "name": "Stato", "natural": "Prima gli aperti", "reverse": "Prima i chiusi" }
+  },
+  "search": { "open": "Cerca", "label": "Cerca nei problemi", "placeholder": "Titolo o tag", "clear": "Cancella ricerca" },
+  "owner": { "search": "Cerca una persona" },
+  "tags": {
+    "none": "Nessuno",
+    "search": "Cerca o crea",
+    "remove": "Rimuovi {tag}",
+    "max": "{max, plural, one {Al massimo # tag. Prima rimuovilo.} other {Al massimo # tag. Prima rimuovine uno.}}"
+  },
+  "icon": { "search": "Cerca un’icona", "remove": "Rimuovi" },
+  "combo": {
+    "selected": "{label}, selezionato",
+    "create": "Crea “{text}”",
+    "noResult": "Nessun risultato.",
+    "typeToCreate": "Scrivi per creare un tag.",
+    "empty": "Niente da scegliere."
+  }
+}

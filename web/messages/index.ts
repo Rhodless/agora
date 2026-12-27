@@ -40,11 +40,15 @@ const over = (base: Tree, top: Tree): Tree =>
     }),
   );
 
-const read = async (locale: Locale): Promise<Tree> =>
-  Object.fromEntries(await Promise.all(NAMESPACES.map(async (n) => [n, (await import(`./${locale}/${n}.json`)).default as Tree] as const)));
+/** A file missing from a translation counts as empty; when none comes, the server is not answering. */
+const read = async (locale: Locale): Promise<Tree> => {
+  const files = await Promise.allSettled(NAMESPACES.map(async (n) => [n, (await import(`./${locale}/${n}.json`)).default as Tree] as const));
+  const found = files.flatMap((f) => (f.status === 'fulfilled' ? [f.value] : []));
+  if (!found.length) throw new Error(`No messages for ${locale}`);
+  return Object.fromEntries(found);
+};
 
 export async function loadMessages(locale: Locale): Promise<Messages> {
-  const en = await read('en');
-  const messages = locale === 'en' ? en : over(en, await read(locale).catch(() => ({})));
-  return messages as unknown as Messages;
+  const [en, own] = await Promise.all([read('en'), locale === 'en' ? {} : read(locale).catch(() => ({}))]);
+  return over(en, own) as unknown as Messages;
 }
