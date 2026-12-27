@@ -7,7 +7,7 @@ import { Button, Field, IconButton, Input } from '@/components/ui/controls';
 import { ActorAvatar, Skeleton } from '@/components/ui/display';
 import { Dialog } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
-import { type ApiError, api, keys, useMe, usePatchMe, useUsers } from '@/lib/client/api';
+import { type ApiError, api, keys, signOut, useMe, usePatchMe, useUsers } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { TAG_CLASS, TAG_COLORS, type TagColor } from '@/lib/labels';
 import { PASSWORD_MIN, type User } from '@/lib/types';
@@ -56,16 +56,9 @@ function Account({ me }: { me: User }) {
   const [password, setPassword] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
-  const signOut = async () => {
+  const leave = async () => {
     setLeaving(true);
-    try {
-      await api('/auth/logout', { body: {} });
-      // Chargement complet : le cache de la session disparaît avec elle.
-      location.href = '/connexion';
-    } catch (e) {
-      setLeaving(false);
-      toast.error((e as Error).message);
-    }
+    if (!(await signOut())) setLeaving(false);
   };
 
   return (
@@ -106,7 +99,7 @@ function Account({ me }: { me: User }) {
       </Row>
 
       <Row label="Session" hint="Vous restez connecté 30 jours sur cet appareil.">
-        <Button loading={leaving} onClick={() => void signOut()}>Se déconnecter</Button>
+        <Button loading={leaving} onClick={() => void leave()}>Se déconnecter</Button>
       </Row>
 
       <PasswordDialog open={password} onOpenChange={setPassword} email={me.email} />
@@ -183,7 +176,7 @@ function PasswordForm({ email, onDone }: { email: string; onDone: () => void }) 
             }}
             className="pr-9"
           />
-          <IconButton label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} size={24} className="absolute top-1 right-1" onClick={() => setVisible(!visible)}>
+          <IconButton label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} size={24} className="absolute top-1 right-1 pointer-coarse:top-2 pointer-coarse:right-2" onClick={() => setVisible(!visible)}>
             {visible ? <EyeSlashIcon size={16} weight="fill" /> : <EyeIcon size={16} weight="fill" />}
           </IconButton>
         </span>

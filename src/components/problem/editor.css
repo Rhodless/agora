@@ -20,6 +20,12 @@
 .page-body ul[data-type='taskList'] input { width: 16px; height: 16px; margin: 0; accent-color: var(--color-blue); cursor: pointer; }
 .page-body ul[data-type='taskList'] li[data-checked='true'] > div > p { color: var(--color-faint); text-decoration: line-through; }
 
+/* Au doigt, la zone de toucher déborde dans la marge sans changer le dessin. */
+@media (pointer: coarse) {
+  .page-body ul[data-type='taskList'] li > label { position: relative; }
+  .page-body ul[data-type='taskList'] li > label::after { content: ''; position: absolute; inset: -2px -8px -2px -12px; }
+}
+
 .page-body hr.ProseMirror-selectednode { border-top-color: var(--color-blue); }
 
 .page-body .slash-query { background: var(--color-hover); border-radius: 4px; padding: 0.1em 0.25em; }

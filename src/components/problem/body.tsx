@@ -32,7 +32,7 @@ interface Draft {
 const EXTENSIONS = [
   StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false, defaultProtocol: 'https' } }),
   TaskList,
-  TaskItem.configure({ nested: true }),
+  TaskItem.configure({ nested: true, a11y: { checkboxLabel: (node) => node.firstChild?.textContent || 'Case sans texte' } }),
   Placeholder.configure({
     placeholder: ({ editor, node }) =>
       node.type.name === 'heading'

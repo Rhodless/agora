@@ -139,8 +139,12 @@ function open(): DatabaseSync {
     `UPDATE messages SET status = 'error', error = 'Le serveur a redémarré pendant la réponse.', done_at = ? WHERE status IN ('pending', 'streaming')`,
   ).run(now);
   // Avant de clore les débats : ils disent quels problèmes n'ont été laissés « En débat » que par la coupure.
+  // Même règle que `settle` (engine/debate.ts) : un débat voisin abouti pendant celui qui est coupé laisse une question à trancher.
   db.exec(
-    `UPDATE problems SET status = 'ouvert' WHERE status = 'debat' AND id IN (SELECT problem_id FROM debates WHERE status IN ('running', 'synthesizing'))`,
+    `UPDATE problems SET status = iif(EXISTS (
+       SELECT 1 FROM debates cut JOIN debates ok ON ok.problem_id = cut.problem_id AND ok.status = 'done' AND ok.ended_at >= cut.created_at
+       WHERE cut.problem_id = problems.id AND cut.status IN ('running', 'synthesizing')), 'a_trancher', 'ouvert')
+     WHERE status = 'debat' AND id IN (SELECT problem_id FROM debates WHERE status IN ('running', 'synthesizing'))`,
   );
   db.prepare(
     `UPDATE debates SET status = 'error', error = 'Le serveur a redémarré pendant le débat.', ended_at = ? WHERE status IN ('running', 'synthesizing')`,

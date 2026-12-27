@@ -25,7 +25,10 @@ export const problemInput = z
     decision: text(20_000, 'Décision'),
   })
   .partial();
-export type ProblemInput = z.infer<typeof problemInput>;
+
+/** Textes que la personne avait sous les yeux en enregistrant, par champ. */
+const seen = z.record(z.string(), z.unknown()).optional();
+export const problemPatch = problemInput.extend({ seen });
 
 const points = (what: string) =>
   z.array(text(1000, what).trim(), `${what} : liste attendue.`).max(30, `${what} : 30 lignes maximum.`).transform((l) => l.filter(Boolean));
@@ -40,7 +43,7 @@ const solutionFields = z.object({
   position: z.int('Position invalide.'),
 });
 export const newSolution = solutionFields.omit({ position: true }).partial().extend({ title: solutionFields.shape.title });
-export const solutionPatch = solutionFields.partial();
+export const solutionPatch = solutionFields.partial().extend({ seen });
 
 export const messageText = z.string('Écrivez un message.').trim().min(1, 'Écrivez un message.').max(20_000, 'Un message fait 20 000 caractères au maximum.');
 
@@ -71,6 +74,16 @@ export function requireActiveUser(id: string) {
 }
 
 /* ---------- Règles ---------- */
+
+/** Refuse d'écraser un texte qu'un collègue a changé sans que la personne l'ait vu. `updatedAt` ne suffit pas : un vote ou un débat le change aussi. */
+export function refuseStale<T extends object>(before: T, { seen = {}, ...body }: Partial<T> & { seen?: Record<string, unknown> }) {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  for (const k of Object.keys(body) as (keyof T & string)[]) {
+    if (k in seen && !same(seen[k], before[k]) && !same((body as Partial<T>)[k], before[k])) {
+      throw new HttpError(409, 'Quelqu’un vient de modifier ce texte. Le vôtre est gardé : relisez, puis enregistrez à nouveau.');
+    }
+  }
+}
 
 /** Une solution retenue vaut décision ; quand il n'en reste aucune, la question est à nouveau à trancher. */
 export function syncDecision(problemId: string, wasRetained: boolean, isRetained: boolean) {

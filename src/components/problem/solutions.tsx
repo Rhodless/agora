@@ -172,7 +172,7 @@ function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose
           autoFocus={autoFocus}
           onChange={onDraft}
           onCancel={onClose}
-          onSubmit={(v) => void patch.mutateAsync({ id: s.id, problemId: s.problemId, ...v }).then(() => (onClose(), toast.ok('Solution enregistrée')), () => {})}
+          onSubmit={(v) => void patch.mutateAsync({ id: s.id, problemId: s.problemId, ...v, seen: s }).then(() => (onClose(), toast.ok('Solution enregistrée')), reload)}
         />
       </div>
     );
@@ -184,7 +184,7 @@ function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose
       <header className="flex items-start gap-2">
         <h3 className="min-w-0 flex-1">
           {dropped ? (
-            <button type="button" aria-expanded={open} onClick={() => setOpened(!open)} className="-ml-1 flex items-start gap-1.5 rounded-md px-1 text-left hover:bg-hover">
+            <button type="button" aria-expanded={open} onClick={() => setOpened(!open)} className="-ml-1 flex items-start gap-1.5 rounded-md px-1 text-left hover:bg-hover pointer-coarse:-my-2 pointer-coarse:py-2">
               <CaretRightIcon size={14} weight="bold" className={cn('mt-[5px] shrink-0 text-soft transition-transform duration-200', open && 'rotate-90')} />
               {title}
             </button>
@@ -195,7 +195,7 @@ function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose
         <Menu
           align="end"
           trigger={
-            <button type="button" aria-label={`Statut : ${SOLUTION_STATUS[s.status].label}`} className="mt-0.5 inline-flex rounded-full">
+            <button type="button" aria-label={`Statut : ${SOLUTION_STATUS[s.status].label}`} className="relative mt-0.5 inline-flex rounded-full pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-2.5">
               <Pill dot color={SOLUTION_STATUS[s.status].color}>{SOLUTION_STATUS[s.status].label}</Pill>
             </button>
           }
@@ -206,7 +206,7 @@ function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose
             </MenuItem>
           ))}
         </Menu>
-        <Menu align="end" trigger={<IconButton ref={actions} label="Actions sur la solution" size={24}><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
+        <Menu align="end" trigger={<IconButton ref={actions} label="Actions sur la solution" size={24} className="pointer-coarse:-my-2 pointer-coarse:-mr-2 pointer-coarse:size-10!"><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
           <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={onEdit}>Modifier</MenuItem>
           <MenuItem
             icon={<UsersThreeIcon size={16} weight="fill" />}
@@ -282,6 +282,12 @@ function Votes({ solution: s }: { solution: Solution }) {
   const isMine = (v: Solution['votes'][number]) => v.voterKind === 'user' && v.voterId === me?.id;
   const mine = s.votes.find(isMine);
   const comments = s.votes.filter((v) => v.comment);
+  const group = useRef<HTMLDivElement>(null);
+  /** Le champ emporte le focus en se repliant : il revient au vote que l'on commentait. */
+  const closeComment = () => {
+    setCommenting(false);
+    group.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
+  };
 
   // Un commentaire justifie un vote précis : changer d'avis l'efface.
   const cast = (value: VoteValue | null, comment = '') => {
@@ -297,7 +303,7 @@ function Votes({ solution: s }: { solution: Solution }) {
   return (
     <div className="mt-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Votes" className="flex flex-wrap gap-2">
+        <div ref={group} role="group" aria-label="Votes" className="flex flex-wrap gap-2">
           {VOTE_VALUES.map((value) => {
             const voters = s.votes.filter((v) => v.value === value);
             const on = mine?.value === value;
@@ -313,7 +319,7 @@ function Votes({ solution: s }: { solution: Solution }) {
                     setCommenting(!on);
                   }}
                   className={cn(
-                    'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] font-[550] transition-colors duration-100',
+                    'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] font-[550] transition-colors duration-100 pointer-coarse:h-10',
                     on ? TAG_CLASS[VOTE[value].color] : 'bg-paper text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-hover active:bg-active',
                   )}
                 >
@@ -346,7 +352,7 @@ function Votes({ solution: s }: { solution: Solution }) {
           onSubmit={(e) => {
             e.preventDefault();
             const comment = String(new FormData(e.currentTarget).get('comment')).trim();
-            setCommenting(false);
+            closeComment();
             if (comment === mine?.comment) return;
             cast(mine!.value, comment);
             if (comment) setShowComments(true);
@@ -354,12 +360,12 @@ function Votes({ solution: s }: { solution: Solution }) {
           onKeyDown={(e) => {
             if (e.key !== 'Escape') return;
             e.preventDefault();
-            setCommenting(false);
+            closeComment();
           }}
         >
           <Input autoFocus name="comment" aria-label="Commentaire de votre vote" placeholder="Dites pourquoi, si vous voulez" defaultValue={mine?.comment} maxLength={500} className="h-7 min-w-0 flex-1" />
           <Button type="submit" size="sm">Commenter</Button>
-          <Button size="sm" variant="ghost" onClick={() => setCommenting(false)}>Passer</Button>
+          <Button size="sm" variant="ghost" onClick={closeComment}>Passer</Button>
         </form>
       </Reveal>
 
@@ -373,7 +379,7 @@ function Votes({ solution: s }: { solution: Solution }) {
                   <span className="font-semibold">{name(v.voterId)}</span>
                   <Pill color={VOTE[v.value].color}>{VOTE[v.value].label}</Pill>
                   {isMine(v) && !commenting && (
-                    <button type="button" onClick={() => setCommenting(true)} className="rounded px-1 text-soft hover:bg-hover hover:text-ink">Modifier</button>
+                    <button type="button" onClick={() => setCommenting(true)} className="relative rounded px-1 text-soft hover:bg-hover hover:text-ink pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-2.5">Modifier</button>
                   )}
                 </p>
                 <Markdown text={v.comment} className="mt-0.5 text-sm" />

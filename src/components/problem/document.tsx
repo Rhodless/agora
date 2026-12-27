@@ -66,7 +66,7 @@ export function ProblemDocument({ problem: p, body, asking, onAsk, onState }: { 
 }
 
 const Property = ({ icon: I, label, children }: { icon: Icon; label: string; children: ReactNode }) => (
-  <div className="flex min-h-8 items-center">
+  <div className="flex min-h-8 items-center pointer-coarse:min-h-10">
     <span className="flex w-32 shrink-0 items-center gap-2 text-soft sm:w-40">
       <I size={16} weight="fill" className="shrink-0 text-faint" /> {label}
     </span>
@@ -138,7 +138,7 @@ function Title({ problem: p, onEnter }: { problem: ProblemDetail; onEnter: () =>
           flush();
           onEnter();
         }}
-        className={`resize-none overflow-hidden bg-transparent placeholder:text-line-strong ${TITLE}`}
+        className={`resize-none overflow-hidden bg-transparent placeholder:text-faint ${TITLE}`}
       />
     </h1>
   );

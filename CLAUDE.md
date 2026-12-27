@@ -38,7 +38,7 @@ Application interne de l’équipe : on y pose un problème, on le débat avec d
 - Style Notion / Slack : fond blanc, barre `bg-side`, filets `border-line`, texte `text-ink`, secondaire `text-soft`, icônes et placeholders `text-faint` au plus clair. Un seul bleu, pour l'action et la sélection. Pas de cartes à ombre, pas de dégradé, pas de badge décoratif : des lignes, des filets, des aplats.
 - Couleurs pleines uniquement (`bg-hover`, jamais `bg-black/5` ni `text-x/60`) : les opacités s'additionnent et font des taches.
 - Graisses en valeur exacte (`font-[550]`, `font-semibold`), corps 14 px, page 16 px, messages 15 px.
-- Icônes `@phosphor-icons/react`, suffixe `Icon`, `weight="fill"` pour les objets et la navigation, `weight="bold"` pour les glyphes d'action (plus, croix, chevrons, flèches). Tailles 14, 16, 18.
+- Icônes `@phosphor-icons/react`, suffixe `Icon`, `weight="fill"` pour les objets et la navigation, `weight="bold"` pour les glyphes d'action (plus, croix, chevrons, flèches). Tailles 14, 16, 18 ; 12 pour les chevrons, croix et coches d'appoint.
 - Jamais `window.confirm / alert / prompt` : `ConfirmDialog`, `Dialog`, `toast`.
 - Tout bouton fait quelque chose. Un contrôle sans effet n'existe pas. Un contrôle qui attend montre `loading`. Un contrôle indisponible explique pourquoi.
 - Chargement : un `Skeleton` à la forme exacte du contenu, jamais un spinner de page. Vide : `Empty` avec l'action pour commencer. Erreur : la phrase de l'API et « Réessayer ».

@@ -23,7 +23,7 @@ export function Decision({ problem }: { problem: ProblemDetail }) {
   // mutateAsync : la suite a lieu même si l'on a quitté la page entre-temps.
   const submit = (extra: ProblemPatch) => {
     if (!draft || patch.isPending) return;
-    patch.mutateAsync({ id: problem.id, decision: draft.text.trim(), ...extra }).then(
+    patch.mutateAsync({ id: problem.id, decision: draft.text.trim(), seen: { decision: problem.decision }, ...extra }).then(
       () => (close(), toast.ok(extra.status ? 'Problème marqué décidé' : 'Décision enregistrée')),
       () => {},
     );
@@ -67,7 +67,7 @@ export function Decision({ problem }: { problem: ProblemDetail }) {
       ) : problem.decision ? (
         <Markdown text={problem.decision} className="mt-2 text-base" />
       ) : (
-        <button ref={edit} type="button" onClick={() => open('')} className="-mx-2 mt-1 w-[calc(100%+16px)] rounded-md px-2 py-1.5 text-left text-base text-faint hover:bg-hover">
+        <button ref={edit} type="button" onClick={() => open('')} className="-mx-2 mt-1 w-[calc(100%+16px)] rounded-md px-2 py-1.5 text-left text-base text-faint hover:bg-hover pointer-coarse:py-2">
           Écrire la décision
         </button>
       )}

@@ -2,14 +2,14 @@
 
 import { CaretRightIcon, CheckCircleIcon, CheckIcon, MinusIcon, PlusIcon } from '@phosphor-icons/react';
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/controls';
+import { Button, HIT } from '@/components/ui/controls';
 import { ActorAvatar, Pill } from '@/components/ui/display';
 import { Popover, Tip } from '@/components/ui/overlay';
 import { useAdoptSolution, useDirectory, useThread } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { TAG_CLASS, type TagColor, VOTE } from '@/lib/labels';
 import type { AgentId, Consensus, Debate, Message, ProposedSolution } from '@/lib/types';
-import { Avatars, Dots, Elapsed, Notice, Retry, Stop, TOUCH, useSmoothHeight } from './bits';
+import { Avatars, Dots, Elapsed, Notice, Retry, Stop, useSmoothHeight } from './bits';
 import { Markdown } from './markdown';
 import { nbsp } from './serialize';
 
@@ -293,7 +293,7 @@ function Position({ vote }: { vote: ProposedSolution['votes'][number] }) {
   const comment = vote.comment.trim();
   if (!comment) return <span className={look} aria-label={`${name(vote.agent)} : ${label}`}>{inside}</span>;
   return (
-    <Popover side="top" className="max-w-80 px-3 py-2 text-sm" trigger={<CommentButton tip={comment} aria-label={`${name(vote.agent)} : ${label}. ${comment}`} className={cn(look, TOUCH)}>{inside}</CommentButton>}>
+    <Popover side="top" className="max-w-80 px-3 py-2 text-sm" trigger={<CommentButton tip={comment} aria-label={`${name(vote.agent)} : ${label}. ${comment}`} className={cn(look, HIT)}>{inside}</CommentButton>}>
       <p className="font-semibold">{name(vote.agent)}</p>
       <p className="mt-0.5 text-soft">{comment}</p>
     </Popover>

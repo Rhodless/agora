@@ -2,17 +2,40 @@
 
 import { CheckIcon, XIcon } from '@phosphor-icons/react';
 import { AlertDialog, Dialog as RDialog, DropdownMenu, Popover as RPopover, Tooltip } from 'radix-ui';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { cn } from '@/lib/cn';
-import { Button } from './controls';
+import { Button, HIT } from './controls';
 
 const POP =
   'z-50 rounded-lg bg-paper shadow-pop outline-none origin-(--radix-popper-transform-origin) data-[state=open]:animate-pop data-[state=closed]:animate-pop-out';
 
 /** Le menu quitte la page après son fondu : si le focus est déjà parti ailleurs (champ ouvert par le menu, dialogue), il ne le reprend pas. */
 const keepFocus = (e: Event) => {
-  if (document.activeElement && document.activeElement !== document.body) e.preventDefault();
+  if (!focusLost()) e.preventDefault();
 };
+const focusLost = () => !document.activeElement || document.activeElement === document.body;
+
+/**
+ * Pour une fenêtre ouverte par un état : Radix ne rend le focus qu'à un déclencheur, et elle n'en a pas.
+ * L'origine se lit pendant le rendu d'ouverture, avant qu'un `autoFocus` ne la remplace. À passer à `onCloseAutoFocus`.
+ */
+export function useReturnFocus(open: boolean) {
+  const [last, setLast] = useState<{ open: boolean; origin: (HTMLElement | null | undefined)[] }>({ open: false, origin: [] });
+  if (open !== last.open) setLast({ open, origin: open ? focusOrigin() : last.origin });
+  return (e: Event) => {
+    e.preventDefault();
+    for (const el of last.origin) if (focusLost()) el?.focus({ preventScroll: true });
+  };
+}
+
+/** L'élément qui a le focus, ou le bouton du menu ou du sélecteur qui le contient ; puis la ligne qui le contient, au cas où il aurait disparu. */
+function focusOrigin() {
+  const focused = document.activeElement as HTMLElement | null;
+  const pop = focused?.closest('[data-radix-popper-content-wrapper]')?.firstElementChild;
+  // Un menu nomme son bouton ; un sélecteur est seulement désigné par le sien.
+  const from = pop ? (document.getElementById(pop.getAttribute('aria-labelledby') ?? '') ?? document.querySelector<HTMLElement>(`[aria-controls="${pop.id}"]`)) : focused;
+  return [from, from?.parentElement?.closest<HTMLElement>('[tabindex]')];
+}
 
 /** Infobulle sombre. `<TooltipProvider>` est posé une fois, dans providers.tsx. */
 export function Tip({ label, keys, side = 'bottom', children }: { label: string; keys?: string; side?: 'top' | 'bottom' | 'left' | 'right'; children: ReactNode }) {
@@ -65,7 +88,7 @@ export function MenuItem({ icon, children, hint, checked, danger, onSelect, disa
       disabled={disabled}
       onSelect={onSelect}
       className={cn(
-        'flex min-h-7 items-center gap-2 rounded-md px-2 py-1 text-sm outline-none select-none data-[disabled]:text-faint data-[highlighted]:bg-hover',
+        'flex min-h-7 items-center gap-2 rounded-md px-2 py-1 text-sm outline-none pointer-coarse:min-h-10 select-none data-[disabled]:text-faint data-[highlighted]:bg-hover',
         danger && 'text-red data-[highlighted]:bg-red-wash',
       )}
     >
@@ -84,17 +107,18 @@ const PANEL =
   'fixed inset-x-0 top-[14vh] z-50 mx-auto flex max-h-[76vh] w-[calc(100vw-24px)] flex-col rounded-xl bg-paper shadow-dialog outline-none data-[state=open]:animate-dialog data-[state=closed]:animate-dialog-out';
 
 export function Dialog({ open, onOpenChange, title, description, children, footer, className }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: ReactNode; children?: ReactNode; footer?: ReactNode; className?: string }) {
+  const returnFocus = useReturnFocus(open);
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <RDialog.Portal>
         <RDialog.Overlay className={OVERLAY} />
-        <RDialog.Content className={cn(PANEL, 'max-w-[480px]', className)} {...(description ? {} : { 'aria-describedby': undefined })}>
+        <RDialog.Content onCloseAutoFocus={returnFocus} className={cn(PANEL, 'max-w-[480px]', className)} {...(description ? {} : { 'aria-describedby': undefined })}>
           <header className="flex items-start gap-3 px-5 pt-4 pb-1">
             <div className="min-w-0 flex-1">
               <RDialog.Title className="text-base font-semibold">{title}</RDialog.Title>
               {description && <RDialog.Description className="mt-0.5 text-sm text-soft">{description}</RDialog.Description>}
             </div>
-            <RDialog.Close aria-label="Fermer" className="-mr-1.5 inline-flex size-7 items-center justify-center rounded-md text-soft hover:bg-hover hover:text-ink"><XIcon size={14} weight="bold" /></RDialog.Close>
+            <RDialog.Close aria-label="Fermer" className={cn(HIT, '-mr-1.5 inline-flex size-7 items-center justify-center rounded-md text-soft hover:bg-hover hover:text-ink')}><XIcon size={14} weight="bold" /></RDialog.Close>
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">{children}</div>
           {footer && <footer className="flex justify-end gap-2 px-5 pt-1 pb-4">{footer}</footer>}
@@ -106,11 +130,12 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
 
 /** Confirmation d'une action. `action` nomme l'effet : « Supprimer », « Arrêter le débat ». Jamais window.confirm. */
 export function ConfirmDialog({ open, onOpenChange, title, description, action, danger = true, loading, onConfirm }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description: ReactNode; action: string; danger?: boolean; loading?: boolean; onConfirm: () => void }) {
+  const returnFocus = useReturnFocus(open);
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={OVERLAY} />
-        <AlertDialog.Content className={cn(PANEL, 'top-[26vh] max-w-[400px] p-5')}>
+        <AlertDialog.Content onCloseAutoFocus={returnFocus} className={cn(PANEL, 'top-[26vh] max-w-[400px] p-5')}>
           <AlertDialog.Title className="text-base font-semibold">{title}</AlertDialog.Title>
           <AlertDialog.Description className="mt-1 text-sm text-soft">{description}</AlertDialog.Description>
           <div className="mt-5 flex justify-end gap-2">

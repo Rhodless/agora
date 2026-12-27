@@ -6,7 +6,7 @@ import {
 import { DropdownMenu } from 'radix-ui';
 import { memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { copyAndSay, messageHref } from '@/components/shell/links';
-import { IconButton } from '@/components/ui/controls';
+import { HIT, IconButton } from '@/components/ui/controls';
 import { ActorAvatar } from '@/components/ui/display';
 import { ConfirmDialog, Menu, MenuItem, MenuSeparator, Tip } from '@/components/ui/overlay';
 import { useDeleteMessage, useDirectory, useMe, useReact } from '@/lib/client/api';
@@ -14,7 +14,7 @@ import { useMedia } from '@/lib/client/use-media';
 import { cn } from '@/lib/cn';
 import { agoInSentence, formatTime } from '@/lib/labels';
 import type { Message } from '@/lib/types';
-import { Avatars, Dots, Elapsed, Notice, plural, Retry, Stop, TOUCH, useSmoothHeight } from './bits';
+import { Avatars, Dots, Elapsed, Notice, plural, Retry, Stop, useSmoothHeight } from './bits';
 import { Composer } from './composer';
 import { DebateCard } from './debate-card';
 import { EmojiPicker } from './emoji-picker';
@@ -273,7 +273,7 @@ function Reactions({ m }: { m: Message }) {
               onClick={() => react.mutate({ id: m.id, emoji: r.emoji })}
               className={cn(
                 'inline-flex h-6 items-center gap-1 rounded-full px-2 text-[13px] tabular-nums transition-colors duration-100 pointer-coarse:h-8 pointer-coarse:px-2.5',
-                TOUCH,
+                HIT,
                 mine ? 'bg-blue-wash font-semibold text-blue-ink shadow-[inset_0_0_0_1px_var(--color-blue)]' : 'bg-hover text-soft hover:bg-active',
               )}
             >
@@ -284,7 +284,7 @@ function Reactions({ m }: { m: Message }) {
         );
       })}
       <EmojiPicker onPick={(emoji) => react.mutate({ id: m.id, emoji })}>
-        <IconButton label="Ajouter une réaction" size={24} className={cn('rounded-full pointer-coarse:size-8!', TOUCH)}><SmileyStickerIcon size={16} weight="fill" /></IconButton>
+        <IconButton label="Ajouter une réaction" size={24} className="rounded-full pointer-coarse:size-8!"><SmileyStickerIcon size={16} weight="fill" /></IconButton>
       </EmojiPicker>
     </div>
   );

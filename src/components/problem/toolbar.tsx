@@ -4,7 +4,7 @@ import { ArrowSquareOutIcon, CodeIcon, LinkBreakIcon, LinkIcon, TextBIcon, TextI
 import { type Editor, useEditorState } from '@tiptap/react';
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus';
 import type { Selection } from '@tiptap/pm/state';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, IconButton, Input } from '@/components/ui/controls';
 
 const toHref = (raw: string) => {
@@ -12,6 +12,8 @@ const toHref = (raw: string) => {
   if (!v || /^[a-z][a-z0-9+.-]*:/i.test(v) || v.startsWith('/')) return v;
   return /^[^\s/@]+@[^\s/@]+$/.test(v) ? `mailto:${v}` : `https://${v}`;
 };
+
+const MENU = 'mise-en-forme';
 
 /** Mise en forme de la sélection, et adresse du lien quand le curseur est dessus. */
 export function Toolbar({ editor }: { editor: Editor }) {
@@ -44,31 +46,48 @@ export function Toolbar({ editor }: { editor: Editor }) {
     [],
   );
 
+  /** Tiptap ignore le premier départ qui suit un clic dans la barre, et ceux du champ de lien : on ferme nous-mêmes. */
+  const leave = useCallback((to: EventTarget | null) => {
+    if (editor.isDestroyed || (to instanceof Element && (to.closest('[data-editor-menu]') || editor.view.dom.contains(to)))) return;
+    editor.view.dispatch(editor.state.tr.setMeta(MENU, 'hide'));
+  }, [editor]);
+  useEffect(() => {
+    const onBlur = ({ event }: { event: FocusEvent }) => leave(event.relatedTarget);
+    editor.on('blur', onBlur);
+    return () => void editor.off('blur', onBlur);
+  }, [editor, leave]);
+
   return (
-    <BubbleMenu editor={editor} shouldShow={shouldShow} options={options} updateDelay={120} className="z-40" data-editor-menu="">
-      {linking || on.caret ? (
-        <LinkForm
-          key={`${round} ${on.href}`}
-          editor={editor}
-          href={on.href}
-          autoFocus={linking}
-          onDone={() => setLinking(false)}
-          onEscape={() => {
-            if (on.caret) dismissed.current = editor.state.selection;
-            setLinking(false);
-            editor.commands.focus();
-          }}
-        />
-      ) : (
-        // Le bouton ne prend pas le focus : la sélection reste visible.
-        <div role="toolbar" aria-label="Mise en forme" className="flex animate-fade gap-0.5 rounded-lg bg-paper p-1 shadow-pop" onMouseDown={(e) => e.preventDefault()}>
-          <IconButton label="Gras" keys="⌘B" side="top" active={on.bold} onClick={() => editor.chain().focus().toggleBold().run()}><TextBIcon size={16} weight="bold" /></IconButton>
-          <IconButton label="Italique" keys="⌘I" side="top" active={on.italic} onClick={() => editor.chain().focus().toggleItalic().run()}><TextItalicIcon size={16} weight="bold" /></IconButton>
-          <IconButton label="Barré" keys="⌘⇧S" side="top" active={on.strike} onClick={() => editor.chain().focus().toggleStrike().run()}><TextStrikethroughIcon size={16} weight="bold" /></IconButton>
-          <IconButton label="Code" keys="⌘E" side="top" active={on.code} onClick={() => editor.chain().focus().toggleCode().run()}><CodeIcon size={16} weight="bold" /></IconButton>
-          <IconButton label="Lien" side="top" active={!!on.href} onClick={() => setLinking(true)}><LinkIcon size={16} weight="bold" /></IconButton>
-        </div>
-      )}
+    <BubbleMenu pluginKey={MENU} editor={editor} shouldShow={shouldShow} options={options} updateDelay={120} className="z-40" data-editor-menu="">
+      <div
+        // Un bouton ne prend pas le focus au clic : la sélection reste visible, le champ de lien aussi.
+        onMouseDown={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}
+        // Changer d'onglet pour copier une adresse garde le champ ouvert : il reste l'élément actif.
+        onBlur={(e) => document.activeElement === e.target || leave(e.relatedTarget)}
+      >
+        {linking || on.caret ? (
+          <LinkForm
+            key={`${round} ${on.href}`}
+            editor={editor}
+            href={on.href}
+            autoFocus={linking}
+            onDone={() => setLinking(false)}
+            onEscape={() => {
+              if (on.caret) dismissed.current = editor.state.selection;
+              setLinking(false);
+              editor.commands.focus();
+            }}
+          />
+        ) : (
+          <div role="toolbar" aria-label="Mise en forme" className="flex animate-fade gap-0.5 rounded-lg bg-paper p-1 shadow-pop pointer-coarse:gap-0 pointer-coarse:*:size-10!">
+            <IconButton label="Gras" keys="⌘B" side="top" active={on.bold} onClick={() => editor.chain().focus().toggleBold().run()}><TextBIcon size={16} weight="bold" /></IconButton>
+            <IconButton label="Italique" keys="⌘I" side="top" active={on.italic} onClick={() => editor.chain().focus().toggleItalic().run()}><TextItalicIcon size={16} weight="bold" /></IconButton>
+            <IconButton label="Barré" keys="⌘⇧S" side="top" active={on.strike} onClick={() => editor.chain().focus().toggleStrike().run()}><TextStrikethroughIcon size={16} weight="bold" /></IconButton>
+            <IconButton label="Code" keys="⌘E" side="top" active={on.code} onClick={() => editor.chain().focus().toggleCode().run()}><CodeIcon size={16} weight="bold" /></IconButton>
+            <IconButton label="Lien" side="top" active={!!on.href} onClick={() => setLinking(true)}><LinkIcon size={16} weight="bold" /></IconButton>
+          </div>
+        )}
+      </div>
     </BubbleMenu>
   );
 }
@@ -95,7 +114,7 @@ function LinkForm({ editor, href, autoFocus, onDone, onEscape }: { editor: Edito
         onEscape();
       }}
     >
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 pointer-coarse:*:h-10! pointer-coarse:[&>button]:min-w-10">
         <Input name="href" aria-label="Adresse du lien" placeholder="Collez une adresse" defaultValue={href} autoFocus={autoFocus} aria-invalid={refused || undefined} onChange={() => setRefused(false)} className="h-7 min-w-0 flex-1" />
         <Button type="submit" size="sm" variant="primary">Appliquer</Button>
         {href && (

@@ -23,8 +23,6 @@ export interface Sort {
   reverse: boolean;
 }
 
-export { fold };
-
 /** Lit l'URL en écartant les valeurs inconnues : une vieille adresse ne doit pas vider la liste. */
 export function readParams(p: Pick<URLSearchParams, 'get' | 'getAll'>): { filters: Filters; sort: Sort } {
   const tri = p.get('tri') as SortKey;

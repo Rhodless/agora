@@ -8,11 +8,12 @@ import { Menu, MenuItem, Popover } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
 import { useDirectory, useProblems } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
+import { fold } from '@/lib/fold';
 import { PRIORITY, STATUS, tagColor } from '@/lib/labels';
 import { PRIORITIES, PROBLEM_STATUSES, type Priority, type ProblemStatus } from '@/lib/types';
 import { Combo } from './combo';
 import { type EmojiGroup, EMOJIS } from './emojis';
-import { fold, mergeTags } from './view';
+import { mergeTags } from './view';
 
 /* ---------- Valeurs ---------- */
 
@@ -42,7 +43,7 @@ export function Owner({ id, size = 18 }: { id: string | null; size?: number }) {
 /** Emoji de la page, ou icône de document quand elle n'en a pas. */
 export const ProblemIcon = ({ icon, size = 16 }: { icon: string; size?: number }) => (
   <span aria-hidden style={{ width: size * 1.2, height: size * 1.2, fontSize: size }} className="inline-flex shrink-0 items-center justify-center leading-none">
-    {icon || <FileTextIcon size={size * 1.1} weight="fill" className="text-faint" />}
+    {icon || <FileTextIcon size={Math.round(size * 0.55) * 2} weight="fill" className="text-faint" />}
   </span>
 );
 

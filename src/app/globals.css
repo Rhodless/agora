@@ -14,15 +14,16 @@
   --color-line-strong: #d5d3ce;
   --color-ink: #2c2b28;
   --color-soft: #5f5e59;
-  --color-faint: #787671;
-  --color-blue: #2383e2;
-  --color-blue-hover: #1a6fc4;
+  /* Le texte le plus clair, le blanc sur bleu, le rouge et le vert gardent 4,5:1 sur les fonds où ils servent. */
+  --color-faint: #6e6c67;
+  --color-blue: #1d75cc;
+  --color-blue-hover: #1762ad;
   --color-blue-ink: #1b66ab;
   --color-blue-wash: #e8f2fb;
-  --color-red: #cd3c3a;
-  --color-red-hover: #b32f2d;
+  --color-red: #c53533;
+  --color-red-hover: #ab2b29;
   --color-red-wash: #fdebea;
-  --color-green: #3f8f63;
+  --color-green: #347a55;
 
   /* Paires de la palette Notion pour les étiquettes : fond et encre. */
   --color-tag-gray: #e3e2de;

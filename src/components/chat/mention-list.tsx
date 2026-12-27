@@ -2,7 +2,7 @@
 
 import { Popover } from 'radix-ui';
 import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useState } from 'react';
-import { fold } from '@/components/problems/view';
+import { fold } from '@/lib/fold';
 import { ActorAvatar } from '@/components/ui/display';
 import { useDirectory } from '@/lib/client/api';
 import { type ActorKind, ALL_AGENTS } from '@/lib/types';

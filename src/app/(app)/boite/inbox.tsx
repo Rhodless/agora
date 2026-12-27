@@ -56,7 +56,7 @@ export function Inbox() {
               aria-pressed={filter === f.id}
               onClick={() => setFilter(f.id)}
               className={cn(
-                'relative mb-1 flex h-7 items-center gap-1.5 rounded-md px-2 text-sm transition-colors duration-100 hover:bg-hover',
+                'relative mb-1 flex h-7 items-center gap-1.5 rounded-md px-2 text-sm transition-colors duration-100 hover:bg-hover pointer-coarse:h-10',
                 filter === f.id
                   ? 'font-[550] text-ink after:absolute after:inset-x-2 after:-bottom-[5px] after:h-0.5 after:bg-ink'
                   : 'text-soft hover:text-ink',
@@ -131,14 +131,14 @@ function Row({ n }: { n: Notification }) {
           <span className={cn('block text-sm wrap-anywhere', n.readAt && 'text-soft')}>{sentence[n.kind]}</span>
           {n.preview && n.kind !== 'assigned' && <span className="mt-0.5 line-clamp-2 text-[13px] wrap-anywhere text-soft">{n.preview}</span>}
         </span>
-        <time dateTime={new Date(n.createdAt).toISOString()} className={cn('shrink-0 pt-0.5 text-xs text-faint', !n.readAt && 'group-hover:invisible max-md:visible')}>{ago}</time>
+        <time dateTime={new Date(n.createdAt).toISOString()} className={cn('shrink-0 pt-0.5 text-xs text-faint', !n.readAt && 'group-hover:invisible group-has-[button:focus-visible]:invisible')}>{ago}</time>
       </Link>
       {!n.readAt && (
         <IconButton
           label="Marquer comme lu"
           disabled={mark.isPending}
           onClick={read}
-          className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 hover:bg-active focus-visible:opacity-100 max-md:hidden"
+          className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 hover:bg-active focus-visible:opacity-100 pointer-coarse:hidden"
         >
           <CheckIcon size={14} weight="bold" />
         </IconButton>

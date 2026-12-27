@@ -2,7 +2,7 @@
 
 import { CheckIcon, PlusIcon } from '@phosphor-icons/react';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { fold } from './view';
+import { fold } from '@/lib/fold';
 
 export interface Option {
   id: string;

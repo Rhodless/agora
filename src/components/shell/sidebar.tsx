@@ -7,6 +7,7 @@ import {
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ProblemIcon } from '@/components/problems/pickers';
 import { IconButton, Kbd, Spinner } from '@/components/ui/controls';
 import { ActorAvatar, Skeleton } from '@/components/ui/display';
@@ -102,11 +103,11 @@ function Header() {
   const router = useRouter();
 
   return (
-    <div className="flex h-11 shrink-0 items-center gap-0.5 px-2">
+    <div className="flex h-11 shrink-0 items-center gap-0.5 px-2 pointer-coarse:gap-3">
       <Menu
         className="w-64"
         trigger={
-          <button type="button" className="flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm font-semibold transition-colors duration-100 hover:bg-hover aria-expanded:bg-hover">
+          <button type="button" className="flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm font-semibold transition-colors duration-100 hover:bg-hover aria-expanded:bg-hover pointer-coarse:h-10">
             <img src="/logo.svg" alt="" width={20} height={19} className="shrink-0" />
             <span className="truncate">Agora</span>
             <CaretDownIcon size={12} weight="bold" className="shrink-0 text-faint" />
@@ -141,7 +142,7 @@ function Header() {
   );
 }
 
-const ROW = 'flex h-[30px] w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm font-[500] transition-colors duration-100';
+const ROW = 'flex h-[30px] w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm font-[500] transition-colors duration-100 pointer-coarse:h-10';
 const rowTone = (active: boolean) => (active ? 'bg-active text-ink' : 'text-soft hover:bg-hover hover:text-ink');
 
 function PrimaryNav() {
@@ -155,7 +156,8 @@ function PrimaryNav() {
         type="button"
         onClick={() => {
           // Le résultat choisi peut être sur la page déjà ouverte : rien d'autre ne fermerait le tiroir.
-          setDrawer(false);
+          // Fermé d'abord : le focus passe au bouton du tiroir, et la palette le lui rendra.
+          flushSync(() => setDrawer(false));
           openPalette();
         }}
         className={cn(ROW, rowTone(false))}
@@ -226,13 +228,13 @@ function Section({ id, label, children }: { id: string; label: string; children:
         aria-expanded={open}
         aria-controls={body}
         onClick={() => setPrefs({ closed: open ? [...prefs.closed, id] : prefs.closed.filter((s) => s !== id) })}
-        className="group/titre flex h-[26px] items-center gap-1 rounded-md px-2 text-xs font-[550] text-faint transition-colors duration-100 hover:bg-hover hover:text-soft"
+        className="group/titre flex h-[26px] items-center gap-1 rounded-md px-2 text-xs font-[550] text-faint transition-colors duration-100 hover:bg-hover hover:text-soft pointer-coarse:h-10"
       >
         {label}
         <CaretRightIcon
           size={12}
           weight="bold"
-          className={cn('transition-[rotate,opacity] duration-150 group-hover/titre:opacity-100 group-focus-visible/titre:opacity-100', open && 'rotate-90 opacity-0 max-md:opacity-100')}
+          className={cn('transition-[rotate,opacity] duration-150 group-hover/titre:opacity-100 group-focus-visible/titre:opacity-100', open && 'rotate-90 opacity-0 pointer-coarse:opacity-100')}
         />
       </button>
       <div id={body} inert={!open} className={cn('grid transition-[grid-template-rows] duration-240 ease-out', open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
@@ -255,7 +257,7 @@ function ProblemRow({ problem: p }: { problem: ProblemSummary }) {
   const canArchive = me?.role === 'admin' || me?.id === p.createdBy;
 
   return (
-    <div className={cn('group/ligne flex h-[30px] shrink-0 items-center rounded-md pr-1 transition-colors duration-100', active ? 'bg-active' : 'hover:bg-hover has-[[aria-expanded=true]]:bg-hover')}>
+    <div className={cn('group/ligne flex h-[30px] shrink-0 items-center rounded-md pr-1 transition-colors duration-100 pointer-coarse:h-10', active ? 'bg-active' : 'hover:bg-hover has-[[aria-expanded=true]]:bg-hover')}>
       <Link
         href={href}
         aria-current={active ? 'page' : undefined}
@@ -271,7 +273,8 @@ function ProblemRow({ problem: p }: { problem: ProblemSummary }) {
           <button
             type="button"
             aria-label={`Actions pour ${title}`}
-            className="hidden size-6 shrink-0 items-center justify-center rounded text-soft hover:bg-active hover:text-ink aria-expanded:flex aria-expanded:bg-active group-hover/ligne:flex group-has-[:focus-visible]/ligne:flex max-md:flex"
+            // Replié et non `hidden` : le titre garde la largeur, et la tabulation peut encore atteindre le bouton.
+            className="flex h-6 w-0 shrink-0 items-center justify-center overflow-hidden rounded text-soft opacity-0 hover:bg-active hover:text-ink aria-expanded:w-6 aria-expanded:bg-active aria-expanded:opacity-100 group-hover/ligne:w-6 group-hover/ligne:opacity-100 group-has-[:focus-visible]/ligne:w-6 group-has-[:focus-visible]/ligne:opacity-100 pointer-coarse:h-10 pointer-coarse:min-w-10 pointer-coarse:opacity-100"
           >
             <DotsThreeIcon size={16} weight="bold" />
           </button>

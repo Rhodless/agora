@@ -127,12 +127,15 @@ export const useCreateProblem = () =>
 
 export type ProblemPatch = Partial<Pick<ProblemDetail, 'title' | 'icon' | 'status' | 'priority' | 'tags' | 'ownerId' | 'decision'>>;
 
+/** `seen` : les textes à l'écran au moment d'enregistrer. Le serveur répond 409 si un collègue les a changés depuis. */
+type Seen<T> = { seen?: Partial<T> };
+
 /** Mise à jour optimiste des propriétés d'un problème, dans la page et dans les listes. */
 export function usePatchProblem() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...patch }: ProblemPatch & { id: string }) => api<ProblemDetail>(`/problems/${id}`, { method: 'PATCH', body: patch }),
-    onMutate: ({ id, ...patch }) => {
+    mutationFn: ({ id, ...patch }: ProblemPatch & Seen<ProblemDetail> & { id: string }) => api<ProblemDetail>(`/problems/${id}`, { method: 'PATCH', body: patch }),
+    onMutate: ({ id, seen: _, ...patch }) => {
       // Une relecture partie avant cette modification ramènerait l'ancienne valeur ; l'évènement du serveur en relance une.
       void qc.cancelQueries({ queryKey: keys.problem(id) });
       void qc.cancelQueries({ queryKey: keys.problems });
@@ -194,7 +197,7 @@ export const useCreateSolution = () =>
   useWrite(({ problemId, ...v }: SolutionInput & { problemId: string }) => api<Solution>(`/problems/${problemId}/solutions`, { body: v }), refreshProblem);
 export const usePatchSolution = () =>
   useWrite(
-    ({ id, problemId: _p, ...v }: SolutionInput & { id: string; problemId: string }) => api<Solution>(`/solutions/${id}`, { method: 'PATCH', body: v }),
+    ({ id, problemId: _p, ...v }: SolutionInput & Seen<Solution> & { id: string; problemId: string }) => api<Solution>(`/solutions/${id}`, { method: 'PATCH', body: v }),
     refreshProblem,
   );
 export const useDeleteSolution = () =>
@@ -247,8 +250,8 @@ export const useRetryMessage = () => useWrite((id: string) => api(`/messages/${i
 export const useMarkNotifications = () =>
   useWrite((v: { ids?: string[] }) => api('/notifications', { method: 'PATCH', body: v }), (qc) => void qc.invalidateQueries({ queryKey: keys.notifications }));
 
-/** Ferme la session. Chargement complet : rien du cache de ce compte ne reste en mémoire. */
-export const signOut = () => api('/auth/logout', { body: {} }).then(() => void (location.href = '/connexion'), fail);
+/** Ferme la session, ou dit pourquoi et rend false. Chargement complet : rien du cache de ce compte ne reste en mémoire. */
+export const signOut = () => api('/auth/logout', { body: {} }).then(() => ((location.href = '/connexion'), true), (e) => (fail(e), false));
 
 export const useInvite = () =>
   useWrite((v: { email: string; name: string; role: User['role'] }) => api<{ user: User; link: string }>('/users', { body: v }), (qc) => void qc.invalidateQueries({ queryKey: keys.users }));
@@ -260,7 +263,7 @@ export const usePatchUser = () =>
 export const useDeleteUser = () => useWrite((id: string) => api(`/users/${id}`, { method: 'DELETE' }), (qc) => void qc.invalidateQueries({ queryKey: keys.users }));
 export const useUserLink = () => useWrite((id: string) => api<{ link: string }>(`/users/${id}/link`, { body: {} }));
 export const usePatchMe = () =>
-  useWrite((v: { name?: string; color?: string; password?: { current: string; next: string } }) => api<User>('/me', { method: 'PATCH', body: v }), (qc, _, me) => {
+  useWrite((v: { name?: string; color?: string }) => api<User>('/me', { method: 'PATCH', body: v }), (qc, _, me) => {
     qc.setQueryData(keys.me, me);
     void qc.invalidateQueries({ queryKey: keys.users });
   });

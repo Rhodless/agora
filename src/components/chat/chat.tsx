@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/controls';
 import { Empty, Skeleton } from '@/components/ui/display';
 import { toast } from '@/components/ui/toast';
 import { loadOlder, useAgents, useMessages, useProblem, useSendMessage } from '@/lib/client/api';
+import { PAGE } from '@/lib/client/messages';
 import { cn } from '@/lib/cn';
 import type { Message } from '@/lib/types';
 import { MessagesSkeleton } from './bits';
@@ -138,7 +139,7 @@ function Conversation({ problemId, layout, focus, onFound, onLost, onThread }: {
   const width = 'mx-auto w-full max-w-[880px]';
   // Retenu une fois pour toutes : un message supprimé ferait repasser la liste sous une page pleine.
   const [paged, setPaged] = useState(false);
-  if (!paged && messages && messages.length >= 60) setPaged(true);
+  if (!paged && messages && messages.length >= PAGE) setPaged(true);
   const more = paged && !!messages?.length && messages[0].id !== oldest;
 
   useEffect(() => {

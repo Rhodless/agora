@@ -7,6 +7,9 @@ export const matches = (text: string, terms: string[]) => {
   return terms.every((t) => folded.includes(t));
 };
 
+/** Lettres et chiffres seuls : une marque ou un échappement markdown n'y coupe plus un mot. */
+export const bare = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '');
+
 /** Passage autour du premier terme trouvé, sur une ligne et sans les marques de mise en forme. */
 export function excerpt(text: string, terms: string[], size = 160): string {
   const line = text.replace(/\*\*|`|^\s*(#{1,6}|>)\s/gm, '').replace(/\s+/g, ' ').trim().normalize('NFC');

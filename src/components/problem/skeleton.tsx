@@ -24,7 +24,7 @@ export const ProblemSkeleton = () => (
     <Skeleton className="mt-5 h-[38px] w-3/4 sm:h-[46px]" />
     <div className="mt-4">
       {['w-20', 'w-16', 'w-28', 'w-36', 'w-40'].map((w) => (
-        <div key={w} className="flex h-8 items-center">
+        <div key={w} className="flex h-8 items-center pointer-coarse:h-10">
           <span className="w-32 shrink-0 sm:w-40">
             <Skeleton className="w-20" />
           </span>

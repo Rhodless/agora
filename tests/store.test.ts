@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import type { Consensus, Message, ProblemDetail, ProblemSummary, Solution, StreamEvent } from '../src/lib/types.ts';
+import type { Consensus, Message, ProblemDetail, ProblemSummary, SearchResults, Solution, StreamEvent } from '../src/lib/types.ts';
 
 // Les vraies routes sur une base jetable. Seuls sont remplacés les cookies de Next et le moteur, pour ne lancer aucun agent.
 const dir = mkdtempSync(join(tmpdir(), 'agora-test-'));
@@ -93,6 +93,32 @@ test('corps de page : le second enregistrement sur la même version est refusé'
   assert.equal((await save(1, 'x'.repeat(2_000_001))).status, 400);
   assert.equal((await save(1, 'x'.repeat(4_000_001))).status, 413);
   assert.deepEqual((await call<ProblemDetail>('ana', 'GET', 'problems/[id]', p.id)).data.body, { type: 'doc', content: [] });
+});
+
+test('décision et solution : un texte changé par un collègue n’est pas écrasé sans avoir été vu', async () => {
+  const p = await create();
+  const decide = async (who: string, decision: string, seen: string) => (await call(who, 'PATCH', 'problems/[id]', p.id, { decision, seen: { decision: seen } })).status;
+  assert.equal(await decide('ana', 'Oui', ''), 200);
+  assert.equal(await decide('bob', 'Non', ''), 409);
+  assert.equal(store.getProblem(p.id)?.decision, 'Oui');
+  // Le même envoi rejoué passe, comme l'enregistrement après relecture.
+  assert.equal(await decide('ana', 'Oui', ''), 200);
+  assert.equal(await decide('bob', 'Non', 'Oui'), 200);
+
+  const s = (await call<Solution>('ana', 'POST', 'problems/[id]/solutions', p.id, { title: 'A', pros: ['un'] })).data;
+  const patch = async (body: unknown) => (await call('bob', 'PATCH', 'solutions/[id]', s.id, body)).status;
+  assert.equal(await patch({ pros: ['deux'], seen: s }), 200);
+  assert.equal(await patch({ pros: ['trois'], seen: s }), 409);
+  assert.equal(await patch({ title: 'B', seen: s }), 200, 'un autre champ ne gêne pas');
+  assert.equal(await patch({ status: 'retenue' }), 200);
+});
+
+test('recherche : un message se trouve par le texte lu, pas par son markdown', async () => {
+  const p = await create({ title: 'Recherche' });
+  await say('ana', p.id, 'Voir a\\_b et **mi**-temps avec <@bob>');
+  const found = async (q: string) => (await call<SearchResults>('ana', 'GET', 'search', '', undefined, `?q=${encodeURIComponent(q)}`)).data.messages.map((m) => m.excerpt);
+  for (const q of ['a_b', 'mi-temps', '@bob']) assert.deepEqual(await found(q), ['Voir a_b et mi-temps avec @bob'], q);
+  assert.deepEqual(await found('a\\_b'), []);
 });
 
 test('résumé : non lu, occupé, favori', async () => {
@@ -182,14 +208,17 @@ test('réouverture : une base d’avant done_at est mise à niveau, un débat co
   const script = `
     const { db, all, run } = await import(${JSON.stringify(`${src}lib/server/db.ts`)});
     if (process.argv[1] === 'avant') {
-      run("INSERT INTO problems (id, number, status, created_by, created_at, updated_at) VALUES ('p1', 1, 'debat', 'x', 0, 0), ('p2', 2, 'debat', 'x', 0, 0)");
+      run("INSERT INTO problems (id, number, status, created_by, created_at, updated_at) VALUES ('p1', 1, 'debat', 'x', 0, 0), ('p2', 2, 'debat', 'x', 0, 0), ('p3', 3, 'debat', 'x', 0, 0), ('p4', 4, 'debat', 'x', 0, 0)");
       run("INSERT INTO messages (id, problem_id, author_kind, author_id, status, created_at) VALUES ('m1', 'p1', 'agent', 'claude', 'streaming', 1)");
       run("INSERT INTO debates (id, problem_id, message_id, question, agents, rounds, synthesizer, started_by, created_at) VALUES ('d1', 'p1', 'm1', '?', '[]', 1, 'claude', 'x', 0)");
+      // p3 : un débat voisin a abouti pendant celui qui est coupé. p4 : il avait abouti avant.
+      for (const [id, p, status, start, end] of [['d2', 'p3', 'running', 5, null], ['d3', 'p3', 'done', 1, 9], ['d4', 'p4', 'running', 5, null], ['d5', 'p4', 'done', 1, 2]])
+        run("INSERT INTO debates (id, problem_id, message_id, question, agents, rounds, synthesizer, started_by, status, created_at, ended_at) VALUES (?, ?, 'm', '?', '[]', 1, 'claude', 'x', ?, ?, ?)", id, p, status, start, end);
       db().exec('DROP INDEX messages_live; DROP INDEX messages_busy; ALTER TABLE messages DROP COLUMN done_at; PRAGMA user_version = 0');
     } else console.log(JSON.stringify([all('SELECT status FROM problems ORDER BY id'), all('SELECT status, done_at > 0 AS fini FROM messages'), all('PRAGMA user_version')]));`;
   const node = (step: string) => execFileSync(process.execPath, ['--input-type=module', '-e', script, step], { env: { ...process.env, AGORA_DB: file }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   node('avant');
-  const after = [[{ status: 'ouvert' }, { status: 'debat' }], [{ status: 'error', fini: 1 }], [{ user_version: 1 }]];
+  const after = [[{ status: 'ouvert' }, { status: 'debat' }, { status: 'a_trancher' }, { status: 'ouvert' }], [{ status: 'error', fini: 1 }], [{ user_version: 1 }]];
   assert.deepEqual(JSON.parse(node('apres')), after);
   assert.deepEqual(JSON.parse(node('encore')), after);
 });

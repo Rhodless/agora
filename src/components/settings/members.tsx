@@ -66,7 +66,7 @@ export function MembersSettings() {
 
       {list.length > 8 && (
         <div className="relative mb-3 @md:max-w-72">
-          <MagnifyingGlassIcon size={14} weight="bold" className="pointer-events-none absolute top-[9px] left-2.5 text-faint" />
+          <MagnifyingGlassIcon size={14} weight="bold" className="pointer-events-none absolute top-[9px] left-2.5 pointer-coarse:top-[13px] text-faint" />
           <Input type="search" aria-label="Rechercher un membre" placeholder="Rechercher un membre" value={q} onChange={(e) => setQ(e.target.value)} className="pl-8" />
         </div>
       )}
@@ -200,7 +200,7 @@ function MemberMenu({ user, me, onAction, onLink }: { user: User; me: User; onAc
   return (
     <Menu
       align="end"
-      trigger={<IconButton label={`Actions pour ${user.name}`} aria-busy={link.isPending || undefined} disabled={link.isPending}><DotsThreeIcon size={18} weight="bold" /></IconButton>}
+      trigger={<IconButton label={`Actions pour ${user.name}`} aria-busy={link.isPending || undefined} className="aria-busy:text-line-strong"><DotsThreeIcon size={18} weight="bold" /></IconButton>}
     >
       {self ? (
         <MenuItem icon={<UserCircleIcon size={16} weight="fill" />} onSelect={() => router.push('/reglages')}>Ouvrir mon compte</MenuItem>
@@ -208,7 +208,8 @@ function MemberMenu({ user, me, onAction, onLink }: { user: User; me: User; onAc
         <>
           <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={() => onAction('rename')}>Renommer</MenuItem>
           {user.status !== 'disabled' && (
-            <MenuItem icon={<LinkSimpleIcon size={16} weight="bold" />} onSelect={() => link.mutate(user.id, { onSuccess: (r) => onLink(r.link) })}>
+            // C'est la ligne qui attend, pas le bouton du menu : désactivé, il ne reprendrait pas le focus et la fenêtre du lien ne saurait où le rendre.
+            <MenuItem disabled={link.isPending} icon={<LinkSimpleIcon size={16} weight="bold" />} onSelect={() => link.mutate(user.id, { onSuccess: (r) => onLink(r.link) })}>
               {user.status === 'invited' ? 'Nouveau lien d’invitation' : 'Lien de nouveau mot de passe'}
             </MenuItem>
           )}

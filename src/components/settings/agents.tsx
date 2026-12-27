@@ -204,7 +204,7 @@ function AgentFields({ agent, admin }: { agent: Agent; admin: boolean }) {
           <Menu
             align="end"
             className="min-w-64"
-            trigger={<IconButton label="Modèles suggérés" size={24} className="absolute top-1 right-1"><CaretDownIcon size={12} weight="bold" /></IconButton>}
+            trigger={<IconButton label="Modèles suggérés" size={24} className="absolute top-1 right-1 pointer-coarse:top-2 pointer-coarse:right-2"><CaretDownIcon size={12} weight="bold" /></IconButton>}
           >
             <MenuItem checked={!agent.model} onSelect={() => void model.save({ model: '' })}>{DEFAULT_MODEL}</MenuItem>
             <MenuSeparator />

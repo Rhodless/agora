@@ -9,10 +9,12 @@ import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState 
 import { ProblemIcon } from '@/components/problems/pickers';
 import { Kbd, Spinner } from '@/components/ui/controls';
 import { ActorAvatar, Pill, Skeleton } from '@/components/ui/display';
+import { useReturnFocus } from '@/components/ui/overlay';
 import { useDirectory, useMe, useProblems, useSearch } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
+import { fold } from '@/lib/fold';
 import { formatAgo, SOLUTION_STATUS, STATUS } from '@/lib/labels';
-import { fold, highlight } from './highlight';
+import { highlight } from './highlight';
 import { messageHref } from './links';
 import { canNavigate } from './stream';
 import { useNewProblem } from './use-new-problem';
@@ -22,6 +24,7 @@ export const openPalette = () => void window.dispatchEvent(new Event(OPEN));
 
 export function Palette() {
   const [open, setOpen] = useState(false);
+  const returnFocus = useReturnFocus(open);
   useEffect(() => {
     const show = () => setOpen(true);
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -44,6 +47,7 @@ export function Palette() {
         <Dialog.Overlay className="fixed inset-0 z-50 bg-[#0f0f0f66] data-[state=closed]:animate-fade-out data-[state=open]:animate-fade" />
         <Dialog.Content
           aria-describedby={undefined}
+          onCloseAutoFocus={returnFocus}
           className="fixed inset-x-0 top-[12vh] z-50 mx-auto flex max-h-[min(560px,76vh)] w-[calc(100vw-24px)] max-w-[640px] flex-col overflow-hidden rounded-xl bg-paper shadow-dialog outline-none data-[state=closed]:animate-dialog-out data-[state=open]:animate-dialog"
         >
           <Dialog.Title className="sr-only">Rechercher</Dialog.Title>

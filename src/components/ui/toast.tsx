@@ -2,7 +2,10 @@
 
 import { CheckCircleIcon, WarningCircleIcon, XIcon } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
+import { DismissableLayer } from 'radix-ui/internal';
 import { useSyncExternalStore } from 'react';
+import { cn } from '@/lib/cn';
+import { HIT } from './controls';
 
 interface Toast {
   id: number;
@@ -42,8 +45,9 @@ export function Toaster() {
     () => EMPTY,
   );
   return (
+    // Branch : cliquer sur un toast n'est pas cliquer « dehors », la fenêtre ou le menu ouvert reste en place.
     // Assez haut pour ne couvrir ni le champ de saisie du chat ni « Revenir en bas ».
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-40 z-[70] flex flex-col items-center gap-2 px-3">
+    <DismissableLayer.Branch aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-40 z-[70] flex flex-col items-center gap-2 px-3">
       <AnimatePresence initial={false}>
         {items.map((t) => (
           <motion.div
@@ -58,16 +62,16 @@ export function Toaster() {
             {t.tone === 'ok' ? <CheckCircleIcon size={18} weight="fill" className="shrink-0 text-[#7fd0a2]" /> : <WarningCircleIcon size={18} weight="fill" className="shrink-0 text-[#ff9a92]" />}
             <span className="min-w-0">{t.text}</span>
             {t.action && (
-              <button type="button" className="rounded px-1.5 py-0.5 font-semibold text-[#8cc4fa] hover:bg-[#45433e]" onClick={() => (t.action!.onClick(), close(t.id))}>
+              <button type="button" className={cn(HIT, 'rounded px-1.5 py-0.5 font-semibold text-[#8cc4fa] hover:bg-[#45433e]')} onClick={() => (t.action!.onClick(), close(t.id))}>
                 {t.action.label}
               </button>
             )}
-            <button type="button" aria-label="Fermer" onClick={() => close(t.id)} className="inline-flex size-6 shrink-0 items-center justify-center rounded text-[#c9c7c1] hover:bg-[#45433e] hover:text-white">
+            <button type="button" aria-label="Fermer" onClick={() => close(t.id)} className={cn(HIT, 'inline-flex size-6 shrink-0 items-center justify-center rounded text-[#c9c7c1] hover:bg-[#45433e] hover:text-white')}>
               <XIcon size={12} weight="bold" />
             </button>
           </motion.div>
         ))}
       </AnimatePresence>
-    </div>
+    </DismissableLayer.Branch>
   );
 }

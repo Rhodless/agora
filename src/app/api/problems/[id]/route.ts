@@ -1,15 +1,17 @@
+import type { z } from 'zod';
 import { all, run } from '@/lib/server/db';
 import { stopMessage } from '@/lib/server/engine';
 import { HttpError, route } from '@/lib/server/http';
 import { getProblem, notify, touchProblem } from '@/lib/server/store';
-import { type ProblemInput, problemInput, requireActiveUser, requireProblem } from '../shared';
+import { problemPatch, refuseStale, requireActiveUser, requireProblem } from '../shared';
 
 type P = { id: string };
 
 export const GET = route<P>({}, ({ user, params }) => requireProblem(params.id, user.id));
 
-export const PATCH = route<P, ProblemInput>({ body: problemInput }, ({ user, params: { id }, body }) => {
+export const PATCH = route<P, z.infer<typeof problemPatch>>({ body: problemPatch }, ({ user, params: { id }, body }) => {
   const before = requireProblem(id, user.id);
+  refuseStale(before, body);
   const next = { ...before, ...body };
   const newOwner = next.ownerId !== before.ownerId ? next.ownerId : null;
   if (newOwner) requireActiveUser(newOwner);

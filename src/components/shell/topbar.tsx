@@ -27,7 +27,7 @@ export function TopBar({ crumbs, children }: { crumbs: Crumb[]; children?: React
         onPointerMove={(e) => e.pointerType === 'mouse' && !mobile && setPeek(true)}
         // Il cède sa place au même rythme que la barre, pour que le fil d'Ariane ne saute pas.
         inert={!mobile && prefs.open}
-        className={cn('overflow-hidden transition-[width,margin,opacity] duration-240 ease-out', prefs.open && 'md:-mr-1 md:w-0! md:opacity-0')}
+        className={cn('transition-[width,margin,opacity] duration-240 ease-out', prefs.open && 'md:-mr-1 md:w-0! md:opacity-0')}
       >
         <ListIcon size={16} weight="bold" />
       </IconButton>
@@ -40,7 +40,7 @@ export function TopBar({ crumbs, children }: { crumbs: Crumb[]; children?: React
               <span className="truncate">{c.label}</span>
             </>
           );
-          const box = cn('flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5', !last && 'max-w-56 shrink-0 text-soft max-sm:hidden');
+          const box = cn('flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 pointer-coarse:h-10', !last && 'max-w-56 shrink-0 text-soft max-sm:hidden');
           return (
             <Fragment key={`${i}-${c.href ?? ''}`}>
               {c.href ? (
@@ -57,7 +57,7 @@ export function TopBar({ crumbs, children }: { crumbs: Crumb[]; children?: React
           );
         })}
       </nav>
-      {children && <div className="flex shrink-0 items-center gap-1">{children}</div>}
+      {children && <div className="flex shrink-0 items-center gap-1 pointer-coarse:gap-3">{children}</div>}
     </header>
   );
 }

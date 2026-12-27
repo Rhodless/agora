@@ -17,7 +17,7 @@ import { toast } from '@/components/ui/toast';
 import { ApiError, markRead, useAgents, useArchiving, useFavorite, useMarkNotifications, useMe, useNotifications, useProblem, useProblems, useSendMessage } from '@/lib/client/api';
 import { useMedia } from '@/lib/client/use-media';
 import { cn } from '@/lib/cn';
-import type { ProblemDetail } from '@/lib/types';
+import type { Notification, ProblemDetail } from '@/lib/types';
 import type { BodyHandle, SaveState } from './body';
 import { ProblemDocument } from './document';
 import { ProblemLoading, ProblemSkeleton, type View, viewOf } from './skeleton';
@@ -72,11 +72,20 @@ function Problem({ id }: { id: string }) {
   const focusMessage = params.get('message');
   const view = viewOf(params, wide);
 
-  /** Remplace l'adresse sans ajouter d'étape à l'historique. */
-  const setParams = (patch: Record<string, string | null>) => {
+  /** Remplace l'adresse sans ajouter d'étape à l'historique, sauf avec `push`. */
+  const setParams = (patch: Record<string, string | null>, push = false) => {
     const next = new URLSearchParams(location.search);
     for (const [k, v] of Object.entries(patch)) v ? next.set(k, v) : next.delete(k);
-    history.replaceState(null, '', next.size ? `${pathname}?${next}` : pathname);
+    // `etape` : le fil ouvert a sa propre étape dans l'historique.
+    const state = { etape: next.has('fil') && (push || !!history.state?.etape) };
+    history[push ? 'pushState' : 'replaceState'](state, '', next.size ? `${pathname}?${next}` : pathname);
+  };
+
+  /** En onglets, un fil couvre tout l'écran : il s'ouvre comme une page, et le retour du navigateur le ferme. */
+  const showThread = (fil: string | null) => {
+    if (!wide && thread && !fil && history.state?.etape) return history.back();
+    // Fermer un fil ouvert par un lien laisse sur le chat.
+    setParams({ fil, message: null, ...(!wide && { vue: 'chat' }) }, !wide && !!fil && !thread);
   };
 
   const ask = async (text: string) => {
@@ -108,13 +117,14 @@ function Problem({ id }: { id: string }) {
     markRead(qc, id);
   }, [chatVisible, unread, qc, id]);
 
-  // Un fil à l'écran lit ses notifications, y compris celles qui arrivent pendant qu'il est ouvert.
+  // La page à l'écran lit « vous a confié ce problème » ; un fil à l'écran lit les siennes. Y compris celles qui arrivent entre-temps.
   const { data: notes } = useNotifications();
   const { mutate: readNotes } = useMarkNotifications();
-  const threadNotes = chatVisible && thread ? notes?.filter((n) => n.threadId === thread && !n.readAt).map((n) => n.id).join() : '';
+  const onScreen = (n: Notification) => (n.kind === 'assigned' ? n.problemId === id : chatVisible && !!thread && n.threadId === thread);
+  const seen = loaded && tabVisible ? notes?.filter((n) => !n.readAt && onScreen(n)).map((n) => n.id).join() : '';
   useEffect(() => {
-    if (threadNotes) readNotes({ ids: threadNotes.split(',') });
-  }, [threadNotes, readNotes]);
+    if (seen) readNotes({ ids: seen.split(',') });
+  }, [seen, readNotes]);
 
   const leaving = useArchiving(id);
   const missing = error instanceof ApiError && error.status === 404;
@@ -158,8 +168,7 @@ function Problem({ id }: { id: string }) {
           <Chat
             problemId={id}
             threadId={thread}
-            // En onglets, fermer un fil ouvert par un lien laisse sur le chat.
-            onThread={(fil) => setParams({ fil, message: null, ...(!wide && { vue: 'chat' }) })}
+            onThread={showThread}
             layout={wide && view === 'chat' ? 'full' : 'panel'}
             focusMessageId={focusMessage}
           />
@@ -172,7 +181,7 @@ function Problem({ id }: { id: string }) {
 function SaveNote({ state, onRetry }: { state: SaveState | null; onRetry: () => void }) {
   if (state === 'failed')
     return (
-      <button type="button" onClick={onRetry} className="h-7 shrink-0 rounded-md px-1.5 text-[13px] text-red hover:bg-red-wash">
+      <button type="button" onClick={onRetry} className="h-7 shrink-0 rounded-md px-1.5 text-[13px] text-red hover:bg-red-wash pointer-coarse:h-10">
         Non enregistré, réessayer
       </button>
     );
@@ -194,7 +203,7 @@ function ViewSwitch({ view, tabs, dot, onChange }: { view: View; tabs?: boolean;
             onClick={() => onChange(v.id)}
             className={cn(
               'relative inline-flex items-center justify-center gap-1.5 font-[550] transition-colors duration-150',
-              tabs ? 'flex-1 text-sm' : 'h-6 rounded px-2 text-[13px]',
+              tabs ? 'flex-1 text-sm' : 'h-6 rounded px-2 text-[13px] pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2',
               on ? 'text-ink' : 'text-soft hover:text-ink',
               on && !tabs && 'bg-paper shadow-[0_0_0_1px_var(--color-line-strong)]',
               on && tabs && 'after:absolute after:inset-x-4 after:-bottom-px after:h-0.5 after:bg-ink',
@@ -322,7 +331,7 @@ function Panes({ view, wide, page, chat }: { view: View; wide: boolean; page: Re
             onFocus={() => setWidth(fit(width))}
             onKeyDown={onKeyDown}
             onDoubleClick={() => commit(DEFAULT)}
-            className="absolute inset-y-0 -left-1 z-30 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:transition-colors after:duration-150 hover:after:bg-line-strong focus-visible:after:bg-blue active:after:bg-blue"
+            className="absolute inset-y-0 -left-1 z-30 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:transition-colors after:duration-150 hover:after:bg-line-strong focus-visible:after:bg-blue active:after:bg-blue pointer-coarse:before:absolute pointer-coarse:before:inset-y-0 pointer-coarse:before:-inset-x-2"
           />
         )}
         {chat}

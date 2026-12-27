@@ -8,9 +8,6 @@ import { useRetryMessage, useStopMessage } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import type { ActorKind } from '@/lib/types';
 
-/** Au doigt, une pastille de 32 px répond sur 40 : la zone déborde de 4 px, soit la moitié de l'écart entre deux pastilles. */
-export const TOUCH = 'relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1';
-
 /** Trois points qui respirent, à la fin d'une phrase d'attente. */
 export const Dots = () => (
   <span aria-hidden className="ml-1 inline-flex items-center gap-[3px]">

@@ -73,7 +73,7 @@ function BlockList({ items, query, command, ref }: ListProps) {
           // Le curseur reste dans le texte : c'est là que le bloc s'insère.
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => command(b)}
-          className={cn('flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm', i === index && 'bg-hover')}
+          className={cn('flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm pointer-coarse:h-10', i === index && 'bg-hover')}
         >
           <b.icon size={16} weight="bold" className="shrink-0 text-soft" />
           {b.label}

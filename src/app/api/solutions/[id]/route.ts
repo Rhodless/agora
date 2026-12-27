@@ -2,12 +2,13 @@ import type { z } from 'zod';
 import { run, tx } from '@/lib/server/db';
 import { HttpError, route } from '@/lib/server/http';
 import { emitMessage, getDebate, touchProblem } from '@/lib/server/store';
-import { reorderSolutions, requireSolution, solutionPatch, syncDecision } from '../../problems/shared';
+import { refuseStale, reorderSolutions, requireSolution, solutionPatch, syncDecision } from '../../problems/shared';
 
 type P = { id: string };
 
 export const PATCH = route<P, z.infer<typeof solutionPatch>>({ body: solutionPatch }, ({ params: { id }, body }) => {
   const before = requireSolution(id);
+  refuseStale(before, body);
   const { position, ...fields } = body;
   const next = { ...before, ...fields };
   tx(() => {

@@ -1,5 +1,5 @@
 /** Une unité pour une unité : les positions trouvées dans le texte plié valent dans le texte d'origine. */
-export const fold = (s: string) =>
+const fold = (s: string) =>
   s
     .split('')
     .map((c) => (c === '’' ? "'" : (c.normalize('NFD')[0].toLowerCase()[0] ?? c)))

@@ -10,6 +10,9 @@ export const Spinner = ({ size = 14, className }: { size?: number; className?: s
   <CircleNotchIcon size={size} weight="bold" className={cn('animate-spin', className)} aria-hidden />
 );
 
+/** Au doigt, la zone de toucher atteint 40 px autour du contrôle, sans changer son dessin ni la mise en page. */
+export const HIT = 'relative pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0px,50%-20px)]';
+
 const VARIANTS = {
   primary: 'bg-blue text-white hover:bg-blue-hover active:bg-blue-hover',
   secondary: 'bg-paper text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-hover active:bg-active',
@@ -27,7 +30,8 @@ export function Button({ variant = 'secondary', size = 'md', loading, disabled, 
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        'relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-[550] whitespace-nowrap transition-colors duration-100 select-none',
+        HIT,
+        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-[550] whitespace-nowrap transition-colors duration-100 select-none',
         { sm: 'h-7 px-2.5 text-[13px]', md: 'h-8 px-3 text-sm', lg: 'h-10 px-4 text-[15px]' }[size],
         VARIANTS[variant],
         disabled && !loading && 'bg-hover text-faint shadow-none hover:bg-hover',
@@ -35,7 +39,7 @@ export function Button({ variant = 'secondary', size = 'md', loading, disabled, 
       )}
       {...p}
     >
-      <span className={cn('inline-flex items-center gap-1.5', loading && 'invisible')}>{children}</span>
+      <span className={cn('inline-flex items-center gap-1.5', loading && 'opacity-0')}>{children}</span>
       {loading && <Spinner className="absolute" />}
     </button>
   );
@@ -53,6 +57,7 @@ export function IconButton({
         aria-pressed={active}
         style={{ width: size, height: size }}
         className={cn(
+          HIT,
           'inline-flex shrink-0 items-center justify-center rounded-md text-soft transition-colors duration-100 hover:bg-hover hover:text-ink active:bg-active disabled:text-line-strong disabled:hover:bg-transparent',
           active && 'bg-active text-ink hover:bg-active',
           className,
@@ -65,11 +70,12 @@ export function IconButton({
   );
 }
 
+// 16 px au doigt : en dessous, Safari zoome sur le champ.
 const FIELD =
-  'w-full rounded-md bg-paper text-ink placeholder:text-faint shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-shadow duration-100 focus:shadow-[inset_0_0_0_1px_var(--color-blue),0_0_0_3px_#d3e6f9] disabled:bg-wash disabled:text-faint aria-invalid:shadow-[inset_0_0_0_1px_var(--color-red)]';
+  'w-full rounded-md bg-paper text-ink pointer-coarse:text-base placeholder:text-faint shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-shadow duration-100 focus:shadow-[inset_0_0_0_1px_var(--color-blue),0_0_0_3px_#d3e6f9] disabled:bg-wash disabled:text-faint aria-invalid:shadow-[inset_0_0_0_1px_var(--color-red)]';
 
 export const Input = ({ className, big, ...p }: ComponentProps<'input'> & { big?: boolean }) => (
-  <input className={cn(FIELD, big ? 'h-10 px-3 text-[15px]' : 'h-8 px-2.5 text-sm', className)} {...p} />
+  <input className={cn(FIELD, big ? 'h-10 px-3 text-[15px]' : 'h-8 px-2.5 text-sm pointer-coarse:h-10', className)} {...p} />
 );
 
 /** Zone de texte qui grandit avec son contenu. */
@@ -97,7 +103,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 export const Switch = ({ label, ...p }: ComponentProps<typeof RSwitch.Root> & { label: string }) => (
   <RSwitch.Root
     aria-label={label}
-    className="relative h-[18px] w-[30px] shrink-0 rounded-full bg-line-strong transition-colors duration-150 disabled:bg-hover data-[state=checked]:bg-blue"
+    className={cn(HIT, 'h-[18px] w-[30px] shrink-0 rounded-full bg-line-strong transition-colors duration-150 disabled:bg-hover data-[state=checked]:bg-blue')}
     {...p}
   >
     <RSwitch.Thumb className="block size-[14px] translate-x-[2px] rounded-full bg-white shadow-sm transition-transform duration-150 ease-out data-[state=checked]:translate-x-[14px]" />
