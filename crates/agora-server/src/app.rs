@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use agora_agents::Engine;
 use agora_store::{Error, Result, Store};
-use agora_types::{NewQuestion, Question};
+use agora_types::{NewAgent, NewQuestion, ProviderState, Question};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::{MatchedPath, Request, State};
@@ -40,6 +40,28 @@ pub struct App {
 }
 
 impl App {
+    /// Looks for the plans signed in on this machine. The first time, each one that answers takes part, so that whoever
+    /// just installed Agora can ask at once.
+    pub async fn prepare(&self) -> Result<()> {
+        self.engine.detect().await?;
+        self.add_first_agents().await
+    }
+
+    async fn add_first_agents(&self) -> Result<()> {
+        // The removed ones are listed too: nobody finds back what they took away.
+        if !self.store.agents().await?.is_empty() {
+            return Ok(());
+        }
+        for provider in self.engine.providers().await? {
+            if matches!(provider.state, ProviderState::Ok | ProviderState::Limited) {
+                // "Claude Code" is the tool, Claude is who speaks.
+                let name = provider.label.split(' ').next().unwrap_or_default().to_owned();
+                self.store.create_agent(NewAgent { name, provider_id: provider.id, model: None, effort: None }).await?;
+            }
+        }
+        Ok(())
+    }
+
     /// Creates a question and starts its debate, or leaves nothing behind.
     pub async fn ask(&self, new: NewQuestion) -> Result<Question> {
         let id = self.store.create_question(&new.title, &new.context).await?.summary.id;
@@ -61,7 +83,7 @@ impl App {
     }
 }
 
-pub fn router(app: App) -> Router {
+fn router(app: App) -> Router {
     let api = Router::new()
         .merge(routes::questions::routes())
         .merge(routes::models::routes())
@@ -148,4 +170,47 @@ async fn end_streams(State(stopping): State<watch::Receiver<bool>>, req: Request
 async fn stopped(mut stopping: watch::Receiver<bool>) {
     // An error means that the server is gone, which is the same news.
     let _ = stopping.wait_for(|stop| *stop).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use agora_agents::Secrets;
+    use agora_store::{ProviderRow, ProviderStatus};
+    use agora_types::{Access, Vendor};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn the_plans_that_answer_take_part_the_first_time_only() {
+        let store = Store::memory().unwrap();
+        let engine = Engine::new(store.clone(), Secrets::ephemeral(), true);
+        for (id, label, state) in [
+            ("claude-code", "Claude Code", ProviderState::Ok),
+            ("gemini-cli", "Gemini CLI", ProviderState::Limited),
+            ("grok", "Grok", ProviderState::SignedOut),
+        ] {
+            let row = ProviderRow {
+                id: id.into(),
+                vendor: Vendor::Anthropic,
+                access: Access::Subscription,
+                label: label.into(),
+                base_url: None,
+                key: None,
+                key_hint: None,
+                status: None,
+            };
+            store.put_provider(row).await.unwrap();
+            store.save_status(id, ProviderStatus::new(state, None)).await.unwrap();
+        }
+        let app = App { store: store.clone(), engine, allow_open: false };
+        app.add_first_agents().await.unwrap();
+        let agents = store.agents().await.unwrap();
+        assert_eq!(agents.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>(), ["Claude", "Gemini"]);
+
+        for agent in &agents {
+            store.delete_agent(&agent.id).await.unwrap();
+        }
+        app.add_first_agents().await.unwrap();
+        assert!(store.agents().await.unwrap().iter().all(|agent| agent.deleted), "what was removed stays removed");
+    }
 }

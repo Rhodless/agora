@@ -130,16 +130,17 @@ async fn start(cli: &Cli) -> anyhow::Result<()> {
     println!("\n  Your data stays in {}\n  Press Ctrl+C to stop.\n", dir.display());
 
     let engine = Engine::new(store.clone(), secrets, cli.no_web);
-    let detecting = engine.clone();
+    let app = App { store, engine, allow_open: cli.allow_open };
+    let preparing = app.clone();
     tokio::spawn(async move {
-        if let Err(e) = detecting.detect().await {
+        if let Err(e) = preparing.prepare().await {
             tracing::warn!(error = ?e, "could not look for command line tools");
         }
     });
     if cli.open {
         open_browser(&url);
     }
-    serve(App { store, engine, allow_open: cli.allow_open }, listener, stop_signal()?).await
+    serve(app, listener, stop_signal()?).await
 }
 
 /// On the standard output, so that it goes to a file or to another command.

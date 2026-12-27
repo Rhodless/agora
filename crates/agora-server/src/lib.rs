@@ -9,5 +9,5 @@ mod mcp;
 mod routes;
 mod web;
 
-pub use app::{App, router, serve};
+pub use app::{App, serve};
 pub use error::english;
