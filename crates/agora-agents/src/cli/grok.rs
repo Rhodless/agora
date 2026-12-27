@@ -5,7 +5,7 @@ use agora_types::{Model, Note, ProviderState};
 use serde_json::Value;
 
 use super::sandbox::Access;
-use super::{Call, Host, Step, Tool, all_efforts, both, claude, option, owned, rank, text};
+use super::{Call, Host, Step, Tool, both, claude, option, owned, rank, text};
 use crate::backend::status_after;
 use crate::{AgentError, Ask};
 
@@ -77,12 +77,7 @@ fn read_status(list: &str, details: &Value) -> ProviderStatus {
     } else {
         ProviderStatus::new(ProviderState::Ok, None)
     };
-    ProviderStatus {
-        efforts: all_efforts(&models),
-        models,
-        default_model: entries().find(|entry| entry.ends_with("(default)")).map(id),
-        ..state
-    }
+    ProviderStatus { models, default_model: entries().find(|entry| entry.ends_with("(default)")).map(id), ..state }
 }
 
 fn read_model(id: String, details: &Value) -> Model {
@@ -127,6 +122,5 @@ mod tests {
         assert_eq!(status.state, ProviderState::Ok);
         let models: Vec<_> = status.models.iter().map(|m| (m.name.as_str(), m.default_effort.as_deref())).collect();
         assert_eq!(models, [("Grok 4.6", Some("high")), ("grok-4.5", None)]);
-        assert_eq!(status.efforts, ["low", "medium", "high", "xhigh"]);
     }
 }

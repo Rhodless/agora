@@ -363,7 +363,6 @@ pub(crate) mod tests {
             model: None,
             effort: None,
             enabled: true,
-            position: 0,
             available: true,
             unavailable: None,
             deleted: false,

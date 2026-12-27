@@ -92,7 +92,7 @@ impl Stage {
         let engine = Engine::with_backends(store.clone(), Secrets::ephemeral(), !web, Arc::new(backends));
         let mut ids = HashMap::new();
         for (name, vendor) in PLAYERS {
-            let input = NewProvider { vendor, label: None, key: Some("a-long-enough-key".into()), base_url: None };
+            let input = NewProvider { vendor, key: Some("a-long-enough-key".into()), base_url: None };
             let provider = engine.add_provider(input).await.unwrap();
             let agent = json!({ "name": name, "providerId": provider.id });
             ids.insert(name, store.create_agent(serde_json::from_value(agent).unwrap()).await.unwrap().id);
@@ -553,7 +553,6 @@ async fn a_provider_is_saved_only_if_it_answers() {
     let stage = Stage::new().await;
     let input = |vendor, key: &str, base_url: Option<&str>| NewProvider {
         vendor,
-        label: None,
         key: Some(key.to_owned()),
         base_url: base_url.map(str::to_owned),
     };
@@ -577,104 +576,58 @@ async fn a_provider_is_saved_only_if_it_answers() {
     assert!(!row.key.unwrap().contains("sk-"), "the key is sealed");
 
     *stage.cast.state.lock().unwrap() = ProviderState::SignedOut;
-    let patch = ProviderPatch { key: Some("sk-refused-key".into()), ..Default::default() };
-    assert_eq!(code(engine.patch_provider("openai-2", patch).await), "agent_signed_out");
+    let patch = |key: &str| ProviderPatch { key: key.into() };
+    assert_eq!(code(engine.patch_provider("openai-2", patch("sk-refused-key")).await), "agent_signed_out");
     let kept = stage.store.provider("openai-2").await.unwrap().unwrap();
     assert_eq!(kept.key_hint.as_deref(), Some("6789"), "a refused key does not replace the good one");
-}
 
-/// A custom server at `address`, with a key.
-async fn server(stage: &Stage, address: &str) -> String {
-    let input = NewProvider {
-        vendor: Vendor::Custom,
-        label: None,
-        key: Some("sk-first-0001".into()),
-        base_url: Some(address.to_owned()),
-    };
-    stage.engine.add_provider(input).await.unwrap().id
-}
-
-fn new_address(address: &str) -> ProviderPatch {
-    ProviderPatch { base_url: Some(address.to_owned()), ..Default::default() }
-}
-
-fn new_key(key: &str) -> ProviderPatch {
-    ProviderPatch { key: Some(key.to_owned()), ..Default::default() }
-}
-
-#[tokio::test]
-async fn a_key_only_goes_to_the_address_it_was_given_for() {
-    let stage = Stage::new().await;
-    let id = server(&stage, "http://one/v1").await;
-    let engine = &stage.engine;
-    let same = engine.patch_provider(&id, new_address("http://one/v1/")).await.unwrap();
-    assert_eq!(same.key_hint.as_deref(), Some("0001"), "the address did not change");
-
-    let moved = engine.patch_provider(&id, new_address("http://two/v1")).await.unwrap();
-    assert_eq!((moved.base_url.as_deref(), moved.key_hint), (Some("http://two/v1"), None));
-    let checks = std::mem::take(&mut *stage.cast.checks.lock().unwrap());
-    assert_eq!(checks.last().unwrap(), &(Some("http://two/v1".to_owned()), None));
-
-    let both = ProviderPatch { key: Some("sk-second-0002".into()), ..new_address("http://three/v1") };
-    assert_eq!(engine.patch_provider(&id, both).await.unwrap().key_hint.as_deref(), Some("0002"));
-
+    *stage.cast.state.lock().unwrap() = ProviderState::Ok;
+    let changed = engine.patch_provider("openai-2", patch("sk-0123450002")).await.unwrap();
+    assert_eq!(changed.key_hint.as_deref(), Some("0002"));
+    assert_eq!(code(engine.patch_provider("openai-2", patch(" ")).await), "key_required");
     for address in ["http://ada:secret@one/v1", "http://ada@one/v1", "http://:secret@one/v1"] {
-        let refused = engine.patch_provider(&id, new_address(address)).await.unwrap_err();
-        assert_eq!(refused.note.code, "base_url_has_password", "everyone can read the address");
+        let refused = engine.add_provider(input(Vendor::Custom, "", Some(address))).await;
+        assert_eq!(code(refused), "base_url_has_password", "everyone can read the address");
     }
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_slow_check_does_not_undo_what_was_changed_meanwhile() {
+async fn a_slow_check_does_not_undo_what_was_done_meanwhile() {
     let stage = Stage::new().await;
-    let id = server(&stage, "http://slow/v1").await;
     let engine = &stage.engine;
+    let (vendor, base_url) = (Vendor::Custom, Some("http://slow/v1".into()));
+    let id = engine.add_provider(NewProvider { vendor, key: None, base_url }).await.unwrap().id;
+    let new_key = |key: &str| engine.patch_provider(&id, ProviderPatch { key: key.into() });
 
-    // Two changes at once: both stay, and a key stays with the address it was checked with.
-    let rename = ProviderPatch { label: Some("Basement".into()), ..Default::default() };
-    let later = async {
-        sleep(Duration::from_secs(1)).await;
-        engine.patch_provider(&id, rename).await.unwrap();
-        engine.patch_provider(&id, new_address("http://fast/v1")).await.unwrap();
-    };
-    let (patched, ()) = tokio::join!(engine.patch_provider(&id, new_key("sk-second-0002")), later);
-    let patched = patched.unwrap();
-    assert_eq!(patched.label, "Basement");
-    assert_eq!((patched.base_url.as_deref(), patched.key_hint.as_deref()), (Some("http://slow/v1"), Some("0002")));
-
-    // The old address is down. The new one was checked while it was being asked.
-    *stage.cast.state.lock().unwrap() = ProviderState::Unreachable;
-    let moved = async {
+    // The old key is refused. The new one was checked while that was being asked.
+    *stage.cast.state.lock().unwrap() = ProviderState::SignedOut;
+    let replaced = async {
         sleep(Duration::from_secs(1)).await;
         *stage.cast.state.lock().unwrap() = ProviderState::Ok;
-        engine.patch_provider(&id, new_address("http://fast/v1")).await.unwrap();
+        new_key("sk-second-0002").await.unwrap();
     };
-    let (refreshed, ()) = tokio::join!(engine.refresh(&id), moved);
-    assert_eq!(refreshed.unwrap().state, ProviderState::Ok);
+    let (_, ()) = tokio::join!(engine.refresh(&id), replaced);
+    assert_eq!(stage.store.provider(&id).await.unwrap().unwrap().status.unwrap().state, ProviderState::Ok);
 
     // Removed during the check: it does not come back.
-    engine.patch_provider(&id, new_address("http://slow/v1")).await.unwrap();
     let removed = async {
         sleep(Duration::from_secs(1)).await;
         stage.store.delete_provider(&id).await.unwrap();
     };
-    let (patched, ()) = tokio::join!(engine.patch_provider(&id, new_key("sk-third-0003")), removed);
+    let (patched, ()) = tokio::join!(new_key("sk-third-0003"), removed);
     assert_eq!(patched.unwrap_err().note.code, "provider_not_found");
     assert!(stage.store.provider(&id).await.unwrap().is_none());
 }
 
 #[tokio::test]
-async fn detection_lists_the_tools_and_keeps_their_labels() {
+async fn detection_lists_the_tools_once() {
     let stage = Stage::new().await;
     stage.engine.detect().await.unwrap();
-    let patch = ProviderPatch { label: Some("Work account".into()), ..Default::default() };
-    stage.engine.patch_provider("codex", patch).await.unwrap();
     stage.engine.detect().await.unwrap();
     let providers = stage.engine.providers().await.unwrap();
     let tools: Vec<_> = providers.iter().filter(|p| p.access == Access::Subscription).collect();
     let ids: Vec<_> = tools.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(ids, ["claude-code", "codex", "gemini-cli", "muse", "grok"]);
-    assert_eq!(tools[1].label, "Work account");
     assert!(tools.iter().all(|p| p.login_command.is_some() && p.checked_at.is_some()));
     assert_eq!(tools[4].state, ProviderState::Missing, "nobody plays Grok here");
 }

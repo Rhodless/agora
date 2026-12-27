@@ -377,7 +377,7 @@ mod tests {
         let agent = |id: &str, name: &str| {
             json!({
                 "id": id, "name": name, "providerId": "p", "vendor": "custom", "model": null, "effort": null,
-                "enabled": true, "position": 0, "available": true, "unavailable": null, "deleted": false,
+                "enabled": true, "available": true, "unavailable": null, "deleted": false,
             })
         };
         let agents = json!([agent("a", text), agent("b", "Codex")]);

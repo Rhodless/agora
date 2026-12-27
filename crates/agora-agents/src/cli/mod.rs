@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use agora_store::ProviderStatus;
-use agora_types::{Millis, Model, Note, Vendor};
+use agora_types::{Millis, Note, Vendor};
 use async_trait::async_trait;
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -385,12 +385,8 @@ fn date(value: &Value) -> Option<Millis> {
     Some(date.unix_timestamp() * 1000)
 }
 
-/// The levels to offer for a model typed by hand: those of the model that has the most.
-fn all_efforts(models: &[Model]) -> Vec<String> {
-    models.iter().map(|model| &model.efforts).max_by_key(|efforts| efforts.len()).cloned().unwrap_or_default()
-}
-
-fn rank(effort: &str) -> usize {
+/// Sorts reasoning levels, weakest first.
+pub(crate) fn rank(effort: &str) -> usize {
     LEVELS.iter().position(|level| *level == effort).unwrap_or(LEVELS.len())
 }
 

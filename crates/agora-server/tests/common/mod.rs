@@ -156,12 +156,8 @@ impl Person {
 
     /// Connects the model server and adds one participant for each of these models. Returns them in that order.
     pub async fn hire<const N: usize>(&self, models: &Models, names: [&str; N]) -> [Agent; N] {
-        let provider: Provider = self
-            .post(
-                "/providers",
-                json!({ "vendor": "custom", "label": "Local", "key": "sk-local-test", "baseUrl": models.url }),
-            )
-            .await;
+        let provider: Provider =
+            self.post("/providers", json!({ "vendor": "custom", "key": "sk-local-test", "baseUrl": models.url })).await;
         assert_eq!(provider.state, ProviderState::Ok, "{:?}", provider.detail);
         let mut agents = Vec::new();
         for name in names {

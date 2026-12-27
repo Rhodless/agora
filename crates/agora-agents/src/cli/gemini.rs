@@ -5,7 +5,7 @@ use agora_types::{Limit, Model, Note, ProviderState};
 use serde_json::{Value, json};
 
 use super::sandbox::{Access, KEYCHAIN};
-use super::{Call, Host, LEVELS, Speech, Step, Tool, all_efforts, both, date, option, owned, rank, text};
+use super::{Call, Host, LEVELS, Speech, Step, Tool, both, date, option, owned, rank, text};
 use crate::backend::status_after;
 use crate::{AgentError, Ask};
 
@@ -151,13 +151,7 @@ fn read_status(models: Vec<Model>, usage: &Value) -> ProviderStatus {
     } else {
         ProviderStatus::new(ProviderState::Ok, None)
     };
-    ProviderStatus {
-        limits,
-        efforts: all_efforts(&models),
-        default_model: models.first().map(|model| model.id.clone()),
-        models,
-        ..state
-    }
+    ProviderStatus { limits, default_model: models.first().map(|model| model.id.clone()), models, ..state }
 }
 
 fn read_limit(bucket: &Value) -> Option<Limit> {

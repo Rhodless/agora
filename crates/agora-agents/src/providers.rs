@@ -39,16 +39,13 @@ impl Engine {
 
     /// Checks the key by asking for the models before saving anything.
     pub async fn add_provider(&self, input: NewProvider) -> Result<Provider> {
-        let NewProvider { vendor, label, key, base_url } = input;
-        let key = filled(key);
-        if key.is_none() && vendor != Vendor::Custom {
-            return Err(Error::invalid("key_required"));
-        }
+        let NewProvider { vendor, key, base_url } = input;
+        let key = given(vendor, key)?;
         let mut row = ProviderRow {
             id: String::new(),
             vendor,
             access: Access::ApiKey,
-            label: filled(label).unwrap_or_else(|| vendor_name(vendor).to_owned()),
+            label: vendor_name(vendor).to_owned(),
             base_url: address(vendor, base_url)?,
             key: None,
             key_hint: None,
@@ -68,44 +65,20 @@ impl Engine {
         self.provider(&id).await
     }
 
+    /// Another key for the same address, checked before it takes the place of the old one.
     pub async fn patch_provider(&self, id: &str, patch: ProviderPatch) -> Result<Provider> {
         let mut row = self.row(id).await?;
-        let ProviderPatch { label, key, base_url } = patch;
-        let moved = key.is_some() || base_url.is_some();
-        if moved && row.access == Access::Subscription {
+        if row.access == Access::Subscription {
             return Err(Error::invalid("provider_has_no_key"));
         }
-        if base_url.is_some() {
-            let address = address(row.vendor, base_url)?;
-            // The key was given for the old address: another server would receive it in clear.
-            if address != row.base_url {
-                self.set_key(&mut row, None);
-            }
-            row.base_url = address;
-        }
-        if let Some(key) = key {
-            let key = filled(Some(key));
-            if key.is_none() && row.vendor != Vendor::Custom {
-                return Err(Error::invalid("key_required"));
-            }
-            self.set_key(&mut row, key);
-        }
-        let status = if moved { Some(self.checked(&row).await?) } else { None };
+        let key = given(row.vendor, Some(patch.key))?;
+        self.set_key(&mut row, key);
+        let status = self.checked(&row).await?;
 
-        // Read again: during the check, someone may have renamed the provider or removed it.
         let _alone = self.saving.lock().await;
-        let mut saved = self.row(id).await?;
-        if let Some(label) = filled(label) {
-            saved.label = label;
-        }
-        if moved {
-            // Together, as they were checked: a key only goes to the address it was given for.
-            saved = ProviderRow { label: saved.label, ..row };
-        }
-        self.store.put_provider(saved).await?;
-        if let Some(status) = status {
-            self.store.save_status(id, status).await?;
-        }
+        self.row(id).await?; // Removed during the check, it does not come back.
+        self.store.put_provider(row).await?;
+        self.store.save_status(id, status).await?;
         self.provider(id).await
     }
 
@@ -123,8 +96,8 @@ impl Engine {
         }
         let _alone = self.saving.lock().await;
         let now = self.row(provider_id).await?;
-        // Whoever changed the key or the address meanwhile had the new ones checked.
-        if (&now.key, &now.base_url) == (&row.key, &row.base_url) {
+        // Whoever changed the key meanwhile had the new one checked.
+        if now.key == row.key {
             self.store.save_status(provider_id, status).await?;
         }
         self.provider(provider_id).await
@@ -224,11 +197,16 @@ fn provider(row: ProviderRow) -> Provider {
         limits: status.limits,
         models: status.models,
         default_model: status.default_model,
-        efforts: status.efforts,
         install_command: tool.map(|tool| tool.install.to_owned()),
         login_command: tool.map(|tool| tool.login.to_owned()),
         checked_at,
     }
+}
+
+/// Only a server of one's own may need no key.
+fn given(vendor: Vendor, key: Option<String>) -> Result<Option<String>> {
+    let key = filled(key);
+    if key.is_none() && vendor != Vendor::Custom { Err(Error::invalid("key_required")) } else { Ok(key) }
 }
 
 fn filled(value: Option<String>) -> Option<String> {

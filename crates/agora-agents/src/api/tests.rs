@@ -98,9 +98,8 @@ async fn anthropic_lists_its_models() {
     assert_eq!(status.default_model.as_deref(), Some("claude-opus-5-6"));
     let [opus, older, haiku] = &status.models[..] else { panic!("three models") };
     assert_eq!((opus.legacy, older.legacy, haiku.legacy), (false, true, false));
-    assert_eq!(opus.default_effort.as_deref(), Some("medium"));
     assert_eq!(older.efforts, ["low", "medium", "high", "max"]);
-    assert_eq!((haiku.efforts.len(), &haiku.default_effort), (0, &None));
+    assert!(haiku.efforts.is_empty());
 }
 
 #[tokio::test]
@@ -186,7 +185,6 @@ async fn openai_lists_and_answers() {
     let status = backend(Vendor::Openai).status(&target(&server)).await;
     assert_eq!(ids(&status), ["gpt-6.3-astra", "gpt-5.4-2026-03-05"]);
     assert!(!status.models[0].legacy && status.models[1].legacy);
-    assert_eq!(status.models[0].efforts, ["low", "medium", "high", "xhigh", "max"]);
 
     // Without a model, the provider's default answers.
     let answer = ask(Vendor::Openai, &target(&server), &question(None, Some("max"))).await;
@@ -240,7 +238,7 @@ async fn google_lists_and_answers() {
     let status = backend(Vendor::Google).status(&target(&server)).await;
     assert_eq!(ids(&status), ["gemini-2.5-pro", "gemini-helium"]);
     assert_eq!(status.default_model.as_deref(), Some("gemini-helium"));
-    assert!(status.models[0].efforts.is_empty() && status.models[0].legacy);
+    assert!(status.models[0].legacy);
 
     let answer = ask(Vendor::Google, &target(&server), &question(Some("gemini-helium"), Some("xhigh"))).await;
     assert_eq!(answer.unwrap(), "It is 4.\n\n- [Sums](<https://sums.org/>)");
@@ -290,8 +288,8 @@ async fn each_compatible_vendor_lists_models_its_own_way() {
                 { "id": "mistral-classifier", "capabilities": { "completion_chat": false } },
             ] }),
             vec!["mistral-large-4-0"],
-            vec!["low", "medium", "high"],
-            Some("high"),
+            vec![],
+            None,
         ),
         (
             Vendor::Openrouter,
@@ -309,8 +307,8 @@ async fn each_compatible_vendor_lists_models_its_own_way() {
             "/v1/models",
             json!({ "data": [{ "id": "muse-spark-1.2" }, { "id": "muse-video-2.0" }] }),
             vec!["muse-spark-1.2"],
-            vec!["minimal", "low", "medium", "high", "xhigh"],
-            Some("high"),
+            vec![],
+            None,
         ),
         (
             Vendor::Custom,

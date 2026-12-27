@@ -5,7 +5,7 @@ use agora_types::{Limit, Model, Note, ProviderState};
 use serde_json::{Value, json};
 
 use super::sandbox::Access;
-use super::{Call, Host, Speech, Step, Tool, all_efforts, both, explain, option, owned, text};
+use super::{Call, Host, Speech, Step, Tool, both, explain, option, owned, text};
 use crate::backend::status_after;
 use crate::{AgentError, Ask};
 
@@ -130,7 +130,6 @@ fn read_status(catalog: &Value, account: &Value, usage: &Value) -> ProviderStatu
             .iter()
             .filter_map(|name| read_limit(&usage["result"]["rateLimits"][name]))
             .collect(),
-        efforts: all_efforts(&models),
         models,
         default_model: listed().find(|model| model["isDefault"] == true).map(|model| text(&model["id"])),
         ..read_state(&account["account"], usage)
@@ -218,7 +217,6 @@ mod tests {
                 ("gpt-5.6-sol", Some("medium"), true),
             ]
         );
-        assert_eq!(status.efforts, ["low", "medium", "high", "xhigh", "max", "ultra"]);
         assert_eq!(status.limits[0].resets_at, Some(1_798_390_358_000));
     }
 

@@ -22,7 +22,7 @@ export type Agent = { id: string, name: string, providerId: string, vendor: Vend
 /**
  * `null`: the provider's default.
  */
-model: string | null, effort: string | null, enabled: boolean, position: number, 
+model: string | null, effort: string | null, enabled: boolean, 
 /**
  * Enabled, and its provider answers.
  */
@@ -32,7 +32,7 @@ available: boolean, unavailable: Note | null,
  */
 deleted: boolean, };
 
-export type AgentPatch = { name?: string, providerId?: string, model?: string | null, effort?: string | null, enabled?: boolean, position?: number, };
+export type AgentPatch = { name?: string, model?: string | null, effort?: string | null, enabled?: boolean, };
 
 /**
  * Where the models ended up.
@@ -158,7 +158,7 @@ export type Model = { id: string, name: string,
  */
 description: string, 
 /**
- * Reasoning levels this model accepts, weakest first. Empty: it has none.
+ * Reasoning levels, weakest first, as the tool or the API lists them. Empty: it lists none, and the model uses its own.
  */
 efforts: Array<string>, defaultEffort: string | null, 
 /**
@@ -173,7 +173,7 @@ export type Move = "first" | "attack" | "last_word" | "answer";
 
 export type NewAgent = { name: string, providerId: string, model: string | null, effort: string | null, };
 
-export type NewProvider = { vendor: Vendor, label: string | null, key: string | null, baseUrl: string | null, };
+export type NewProvider = { vendor: Vendor, key: string | null, baseUrl: string | null, };
 
 /**
  * Creates a question and starts its first debate.
@@ -228,15 +228,15 @@ plan: string | null, limits: Array<Limit>, models: Array<Model>,
  */
 defaultModel: string | null, 
 /**
- * Reasoning levels known for this provider, for a model id typed by hand.
- */
-efforts: Array<string>, 
-/**
  * Commands to paste in a terminal, for tools that are not installed or signed out.
  */
 installCommand: string | null, loginCommand: string | null, checkedAt: number | null, };
 
-export type ProviderPatch = { label?: string, key?: string, baseUrl?: string, };
+export type ProviderPatch = { 
+/**
+ * Empty for a server that needs none.
+ */
+key: string, };
 
 /**
  * `ok`: ready. `limited`: out of quota. `signed_out`: the tool or the key is refused. `missing`: not installed.

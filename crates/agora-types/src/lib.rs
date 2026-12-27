@@ -202,7 +202,7 @@ pub struct Model {
     pub name: String,
     /// As given by the vendor, never translated.
     pub description: String,
-    /// Reasoning levels this model accepts, weakest first. Empty: it has none.
+    /// Reasoning levels, weakest first, as the tool or the API lists them. Empty: it lists none, and the model uses its own.
     pub efforts: Vec<String>,
     pub default_effort: Option<String>,
     /// An older version, listed apart.
@@ -241,8 +241,6 @@ pub struct Provider {
     pub models: Vec<Model>,
     /// Model used when an agent does not pick one.
     pub default_model: Option<String>,
-    /// Reasoning levels known for this provider, for a model id typed by hand.
-    pub efforts: Vec<String>,
     /// Commands to paste in a terminal, for tools that are not installed or signed out.
     pub install_command: Option<String>,
     pub login_command: Option<String>,
@@ -254,21 +252,17 @@ pub struct Provider {
 #[serde(rename_all = "camelCase")]
 pub struct NewProvider {
     pub vendor: Vendor,
-    #[serde(default)]
-    pub label: Option<String>,
     pub key: Option<String>,
     #[serde(default)]
     pub base_url: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase", default)]
-#[ts(optional_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct ProviderPatch {
-    pub label: Option<String>,
-    pub key: Option<String>,
-    pub base_url: Option<String>,
+    /// Empty for a server that needs none.
+    pub key: String,
 }
 
 /// A participant: a model, and how hard it thinks.
@@ -284,7 +278,6 @@ pub struct Agent {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub enabled: bool,
-    pub position: u32,
     /// Enabled, and its provider answers.
     pub available: bool,
     pub unavailable: Option<Note>,
@@ -310,7 +303,6 @@ pub struct NewAgent {
 #[ts(optional_fields)]
 pub struct AgentPatch {
     pub name: Option<String>,
-    pub provider_id: Option<String>,
     #[serde(deserialize_with = "present")]
     #[ts(optional = nullable, as = "Option<String>")]
     pub model: Option<Option<String>>,
@@ -318,7 +310,6 @@ pub struct AgentPatch {
     #[ts(optional = nullable, as = "Option<String>")]
     pub effort: Option<Option<String>>,
     pub enabled: Option<bool>,
-    pub position: Option<u32>,
 }
 
 /* ---------- Questions ---------- */

@@ -85,7 +85,6 @@ impl Tool for Muse {
         Ok(ProviderStatus {
             default_model: ids.first().cloned(),
             models: ids.into_iter().map(|id| read_model(id, &efforts)).collect(),
-            efforts,
             ..ProviderStatus::new(ProviderState::Ok, None)
         })
     }

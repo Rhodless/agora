@@ -6,11 +6,9 @@ use serde_json::{Value, json};
 use super::{
     Question, chats, failed,
     http::{Endpoint, status_of},
-    levels,
     stream::{self, Answer},
-    strings,
 };
-use crate::{AgentError, TextSink};
+use crate::{AgentError, TextSink, cli};
 
 pub(super) async fn models(api: &Endpoint) -> Result<Vec<Model>, AgentError> {
     let (path, field): (&[&str], _) = match api.vendor {
@@ -42,7 +40,7 @@ fn can_chat(m: &Value, id: &str) -> bool {
 }
 
 fn model(vendor: Vendor, m: &Value, id: &str) -> Model {
-    let (efforts, default_effort) = efforts(vendor, m, id);
+    let (efforts, default_effort) = efforts(vendor, m);
     Model {
         id: id.to_owned(),
         name: m["name"].as_str().unwrap_or(id).to_owned(),
@@ -53,30 +51,17 @@ fn model(vendor: Vendor, m: &Value, id: &str) -> Model {
     }
 }
 
-fn efforts(vendor: Vendor, m: &Value, id: &str) -> (Vec<String>, Option<String>) {
-    let listed = |levels: &Value| -> Vec<String> {
-        levels.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
-    };
+/// The levels and the default one, for the APIs that list them.
+fn efforts(vendor: Vendor, m: &Value) -> (Vec<String>, Option<String>) {
     let (levels, default) = match vendor {
-        Vendor::Xai => {
-            let can = &m["capabilities"];
-            return (listed(&can["reasoning_effort"]), can["default_reasoning_effort"].as_str().map(str::to_owned));
-        }
-        Vendor::Openrouter => {
-            let reasoning = &m["reasoning"];
-            let mut levels = listed(&reasoning["supported_efforts"]);
-            levels.reverse(); // Strongest first in the API.
-            // `null` is not the same as absent: it means every level.
-            if reasoning.get("supported_efforts").is_some_and(Value::is_null) {
-                levels = strings(levels::known(vendor));
-            }
-            return (levels, reasoning["default_effort"].as_str().map(str::to_owned));
-        }
-        Vendor::Meta => levels::meta(id),
-        Vendor::Mistral if m["capabilities"]["reasoning"] == true => levels::mistral(id),
-        _ => (&[][..], None),
+        Vendor::Xai => (&m["capabilities"]["reasoning_effort"], &m["capabilities"]["default_reasoning_effort"]),
+        Vendor::Openrouter => (&m["reasoning"]["supported_efforts"], &m["reasoning"]["default_effort"]),
+        _ => return Default::default(),
     };
-    (strings(levels), default.map(str::to_owned))
+    let levels = levels.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned);
+    let mut levels: Vec<String> = levels.collect();
+    levels.sort_by_key(|level| cli::rank(level));
+    (levels, default.as_str().map(str::to_owned))
 }
 
 pub(super) async fn ask(api: &Endpoint, q: &Question<'_>, sink: TextSink) -> Result<String, AgentError> {

@@ -11,7 +11,7 @@ CREATE TABLE providers (
 ) STRICT;
 CREATE TABLE agents (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, provider_id TEXT NOT NULL, vendor TEXT NOT NULL, model TEXT, effort TEXT,
-  enabled INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL, created_at INTEGER NOT NULL, deleted_at INTEGER
+  enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, deleted_at INTEGER
 ) STRICT;
 
 -- AUTOINCREMENT: the address of an erased question never leads to another one. decision_from: Choice as JSON.

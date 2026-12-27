@@ -6,7 +6,7 @@ use agora_types::{Limit, Model, Note, ProviderState};
 use serde_json::{Value, json};
 
 use super::sandbox::{Access, KEYCHAIN};
-use super::{Call, Host, Speech, Step, Tool, all_efforts, date, option, owned, text};
+use super::{Call, Host, Speech, Step, Tool, date, option, owned, text};
 use crate::backend::status_after;
 use crate::{AgentError, Ask};
 
@@ -128,7 +128,6 @@ fn read_status(about: &Value, usage: &Value) -> ProviderStatus {
     ProviderStatus {
         plan: account["subscriptionType"].as_str().map(str::to_owned),
         limits,
-        efforts: all_efforts(&models),
         models,
         default_model,
         ..state
