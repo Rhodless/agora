@@ -10,6 +10,7 @@ import {
   addBelow,
   blocksAt,
   duplicate,
+  findSlash,
   type Kind,
   move,
   type PageSchema,
@@ -160,4 +161,14 @@ test('several blocks turn together', () => {
   assert.equal(turn('bullets'), 'ul[(aa) (bb)] cc');
   assert.equal(turn('code'), 'code[aa\nbb] cc');
   assert.equal(turn('quote'), '>[aa bb] cc');
+});
+
+test('"/" opens the menu at the start of a word, and anywhere in Japanese', () => {
+  const query = (text: string) => {
+    const $position = doc(text).resolve(1 + text.length);
+    const config = { char: '/', allowSpaces: true, allowToIncludeChar: false, allowedPrefixes: [' '] };
+    return findSlash({ ...config, startOfLine: false, $position })?.query;
+  };
+  assert.deepEqual(['/', 'Call /h1', '課題／みだし', '課題。/'].map(query), ['', 'h1', 'みだし', '']);
+  assert.deepEqual(['and/or', 'https:/', '12/', 'plain'].map(query), [undefined, undefined, undefined, undefined]);
 });

@@ -19,10 +19,11 @@ import { motion } from 'motion/react';
 import { Fragment, memo, type ReactNode, useState } from 'react';
 import { Skeleton } from '@/components/ui/display';
 import { cn } from '@/lib/cn';
-import { useDates, useLabels, useT } from '@/lib/i18n';
+import { useDates, useT } from '@/lib/i18n';
+import { type Labels, useLabels } from '@/lib/labels';
 import { Link } from '@/lib/router';
-import { PROBLEM_STATUSES, type ProblemStatus, type ProblemSummary } from '@/lib/types';
-import { type Edit, GLIDE, NewLine, Signal, titleOf, useSettled } from './parts';
+import type { ProblemSummary } from '@/lib/types';
+import { type Edit, NewLine, Signal, titleOf, useGlide } from './parts';
 import {
   IconPicker,
   Owner,
@@ -48,10 +49,10 @@ const COLUMNS: {
   short?: boolean;
 }[] = [
   { id: 'title', Icon: TextAaIcon, sort: 'title' },
-  { id: 'status', Icon: CircleHalfIcon, width: 142, sort: 'status' },
+  { id: 'status', Icon: CircleHalfIcon, width: 144, sort: 'status' },
   { id: 'priority', Icon: FlagIcon, width: 118, sort: 'priority' },
   { id: 'owner', Icon: UserIcon, width: 124 },
-  { id: 'tags', Icon: TagIcon, width: 140 },
+  { id: 'tags', Icon: TagIcon, width: 176 },
   { id: 'solutions', Icon: LightbulbIcon, width: 48, short: true },
   { id: 'messages', Icon: ChatCircleTextIcon, width: 48, short: true },
   { id: 'updated', Icon: ClockIcon, width: 126, sort: 'updated' },
@@ -167,14 +168,14 @@ const Cells = memo(function Cells({ p, onEdit }: { p: ProblemSummary; onEdit: Ed
       </td>
       <td className={CELL}>
         <StatusPicker value={p.status} onChange={(status) => onEdit(p.id, { status })}>
-          <ValueButton className={VALUE} aria-label={property('status', labels.status(p.status))}>
+          <ValueButton className={VALUE} aria-label={property('status', labels.status(p.status).name)}>
             <StatusPill value={p.status} />
           </ValueButton>
         </StatusPicker>
       </td>
       <td className={CELL}>
         <PriorityPicker value={p.priority} onChange={(priority) => onEdit(p.id, { priority })}>
-          <ValueButton className={VALUE} aria-label={property('priority', labels.priority(p.priority))}>
+          <ValueButton className={VALUE} aria-label={property('priority', labels.priority(p.priority).name)}>
             <PriorityPill value={p.priority} />
           </ValueButton>
         </PriorityPicker>
@@ -209,21 +210,23 @@ const Cells = memo(function Cells({ p, onEdit }: { p: ProblemSummary; onEdit: Ed
 function groupsOf(
   list: ProblemSummary[],
   grouped: boolean,
-): { status: ProblemStatus | null; items: ProblemSummary[] }[] {
+  { statuses }: Labels,
+): { status: string | null; items: ProblemSummary[] }[] {
   if (!grouped) return [{ status: null, items: list }];
-  return PROBLEM_STATUSES.map((status) => ({ status, items: list.filter((p) => p.status === status) })).filter(
-    (g) => g.items.length,
-  );
+  return statuses
+    .map(({ id }) => ({ status: id, items: list.filter((p) => p.status === id) }))
+    .filter((g) => g.items.length);
 }
 
 function useGroups(list: ProblemSummary[], grouped: boolean) {
-  const [closed, setClosed] = useState<ProblemStatus[]>([]);
-  const groups = groupsOf(list, grouped).map((g) => ({ ...g, open: !g.status || !closed.includes(g.status) }));
+  const labels = useLabels();
+  const [closed, setClosed] = useState<string[]>([]);
+  const groups = groupsOf(list, grouped, labels).map((g) => ({ ...g, open: !g.status || !closed.includes(g.status) }));
   return {
     groups,
     /** Changes when a row changes place: the only time to measure for the glide. */
     order: groups.map((g) => `${g.status}:${g.open ? g.items.map((p) => p.id).join() : ''}`).join('|'),
-    toggle: (s: ProblemStatus) => setClosed((c) => (c.includes(s) ? c.filter((x) => x !== s) : [...c, s])),
+    toggle: (s: string) => setClosed((c) => (c.includes(s) ? c.filter((x) => x !== s) : [...c, s])),
   };
 }
 
@@ -233,7 +236,7 @@ const GroupToggle = ({
   open,
   onToggle,
 }: {
-  status: ProblemStatus;
+  status: string;
   count: number;
   open: boolean;
   onToggle: () => void;
@@ -263,14 +266,7 @@ export function ProblemTable({
   onSort,
 }: ListProps & { sort: Sort; onSort: (s: Sort) => void }) {
   const { groups, order, toggle } = useGroups(list, grouped);
-  const settled = useSettled();
-  const glide = {
-    layout: 'position' as const,
-    layoutDependency: order,
-    transition: GLIDE,
-    initial: settled.current ? { opacity: 0 } : false,
-    animate: { opacity: 1 },
-  };
+  const glide = useGlide(list.length)(order);
   return (
     <Table sort={sort} onSort={onSort}>
       {/* A single tbody: a row that changes group keeps its identity, so it glides instead of reappearing. */}
@@ -283,7 +279,7 @@ export function ProblemTable({
           </motion.tr>
         ),
         ...(g.open ? g.items : []).map((p) => (
-          <motion.tr key={p.id} {...glide} className="group hover:bg-side">
+          <motion.tr key={p.id} {...glide} className="group bg-paper hover:bg-side">
             <Cells p={p} onEdit={onEdit} />
           </motion.tr>
         )),
@@ -301,14 +297,7 @@ export function ProblemTable({
 export function ProblemList({ list, grouped, onEdit }: ListProps) {
   const dates = useDates();
   const { groups, order, toggle } = useGroups(list, grouped);
-  const settled = useSettled();
-  const glide = {
-    layout: 'position' as const,
-    layoutDependency: order,
-    transition: GLIDE,
-    initial: settled.current ? { opacity: 0 } : false,
-    animate: { opacity: 1 },
-  };
+  const glide = useGlide(list.length)(order);
   return (
     <div>
       {groups.map((g) => (
@@ -343,7 +332,7 @@ export function ProblemList({ list, grouped, onEdit }: ListProps) {
                   </div>
                   {/* On touch the status is 40 px high: negative margins keep the row height. */}
                   <div className="mt-0.5 -ml-1.5 flex items-center gap-1 overflow-hidden pointer-coarse:-mt-1 pointer-coarse:-mb-1.5">
-                    <span className="relative z-10 shrink-0">
+                    <span className="relative z-10 max-w-3/5 shrink-0">
                       <StatusPicker value={p.status} onChange={(status) => onEdit(p.id, { status })} />
                     </span>
                     <PriorityPill value={p.priority} />
@@ -355,7 +344,7 @@ export function ProblemList({ list, grouped, onEdit }: ListProps) {
           </ul>
         </Fragment>
       ))}
-      <NewLine className="h-11 w-full" />
+      <NewLine className="-mx-2 h-11 w-[calc(100%+16px)] gap-3" />
     </div>
   );
 }

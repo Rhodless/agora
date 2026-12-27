@@ -19,7 +19,6 @@ import {
   useState,
 } from 'react';
 import { Button } from '@/components/ui/controls';
-import { Skeleton } from '@/components/ui/display';
 import { toast } from '@/components/ui/toast';
 import { api, keys, saveBody } from '@/lib/client/api';
 import { useT } from '@/lib/i18n';
@@ -27,9 +26,10 @@ import { local } from '@/lib/storage';
 import type { ProblemDetail } from '@/lib/types';
 import { blockKeys, slashMenu, type Words } from './blocks';
 import { Handle } from './blocks-handle';
-import { sliceOf } from './body-markdown';
+import { pageOf, sliceOf } from './body-markdown';
 import { same, toRemote } from './edits';
 import { createSaver, type Draft, type SaveState } from './save';
+import { TextLines } from './skeleton';
 import { FormatToolbar } from './toolbar';
 import './editor.css';
 
@@ -38,6 +38,8 @@ export interface PageEditorHandle {
   focus: () => void;
   /** Saves at once what is waiting. */
   flush: () => Promise<void>;
+  /** Adds a markdown text at the end of the page, and saves it. */
+  append: (md: string) => Promise<void>;
 }
 
 /** `words` gives the current language, which can change while the editor lives. */
@@ -63,11 +65,10 @@ const extensions = (words: () => Words) => [
   slashMenu(words),
   blockKeys,
 ];
+export const pageSchema = (words: Words) => getSchema(extensions(() => words));
 
 /** The page has no tables: each pasted row becomes a line, its cells separated by "|". */
-const flattenTables = (html: string) => {
-  if (!/<table/i.test(html)) return html;
-  const page = new DOMParser().parseFromString(html, 'text/html');
+function flattenTables(page: Document) {
   // A layout table (email, website) keeps its blocks.
   for (const table of page.querySelectorAll<HTMLTableElement>(
     'table:not(:has(table, ul, ol, pre, blockquote, h1, h2, h3))',
@@ -85,6 +86,42 @@ const flattenTables = (html: string) => {
     });
     table.replaceWith(...lines);
   }
+}
+
+/** The checkbox of a pasted item, or its "[x]" written in letters, as Notion copies it. */
+function boxOf(li: Element): { checked: boolean; remove: () => void } | null {
+  const input = li.querySelector<HTMLInputElement>('input[type=checkbox]');
+  if (input?.closest('li') === li) return { checked: input.checked, remove: () => input.remove() };
+  const mark = li.textContent?.match(/^\s*\[([ xX])\]\s/);
+  if (!mark) return null;
+  const texts = li.ownerDocument.createTreeWalker(li, NodeFilter.SHOW_TEXT);
+  let text = texts.nextNode() as Text | null;
+  while (text && !text.data.trim()) text = texts.nextNode() as Text | null;
+  return {
+    checked: mark[1] !== ' ',
+    remove: () => void (text && (text.data = text.data.replace(/^\s*\[[ xX]\]\s*/, ''))),
+  };
+}
+
+/** The to-dos of GitHub, Notion and others become those of the page, still checked. */
+function readTasks(page: Document) {
+  for (const list of page.querySelectorAll('ul:not([data-type])')) {
+    const boxes = [...list.children].map(boxOf);
+    if (!boxes.length || boxes.includes(null)) continue;
+    list.setAttribute('data-type', 'taskList');
+    [...list.children].forEach((li, i) => {
+      li.setAttribute('data-type', 'taskItem');
+      li.setAttribute('data-checked', String(boxes[i]!.checked));
+      boxes[i]!.remove();
+    });
+  }
+}
+
+const cleanPaste = (html: string) => {
+  if (!/<(table|li)\b/i.test(html)) return html;
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  flattenTables(page);
+  readTasks(page);
   return page.body.innerHTML;
 };
 
@@ -102,10 +139,13 @@ function readDraft(p: ProblemDetail): Draft | null {
 export function PageEditor({
   problem,
   onState,
+  onTyped,
   ref,
 }: {
   problem: ProblemDetail;
   onState: (s: SaveState) => void;
+  /** At each change, typed or pasted: whether the page has a text. */
+  onTyped: (words: boolean) => void;
   ref?: Ref<PageEditorHandle>;
 }) {
   const qc = useQueryClient();
@@ -182,7 +222,7 @@ export function PageEditor({
     };
     return {
       attributes: { class: 'prose page-body outline-none', 'aria-label': t('body.label') },
-      transformPastedHTML: flattenTables,
+      transformPastedHTML: cleanPaste,
       clipboardTextParser: (text, _, plain, view) => (plain ? null : sliceOf(view.state.schema, text)) as Slice,
       handlePaste: (view, e) => {
         // VS Code adds its colours: the text of a markdown file is what was copied.
@@ -202,7 +242,11 @@ export function PageEditor({
     editable: !problem.archivedAt,
     editorProps,
     // A click alone can add the empty line that ends the page: reading is not an edit.
-    onUpdate: ({ transaction }) => transaction.docChanged && saver.edited(),
+    onUpdate: ({ editor, transaction }) => {
+      if (!transaction.docChanged) return;
+      saver.edited();
+      onTyped(!editor.isEmpty);
+    },
     onBlur: ({ event }) => {
       if (event.relatedTarget instanceof Element && event.relatedTarget.closest('[data-editor-menu]')) return;
       void saver.flush();
@@ -214,14 +258,23 @@ export function PageEditor({
     // The command waits for a frame: the first letters typed would stay in the title.
     editor?.view.focus();
   };
-  useImperativeHandle(ref, () => ({ focus, flush: saver.flush }));
+  const append = async (md: string) => {
+    if (!editor) return;
+    const { content, lastChild } = editor.state.doc;
+    // The empty line that ends the page makes room for it.
+    const spare = lastChild?.type.name === 'paragraph' && !lastChild.childCount ? lastChild.nodeSize : 0;
+    editor.commands.insertContentAt({ from: content.size - spare, to: content.size }, pageOf(md, ' '));
+    await saver.flush();
+  };
+  useImperativeHandle(ref, () => ({ focus, flush: saver.flush, append }));
 
   useEffect(() => {
     live.current = editor;
     if (editor) saver.open();
   }, [editor, saver]);
 
-  useEffect(() => saver.remote(page({ body, bodyVersion })), [saver, page, body, bodyVersion]);
+  // Before the paint: the editor takes the place of the text of an agent (draft-text.tsx) with the same words in it.
+  useLayoutEffect(() => saver.remote(page({ body, bodyVersion })), [saver, page, body, bodyVersion]);
 
   useEffect(() => {
     // Tab hidden, closed or left: this is the last event every browser guarantees.
@@ -284,10 +337,7 @@ export function PageEditor({
           {!problem.archivedAt && <FormatToolbar editor={editor} />}
         </>
       ) : (
-        <div className="h-[88px] space-y-3 pt-1">
-          <Skeleton className="w-full" />
-          <Skeleton className="w-3/5" />
-        </div>
+        <TextLines />
       )}
     </div>
   );

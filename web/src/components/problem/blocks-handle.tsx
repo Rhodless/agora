@@ -1,7 +1,7 @@
 'use client';
 
 import { DotsSixVerticalIcon, PlusIcon } from '@phosphor-icons/react';
-import type { Transaction } from '@tiptap/pm/state';
+import { Selection, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { Editor } from '@tiptap/react';
 import { DropdownMenu } from 'radix-ui';
@@ -9,8 +9,9 @@ import { type PointerEvent, useEffect, useEffectEvent, useRef, useState } from '
 import { MENU, Tip } from '@/components/ui/overlay';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
-import { BlockItems } from './blocks';
-import { addBelow, blocksAt, isItem, isList, lastPlace, move, type Range } from './blocks-move';
+import { addWithMenu, BlockItems } from './blocks';
+import { blocksAt, isItem, isList, lastPlace, move, type Range } from './blocks-move';
+import { FORMATTING } from './toolbar';
 
 const boxOf = (view: EditorView, pos: number) => (view.nodeDOM(pos) as HTMLElement).getBoundingClientRect();
 
@@ -150,8 +151,8 @@ export function Handle({ editor }: { editor: Editor }) {
       if (!docChanged || !range) return;
       const moved = { from: mapping.map(range.from, 1), to: mapping.map(range.to, -1) };
       const { busy } = now.current;
-      // While someone types here, the margin stays quiet until the mouse moves again.
-      if (moved.from >= moved.to || (!busy && editor.isFocused)) {
+      // While someone types here, the margin stays quiet until the mouse moves again. Under the mouse, it waits for a click.
+      if (moved.from >= moved.to || (!busy && editor.isFocused && !root.current!.matches(':hover'))) {
         stop.current?.();
         setOpen(false);
         setShown(null);
@@ -176,10 +177,7 @@ export function Handle({ editor }: { editor: Editor }) {
   }, [editor]);
 
   const add = () => {
-    const { tr } = editor.state;
-    addBelow(tr, now.current.shown!.range);
-    editor.view.dispatch(tr.insertText('/').scrollIntoView());
-    editor.view.focus();
+    addWithMenu(editor, now.current.shown!.range);
     setShown(null);
   };
 
@@ -237,6 +235,7 @@ export function Handle({ editor }: { editor: Editor }) {
         return at < range.from;
       });
       document.body.append(ghost);
+      view.dispatch(view.state.tr.setMeta(FORMATTING, 'hide'));
       setDragging(true);
       tick = requestAnimationFrame(scroll);
     };
@@ -273,7 +272,12 @@ export function Handle({ editor }: { editor: Editor }) {
       const range = moving();
       const to = pos;
       end();
-      if (to !== null) view.dispatch(move(view.state.tr, range, to));
+      if (to === null) return;
+      const { tr } = view.state;
+      // The keyboard goes with the block: an undo works at once.
+      if (!view.hasFocus()) tr.setSelection(Selection.near(tr.doc.resolve(range.from)));
+      view.dispatch(move(tr, range, to));
+      view.focus();
     };
     const onKey = (k: KeyboardEvent) => {
       if (k.key !== 'Escape' || !ghost) return;
@@ -339,7 +343,7 @@ export function Handle({ editor }: { editor: Editor }) {
           open={open && !!shown}
           onOpenChange={(o) => (setOpen(o), o || editor.view.focus())}
         >
-          <Tip label={t('block.grip')} side="top">
+          <Tip label={shown && !dragging ? t('block.grip') : ''} side="top">
             <DropdownMenu.Trigger asChild>
               <button
                 type="button"

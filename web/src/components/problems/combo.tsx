@@ -1,7 +1,7 @@
 'use client';
 
 import { CheckIcon, PlusIcon } from '@phosphor-icons/react';
-import { type KeyboardEvent, type ReactNode, useId, useState } from 'react';
+import { Children, type KeyboardEvent, type ReactNode, useId, useState } from 'react';
 import { useShown } from '@/components/ui/active-option';
 import { fold } from '@/lib/fold';
 import { useT } from '@/lib/i18n';
@@ -103,7 +103,8 @@ export function Combo({
           aria-controls={id}
           aria-activedescendant={count ? `${id}-${at}` : undefined}
           aria-label={placeholder}
-          placeholder={placeholder}
+          // What is already chosen says what the field is for.
+          placeholder={Children.count(before) ? undefined : placeholder}
           value={q}
           readOnly={!search}
           maxLength={40}

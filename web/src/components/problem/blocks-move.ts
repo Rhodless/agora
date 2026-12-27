@@ -1,5 +1,6 @@
 import { Fragment, type Node, type ResolvedPos, type Schema } from '@tiptap/pm/model';
 import { NodeSelection, Selection, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { findSuggestionMatch } from '@tiptap/suggestion';
 
 // What the handle, the "/" menu and the shortcuts do to a block. A block is a child of the page, or an item of a list
 // at any depth, with what is nested under it. A quote is one block.
@@ -300,3 +301,15 @@ export function turnInto(tr: Transaction, range: Range, kind: Kind): boolean {
   );
   return true;
 }
+
+/** The "/" of a Japanese or Chinese keyboard counts too, and in these languages no space comes before it. */
+export const findSlash: typeof findSuggestionMatch = (config) => {
+  for (const char of '/／') {
+    const match = findSuggestionMatch({ ...config, char, allowedPrefixes: null });
+    if (!match) continue;
+    const { $position } = config;
+    const before = $position.parent.textBetween(0, match.range.from - $position.start(), '\n', '\n').at(-1);
+    if (!before || /[\s\u3000-\u9fff\uff00-\uffef]/.test(before)) return match;
+  }
+  return null;
+};

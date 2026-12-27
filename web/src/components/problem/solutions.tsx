@@ -33,8 +33,9 @@ import {
   useVote,
 } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { useDates, useLabels, useT } from '@/lib/i18n';
-import { SOLUTION_COLOR, TAG_CLASS, VOTE_COLOR } from '@/lib/labels';
+import { SOLUTION_COLOR, TAG_CLASS, VOTE_COLOR } from '@/lib/colors';
+import { useDates, useT, useWords } from '@/lib/i18n';
+import { useLabels } from '@/lib/labels';
 import { isComposing } from '@/lib/platform';
 import { showAnchor } from '@/lib/router';
 import {
@@ -69,6 +70,7 @@ export function Solutions({
   const create = useCreateSolution();
   const patch = usePatchSolution();
   const patchProblem = usePatchProblem();
+  const stages = useLabels();
   // Open forms, by solution; NEW for the one being added.
   const [drafts, setDrafts] = useDraft<Record<string, SolutionDraft>>(`solutions:${problem.id}`, {});
   // A draft found on loading does not take the focus: the page would scroll by itself.
@@ -111,11 +113,13 @@ export function Solutions({
    */
   const setStatus = async (s: Solution, status: SolutionStatus) => {
     const before = problem.status;
+    const { kind } = stages.status(before);
     const set = (v: SolutionStatus) => patch.mutateAsync({ id: s.id, problemId: problem.id, status: v });
     try {
       await set(status);
-      if (status !== 'chosen' || before === 'decided') return;
-      toast.ok(t('decision.decided'), {
+      const target = stages.statuses.find((x) => x.kind === 'decided');
+      if (status !== 'chosen' || kind === 'decided' || !target) return;
+      toast.ok(t('decision.decided', { status: target.name }), {
         label: c('undo'),
         onClick: () =>
           void set(s.status).then(
@@ -238,7 +242,7 @@ function SolutionBlock({
 }) {
   const t = useT('problem');
   const c = useT('common');
-  const labels = useLabels();
+  const labels = useWords();
   const dates = useDates();
   const patch = usePatchSolution();
   const remove = useDeleteSolution();
@@ -456,7 +460,7 @@ const SolutionPoints = ({ label, items, icon }: { label: string; items: string[]
 
 function Votes({ solution: s, readOnly }: { solution: Solution; readOnly: boolean }) {
   const t = useT('problem');
-  const labels = useLabels();
+  const labels = useWords();
   const format = useFormatter();
   const { data: me } = useMe();
   const { name } = useDirectory();

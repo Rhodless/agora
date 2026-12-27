@@ -1,33 +1,37 @@
 'use client';
 
-import { FileTextIcon, XIcon } from '@phosphor-icons/react';
+import { FileTextIcon, PencilSimpleIcon, XIcon } from '@phosphor-icons/react';
 import { type ComponentProps, type KeyboardEvent, type ReactNode, useId, useMemo, useState } from 'react';
 import { useFormatter, useLocale } from 'use-intl';
 import { useShown } from '@/components/ui/active-option';
 import { Button } from '@/components/ui/controls';
-import { ActorAvatar, Pill } from '@/components/ui/display';
-import { Menu, MenuItem, Popover } from '@/components/ui/overlay';
+import { ActorAvatar, Pill, Skeleton } from '@/components/ui/display';
+import { Menu, MenuItem, MenuSeparator, Popover } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
-import { useDirectory, useProblems } from '@/lib/client/api';
+import { useDirectory, useMe, useProblems } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
+import { tagColor } from '@/lib/colors';
 import { fold } from '@/lib/fold';
-import { useLabels, useT } from '@/lib/i18n';
-import { PRIORITY_COLOR, STATUS_COLOR, tagColor } from '@/lib/labels';
-import { isComposing } from '@/lib/platform';
-import { PRIORITIES, PROBLEM_STATUSES, type Priority, type ProblemStatus } from '@/lib/types';
+import { useT } from '@/lib/i18n';
+import { type Label, LabelIcon, useLabels } from '@/lib/labels';
+import { emojiSpacing, isComposing } from '@/lib/platform';
+import { navigate } from '@/lib/router';
 import { Combo } from './combo';
 import { type EmojiGroup, useEmojis } from './emojis';
 
 /* ---------- Values ---------- */
 
-export const StatusPill = ({ value }: { value: ProblemStatus }) => (
-  <Pill dot color={STATUS_COLOR[value]}>
-    {useLabels().status(value)}
-  </Pill>
-);
-export const PriorityPill = ({ value }: { value: Priority }) => (
-  <Pill color={PRIORITY_COLOR[value]}>{useLabels().priority(value)}</Pill>
-);
+/** The look of a status (`round`) or of a priority, everywhere, the settings included. Without a name yet: its shape. */
+export const LabelPill = ({ label, round }: { label: Label; round?: boolean }) =>
+  label.name ? (
+    <Pill round={round} icon={label.icon && <LabelIcon icon={label.icon} />} color={label.color}>
+      {label.name}
+    </Pill>
+  ) : (
+    <Skeleton className={cn('h-5 w-16', round && 'rounded-full')} />
+  );
+export const StatusPill = ({ value }: { value: string }) => <LabelPill round label={useLabels().status(value)} />;
+export const PriorityPill = ({ value }: { value: string }) => <LabelPill label={useLabels().priority(value)} />;
 export const TagPill = ({ value, className }: { value: string; className?: string }) => (
   <Pill color={tagColor(value)} className={className}>
     {value}
@@ -60,7 +64,7 @@ export function Owner({ id, size = 18 }: { id: string | null; size?: number }) {
 export const ProblemIcon = ({ icon, size = 16 }: { icon: string; size?: number }) => (
   <span
     aria-hidden
-    style={{ width: size * 1.2, height: size * 1.2, fontSize: size }}
+    style={{ width: size * 1.2, height: size * 1.2, fontSize: size, letterSpacing: emojiSpacing(size) }}
     className="inline-flex shrink-0 items-center justify-center leading-none"
   >
     {icon || <FileTextIcon size={Math.round(size * 0.55) * 2} weight="fill" className="text-icon" />}
@@ -92,13 +96,30 @@ export const ValueButton = ({ className, ...p }: ComponentProps<'button'>) => (
 
 /* ---------- Status, priority ---------- */
 
+/** Bottom of both pickers: the way to the list itself, for those who can change it. */
+function EditList({ list }: { list: 'statuses' | 'priorities' }) {
+  const t = useT('problems');
+  if (useMe().data?.role !== 'admin') return null;
+  return (
+    <>
+      <MenuSeparator />
+      <MenuItem
+        icon={<PencilSimpleIcon size={16} weight="fill" />}
+        onSelect={() => navigate(`/settings/labels${list === 'priorities' ? '#priorities' : ''}`)}
+      >
+        {t(`edit.${list}`)}
+      </MenuItem>
+    </>
+  );
+}
+
 export function StatusPicker({
   value,
   onChange,
   children,
 }: {
-  value: ProblemStatus;
-  onChange: (v: ProblemStatus) => void;
+  value: string;
+  onChange: (v: string) => void;
   children?: ReactNode;
 }) {
   const property = useProperty();
@@ -107,17 +128,18 @@ export function StatusPicker({
     <Menu
       trigger={
         children ?? (
-          <ValueButton aria-label={property('status', labels.status(value))}>
+          <ValueButton aria-label={property('status', labels.status(value).name)}>
             <StatusPill value={value} />
           </ValueButton>
         )
       }
     >
-      {PROBLEM_STATUSES.map((s) => (
-        <MenuItem key={s} checked={s === value} onSelect={() => s !== value && onChange(s)}>
-          <StatusPill value={s} />
+      {labels.statuses.map((s) => (
+        <MenuItem key={s.id} checked={s.id === value} onSelect={() => s.id !== value && onChange(s.id)}>
+          <LabelPill round label={s} />
         </MenuItem>
       ))}
+      <EditList list="statuses" />
     </Menu>
   );
 }
@@ -127,8 +149,8 @@ export function PriorityPicker({
   onChange,
   children,
 }: {
-  value: Priority;
-  onChange: (v: Priority) => void;
+  value: string;
+  onChange: (v: string) => void;
   children?: ReactNode;
 }) {
   const property = useProperty();
@@ -137,17 +159,18 @@ export function PriorityPicker({
     <Menu
       trigger={
         children ?? (
-          <ValueButton aria-label={property('priority', labels.priority(value))}>
+          <ValueButton aria-label={property('priority', labels.priority(value).name)}>
             <PriorityPill value={value} />
           </ValueButton>
         )
       }
     >
-      {PRIORITIES.map((s) => (
-        <MenuItem key={s} checked={s === value} onSelect={() => s !== value && onChange(s)}>
-          <PriorityPill value={s} />
+      {labels.priorities.map((p) => (
+        <MenuItem key={p.id} checked={p.id === value} onSelect={() => p.id !== value && onChange(p.id)}>
+          <LabelPill label={p} />
         </MenuItem>
       ))}
+      <EditList list="priorities" />
     </Menu>
   );
 }

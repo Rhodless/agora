@@ -21,7 +21,13 @@ const list = [
   p('b', { title: '', priority: 'urgent', updatedAt: 2, tags: ['Sécurité'], ownerId: 'u1' }),
   p('c', { title: 'Élan commercial', status: 'debating', updatedAt: 1, tags: ['price, offer'] }),
 ];
-const read = (s: string) => readParams(new URLSearchParams(s));
+const named = (...ids: string[]) => ids.map((id) => ({ id }));
+const order = {
+  ready: true,
+  statuses: named('open', 'debating', 'decided'),
+  priorities: named('urgent', 'medium', 'low'),
+};
+const read = (s: string) => readParams(new URLSearchParams(s), order);
 
 test('filters', () => {
   assert.equal(ids(filterProblems(list, read('').filters, '')), 'abc');
@@ -35,8 +41,14 @@ test('filters', () => {
   assert.equal(ids(filterProblems(typo, read('').filters, "l'offre oeuvres")), 'd');
 });
 
+test('an unknown status is dropped once the statuses are there', () => {
+  const asked = new URLSearchParams('status=gone&status=open');
+  assert.deepEqual(readParams(asked, order).filters.status, ['open']);
+  assert.deepEqual(readParams(asked, { ...order, ready: false }).filters.status, ['gone', 'open']);
+});
+
 test('sort', () => {
-  const sorted = (s: string) => ids(sortProblems(list, read(s).sort, 'en'));
+  const sorted = (s: string) => ids(sortProblems(list, read(s).sort, 'en', order));
   assert.equal(sorted(''), 'abc');
   assert.equal(sorted('order=reverse'), 'cba');
   assert.equal(sorted('sort=priority'), 'bca');
@@ -45,12 +57,25 @@ test('sort', () => {
   assert.equal(sorted('sort=title&order=reverse'), 'acb');
 });
 
+test('statuses and priorities sort in the order of the workspace', () => {
+  const own = { ready: true, statuses: named('later', 'now'), priorities: named('low', 'p0') };
+  const mixed = [
+    p('a', { status: 'now', priority: 'p0' }),
+    p('b', { status: 'later', priority: 'gone' }),
+    p('c', { status: 'gone', priority: 'low' }),
+  ];
+  const sorted = (key: 'status' | 'priority', reverse = false) => ids(sortProblems(mixed, { key, reverse }, 'en', own));
+  assert.equal(sorted('status'), 'bac');
+  assert.equal(sorted('priority'), 'cab');
+  assert.equal(sorted('priority', true), 'bac');
+});
+
 test('an edited problem keeps its place while it is held', () => {
   const { filters, sort } = read('status=open');
   const held = list.slice(1, 2);
-  const edited = list.map((x) => (x.id === 'b' ? { ...x, status: 'decided' as const, updatedAt: 9 } : x));
+  const edited = list.map((x) => (x.id === 'b' ? { ...x, status: 'decided', updatedAt: 9 } : x));
   const show = (kept: ProblemSummary[], f = filters) =>
-    arrange(edited, new Map(kept.map((x) => [x.id, x])), f, '', sort, 'en');
+    arrange(edited, new Map(kept.map((x) => [x.id, x])), f, '', sort, 'en', order);
   assert.equal(ids(show(held)), 'ab');
   // In its old place, with its new values.
   assert.equal(show(held)[1]?.status, 'decided');

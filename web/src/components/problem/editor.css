@@ -15,6 +15,11 @@
   pointer-events: none;
 }
 
+/* The lines of a list are evenly spaced, whatever their depth. */
+.page-body li :is(ul, ol) {
+  margin: 0.15em 0;
+}
+
 .page-body ul[data-type='taskList'] {
   list-style: none;
   padding-left: 0.1em;
@@ -38,15 +43,11 @@
   margin: 0;
 }
 .page-body ul[data-type='taskList'] input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--color-blue);
   cursor: pointer;
 }
 .page-body ul[data-type='taskList'] li[data-checked='true'] > div > p {
   color: var(--color-faint);
-  text-decoration: line-through;
+  text-decoration: line-through 1px;
 }
 
 /* For fingers, the touch area runs into the margin without changing the drawing. */

@@ -15,13 +15,15 @@ const SAFE = /^(https?:|mailto:|tel:|[/#])/i;
 type Marks = NonNullable<JSONContent['marks']>;
 
 /** Blocks of a markdown text, or `null` when it is only plain text. */
-export function blocksOf(md: string): JSONContent[] | null {
+export const blocksOf = (md: string) => (BLOCK.test(md.replace(/\r\n?/g, '\n').trimEnd()) ? pageOf(md) : null);
+
+/** Blocks of any markdown text. `wrap` replaces the line breaks inside a paragraph, kept by default. */
+export function pageOf(md: string, wrap?: string): JSONContent[] {
   md = md.replace(/\r\n?/g, '\n').trimEnd();
-  if (!BLOCK.test(md)) return null;
   const source = (n: Nodes) => md.slice(n.position!.start.offset, n.position!.end.offset);
 
   const text = (value: string, marks: Marks): JSONContent[] =>
-    value.split('\n').flatMap((line, i) => [
+    (wrap === undefined ? value.split('\n') : [value.replaceAll('\n', wrap)]).flatMap((line, i) => [
       ...(i ? [{ type: 'hardBreak' }] : []),
       // The parser only knows the common syntax: "~~" comes from GitHub's.
       ...line

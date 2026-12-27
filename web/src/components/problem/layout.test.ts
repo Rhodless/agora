@@ -14,6 +14,12 @@ test('the address wins over the view last chosen', () => {
   assert.equal(view('view=page&thread=t'), 'page');
 });
 
+test('a link to a message, clicked in the chat alone, stays there', () => {
+  assert.equal(viewOf(new URLSearchParams('message=m'), true, null, 'chat'), 'chat');
+  assert.equal(viewOf(new URLSearchParams('message=m'), true, null, 'page'), 'split');
+  assert.equal(viewOf(new URLSearchParams(''), true, null, 'chat'), 'split');
+});
+
 test('a small screen shows the page, or the chat when the link points there', () => {
   assert.equal(view('', false, 'split'), 'page');
   assert.equal(view('view=split', false), 'page');

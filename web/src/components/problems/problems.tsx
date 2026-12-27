@@ -18,11 +18,12 @@ import { useNewProblem } from '@/components/shell/use-new-problem';
 import { useShell } from '@/components/shell/use-shell';
 import { Button, Input } from '@/components/ui/controls';
 import { Empty } from '@/components/ui/display';
-import { useProblems } from '@/lib/client/api';
+import { useLabelData, useProblems } from '@/lib/client/api';
 import { useT } from '@/lib/i18n';
+import { useLabels } from '@/lib/labels';
 import { navigate, useKeptScroll, useSearchParams } from '@/lib/router';
 import { local } from '@/lib/storage';
-import { BoardSkeleton, ProblemBoard } from './board';
+import { BoardSkeleton, boardWidth, ProblemBoard } from './board';
 import { useEdit } from './parts';
 import { ListSkeleton, ProblemList, ProblemTable, TableSkeleton } from './table';
 import { ProblemsToolbar, type View } from './toolbar';
@@ -134,7 +135,12 @@ export function Problems() {
   const retry = useT('common')('retry');
   const locale = useLocale();
   const params = useSearchParams();
-  const { data, error, refetch, isFetching } = useProblems();
+  const labels = useLabels();
+  const problems = useProblems();
+  const stages = useLabelData();
+  // One without the other shows nothing true: they load, fail and are asked again together.
+  const data = labels.statuses.length ? problems.data : undefined;
+  const error = problems.error ?? stages.error;
   const [stored, setView] = useStored('view', 'table');
   const [group, setGroup] = useStored('group', '');
   const [q, setQ] = useQueryText(params.get('q') ?? '');
@@ -145,11 +151,11 @@ export function Problems() {
   // On the board a card lands where the mark showed it.
   const { held, release, onEdit } = useEdit(view === 'table');
   useEffect(() => keepList(params.size ? `?${params}` : ''), [params]);
-  const { filters, sort } = useMemo(() => readParams(params), [params]);
+  const { filters, sort } = useMemo(() => readParams(params, labels), [params, labels]);
   const search = useDeferredValue(q);
   const list = useMemo(
-    () => data && arrange(data, held, filters, search, sort, locale),
-    [data, held, filters, search, sort, locale],
+    () => data && arrange(data, held, filters, search, sort, locale, labels),
+    [data, held, filters, search, sort, locale, labels],
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: another list is asked for, nothing is held in it.
   useEffect(release, [release, params, search, view, grouped]);
@@ -173,7 +179,10 @@ export function Problems() {
       <Empty
         title={t('loadFailed')}
         action={
-          <Button loading={isFetching} onClick={() => void refetch()}>
+          <Button
+            loading={problems.isFetching || stages.isFetching}
+            onClick={() => (void problems.refetch(), void stages.refetch())}
+          >
             {retry}
           </Button>
         }
@@ -195,7 +204,15 @@ export function Problems() {
   return (
     <ProblemsFrame
       ready={!loading}
-      minWidth={!loading && !list?.length ? undefined : board ? 1180 : narrow ? undefined : 1030}
+      minWidth={
+        !loading && !list?.length
+          ? undefined
+          : board
+            ? 80 + boardWidth(labels.statuses.length || 5)
+            : narrow
+              ? undefined
+              : 1048
+      }
       header={
         data && !data.length ? null : (
           <ProblemsToolbar

@@ -10,6 +10,7 @@ import {
   UserIcon,
   UsersThreeIcon,
 } from '@phosphor-icons/react';
+import { motion } from 'motion/react';
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useFormatter } from 'use-intl';
 import {
@@ -20,19 +21,24 @@ import {
   StatusPicker,
   TagsPicker,
 } from '@/components/problems/pickers';
+import { isCurrent } from '@/components/shell/prefs';
 import { Button } from '@/components/ui/controls';
-import { ActorAvatar } from '@/components/ui/display';
+import { ActorAvatar, Skeleton } from '@/components/ui/display';
 import { useAgents, useDirectory, useMessages, usePatchProblem } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useDates, useT } from '@/lib/i18n';
+import { useLabels } from '@/lib/labels';
 import { mentionedAgents } from '@/lib/mentions';
 import { isComposing } from '@/lib/platform';
 import { Link } from '@/lib/router';
 import { ALL_AGENTS, type ProblemDetail, type ProblemPatch, type ProblemSummary } from '@/lib/types';
 import { PageEditor, type PageEditorHandle, type SaveState } from './body';
 import { Decision } from './decision';
+import { PageDraft } from './draft';
+import { stateOf, titleOf } from './draft-state';
+import { DraftText } from './draft-text';
 import { COLUMN } from './layout';
-import { TextSkeleton } from './skeleton';
+import { TextLines, TextSkeleton } from './skeleton';
 import { Solutions } from './solutions';
 
 /**
@@ -59,6 +65,13 @@ export function ProblemDocument({
   const patch = usePatchProblem();
   const { name } = useDirectory();
   const set = (v: ProblemPatch) => patch.mutate({ id: p.id, ...v });
+  const draft = p.archivedAt ? null : problem?.draft;
+  const { writing, live } = stateOf({ draft: draft ?? null, body: problem?.body });
+  /** Whether the title and the text being typed have words, before they are saved. `null`: ask the problem. */
+  const [typed, setTyped] = useState<{ title: boolean | null; body: boolean }>({ title: null, body: false });
+  /** The person asked for an agent: from a menu, before the page opened, or on the page. */
+  const [summoned, setSummoned] = useState(() => !!history.state?.write);
+  const empty = !problem?.body && !typed.body;
 
   return (
     // Archived, every control below is off at once; its links still work and its text can still be selected.
@@ -73,11 +86,16 @@ export function ProblemDocument({
             <button
               type="button"
               aria-label={t('icon.change')}
-              className="-ml-3 mb-2 inline-flex rounded-lg p-1.5 transition-colors duration-100 hover:bg-hover"
+              className="-ml-3 mb-2 flex rounded-lg p-1.5 transition-colors duration-100 hover:bg-hover"
             >
               <ProblemIcon icon={p.icon} size={60} />
             </button>
           </IconPicker>
+        ) : writing ? (
+          // The agent chooses one: its room is made while the form above the text folds, not when the page is done.
+          <motion.div initial={{ height: 32 }} animate={{ height: 'auto' }} className="overflow-hidden">
+            <Skeleton className="mt-3 mb-5 size-[60px]" />
+          </motion.div>
         ) : (
           <IconPicker value="" onChange={(icon) => set({ icon })}>
             <Button
@@ -89,7 +107,16 @@ export function ProblemDocument({
             </Button>
           </IconPicker>
         )}
-        <Title problem={p} onEnter={() => body.current?.focus()} />
+        <Title
+          problem={problem ? { ...p, title: titleOf(problem) } : p}
+          autoFocus={!p.title && !p.solutionCount && !p.messageCount && !summoned}
+          readOnly={writing}
+          onTyped={(title) => {
+            setTyped((v) => ({ ...v, title }));
+            if (title !== null) setSummoned(false);
+          }}
+          onEnter={() => body.current?.focus()}
+        />
       </div>
 
       <div className="mt-4">
@@ -122,13 +149,34 @@ export function ProblemDocument({
 
       {problem ? (
         <>
-          <div className="mt-8">
-            <PageEditor key={p.archivedAt} ref={body} problem={problem} onState={onState} />
+          <div className="relative mt-10">
+            {!p.archivedAt && (
+              <PageDraft
+                problem={problem}
+                body={body}
+                untouched={empty && !(typed.title ?? !!p.title)}
+                empty={empty}
+                open={summoned}
+                onOpen={setSummoned}
+              />
+            )}
+            {/* The editor stays there while an agent writes: it may hold a text that is not saved yet. */}
+            <div className={cn(live && 'hidden')}>
+              <PageEditor
+                key={p.archivedAt}
+                ref={body}
+                problem={problem}
+                onState={onState}
+                onTyped={(body) => setTyped((v) => (v.body === body ? v : { ...v, body }))}
+              />
+            </div>
+            {live &&
+              (draft?.text || problem.body ? <DraftText text={draft!.text} under={problem.body} /> : <TextLines />)}
           </div>
           <Solutions
             problem={problem}
             onAsk={onAsk}
-            banner={<DebateBanner problem={problem} asking={asking} onAsk={onAsk} />}
+            banner={!live && <DebateBanner problem={problem} asking={asking} onAsk={onAsk} />}
           />
           <Decision problem={problem} />
         </>
@@ -141,7 +189,7 @@ export function ProblemDocument({
 
 const Property = ({ icon: I, label, children }: { icon: Icon; label: string; children: ReactNode }) => (
   <div className="flex min-h-8 items-center pointer-coarse:min-h-10">
-    <span className="flex w-32 shrink-0 items-center gap-2 pr-2 text-soft sm:w-40">
+    <span className="flex w-[clamp(7.5rem,25%,10rem)] shrink-0 items-center gap-2 pr-2 text-soft">
       <I size={16} weight="fill" className="shrink-0 text-icon" /> <span className="truncate">{label}</span>
     </span>
     <div className="min-w-0 flex-1">{children}</div>
@@ -150,7 +198,20 @@ const Property = ({ icon: I, label, children }: { icon: Icon; label: string; chi
 
 const TITLE = 'col-start-1 row-start-1 min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]';
 
-function Title({ problem: p, onEnter }: { problem: ProblemSummary; onEnter: () => void }) {
+function Title({
+  problem: p,
+  autoFocus,
+  readOnly,
+  onTyped,
+  onEnter,
+}: {
+  problem: ProblemSummary;
+  autoFocus: boolean;
+  readOnly: boolean;
+  /** Whether the title being typed has words. `null` once the field is left. */
+  onTyped: (words: boolean | null) => void;
+  onEnter: () => void;
+}) {
   const t = useT('problem');
   const untitled = useT('common')('untitled');
   const patch = usePatchProblem();
@@ -197,17 +258,20 @@ function Title({ problem: p, onEnter }: { problem: ProblemSummary; onEnter: () =
         aria-label={t('title')}
         placeholder={untitled}
         maxLength={300}
-        autoFocus={!p.title && !p.solutionCount && !p.messageCount}
+        autoFocus={autoFocus}
+        readOnly={readOnly}
         value={value}
         onChange={(e) => {
           const v = e.target.value.replace(/\s*\n\s*/g, ' ');
           setDraft(v);
+          onTyped(!!v.trim());
           if (pending.current) clearTimeout(pending.current.timer);
           pending.current = { value: v, timer: setTimeout(flush, 500) };
         }}
         onFocus={() => (focused.current = true)}
         onBlur={() => {
           focused.current = false;
+          onTyped(null);
           if (pending.current) flush();
           else setDraft(null);
         }}
@@ -217,7 +281,8 @@ function Title({ problem: p, onEnter }: { problem: ProblemSummary; onEnter: () =
           flush();
           onEnter();
         }}
-        className={`resize-none overflow-hidden bg-transparent placeholder:text-faint ${TITLE}`}
+        // Lighter than other placeholders, so that it is not taken for a title: 3:1 is enough at this size.
+        className={`resize-none overflow-hidden bg-transparent placeholder:text-icon ${TITLE}`}
       />
     </h1>
   );
@@ -250,17 +315,18 @@ function DebateBanner({
   const t = useT('problem');
   const format = useFormatter();
   const { able, why } = useSummoned();
+  const { kind } = useLabels().status(p.status);
   if (
     !messages ||
     !able ||
     p.solutions.length ||
     messages.some((m) => m.kind === 'debate') ||
-    p.status === 'decided' ||
-    p.status === 'dropped' ||
-    p.archivedAt
+    !isCurrent(kind) ||
+    p.archivedAt ||
+    // Nothing to debate yet.
+    (!p.title.trim() && !p.body)
   )
     return null;
-  const empty = !p.title.trim() && !p.body;
   const names = format.list(able.map((a) => a.name));
 
   return (
@@ -274,13 +340,11 @@ function DebateBanner({
                 </Link>
               ),
             })
-          : empty
-            ? t('ask.untitled')
-            : able.length === 1
-              ? t('ask.one', { name: names })
-              : t('ask.many', { names })}
+          : able.length === 1
+            ? t('ask.one', { name: names })
+            : t('ask.many', { names })}
       </p>
-      <Button loading={asking} disabled={empty || !!why} onClick={() => onAsk(t('ask.problem'))}>
+      <Button loading={asking} disabled={!!why} onClick={() => onAsk(t('ask.problem'))}>
         <UsersThreeIcon size={16} weight="fill" /> {t('ask.action')}
       </Button>
     </div>

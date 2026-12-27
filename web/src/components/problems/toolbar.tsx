@@ -5,6 +5,7 @@ import {
   ArrowsDownUpIcon,
   CaretDownIcon,
   DotsThreeIcon,
+  FileIcon,
   FunnelSimpleIcon,
   KanbanIcon,
   MagnifyingGlassIcon,
@@ -16,17 +17,18 @@ import {
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useFormatter } from 'use-intl';
+import { useWriters, WriterItems } from '@/components/problem/draft-agents';
 import { useNewProblem } from '@/components/shell/use-new-problem';
 import { Button, IconButton } from '@/components/ui/controls';
 import { Menu, MenuItem, MenuLabel, MenuSeparator, Popover } from '@/components/ui/overlay';
 import { useDirectory } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { useLabels, useT } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
+import { useLabels } from '@/lib/labels';
 import { isComposing } from '@/lib/platform';
-import { PRIORITIES, PROBLEM_STATUSES } from '@/lib/types';
 import { ArchivedProblems } from './archive';
 import { Combo, type Option } from './combo';
-import { Owner, PriorityPill, StatusPill, TagPill, useAllTags } from './pickers';
+import { LabelPill, Owner, TagPill, useAllTags } from './pickers';
 import { FILTER_KEYS, type FilterKey, type Filters, NOBODY, SORT_KEYS, type Sort } from './view';
 
 export type View = 'table' | 'board';
@@ -48,15 +50,15 @@ function useFilterOptions(filters: Filters): Record<FilterKey, Option[]> {
     label,
     node,
     group: t(`filters.${key}.name`),
-    checked: (filters[key] as string[]).includes(id),
+    checked: filters[key].includes(id),
   });
   const people = [
     ...users.map((u) => u.id),
     ...filters.owner.filter((id) => id !== NOBODY && !users.some((u) => u.id === id)),
   ];
   return {
-    status: PROBLEM_STATUSES.map((s) => option('status', s, labels.status(s), <StatusPill value={s} />)),
-    priority: PRIORITIES.map((s) => option('priority', s, labels.priority(s), <PriorityPill value={s} />)),
+    status: labels.statuses.map((s) => option('status', s.id, s.name, <LabelPill round label={s} />)),
+    priority: labels.priorities.map((p) => option('priority', p.id, p.name, <LabelPill label={p} />)),
     owner: [
       ...people.map((id) => option('owner', id, name(id), <Owner id={id} />)),
       option('owner', NOBODY, nobody, <Owner id={null} />),
@@ -102,14 +104,17 @@ export function ProblemsToolbar({
   const chips = FILTER_KEYS.filter((k) => filters[k].length || k === openKey);
   const [archive, setArchive] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
-  const chipCount = useRef(chips.length);
+  const shown = useRef(chips);
   useEffect(() => {
-    // The chip that had focus is gone: focus returns to the Filter button.
-    if (chips.length < chipCount.current && document.activeElement === document.body) filterButton.current?.focus();
-    chipCount.current = chips.length;
-  }, [chips.length]);
+    // The chip that had focus is gone: focus returns to the Filter button. A chip whose last value was deleted by
+    // someone else is still in the address: nobody was there.
+    const address = new URLSearchParams(location.search);
+    const closed = shown.current.some((k) => !chips.includes(k) && !address.has(k));
+    if (closed && document.activeElement === document.body) filterButton.current?.focus();
+    shown.current = chips;
+  });
   const flip = (key: FilterKey, id: string) => {
-    const values = filters[key] as string[];
+    const values = filters[key];
     onFilter(key, values.includes(id) ? values.filter((v) => v !== id) : [...values, id]);
   };
 
@@ -215,16 +220,14 @@ export function ProblemsToolbar({
             </MenuItem>
           </Menu>
           <Search q={q} onQ={onQ} />
-          <Button
-            variant="primary"
-            size="sm"
-            className="ml-1.5 pointer-coarse:ml-0"
-            loading={pending}
-            onClick={() => create()}
-          >
-            <PlusIcon size={14} weight="bold" className="max-sm:hidden" />
-            {t('new')}
-          </Button>
+          <span className="ml-1.5 flex gap-px pointer-coarse:ml-0">
+            <Button variant="primary" size="sm" className="rounded-r-none" loading={pending} onClick={() => create()}>
+              <PlusIcon size={14} weight="bold" />
+              {/* On a phone the plus alone: the longer languages would push the bar onto a second line. */}
+              <span className="max-sm:sr-only">{t('new')}</span>
+            </Button>
+            <NewMenu disabled={pending} onNew={(write) => create({ write })} />
+          </span>
         </div>
       </div>
 
@@ -282,6 +285,42 @@ export function ProblemsToolbar({
         </div>
       )}
     </>
+  );
+}
+
+/** The other ways to start a problem: an empty page, or a page written by the agent chosen here. */
+function NewMenu({ disabled, onNew }: { disabled: boolean; onNew: (write: boolean) => void }) {
+  const t = useT('problem.draft');
+  const writers = useWriters();
+  return (
+    <Menu
+      align="end"
+      className="w-72"
+      trigger={
+        <Button
+          variant="primary"
+          size="sm"
+          aria-label={t('more')}
+          disabled={disabled}
+          className="rounded-l-none px-1.5"
+        >
+          <CaretDownIcon size={12} weight="bold" />
+        </Button>
+      }
+    >
+      <MenuItem icon={<FileIcon size={16} weight="fill" />} onSelect={() => onNew(false)}>
+        {t('empty')}
+      </MenuItem>
+      {writers.agents.length > 0 && <MenuSeparator />}
+      <WriterItems
+        writers={writers}
+        label={(a) => t('with', { name: a.name })}
+        onPick={(id) => {
+          writers.choose(id);
+          onNew(true);
+        }}
+      />
+    </Menu>
   );
 }
 

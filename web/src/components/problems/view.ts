@@ -1,11 +1,5 @@
 import { fold } from '../../lib/fold.ts';
-import {
-  PRIORITIES,
-  PROBLEM_STATUSES,
-  type Priority,
-  type ProblemStatus,
-  type ProblemSummary,
-} from '../../lib/types.ts';
+import type { ProblemSummary } from '../../lib/types.ts';
 
 // Filters and sort of the Problems page. The URL is their only source: a copied link opens the same list.
 
@@ -16,8 +10,9 @@ export const SORT_KEYS = ['updated', 'created', 'priority', 'title', 'status'] a
 export type SortKey = (typeof SORT_KEYS)[number];
 
 export interface Filters {
-  status: ProblemStatus[];
-  priority: Priority[];
+  /** Ids. */
+  status: string[];
+  priority: string[];
   owner: string[];
   tag: string[];
 }
@@ -29,13 +24,26 @@ export interface Sort {
   reverse: boolean;
 }
 
+/** Statuses and priorities of the workspace, in its order: what `useLabels` gives. */
+export interface Order {
+  ready: boolean;
+  statuses: { id: string }[];
+  priorities: { id: string }[];
+}
+
 /** Reads the URL and drops unknown values: an old address must not empty the list. */
-export function readParams(p: Pick<URLSearchParams, 'get' | 'getAll'>): { filters: Filters; sort: Sort } {
+export function readParams(
+  p: Pick<URLSearchParams, 'get' | 'getAll'>,
+  { ready, statuses, priorities }: Order,
+): { filters: Filters; sort: Sort } {
+  // Until the lists are there, nobody can tell what is unknown.
+  const known = (list: { id: string }[], asked: string[]) =>
+    ready ? list.map((l) => l.id).filter((id) => asked.includes(id)) : [...new Set(asked)];
   const key = p.get('sort') as SortKey;
   return {
     filters: {
-      status: PROBLEM_STATUSES.filter((s) => p.getAll('status').includes(s)),
-      priority: PRIORITIES.filter((s) => p.getAll('priority').includes(s)),
+      status: known(statuses, p.getAll('status')),
+      priority: known(priorities, p.getAll('priority')),
       owner: [...new Set(p.getAll('owner'))],
       tag: [...new Set(p.getAll('tag'))],
     },
@@ -67,17 +75,30 @@ export const listHref = () => `/${seen}`;
 
 type Compare = (a: ProblemSummary, b: ProblemSummary) => number;
 const newest: Compare = (a, b) => b.updatedAt - a.updatedAt;
-const COMPARE: Record<Exclude<SortKey, 'title'>, Compare> = {
+const COMPARE: Record<Exclude<SortKey, 'title' | 'priority' | 'status'>, Compare> = {
   updated: newest,
   created: (a, b) => b.createdAt - a.createdAt,
-  priority: (a, b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority),
-  status: (a, b) => PROBLEM_STATUSES.indexOf(a.status) - PROBLEM_STATUSES.indexOf(b.status),
 };
+/** By place in a list of the workspace. */
+function byPlace(list: { id: string }[], key: 'priority' | 'status'): Compare {
+  const place = new Map(list.map((l, i) => [l.id, i]));
+  return (a, b) => (place.get(a[key]) ?? list.length) - (place.get(b[key]) ?? list.length);
+}
 
 /** `locale` decides the alphabet when sorting by title. Untitled problems stay last in both directions. */
-export function sortProblems(list: ProblemSummary[], { key, reverse }: Sort, locale: string): ProblemSummary[] {
+export function sortProblems(
+  list: ProblemSummary[],
+  { key, reverse }: Sort,
+  locale: string,
+  order: Order,
+): ProblemSummary[] {
   const titles = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
-  const compare: Compare = key === 'title' ? (a, b) => titles.compare(a.title, b.title) : COMPARE[key];
+  const compare: Compare =
+    key === 'title'
+      ? (a, b) => titles.compare(a.title, b.title)
+      : key === 'priority' || key === 'status'
+        ? byPlace(key === 'status' ? order.statuses : order.priorities, key)
+        : COMPARE[key];
   return list.toSorted((a, b) =>
     key === 'title' && !a.title !== !b.title ? (a.title ? -1 : 1) : (reverse ? -1 : 1) * compare(a, b) || newest(a, b),
   );
@@ -94,6 +115,7 @@ export function arrange(
   q: string,
   sort: Sort,
   locale: string,
+  order: Order,
 ): ProblemSummary[] {
   const now = new Map(list.map((p) => [p.id, p]));
   return sortProblems(
@@ -104,5 +126,6 @@ export function arrange(
     ),
     sort,
     locale,
+    order,
   ).map((p) => now.get(p.id)!);
 }

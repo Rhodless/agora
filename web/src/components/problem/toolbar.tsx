@@ -16,14 +16,15 @@ import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus';
 import { DropdownMenu } from 'radix-ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, IconButton, Input } from '@/components/ui/controls';
-import { MENU as MENU_LOOK } from '@/components/ui/overlay';
+import { MENU } from '@/components/ui/overlay';
 import { toHref } from '@/lib/href';
 import { useT } from '@/lib/i18n';
 import { isComposing, MOD } from '@/lib/platform';
 import { BlockItems } from './blocks';
 import { blocksAt, kindOf } from './blocks-move';
 
-const MENU = 'formatting';
+/** Its plugin: "show" and "hide" are sent to it in a transaction. */
+export const FORMATTING = 'formatting';
 
 /** Formatting of the selection, and address of the link when the cursor is on it. */
 export function FormatToolbar({ editor }: { editor: Editor }) {
@@ -64,7 +65,7 @@ export function FormatToolbar({ editor }: { editor: Editor }) {
   );
   const options = useMemo<BubbleMenuProps['options']>(
     () => ({
-      placement: 'top',
+      placement: 'top-start',
       offset: 8,
       flip: { padding: 8 },
       shift: { padding: 8 },
@@ -81,7 +82,7 @@ export function FormatToolbar({ editor }: { editor: Editor }) {
         (to instanceof Element && (to.closest('[data-editor-menu]') || editor.view.dom.contains(to)))
       )
         return;
-      editor.view.dispatch(editor.state.tr.setMeta(MENU, 'hide'));
+      editor.view.dispatch(editor.state.tr.setMeta(FORMATTING, 'hide'));
     },
     [editor],
   );
@@ -104,7 +105,7 @@ export function FormatToolbar({ editor }: { editor: Editor }) {
         return;
       e.preventDefault();
       // The bar may still be waiting for the end of the selection.
-      editor.view.dispatch(editor.state.tr.setMeta(MENU, 'show'));
+      editor.view.dispatch(editor.state.tr.setMeta(FORMATTING, 'show'));
       setLinking(true);
     };
     const { dom } = editor.view;
@@ -117,7 +118,7 @@ export function FormatToolbar({ editor }: { editor: Editor }) {
       // Set by the ref: passed as a prop, the attribute vanishes from the production build (Tiptap 3.35, minification),
       // and opening the link field closed the bar.
       ref={mount}
-      pluginKey={MENU}
+      pluginKey={FORMATTING}
       editor={editor}
       shouldShow={shouldShow}
       options={options}
@@ -165,7 +166,7 @@ export function FormatToolbar({ editor }: { editor: Editor }) {
                     collisionPadding={10}
                     collisionBoundary={editor.view.dom.closest('section')}
                     onCloseAutoFocus={(e) => (e.preventDefault(), editor.view.focus())}
-                    className={MENU_LOOK}
+                    className={MENU}
                   >
                     <BlockItems editor={editor} range={on.range} flat />
                   </DropdownMenu.Content>

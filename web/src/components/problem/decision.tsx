@@ -7,6 +7,7 @@ import { Button, Textarea } from '@/components/ui/controls';
 import { toast } from '@/components/ui/toast';
 import { usePatchProblem } from '@/lib/client/api';
 import { useT } from '@/lib/i18n';
+import { useLabels } from '@/lib/labels';
 import { isComposing } from '@/lib/platform';
 import type { ProblemDetail, ProblemPatch } from '@/lib/types';
 import { useDraft, useFocusBack } from './kept';
@@ -20,7 +21,11 @@ export function Decision({ problem }: { problem: ProblemDetail }) {
   // A draft found on loading does not take the focus: the page would scroll by itself.
   const [fresh, setFresh] = useState(false);
   const edit = useFocusBack(!!draft);
-  const decided = problem.status === 'decided';
+  const { status, statuses } = useLabels();
+  const { kind } = status(problem.status);
+  const decided = kind === 'decided';
+  /** Where "Save and mark as decided" puts the problem. */
+  const target = statuses.find((s) => s.kind === 'decided');
   // Without a decision yet, the chosen solution is its first draft.
   const chosen = problem.solutions.find((s) => s.status === 'chosen')?.title ?? '';
   const open = () => (setFresh(true), setDraft(() => ({ start: problem.decision, text: problem.decision || chosen })));
@@ -32,15 +37,16 @@ export function Decision({ problem }: { problem: ProblemDetail }) {
     patch
       .mutateAsync({ id: problem.id, decision: draft.text.trim(), seen: { decision: problem.decision }, ...extra })
       .then(
-        () => (close(), toast.ok(extra.status ? t('decision.decided') : t('decision.saved'))),
+        () => (
+          close(),
+          toast.ok(extra.status && target ? t('decision.decided', { status: target.name }) : t('decision.saved'))
+        ),
         () => {},
       );
   };
 
   // A text being written stays on screen, even if a colleague changes the status.
-  if (
-    problem.archivedAt ? !problem.decision : !draft && !decided && problem.status !== 'to_decide' && !problem.decision
-  )
+  if (problem.archivedAt ? !problem.decision : !draft && !decided && kind !== 'to_decide' && !problem.decision)
     return null;
 
   return (
@@ -96,12 +102,12 @@ export function Decision({ problem }: { problem: ProblemDetail }) {
             >
               {c('save')}
             </Button>
-            {!decided && (
+            {!decided && target && (
               <Button
                 variant="primary"
                 loading={patch.isPending && !!patch.variables?.status}
                 disabled={patch.isPending}
-                onClick={() => submit({ status: 'decided' })}
+                onClick={() => submit({ status: target.id })}
               >
                 {t('decision.saveAndDecide')}
               </Button>

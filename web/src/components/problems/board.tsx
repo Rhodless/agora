@@ -7,21 +7,31 @@ import { useLocale } from 'use-intl';
 import { IconButton } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/display';
 import { cn } from '@/lib/cn';
-import { useLabels, useT } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
+import { useLabels } from '@/lib/labels';
 import { Link } from '@/lib/router';
-import { PROBLEM_STATUSES, type ProblemStatus, type ProblemSummary } from '@/lib/types';
-import { type Edit, GLIDE, NewLine, Signal, titleOf, useSettled } from './parts';
+import type { ProblemSummary } from '@/lib/types';
+import { ColumnMenu } from './column-menu';
+import { type Edit, NewLine, Signal, titleOf, useGlide } from './parts';
 import { Owner, PriorityPill, ProblemIcon, StatusPicker, StatusPill, TagPill } from './pickers';
 import { type Sort, sortProblems } from './view';
 
-const BoardColumns = ({ children }: { children: ReactNode }) => (
-  <div className="grid grid-cols-5 items-start gap-3">{children}</div>
+const GAP = 12;
+/** Under this width the board scrolls: every column keeps the room of a card. */
+export const boardWidth = (columns: number) => columns * (208 + GAP);
+const BoardColumns = ({ count, children }: { count: number; children: ReactNode }) => (
+  <div className="grid items-start" style={{ gap: GAP, gridTemplateColumns: `repeat(${count}, minmax(0, 360px))` }}>
+    {children}
+  </div>
 );
-const Head = ({ status, count }: { status: ProblemStatus; count?: number }) => (
-  <h2 className="sticky top-0 z-10 flex h-10 items-center gap-2 bg-inherit px-2 text-sm font-[400]">
-    <StatusPill value={status} />
+const Head = ({ status, count, children }: { status: string; count?: number; children?: ReactNode }) => (
+  <div className="sticky top-0 z-20 flex h-10 items-center gap-2 bg-inherit px-2 text-sm">
+    <h2 className="flex min-w-0 font-[400]">
+      <StatusPill value={status} />
+    </h2>
     {count !== undefined && <span className="text-soft tabular-nums">{count}</span>}
-  </h2>
+    {children}
+  </div>
 );
 
 const CARD = 'rounded-lg bg-paper shadow-[inset_0_0_0_1px_var(--color-line)]';
@@ -112,7 +122,7 @@ function Card({
           ))}
         </div>
         {(p.ownerId || p.solutionCount > 0 || p.messageCount > 0) && (
-          <div className="mt-2.5 flex items-center gap-3 text-xs text-soft">
+          <div className="mt-2.5 flex min-h-5 items-center gap-3 text-xs text-soft">
             {p.ownerId && <Owner id={p.ownerId} />}
             <span className="ml-auto flex shrink-0 items-center gap-2.5 tabular-nums">
               {p.solutionCount > 0 && (
@@ -160,9 +170,9 @@ export function ProblemBoard({ list, sort, onEdit }: { list: ProblemSummary[]; s
   const labels = useLabels();
   const locale = useLocale();
   const [heldId, setHeld] = useState<string | null>(null);
-  const [over, setOver] = useState<ProblemStatus | null>(null);
+  const [over, setOver] = useState<string | null>(null);
   const refocus = useRef<string | null>(null);
-  const settled = useSettled();
+  const glide = useGlide(list.length);
   const held = list.find((p) => p.id === heldId);
 
   const hold = (id: string | null) => {
@@ -171,14 +181,15 @@ export function ProblemBoard({ list, sort, onEdit }: { list: ProblemSummary[]; s
   };
 
   return (
-    <BoardColumns>
-      {PROBLEM_STATUSES.map((status) => {
+    <BoardColumns count={labels.statuses.length}>
+      {labels.statuses.map((column) => {
+        const status = column.id;
         const items = list.filter((p) => p.status === status);
         const order = items.map((p) => p.id).join();
         const target = !!held && over === status && held.status !== status;
         // The sort decides the place: the mark shows where the card will really land, not where the pointer is.
         const landing = target
-          ? sortProblems([...items, { ...held, status, updatedAt: Date.now() }], sort, locale).findIndex(
+          ? sortProblems([...items, { ...held, status, updatedAt: Date.now() }], sort, locale, labels).findIndex(
               (p) => p.id === held.id,
             )
           : -1;
@@ -190,7 +201,7 @@ export function ProblemBoard({ list, sort, onEdit }: { list: ProblemSummary[]; s
         return (
           <section
             key={status}
-            aria-label={labels.status(status)}
+            aria-label={column.name}
             onDragOver={(e) => {
               if (!held) return;
               e.preventDefault();
@@ -208,22 +219,17 @@ export function ProblemBoard({ list, sort, onEdit }: { list: ProblemSummary[]; s
               if (held.status !== status) onEdit(held.id, { status });
             }}
             className={cn(
-              'min-h-[60vh] rounded-xl px-1.5 pb-1.5 transition-colors duration-150',
+              'group/column min-h-[60vh] rounded-xl px-1.5 pb-1.5 transition-colors duration-150',
               target ? 'bg-blue-wash' : 'bg-side',
             )}
           >
-            <Head status={status} count={items.length} />
+            <Head status={status} count={items.length}>
+              <ColumnMenu status={column} />
+            </Head>
             {items.map((p, i) => (
               <Fragment key={p.id}>
                 {landing === i && mark}
-                <motion.div
-                  layout="position"
-                  layoutDependency={order}
-                  transition={GLIDE}
-                  initial={settled.current ? { opacity: 0 } : false}
-                  animate={{ opacity: 1 }}
-                  className="pb-2"
-                >
+                <motion.div {...glide(order)} className="pb-2">
                   <Card p={p} held={heldId === p.id} onEdit={onEdit} onHold={hold} refocus={refocus} />
                 </motion.div>
               </Fragment>
@@ -237,25 +243,30 @@ export function ProblemBoard({ list, sort, onEdit }: { list: ProblemSummary[]; s
   );
 }
 
-export const BoardSkeleton = () => (
-  <BoardColumns>
-    {PROBLEM_STATUSES.map((status, c) => (
-      <div key={status} className="min-h-[60vh] rounded-xl bg-side px-1.5 pb-1.5">
-        <Head status={status} />
-        {Array.from({ length: [3, 2, 2, 3, 1][c] ?? 0 }, (_, i) => (
-          <div key={i} className={cn(CARD, 'mb-2 px-3 pt-3 pb-3')}>
-            <div className="flex gap-1.5">
-              <Skeleton className="size-4" />
-              <Skeleton className={cn('h-3.5', i % 2 ? 'w-1/2' : 'w-3/4')} />
+/** Five columns until the statuses are known. */
+export function BoardSkeleton() {
+  const { statuses } = useLabels();
+  const ids = statuses.length ? statuses.map((s) => s.id) : ['1', '2', '3', '4', '5'];
+  return (
+    <BoardColumns count={ids.length}>
+      {ids.map((status, c) => (
+        <div key={status} className="min-h-[60vh] rounded-xl bg-side px-1.5 pb-1.5">
+          <Head status={status} />
+          {Array.from({ length: [3, 2, 2, 3, 1][c] ?? 0 }, (_, i) => (
+            <div key={i} className={cn(CARD, 'mb-2 px-3 pt-3 pb-3')}>
+              <div className="flex gap-1.5">
+                <Skeleton className="size-4" />
+                <Skeleton className={cn('h-3.5', i % 2 ? 'w-1/2' : 'w-3/4')} />
+              </div>
+              <div className="mt-3 flex gap-1">
+                <Skeleton className="h-5 w-16" />
+                <Skeleton className="h-5 w-20" />
+              </div>
+              <Skeleton className="mt-3 h-4 w-24" />
             </div>
-            <div className="mt-3 flex gap-1">
-              <Skeleton className="h-5 w-16" />
-              <Skeleton className="h-5 w-20" />
-            </div>
-            <Skeleton className="mt-3 h-4 w-24" />
-          </div>
-        ))}
-      </div>
-    ))}
-  </BoardColumns>
-);
+          ))}
+        </div>
+      ))}
+    </BoardColumns>
+  );
+}

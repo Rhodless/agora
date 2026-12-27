@@ -46,6 +46,7 @@ import { local } from '@/lib/storage';
 import { ALL_AGENTS, type Notification, type ProblemSummary } from '@/lib/types';
 import type { PageEditorHandle, SaveState } from './body';
 import { ProblemDocument, useSummoned } from './document';
+import { titleOf } from './draft-state';
 import { LAYOUT_KEY, slide, VIEWS, type View, viewOf } from './layout';
 import { ProblemSkeleton } from './skeleton';
 
@@ -90,7 +91,9 @@ export function ProblemView({ id }: { id: string }) {
   const thread = params.get('thread');
   const focusMessage = params.get('message');
   const [kept, setKept] = useState(() => local.read<string | null>(LAYOUT_KEY, null));
-  const view = viewOf(params, wide, kept);
+  const [last, setLast] = useState<View | null>(null);
+  const view = viewOf(params, wide, kept, last);
+  if (view !== last) setLast(view);
 
   /** Replaces the address without adding a step to the history, except with `push`. */
   const setParams = (patch: Record<string, string | null>, push = false) => {
@@ -134,7 +137,7 @@ export function ProblemView({ id }: { id: string }) {
     setAsking(false);
   };
 
-  const title = known && (known.title || c('untitled'));
+  const title = (problem ? titleOf(problem) : known?.title) || c('untitled');
   const loaded = !!problem;
   const opened = useRef(false);
   const chatVisible = loaded && !problem.archivedAt && tabVisible && view !== 'page';
@@ -174,13 +177,19 @@ export function ProblemView({ id }: { id: string }) {
         <div className="flex flex-1 items-center justify-center pb-24">
           {missing ? (
             <Empty
+              page
               title={t('missing.title')}
-              action={<Button onClick={() => navigate('/')}>{t('missing.action')}</Button>}
+              action={
+                <Button variant="primary" onClick={() => navigate('/')}>
+                  {t('missing.action')}
+                </Button>
+              }
             >
               {t('missing.text')}
             </Empty>
           ) : (
             <Empty
+              page
               title={t('loadFailed')}
               action={
                 <Button loading={isFetching} onClick={() => refetch()}>
@@ -201,7 +210,7 @@ export function ProblemView({ id }: { id: string }) {
       <TopBar
         crumbs={[
           { label: t('problems'), href: listHref() },
-          ...(known ? [{ label: title!, icon: <ProblemIcon icon={known.icon} size={16} /> }] : []),
+          ...(known ? [{ label: title, icon: <ProblemIcon icon={known.icon} size={16} /> }] : []),
         ]}
       >
         {problem && <SaveNote state={saveState} onRetry={() => void body.current?.flush()} />}
