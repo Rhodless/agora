@@ -141,7 +141,8 @@ function MailFields({
       {
         onSuccess: () => {
           setDraft({});
-          toast.ok(s('saved'));
+          // In the setup, the button that moves on says it, and a toast would cover the test that has just appeared.
+          if (!outside) toast.ok(s('saved'));
           onSaved?.();
         },
       },
@@ -150,7 +151,8 @@ function MailFields({
 
   return (
     <>
-      <form ref={form} id={outside?.id} noValidate onSubmit={submit} className="space-y-4">
+      {/* `tabIndex`: takes the focus when the button that removed the server is gone. */}
+      <form ref={form} id={outside?.id} tabIndex={-1} noValidate onSubmit={submit} className="space-y-4 outline-none">
         <Group
           label={t('service')}
           hint={service ? t(`notes.${service.note}`, { service: service.name }) : t('serviceHint')}
@@ -197,7 +199,7 @@ function MailFields({
             <Input autoComplete="off" inputMode="numeric" maxLength={5} className="tabular-nums" {...bind('port')} />
           </Field>
         </div>
-        <p className="-mt-3! text-[13px] text-soft">{t('portHint')}</p>
+        <p className="-mt-3! text-[13px] text-soft @lg:text-right">{t('portHint')}</p>
         <div className="grid gap-4 @lg:grid-cols-2">
           <Field label={t('username')} hint={t('usernameHint')} error={errors.username}>
             <Input autoComplete="off" autoCapitalize="none" spellCheck={false} {...bind('username')} />
@@ -326,7 +328,7 @@ const Group = ({ label, hint, children }: { label: string; hint: ReactNode; chil
   <div>
     <p className="mb-1 text-[13px] font-[550]">{label}</p>
     {children}
-    <p aria-live="polite" className="mt-1 max-w-[60ch] text-[13px] text-soft">
+    <p aria-live="polite" className="mt-1 max-w-[60ch] text-[13px] text-pretty text-soft">
       {hint}
     </p>
   </div>

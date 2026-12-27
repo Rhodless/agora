@@ -179,7 +179,11 @@ function SignInFields({ saved, me, users, onSaved }: { saved: SignIn; me: User; 
                   className="@lg:max-w-80"
                 />
               </Field>
-              <Field label={t('password')} hint={s('passwordRule', { min: MIN_PASSWORD })} error={errors.password}>
+              <Field
+                label={t('password')}
+                hint={!errors.password && s('passwordRule', { min: MIN_PASSWORD })}
+                error={errors.password}
+              >
                 <span className="block @lg:max-w-80">
                   <PasswordInput
                     autoComplete="new-password"

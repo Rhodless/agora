@@ -7,10 +7,10 @@ import { HIT } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/display';
 import { Menu, MenuItem, Popover } from '@/components/ui/overlay';
 import { cn } from '@/lib/cn';
-import { useLabels, useT } from '@/lib/i18n';
+import { useT, useWords } from '@/lib/i18n';
 import { isComposing } from '@/lib/platform';
 import type { Provider } from '@/lib/types';
-import { effortsOf, findModels, modelOf, needsModel, typedId } from './util';
+import { effortsOf, findModels, modelOf, needsModel, startLine, typedId } from './util';
 
 export const LINK = 'text-blue-ink underline decoration-[#a9cbea] underline-offset-2 hover:decoration-current';
 
@@ -80,7 +80,7 @@ export function Select({
 export function useChoiceNames() {
   const c = useT('common');
   const t = useT('models.pick');
-  const { effort: effortName } = useLabels();
+  const { effort: effortName } = useWords();
   return {
     model(p: Provider | undefined, id: string | null) {
       const name = modelOf(p, id)?.name ?? id ?? p?.defaultModel;
@@ -172,12 +172,7 @@ function ModelList({
     return [...usual, ...byHand, ...found];
   }, [provider, q, value, t]);
 
-  // Opens on the current choice. While searching, an exact id wins over a name that only looks like it.
-  const start = Math.max(
-    0,
-    lines.findIndex((l) => l.id === (q.trim() || value)),
-  );
-  const at = Math.min(active ?? start, lines.length - 1);
+  const at = Math.min(active ?? startLine(lines, q, value), lines.length - 1);
   useShown(`${id}-${at}`);
 
   const onKeyDown = (e: KeyboardEvent) => {

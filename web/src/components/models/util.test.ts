@@ -11,6 +11,7 @@ import {
   moved,
   needsModel,
   standing,
+  startLine,
   stepsOf,
   typedId,
   wayIn,
@@ -30,11 +31,12 @@ const now = new Date(2027, 0, 1, 9).getTime();
 const HOUR = 3_600_000;
 
 test('a provider says what the reader can expect', () => {
-  const p = { access: 'subscription' as const, models: [model('a', 'A')], limits: [] };
+  const p = { access: 'subscription' as const, keyHint: null, models: [model('a', 'A')], limits: [] };
   assert.deepEqual(standing({ ...p, state: 'ok' }), { key: 'ready', count: 1 });
   assert.equal(standing({ ...p, state: 'ok', models: [] }).key, 'readyBare');
   assert.equal(standing({ ...p, state: 'signed_out' }).key, 'signedOut');
-  assert.equal(standing({ ...p, state: 'signed_out', access: 'api_key' }).key, 'keyRefused');
+  assert.equal(standing({ ...p, state: 'signed_out', access: 'api_key' }).key, 'keyNeeded');
+  assert.equal(standing({ ...p, state: 'signed_out', access: 'api_key', keyHint: 'x9Qf' }).key, 'keyRefused');
   assert.equal(standing({ ...p, state: 'limited' }).key, 'limited');
   const full = (resetsAt: number) => ({ windowMinutes: 300, usedPercent: 100, resetsAt });
   assert.deepEqual(standing({ ...p, state: 'limited', limits: [full(now + HOUR)] }, now), {
@@ -140,4 +142,12 @@ test('rounds: blind first, converge last, disagree between', () => {
     ],
   );
   assert.equal(callsOf(3, 3), 10);
+});
+
+test('Enter takes a model that matches before the text typed as an id', () => {
+  const typed = { id: 'opus', typed: true };
+  assert.equal(startLine([{ id: null }, { id: 'opus' }], '', 'opus'), 1);
+  assert.equal(startLine([{ id: 'opus-plan' }, { id: 'opus' }], ' opus ', null), 1);
+  assert.equal(startLine([{ id: 'opus-plan' }, typed], 'opus', 'opus'), 0);
+  assert.equal(startLine([typed], 'opus', null), 0);
 });

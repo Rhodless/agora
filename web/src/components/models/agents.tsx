@@ -36,7 +36,7 @@ import {
   useProviders,
 } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { noteText, useLabels, useT } from '@/lib/i18n';
+import { noteText, useT, useWords } from '@/lib/i18n';
 import { EASE } from '@/lib/motion';
 import { Link, navigate } from '@/lib/router';
 import type { Agent, AgentPatch, Provider } from '@/lib/types';
@@ -237,7 +237,7 @@ function AgentRow({
   const t = useT('models.agents');
   const names = useChoiceNames();
   const drag = useDragControls();
-  const { effort: effortName } = useLabels();
+  const { effort: effortName } = useWords();
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   /** Says that changing the model also changed the reasoning, until the next choice. */
@@ -269,13 +269,14 @@ function AgentRow({
     <Reorder.Item
       value={agent.id}
       layout="position"
+      // Motion would let the keyboard grab the row without saving its new place: the menu moves it.
+      tabIndex={undefined}
       dragListener={false}
       dragControls={drag}
       onDragEnd={onDrop}
       transition={{ duration: 0.24, ease: EASE }}
       className="group/agent relative border-b border-line bg-paper py-4"
     >
-      {/* With the keyboard or a finger, the menu moves it. */}
       {onDrop && (
         <Tip label={t('drag')}>
           <span
@@ -573,6 +574,7 @@ function ProviderPicker({
   const originOf = useOrigin();
   return (
     <Menu
+      align="end"
       className="w-(--radix-dropdown-menu-trigger-width) min-w-72"
       trigger={
         <Select
@@ -722,7 +724,7 @@ function AddAgentForm({ open, onClose, providers, taken }: AddProps) {
             }}
           />
         </Labelled>
-        <div className="grid gap-4 @sm:grid-cols-[minmax(0,1fr)_minmax(0,160px)]">
+        <div className="grid gap-4 @sm:grid-cols-[minmax(0,1fr)_minmax(0,190px)]">
           <Labelled form label={t('model')} hint={incomplete && t('modelRequired')}>
             <ModelPicker
               label={t('model')}

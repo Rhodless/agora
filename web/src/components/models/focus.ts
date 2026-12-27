@@ -20,9 +20,9 @@ export function useRowFocus(ids: string[]) {
     last.current = ids;
     if (gone < 0) return;
     const menus = box.current?.querySelectorAll<HTMLElement>('[data-menu]');
-    const next = menus?.[Math.min(gone, menus.length - 1)];
-    if (!next) refocus(box, 'add');
-    else if (focusLost()) next.focus({ preventScroll: true });
+    const next = menus?.[Math.min(gone, menus.length - 1)] ?? box.current?.querySelector<HTMLElement>('[data-add]');
+    // At once: a dialog that leaves with its row would give the focus to the whole page.
+    if (focusLost()) next?.focus({ preventScroll: true });
   }, [ids]);
   return box;
 }

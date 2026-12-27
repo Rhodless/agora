@@ -5,11 +5,11 @@ import { type FormEvent, useRef, useState } from 'react';
 import { Button, Field, Input } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/display';
 import { Dialog } from '@/components/ui/overlay';
+import { Swatches } from '@/components/ui/swatches';
 import { toast } from '@/components/ui/toast';
 import { type ApiError, api, isRefusal, signOut, useInstance, useMe, usePatchMe, useUsers } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
-import { TAG_CLASS, TAG_COLORS } from '@/lib/labels';
 import { type Instance, LOCALES, MIN_PASSWORD, type User } from '@/lib/types';
 import { AvatarField } from './avatar';
 import { AutoField, LoadError, LocaleMenu, PageHead, PasswordInput, SaveMark, SettingRow, useSave } from './parts';
@@ -77,26 +77,7 @@ function Account({ me, instance }: { me: User; instance: Instance }) {
 
       <SettingRow label={t('avatar')} hint={t('avatarHint')} mark={<SaveMark state={color.state} />}>
         <AvatarField me={me}>
-          <div role="radiogroup" aria-label={t('avatarColor')} className="flex flex-wrap gap-1.5">
-            {TAG_COLORS.map((k) => (
-              <label key={k} title={t(`colors.${k}`)} className="relative cursor-pointer">
-                <input
-                  type="radio"
-                  name="color"
-                  aria-label={t(`colors.${k}`)}
-                  checked={me.color === k}
-                  onChange={() => void color.save({ color: k })}
-                  className="peer sr-only"
-                />
-                <span
-                  className={cn(
-                    TAG_CLASS[k],
-                    'block size-6 rounded-md shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-shadow duration-100 hover:shadow-[inset_0_0_0_1px_var(--color-faint)] peer-checked:shadow-[0_0_0_2px_var(--color-paper),0_0_0_4px_var(--color-blue)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-blue',
-                  )}
-                />
-              </label>
-            ))}
-          </div>
+          <Swatches label={t('avatarColor')} value={me.color} onChange={(k) => void color.save({ color: k })} />
         </AvatarField>
       </SettingRow>
 
@@ -206,7 +187,12 @@ function PasswordForm({ email, first, onDone }: { email: string; first: boolean;
           />
         </Field>
       )}
-      <Field label={t('newPassword')} hint={s('passwordRule', { min: MIN_PASSWORD })} error={errors.next}>
+      <Field
+        label={t('newPassword')}
+        // The error gives the same rule.
+        hint={!errors.next && s('passwordRule', { min: MIN_PASSWORD })}
+        error={errors.next}
+      >
         <PasswordInput
           name="next"
           autoFocus={first}

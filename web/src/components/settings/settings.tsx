@@ -1,56 +1,29 @@
 'use client';
 
-import {
-  BuildingsIcon,
-  ChatsIcon,
-  CpuIcon,
-  KeyIcon,
-  RobotIcon,
-  UserCircleIcon,
-  UsersIcon,
-} from '@phosphor-icons/react';
 import { type ComponentType, useEffect, useRef } from 'react';
 import { AgentsPanel } from '@/components/models/agents';
 import { DebatesPanel } from '@/components/models/debates';
 import { ProvidersPanel } from '@/components/models/providers';
 import { NotFound } from '@/components/shell/states';
 import { TopBar } from '@/components/shell/topbar';
-import { McpIcon } from '@/components/ui/display';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { Link, useKeptScroll } from '@/lib/router';
 import { AccountSettings } from './account';
+import { LabelsSettings } from './labels';
 import { MembersSettings } from './members';
 import { SignInSettings } from './sign-in';
+import { GROUPS } from './tabs';
 import { TokensSettings } from './tokens';
 import { WorkspaceSettings } from './workspace';
 
-const GROUPS = [
-  {
-    id: 'you',
-    tabs: [
-      { id: 'account', Icon: UserCircleIcon },
-      { id: 'mcp', Icon: McpIcon },
-    ],
-  },
-  {
-    id: 'workspace',
-    tabs: [
-      { id: 'workspace', Icon: BuildingsIcon },
-      { id: 'members', Icon: UsersIcon },
-      { id: 'sign-in', Icon: KeyIcon },
-      { id: 'models', Icon: CpuIcon },
-      { id: 'agents', Icon: RobotIcon },
-      { id: 'debates', Icon: ChatsIcon },
-    ],
-  },
-] as const;
 type Tab = (typeof GROUPS)[number]['tabs'][number]['id'];
 
 const PAGES: Record<Tab, ComponentType> = {
   account: AccountSettings,
   mcp: TokensSettings,
   workspace: WorkspaceSettings,
+  labels: LabelsSettings,
   members: MembersSettings,
   'sign-in': SignInSettings,
   models: ProvidersPanel,

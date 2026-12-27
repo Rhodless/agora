@@ -4,10 +4,15 @@ import type { Access, Agent, Limit, Model, Provider, ProviderState } from '../..
 /** The state of a provider in words the reader can act on. Everything that says "up or down" goes through here. */
 type Standing =
   | { key: 'ready'; count: number }
-  | { key: 'readyBare' | 'limited' | 'signedOut' | 'keyRefused' | 'missing' | 'unreachable' | 'unchecked' }
+  | {
+      key: 'readyBare' | 'limited' | 'signedOut' | 'keyRefused' | 'keyNeeded' | 'missing' | 'unreachable' | 'unchecked';
+    }
   | { key: 'limitedUntil' | 'limitedUntilToday'; at: number };
 
-export function standing(p: Pick<Provider, 'state' | 'access' | 'models' | 'limits'>, now = Date.now()): Standing {
+export function standing(
+  p: Pick<Provider, 'state' | 'access' | 'keyHint' | 'models' | 'limits'>,
+  now = Date.now(),
+): Standing {
   switch (p.state) {
     case 'ok':
       return p.models.length ? { key: 'ready', count: p.models.length } : { key: 'readyBare' };
@@ -21,7 +26,7 @@ export function standing(p: Pick<Provider, 'state' | 'access' | 'models' | 'limi
           };
     }
     case 'signed_out':
-      return { key: p.access === 'api_key' ? 'keyRefused' : 'signedOut' };
+      return { key: p.access !== 'api_key' ? 'signedOut' : p.keyHint ? 'keyRefused' : 'keyNeeded' };
     default:
       return { key: p.state };
   }
@@ -113,6 +118,16 @@ export function typedId(models: Model[], query: string): string | null {
   const id = query.trim();
   return id && !/\s/.test(id) && !id.startsWith('-') && !models.some((m) => m.id === id) ? id : null;
 }
+
+/**
+ * The line Enter takes before any arrow: the current choice, or while searching the model with that exact id, else the
+ * first one found. Never the text itself while a model matches: "hai" means Haiku.
+ */
+export const startLine = (lines: { id: string | null; typed?: boolean }[], query: string, value: string | null) =>
+  Math.max(
+    0,
+    lines.findIndex((l) => !l.typed && l.id === (query.trim() || value)),
+  );
 
 /**
  * First free name among the proposals, else the first one numbered. Two agents with one name cannot be told apart in a

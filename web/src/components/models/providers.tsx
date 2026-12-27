@@ -336,7 +336,8 @@ const ProviderLine = ({
   action?: ReactNode;
   children?: ReactNode;
 }) => (
-  <li className="flex gap-3 border-b border-line py-3.5 last:border-b-0">
+  // `tabIndex`: takes the focus when the button that opened a dialog is gone.
+  <li tabIndex={-1} className="flex gap-3 border-b border-line py-3.5 outline-none last:border-b-0">
     <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md shadow-[inset_0_0_0_1px_var(--color-line-strong)]">
       <VendorMark vendor={provider.vendor} size={20} />
     </span>
@@ -558,6 +559,7 @@ function KeyRow({
   compact?: boolean;
 }) {
   const t = useT('models.providers');
+  const k = useT('models.key');
   const f = useFormatter();
   const again = useRefreshProvider();
   const remove = useDeleteProvider();
@@ -583,7 +585,7 @@ function KeyRow({
     <ProviderLine
       provider={provider}
       about={about.map((x) => (
-        <span key={x} className="mr-3 last:mr-0">
+        <span key={x} className="mr-3 inline-block last:mr-0">
           {x}
         </span>
       ))}
@@ -625,7 +627,7 @@ function KeyRow({
       }
     >
       {provider.state === 'signed_out' ? (
-        <Why>{t('refused')}</Why>
+        <Why>{provider.keyHint ? t('refused') : k('needed')}</Why>
       ) : (
         provider.state === 'unreachable' && provider.detail && <Why>{noteText(provider.detail)}</Why>
       )}
@@ -790,7 +792,7 @@ function KeyForm({
       const refused = e instanceof ApiError && e.note.code === 'agent_signed_out';
       setError({
         on: mode === 'name' ? 'name' : custom && !refused ? 'address' : 'key',
-        text: refused ? t('refused') : (e as Error).message,
+        text: refused ? t(key.trim() || provider?.keyHint ? 'refused' : 'needed') : (e as Error).message,
       });
     }
     setBusy(false);

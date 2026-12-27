@@ -20,9 +20,9 @@ import { ActorAvatar, Empty, Pill, Skeleton } from '@/components/ui/display';
 import { ConfirmDialog, Dialog, Menu, MenuItem, MenuSeparator, Tip } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
 import { useDeleteUser, useInstance, useMe, usePatchUser, useUserLink, useUsers } from '@/lib/client/api';
+import type { TagColor } from '@/lib/colors';
 import { fold } from '@/lib/fold';
 import { useDates, useT } from '@/lib/i18n';
-import type { TagColor } from '@/lib/labels';
 import { Link, navigate } from '@/lib/router';
 import type { InviteLink, Role, User, UserStatus } from '@/lib/types';
 import { InviteDialog, LinkDialog } from './invite';
@@ -145,7 +145,8 @@ export function MembersSettings() {
           </button>
         </p>
       ) : (
-        <table className="w-full text-left text-sm" aria-busy={!ready}>
+        // `tabIndex`: takes the focus when the row that opened a dialog is gone.
+        <table tabIndex={-1} className="w-full text-left text-sm outline-none" aria-busy={!ready}>
           <thead>
             <tr className="border-b border-line text-[13px] text-soft [&>th]:py-2 [&>th]:pr-3 [&>th]:font-[400] [&>th]:whitespace-nowrap">
               <th>{s('name')}</th>
