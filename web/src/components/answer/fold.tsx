@@ -13,7 +13,7 @@ export const Fold = ({
 }: Omit<ComponentProps<'details'>, 'title'> & { title: ReactNode }) => (
   <details
     // A browser that cannot animate to `auto` opens it at once.
-    className="[interpolate-size:allow-keywords] details-content:h-0 details-content:overflow-y-clip details-content:transition-[height,content-visibility] details-content:transition-discrete details-content:duration-240 details-content:ease-out open:details-content:h-auto"
+    className="[interpolate-size:allow-keywords] details-content:h-0 details-content:overflow-y-clip details-content:transition-[height,content-visibility] details-content:transition-discrete details-content:duration-240 details-content:ease-out motion-reduce:details-content:transition-none open:details-content:h-auto"
     {...p}
   >
     <summary className={cn('flex w-fit items-center gap-2 rounded-[4px]', className)}>

@@ -50,7 +50,7 @@ function Option({ option, onChoose }: { option: Opt; onChoose?: () => void }) {
         </h3>
         <Markdown text={option.detail} className="mt-1 max-w-[680px]" />
         <Fold
-          className="mt-1.5 min-h-8 flex-wrap gap-x-5 text-[16px]"
+          className="mt-1.5 min-h-8 flex-wrap max-md:min-h-11 gap-x-5 text-[16px]"
           title={
             <>
               <Stands stands={option.stands} />

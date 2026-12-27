@@ -11,11 +11,13 @@ import { useT } from '@/lib/i18n';
 import { navigate } from '@/lib/router';
 import { useKept } from '@/lib/storage';
 import type { DecisionInput, Question } from '@/lib/types';
-import { EndNotice, Others } from './again';
+import { EndNotice, Other } from './again';
 import { OwnWords } from './choices';
 import { alone, shown } from './column';
 import { Fold } from './fold';
-import { Decided, Folded, NoResult, Open } from './views';
+import { Again, Decided, Folded, NoResult, Open } from './views';
+
+const COLUMN = 'mx-auto w-full max-w-[960px] px-6 pt-2 pb-28 max-md:px-5';
 
 /**
  * What the models answer, then what the person decides. No debate runs, and there may be no result at all.
@@ -32,12 +34,24 @@ export function Answer({ question }: { question: Question }) {
 
   const debate = shown(debates);
   const last = debates.at(-1);
-  if (!debate || !last) return <Page title={question.title}>{null}</Page>;
+  // The server was cut between the question and its debate.
+  if (!debate || !last)
+    return (
+      <Page title={question.title} actions={<More question={question} />}>
+        <div className={COLUMN}>
+          <Asked question={question} />
+          <Again question={question} title={t('againWith')} />
+        </div>
+      </Page>
+    );
 
   const locked = question.deletedAt !== null;
   const since = decidedAt ?? 0;
   // They may have debated again since the decision: their new answer is then open under it.
   const settled = decision !== null && !(debate.result && (debate.endedAt ?? 0) > since);
+  // Since then too, one model answered alone, or a debate ended without a result: it comes first.
+  const newer = last !== debate && (last.endedAt ?? 0) > since ? last : undefined;
+  const others = debates.filter((d) => d !== debate && (d !== newer || !alone(d)));
   const current = decision === null ? undefined : { text: decision, choice: decisionFrom ?? undefined };
 
   const choose = (input: DecisionInput) => {
@@ -59,10 +73,15 @@ export function Answer({ question }: { question: Question }) {
   );
   return (
     <Page title={question.title} actions={<More question={question} />}>
-      <div className="mx-auto w-full max-w-[960px] px-6 pt-2 pb-28 max-md:px-5">
-        {last !== debate && !last.result && !alone(last) && (last.endedAt ?? 0) > since && (
-          <EndNotice question={question} debate={last} />
-        )}
+      <div className={COLUMN}>
+        {newer &&
+          (alone(newer) ? (
+            <div className="mb-5 rounded-[9px] bg-wash px-4">
+              <Other question={question} debate={newer} />
+            </div>
+          ) : (
+            <EndNotice question={question} debate={newer} />
+          ))}
         <Asked question={question} />
         {decision !== null && (
           <Decided question={question} brief={!settled} reopen={locked || !settled ? undefined : reopen} />
@@ -81,7 +100,16 @@ export function Answer({ question }: { question: Question }) {
         ) : (
           <NoResult question={question} debate={debate} ownWords={ownWords} />
         )}
-        <Others question={question} debates={debates.filter((d) => d !== debate)} />
+        {others.length > 0 && (
+          <section className="mt-12">
+            <h2 className="text-[20px] font-semibold">{t('others', { count: others.length })}</h2>
+            <div className="mt-3 divide-y divide-line border-y border-line">
+              {others.map((d) => (
+                <Other key={d.id} question={question} debate={d} />
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </Page>
   );

@@ -12,25 +12,8 @@ import { Ended, GoAgain } from './again';
 import { Options } from './choices';
 import { alone } from './column';
 import { Fold, ONE_LINE } from './fold';
-import { Agreement, Checks, Disagreements, GaveUp, Marks, useNames } from './result';
+import { Agreement, Checks, Disagreements, GaveUp, Headline, Marks, useNames } from './result';
 import { Whole } from './whole';
-
-/**
- * The page in one sentence: their answer, or the decision, in the same place and the same type.
- * `second`: it comes under the decision.
- */
-function Headline({ lead, second, children }: { lead: string; second?: boolean; children: string }) {
-  const Tag = second ? 'h2' : 'h1';
-  return (
-    <Tag
-      id={second ? undefined : 'top'}
-      tabIndex={-1}
-      className="mt-2 scroll-mt-60 animate-rise text-[34px] leading-[1.2] font-[650] tracking-[-0.02em] text-pretty wrap-anywhere outline-none max-md:mt-3 max-md:text-[27px]"
-    >
-      <span className="text-soft">{lead}</span> {children}
-    </Tag>
-  );
-}
 
 /** Their answer, what each of them gave up, and what the person can choose. `before`: a decision they can keep. */
 export function Open({
@@ -183,7 +166,7 @@ export function Folded({
   );
 }
 
-const Again = ({ question, title }: { question: Question; title: string }) =>
+export const Again = ({ question, title }: { question: Question; title: string }) =>
   question.deletedAt === null && (
     <section className="mt-12">
       <h2 className="mb-3 text-[20px] font-semibold">{title}</h2>

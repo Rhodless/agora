@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react';
 import { Markdown } from '@/components/markdown';
 import { Button, button, Select, Textarea } from '@/components/ui/controls';
 import { useAgents, useGoAgain, useWho } from '@/lib/client/api';
+import { cn } from '@/lib/cn';
 import { headline } from '@/lib/debate';
 import { noteText, useT } from '@/lib/i18n';
 import { Link } from '@/lib/router';
@@ -12,6 +13,7 @@ import type { Debate, Question } from '@/lib/types';
 import { sendOnEnter } from './choices';
 import { alone } from './column';
 import { Fold, ONE_LINE } from './fold';
+import { Headline } from './result';
 import { Whole } from './whole';
 
 /** Starts again with a fact or an objection. The stage then takes the screen by itself. */
@@ -24,7 +26,12 @@ export function GoAgain({ question }: { question: Question }) {
   const send = (e: FormEvent) => {
     e.preventDefault();
     if (!text.trim() || again.isPending) return;
-    again.mutate({ text, ...(who && { agentIds: [who] }) }, { onSuccess: () => setText('') });
+    // The stage may already have taken the place of this form when the answer comes.
+    const sent = again.mutateAsync({ text, ...(who && { agentIds: [who] }) });
+    sent.then(
+      () => setText(''),
+      () => {}, // Already said in a toast. The text stays.
+    );
   };
   return (
     <form onSubmit={send} className="flex flex-wrap items-start justify-end gap-2">
@@ -65,9 +72,7 @@ export function Ended({ question, debate }: { question: Question; debate: Debate
   const [title, rest] = text.split(/(?<=[.!?])\s(.*)/s);
   return (
     <>
-      <h1 className="mt-2 animate-rise text-[34px] leading-[1.2] font-[650] tracking-[-0.02em] text-pretty max-md:text-[27px]">
-        {title}
-      </h1>
+      <Headline>{title}</Headline>
       <p className="mt-3 mb-5 text-soft">{rest}</p>
       <EndAction question={question} debate={debate} />
       <div className="mt-10">
@@ -104,60 +109,52 @@ function EndAction({
 }) {
   const t = useT('answer');
   const again = useGoAgain(question);
-  const { data: agents } = useAgents();
+  const { data: agents = [] } = useAgents();
   if (question.deletedAt !== null) return null;
-  if (debate.error?.code === 'debate_silent')
+  // The same models, but for those that were removed since.
+  const same = agents.filter((a) => debate.agentIds.includes(a.id) && !a.deleted);
+  if (debate.error?.code === 'debate_silent' && !same.some((a) => a.available))
     return (
       <Link href="/settings" className={button(variant)}>
         {t('ended.seeSettings')}
       </Link>
     );
-  // The same models, but for those that were removed since.
-  const agentIds = debate.agentIds.filter((id) => agents?.some((a) => a.id === id && !a.deleted));
   return (
     <Button
       variant={variant}
       loading={again.isPending}
-      onClick={() => again.mutate({ text: debate.text, ...(agentIds.length && { agentIds }) })}
+      onClick={() => again.mutate({ text: debate.text, ...(same.length && { agentIds: same.map((a) => a.id) }) })}
     >
       {t('ended.startAgain')}
     </Button>
   );
 }
 
-/** The other times they were asked the same question, in order: what was added, and how it ended. */
-export function Others({ question, debates }: { question: Question; debates: Debate[] }) {
+/** Another time they were asked the same question: what was added, and how it ended. It opens on what was said. */
+export function Other({ question, debate }: { question: Question; debate: Debate }) {
   const t = useT('answer');
   const common = useT('common');
   const who = useWho();
   const end = useEnd();
-  if (!debates.length) return null;
+  const { result } = debate;
+  const answer = alone(debate);
   return (
-    <section className="mt-12">
-      <h2 className="text-[20px] font-semibold">{t('others', { count: debates.length })}</h2>
-      <div className="mt-3 divide-y divide-line border-y border-line">
-        {debates.map((d) => {
-          const answer = alone(d);
-          return (
-            <Fold
-              key={d.id}
-              className="w-full justify-between py-3"
-              title={
-                <span className="min-w-0">
-                  <span className={`block font-[550] ${ONE_LINE}`}>{d.text || question.title}</span>
-                  <span className={`block text-soft ${ONE_LINE}`}>
-                    {d.result && `${common('theirAnswer')} ${d.result.answer}`}
-                    {answer && `${t('answerOf', { name: who(answer.agentId).name })} ${headline(answer)}`}
-                    {!d.result && !answer && end(d)}
-                  </span>
-                </span>
-              }
-            >
-              {answer ? <Markdown text={answer.text} className="pb-6" /> : <Whole question={question} debate={d} />}
-            </Fold>
-          );
-        })}
-      </div>
-    </section>
+    <Fold
+      className="w-full justify-between py-3"
+      title={
+        <span className="min-w-0">
+          <span className={cn('block font-[550]', ONE_LINE)}>{debate.text || question.title}</span>
+          <span className={cn('block text-soft', ONE_LINE)}>
+            {result
+              ? `${common('theirAnswer')} ${result.answer}`
+              : answer
+                ? `${t('answerOf', { name: who(answer.agentId).name })} ${headline(answer)}`
+                : end(debate)}
+          </span>
+        </span>
+      }
+    >
+      {answer ? <Markdown text={answer.text} className="pb-6" /> : <Whole question={question} debate={debate} />}
+    </Fold>
   );
 }

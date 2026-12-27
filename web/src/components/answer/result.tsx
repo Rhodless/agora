@@ -5,6 +5,7 @@ import { useFormatter } from 'use-intl';
 import { Markdown } from '@/components/markdown';
 import { Mark } from '@/components/ui/display';
 import { useWho } from '@/lib/client/api';
+import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import type { Debate, DebateResult, Disagreement } from '@/lib/types';
 
@@ -26,6 +27,30 @@ export function Marks({ ids }: { ids: string[] }) {
         <Mark key={id} vendor={who(id).vendor} />
       ))}
     </span>
+  );
+}
+
+/**
+ * The page in one sentence: their answer, or the decision, in the same place and the same type.
+ * `second`: it comes under the decision.
+ */
+export function Headline({ lead, second, children }: { lead?: string; second?: boolean; children?: string }) {
+  const Tag = second ? 'h2' : 'h1';
+  return (
+    <Tag
+      id={second ? undefined : 'top'}
+      tabIndex={-1}
+      className={cn(
+        'mt-2 scroll-mt-60 animate-rise whitespace-pre-line text-pretty wrap-anywhere outline-none max-md:mt-3',
+        // A decision in the person's own words can be a whole text.
+        (children?.length ?? 0) > 280
+          ? 'text-[20px] leading-[1.45] font-[550]'
+          : 'text-[34px] leading-[1.2] font-[650] tracking-[-0.02em] max-md:text-[27px]',
+      )}
+    >
+      {lead && <span className="text-soft">{lead} </span>}
+      {children}
+    </Tag>
   );
 }
 
@@ -69,7 +94,11 @@ function ThreeLines({ children }: { children: ReactNode }) {
         {children}
       </div>
       {cut && !open && (
-        <button type="button" className="py-1 font-[500] text-blue-ink hover:underline" onClick={() => setOpen(true)}>
+        <button
+          type="button"
+          className="py-1 font-[500] max-md:py-2.5 text-blue-ink hover:underline"
+          onClick={() => setOpen(true)}
+        >
           {t('readMore')}
         </button>
       )}

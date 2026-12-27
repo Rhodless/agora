@@ -14,7 +14,10 @@ import { column } from './column';
 
 const KINDS: Move[] = ['first', 'attack', 'last_word', 'answer'];
 
-/** Everything that was said, as a table: one column for each model, or one model at a time when they do not fit. */
+/**
+ * Everything that was said, as a table: one column for each model, or one model at a time when they do not fit.
+ * Nobody said a word: why, one line each.
+ */
 export function Whole({ question, debate }: { question: Question; debate: Debate }) {
   const t = useT('answer');
   const round = useT('common');
@@ -25,19 +28,28 @@ export function Whole({ question, debate }: { question: Question; debate: Debate
   const [full, setFull] = useState(false);
   const place = question.debates.indexOf(debate) + 1;
   const columns = narrow ? ids.filter((id) => id === chosen) : ids;
+  if (!debate.turns.some((x) => x.text))
+    return (
+      <ul className="space-y-3 pt-1 pb-6">
+        {debate.turns.map((x) => (
+          <li key={x.id} className="flex gap-3">
+            <Mark vendor={who(x.agentId).vendor} className="mt-0.5" />
+            <Said turn={x} full={false} />
+          </li>
+        ))}
+      </ul>
+    );
   return (
     // Four columns and more take the width of the window.
     <div className={cn('pt-1 pb-8', columns.length > 3 && 'mx-[calc(50%-min(600px,50vw-24px))]')}>
-      {debate.turns.some((x) => x.text) && (
-        <div className="-mx-3 flex flex-wrap">
-          <Button variant="quiet" onClick={() => setFull(!full)}>
-            {full ? t('hideTexts') : t('openTexts')}
-          </Button>
-          <Link href={`/q/${question.number}?watch=${place}`} className={button('quiet')}>
-            {t('watch')}
-          </Link>
-        </div>
-      )}
+      <div className="-mx-3 flex flex-wrap">
+        <Button variant="quiet" onClick={() => setFull(!full)}>
+          {full ? t('hideTexts') : t('openTexts')}
+        </Button>
+        <Link href={`/q/${question.number}?watch=${place}`} className={button('quiet')}>
+          {t('watch')}
+        </Link>
+      </div>
       {narrow && (
         <fieldset className="mt-3 flex flex-wrap gap-2">
           <legend className="sr-only">{t('whichModel')}</legend>
