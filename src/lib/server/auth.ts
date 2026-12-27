@@ -33,6 +33,8 @@ export const toUser = (r: UserRow): User => ({
 });
 
 export async function openSession(userId: string) {
+  // Un autre compte était peut-être ouvert ici : son jeton ne doit pas rester valable une fois remplacé.
+  await closeSession();
   const token = randomBytes(32).toString('base64url');
   const now = Date.now();
   run('DELETE FROM sessions WHERE expires_at < ?', now);

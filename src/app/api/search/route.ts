@@ -1,6 +1,7 @@
 import { all } from '@/lib/server/db';
 import { route } from '@/lib/server/http';
 import { listAgents, listUsers } from '@/lib/server/store';
+import { plainText } from '@/components/chat/serialize';
 import { readableMentions } from '@/lib/mentions';
 import type { SearchResults } from '@/lib/types';
 import { excerpt, matches, words } from './text';
@@ -42,7 +43,7 @@ export const GET = route({}, ({ req }): SearchResults => {
     .map((m) => ({ ...m, text: readable(m.text) }))
     .filter((m) => matches(m.text, terms))
     .slice(0, LIMIT)
-    .map(({ text, ...m }) => ({ ...m, excerpt: excerpt(text, terms) }));
+    .map(({ text, ...m }) => ({ ...m, excerpt: excerpt(plainText(text, () => undefined), terms) }));
 
   return { problems, solutions, messages };
 });

@@ -22,14 +22,21 @@ function update(id: string, patch: { round?: number; status?: DebateStatus; synt
   );
 }
 
-function moveProblem(id: string, from: string[], to: string): boolean {
+function moveProblem(id: string, from: string[], to: string) {
   const moved = run(`UPDATE problems SET status = ? WHERE id = ? AND status IN (${from.map(() => '?').join(', ')})`, to, id, ...from).changes > 0;
   if (moved) touchProblem(id);
-  return moved;
 }
 
-/** Ouvre un débat là où la demande a été faite : une carte, et les prises de parole dans son fil (ou dans le fil courant). */
-export function startDebate(request: Message, team: Agent[], startedBy: string): void {
+/** Après la fin d'un débat : tant qu'un autre continue, le problème reste « En débat ». */
+function settle({ problemId, createdAt }: Debate) {
+  if (get(`SELECT 1 FROM debates WHERE problem_id = ? AND status IN ('running', 'synthesizing')`, problemId)) return;
+  // Un débat voisin a pu aboutir pendant celui-ci, même si celui-ci a été arrêté ou a échoué.
+  if (get(`SELECT 1 FROM debates WHERE problem_id = ? AND status = 'done' AND ended_at >= ?`, problemId, createdAt)) moveProblem(problemId, ['ouvert', 'debat'], 'a_trancher');
+  else moveProblem(problemId, ['debat'], 'ouvert');
+}
+
+/** Ouvre un débat là où la demande a été faite : une carte, et les prises de parole dans son fil (ou dans le fil courant). La carte existe dès le retour ; la promesse finit avec le débat. */
+export async function startDebate(request: Message, team: Agent[], startedBy: string): Promise<void> {
   const { debateRounds, synthesizer } = getSettings();
   const id = newId();
   run(
@@ -54,7 +61,7 @@ export function startDebate(request: Message, team: Agent[], startedBy: string):
     replyTo: request.id,
   });
   run('UPDATE debates SET message_id = ? WHERE id = ?', card.id, id);
-  conduct(getDebate(id)!, card, request, team).catch(console.error);
+  await conduct(getDebate(id)!, card, request, team);
 }
 
 async function conduct(debate: Debate, card: Message, request: Message, team: Agent[]): Promise<void> {
@@ -63,7 +70,7 @@ async function conduct(debate: Debate, card: Message, request: Message, team: Ag
   const control = new AbortController();
   const { signal } = control;
   runs.set(card.id, control);
-  const opened = moveProblem(problemId, ['ouvert'], 'debat');
+  moveProblem(problemId, ['ouvert'], 'debat');
   const checkpoint = () => {
     if (signal.aborted || !present(card.id)) throw new Stopped();
   };
@@ -86,15 +93,15 @@ async function conduct(debate: Debate, card: Message, request: Message, team: Ag
       );
       checkpoint();
       alive = alive.filter((agent, i) => outcomes[i].ok && speakers.add(agent.id));
-      if (!alive.length) throw new AgentError(outcomes.flatMap((o) => (o.ok ? [] : [o.error])).join(' '));
-      if (alive.length === 1) break; // Plus personne à qui répondre : on passe à la synthèse.
+      if (!speakers.size) throw new AgentError(outcomes.flatMap((o) => (o.ok ? [] : [o.error])).join(' '));
+      if (alive.length < 2) break; // Plus personne à qui répondre : on rend compte de ce qui a été dit.
     }
 
     const consensus = await synthesize(debate, card, request, alive, team.filter((a) => speakers.has(a.id)).map((a) => a.id), signal);
     checkpoint();
     update(id, { status: 'done', consensus });
     patchMessage(card.id, { status: 'done', text: consensus.headline });
-    moveProblem(problemId, ['ouvert', 'debat'], 'a_trancher');
+    settle(debate);
     notify({ userId: debate.startedBy, kind: 'debate', problemId, messageId: card.id, threadId: card.threadId, actorKind: 'system', actorId: 'agents', preview: consensus.headline });
   } catch (e) {
     const stopped = e instanceof Stopped;
@@ -102,9 +109,7 @@ async function conduct(debate: Debate, card: Message, request: Message, team: Ag
     const error = e instanceof AgentError ? `Aucun agent n’a pu répondre. ${e.message}` : 'Le débat s’est interrompu. Relancez-le.';
     update(id, stopped ? { status: 'stopped' } : { status: 'error', error });
     if (present(card.id)) patchMessage(card.id, stopped ? { status: 'stopped' } : { status: 'error', error });
-    // Rien n'a été tranché : le problème revient à son état d'avant, sauf si un autre débat continue.
-    const others = get(`SELECT 1 FROM debates WHERE problem_id = ? AND status IN ('running', 'synthesizing')`, problemId);
-    if (opened && !others) moveProblem(problemId, ['debat'], 'ouvert');
+    settle(debate);
   } finally {
     runs.delete(card.id);
   }

@@ -4,7 +4,7 @@ import { get, run } from '../db.ts';
 import { HttpError, notFound } from '../http.ts';
 import { getDebate, getMessage, insertMessage, listAgents, nameOf, notify, patchMessage } from '../store.ts';
 import { startDebate } from './debate.ts';
-import { runs, speak } from './live.ts';
+import { launch, runs, speak } from './live.ts';
 import { answerPrompt, type Ask, positionPrompt } from './prompts.ts';
 import { AgentError, runAgent } from './run.ts';
 import { convene } from './rules.ts';
@@ -24,14 +24,22 @@ export function dispatch(message: Message): void {
       say(`${who} ${off.length > 1 ? 'sont désactivés' : 'est désactivé'}. Un administrateur peut changer cela dans les réglages des agents.`);
     } else if (!team.length && message.text.includes('<@agents>')) say('Aucun agent n’est actif. Un administrateur peut en activer dans les réglages des agents.');
 
-    if (team.length > 1) startDebate(message, team, message.authorId);
-    else if (team.length)
-      void answer(
-        insertMessage({ problemId: message.problemId, threadId: message.threadId, authorKind: 'agent', authorId: team[0].id, status: 'pending', replyTo: message.id }),
-        team[0],
-        answerPrompt(team[0], message),
-        message.authorId,
+    if (!team.length) return;
+    try {
+      launch(message.authorId, team.length, async () =>
+        team.length > 1
+          ? startDebate(message, team, message.authorId)
+          : answer(
+              insertMessage({ problemId: message.problemId, threadId: message.threadId, authorKind: 'agent', authorId: team[0].id, status: 'pending', replyTo: message.id }),
+              team[0],
+              answerPrompt(team[0], message),
+              message.authorId,
+            ),
       );
+    } catch (e) {
+      if (!(e instanceof HttpError)) throw e;
+      say(e.message);
+    }
   } catch (e) {
     console.error(e);
   }
@@ -67,7 +75,7 @@ export function retryMessage(id: string, userId: string): void {
     if (team.length < 2) throw new HttpError(409, 'Il faut au moins deux agents actifs pour relancer ce débat.');
     if (get(`SELECT 1 FROM messages WHERE reply_to = ? AND kind = 'debate' AND status IN ('pending', 'streaming') AND deleted_at IS NULL`, request.id))
       throw new HttpError(409, 'Ce débat est déjà relancé.');
-    return startDebate(request, team, userId);
+    return launch(userId, team.length, () => startDebate(request, team, userId));
   }
 
   const agent = agents.find((a) => a.id === message.authorId);
@@ -80,8 +88,10 @@ export function retryMessage(id: string, userId: string): void {
     if (debate.status === 'running' || debate.status === 'synthesizing') throw new HttpError(409, 'Le débat est en cours. Attendez sa fin pour relancer cette réponse.');
     ask = positionPrompt(agent, debate, message.threadId!, request, message.round!);
   } else ask = answerPrompt(agent, request);
-  patchMessage(id, { text: '', status: 'pending', error: null });
-  void answer(message, agent, ask, userId);
+  launch(userId, 1, async () => {
+    patchMessage(id, { text: '', status: 'pending', error: null });
+    await answer(message, agent, ask, userId);
+  });
 }
 
 /** Vérifie qu'un agent répond, avec son modèle et son effort actuels, et garde le résultat pour les réglages. */

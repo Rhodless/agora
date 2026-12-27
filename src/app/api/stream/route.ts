@@ -9,15 +9,6 @@ const BEAT = 20_000;
 // Un client qui ne lit plus (téléphone en veille) est coupé au lieu de remplir la mémoire ; il se reconnecte seul.
 const MAX_QUEUED = 2000;
 
-// Next attend la fin des connexions avant de sortir : un onglet ouvert bloquerait l'arrêt du serveur.
-const g = globalThis as unknown as { __agoraStreams?: Set<() => void> };
-function openStreams(): Set<() => void> {
-  if (g.__agoraStreams) return g.__agoraStreams;
-  const open = (g.__agoraStreams = new Set<() => void>());
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => open.forEach((stop) => stop()));
-  return open;
-}
-
 export const GET = route({}, async ({ req, user }) => {
   const session = hashToken((await cookies()).get(SESSION_COOKIE)?.value ?? '');
   const encoder = new TextEncoder();
@@ -50,7 +41,6 @@ export const GET = route({}, async ({ req, user }) => {
       stop = () => {
         if (stopped) return;
         stopped = true;
-        openStreams().delete(stop);
         clearInterval(beat);
         unsubscribe();
         // Déjà fermé quand c'est le client qui est parti.
@@ -58,7 +48,6 @@ export const GET = route({}, async ({ req, user }) => {
           controller.close();
         } catch {}
       };
-      openStreams().add(stop);
       req.signal.addEventListener('abort', stop);
       send({ type: 'hello' });
       if (req.signal.aborted) stop();

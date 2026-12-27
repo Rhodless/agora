@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev -p 3400",
     "build": "next build",
-    "start": "next start -p 3400",
+    "start": "NEXT_MANUAL_SIG_HANDLE=1 next start -p 3400",
     "type-check": "tsc --noEmit",
     "test": "node --test \"tests/*.test.ts\" \"src/**/*.test.ts\"",
     "admin-link": "node scripts/admin-link.mjs"
@@ -14,7 +14,6 @@
     "@phosphor-icons/react": "^2.1.10",
     "@tanstack/react-query": "^5.108.11",
     "@tiptap/extension-mention": "^3.35.3",
-    "@tiptap/extension-placeholder": "^3.35.3",
     "@tiptap/extension-task-item": "^3.35.3",
     "@tiptap/extension-task-list": "^3.35.3",
     "@tiptap/extensions": "^3.35.3",

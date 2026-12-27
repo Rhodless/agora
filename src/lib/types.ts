@@ -2,6 +2,7 @@
 
 export const EMAIL_DOMAIN = 'example.com';
 export const ADMIN_EMAIL = 'hello@example.com';
+export const PASSWORD_MIN = 10;
 
 export const AGENT_IDS = ['claude', 'codex', 'muse', 'gemini'] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
@@ -205,7 +206,6 @@ export interface Debate {
   error: string | null;
   startedBy: string;
   createdAt: number;
-  endedAt: number | null;
 }
 
 export type NotificationKind = 'mention' | 'reply' | 'debate' | 'answer' | 'assigned';

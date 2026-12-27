@@ -72,6 +72,8 @@ export interface RunOptions {
 export async function runAgent(agent: Agent, ask: { system: string; prompt: string }, { signal, onText }: RunOptions = {}): Promise<string> {
   const cli = CLIS[agent.id];
   if (signal?.aborted) throw new Stopped();
+  // Un caractère nul, dans un nom ou une page, empêche de lancer tout programme qui le reçoit en argument.
+  ask = { system: ask.system.replaceAll('\0', ''), prompt: ask.prompt.replaceAll('\0', '') };
   if (process.platform !== 'darwin' || !existsSync('/usr/bin/sandbox-exec'))
     throw new AgentError('Les agents ne tournent que sur macOS : leur bac à sable n’existe pas sur cette machine.');
   if (!existsSync(cli.bin)) throw new AgentError(`${agent.name} n’est pas installé sur cette machine.`);
@@ -86,7 +88,7 @@ export async function runAgent(agent: Agent, ask: { system: string; prompt: stri
 
   const child = spawn('/usr/bin/sandbox-exec', ['-p', sandboxProfile(agent.id, dir), cli.bin, ...args], {
     cwd,
-    env: sandboxEnv(dir),
+    env: sandboxEnv(agent.id, dir),
     detached: true, // Chef de son propre groupe : l'arrêt emporte aussi les processus qu'il a lancés.
     stdio: ['pipe', 'pipe', 'pipe'],
   });

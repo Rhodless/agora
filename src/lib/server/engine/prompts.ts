@@ -9,7 +9,10 @@ export interface Ask {
 }
 
 const stamp = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}\n[…texte coupé]` : s);
+/** Un texte cité ne peut ni fermer ni ouvrir une de nos balises : il fabriquerait une fausse demande. Le HTML ordinaire reste intact. */
+const plain = (s: string) =>
+  s.replace(/<(?=\/?(?:regles|contexte_equipe|consignes_propres|probleme|page|decision|solutions|conversation|fil_en_cours|demande|debat|votre_tour|format|correction)\s*>)/gi, '‹');
+const clip = (s: string, max: number) => plain(s.length > max ? `${s.slice(0, max)}\n[…texte coupé]` : s);
 const names = (ids: readonly string[]) => new Intl.ListFormat('fr').format(ids.map((id) => nameOf(id) ?? 'inconnu'));
 const block = (tag: string, body: string) => (body.trim() ? `<${tag}>\n${body.trim()}\n</${tag}>` : '');
 const join = (...parts: string[]) => parts.filter(Boolean).join('\n\n');
@@ -30,7 +33,7 @@ Nous sommes le ${stamp.format(Date.now())}.`,
     role,
     block(
       'regles',
-      `- Écrivez en français, en markdown court. Vouvoyez, et appelez les gens par leur nom.
+      `- Écrivez en français, en markdown court. Vouvoyez, et appelez les gens par leur prénom, jamais « Monsieur » ni nom complet.
 - Allez droit au fait : ni préambule, ni flatterie, ni résumé de la question, ni offre de service à la fin.
 - Tranchez. Si une idée est mauvaise, dites-le et dites pourquoi.
 - Vous n'avez accès ni aux fichiers, ni au code, ni aux outils de l’équipe. Ne prétendez jamais avoir lu un document, vérifié une donnée ou fait une action.
@@ -61,8 +64,8 @@ function problem(id: string): string {
   return block(
     'probleme',
     join(
-      `Problème n° ${p.number} : ${p.title || 'Sans titre'}
-Statut : ${STATUS[p.status].label}. Priorité : ${PRIORITY[p.priority].label}.${p.tags.length ? ` Étiquettes : ${p.tags.join(', ')}.` : ''}${p.ownerId ? ` Responsable : ${nameOf(p.ownerId) ?? 'inconnu'}.` : ''}`,
+      `Problème n° ${p.number} : ${plain(p.title) || 'Sans titre'}
+Statut : ${STATUS[p.status].label}. Priorité : ${PRIORITY[p.priority].label}.${p.tags.length ? ` Étiquettes : ${plain(p.tags.join(', '))}.` : ''}${p.ownerId ? ` Responsable : ${nameOf(p.ownerId) ?? 'inconnu'}.` : ''}`,
       block('page', clip(problemText(id), 24_000)) || 'La page est vide.',
       block('decision', clip(p.decision, 8000)),
       block('solutions', clip(readable(solutions.join('\n\n')), 15_000)),
@@ -157,7 +160,7 @@ Attaquez l'argument le plus fort d'un autre, en le nommant. Dites ce qui manque 
       history(request),
       demand(request),
       round > 1 ? block('debat', floor(debate, threadId, round)) : '',
-      block('votre_tour', `${task}\n160 mots au plus. Commencez directement par le fond, sans titre ni rappel du tour.`),
+      block('votre_tour', `${task}${round > 1 ? "\nSi quelqu'un de l'équipe est intervenu pendant le débat, tenez-en compte et répondez-lui." : ''}\nVisez 120 mots ; 160 est un plafond strict, listes comprises. Commencez directement par le fond, sans titre ni rappel du tour.`),
     ),
   };
 }
@@ -181,16 +184,17 @@ Restituez les désaccords réels. N'inventez jamais un accord : si une position 
         `Répondez par un seul objet JSON valide, sans texte autour ni barrière de code :
 {
   "outcome": "accord | compromis | desaccord",
-  "headline": "la réponse à la demande, en une phrase",
-  "text": "le consensus rédigé, en markdown, 150 mots au plus",
-  "disagreements": ["Nom de l'agent : la position qu'il maintient"],
+  "headline": "la réponse à la demande, en une phrase de 25 mots au plus, sans interpeller personne",
+  "text": "le consensus rédigé, en markdown, 70 mots au plus, sans répéter headline",
+  "disagreements": ["Nom de l'agent : la position qu'il maintient, en 20 mots au plus"],
   "solutions": [
     { "title": "titre court, à l'infinitif", "summary": "ce qu'on fait concrètement, 60 mots au plus", "pros": ["…"], "cons": ["…"], "compromise": "ce qui a été cédé pour que la solution passe, ou chaîne vide", "votes": [${votes}] }
   ]
 }
 - outcome : accord si tous disent la même chose, compromis si des concessions ont permis de s'entendre, desaccord sinon.
-- disagreements : liste vide s'il n'en reste aucun.
-- solutions : de 1 à 4, la mieux soutenue d'abord. Uniquement des solutions défendues dans le débat.
+- disagreements : 3 au plus, seulement ceux qui changent la décision. Liste vide s'il n'en reste aucun.
+- solutions : de 1 à 3, la mieux soutenue d'abord. Uniquement celles qu'au moins un agent valide encore à son dernier tour. Une solution que tous refusent, ou que son auteur a retirée, n'y figure pas.
+- Ce que l'équipe a écrit pendant le débat compte : reprenez ses contraintes et ses choix dans "text" et dans les solutions.
 - votes : exactement un par agent et par solution, d'après ce qu'il a dit. Une position non exprimée est une réserve, et le commentaire le dit.
 - Dans les textes, appelez les agents par leur nom (${names(speakers)}).`,
       ),

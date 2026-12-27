@@ -5,6 +5,17 @@ const config: NextConfig = {
   distDir: process.env.AGORA_DIST ?? '.next',
   poweredByHeader: false,
   devIndicators: false,
+  headers: async () => [
+    {
+      source: '/:path*',
+      headers: [
+        { key: 'X-Frame-Options', value: 'DENY' },
+        { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Referrer-Policy', value: 'same-origin' },
+      ],
+    },
+  ],
   turbopack: { root: __dirname },
   experimental: { optimizePackageImports: ['@phosphor-icons/react', 'radix-ui', 'motion'] },
 };

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { JSONContent } from '@tiptap/core';
+import type { JSONContent } from '@tiptap/react';
 import { fromMarkdown as parse } from 'mdast-util-from-markdown';
 import { gfm } from 'micromark-extension-gfm';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
-import { fromMarkdown, toMarkdown } from '../src/components/chat/serialize.ts';
+import { fromMarkdown, nbsp, plainText, toMarkdown } from '../src/components/chat/serialize.ts';
 
 const t = (text: string, ...marks: string[]): JSONContent => (marks.length ? { type: 'text', text, marks: marks.map((type) => ({ type })) } : { type: 'text', text });
 const a = (text: string, href: string): JSONContent => ({ type: 'text', text, marks: [{ type: 'link', attrs: { href } }] });
@@ -48,7 +48,23 @@ test('lignes, listes, code, liens', () => {
   same(doc(code('const a = `x`;\n\n  ```\n*b*', 'ts'), p(t('suite')), ul(li(p(t('x')), code('a\n\nb')))));
   same(doc(p(a('le site', 'https://example.com/a_b?x=1&y=2'), t(' et '), a('https://x.fr/_a_', 'https://x.fr/_a_'), t('.'))), '[le site](https://example.com/a_b?x=1&y=2) et <https://x.fr/_a_>.');
   assert.equal(toMarkdown(doc(p(t('voir https://x.fr/_a_b, puis')))), 'voir <https://x.fr/_a_b>, puis');
+  same(doc(p(t('(voir '), a('https://x.fr/Paris_(homonymie)', 'https://x.fr/Paris_(homonymie)'), t(').'))), '(voir <https://x.fr/Paris_(homonymie)>).');
+  assert.equal(toMarkdown(doc(p(t('(https://x.fr/(a)), https://x.fr/b)')))), '(<https://x.fr/(a)>), <https://x.fr/b>)');
   assert.equal(toMarkdown(doc(p(), p(t('  ')), ul(li(p())))), '');
+});
+
+test('texte simple : ce qui est lu, sans marques ni échappements', () => {
+  const plain = (md: string) => plainText(md, (id) => (id === 'u1' ? 'Hugo' : undefined));
+  const typed = 'Voir https://a.fr/b_c et 2 * 3 [note] ~x <script> <@u1> **x**';
+  assert.equal(plain(toMarkdown(doc(p(t(typed))))), typed);
+  assert.equal(plain('<@u1> et <@agents>, **gras** _italique_ `a*b*` [le site](https://a.fr)'), '@Hugo et @Agents, gras italique a*b* le site');
+  assert.equal(plain('# Titre\n\na\nb\n- un\n  - deux\n- trois\n\n3. x\n4. y\n\n> cité\n\n```ts\nconst a = 1;\n```'), 'Titre\n\na\nb\n- un\n  - deux\n- trois\n\n3. x\n4. y\n\ncité\n\nconst a = 1;');
+  assert.equal(plain(''), '');
+});
+
+test('espaces insécables', () => {
+  assert.equal(nbsp('à 9 h 30, 9h 30, 100 % et 12 € : « oui » ? non !').replaceAll('\u00a0', '_'), 'à 9_h_30, 9h_30, 100_% et 12_€_: «_oui_»_? non_!');
+  for (const s of ['3 hommes', '3 hélas', 'a :b', 'x h 30']) assert.equal(nbsp(s), s);
 });
 
 // Suites aléatoires reproductibles : le texte et les marques doivent survivre à l'aller-retour,

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -26,7 +27,7 @@ registerHooks({
   },
 });
 
-const { get, run } = await import('../src/lib/server/db.ts');
+const { all, get, run } = await import('../src/lib/server/db.ts');
 const { hashToken } = await import('../src/lib/server/auth.ts');
 const { subscribe } = await import('../src/lib/server/bus.ts');
 const store = await import('../src/lib/server/store.ts');
@@ -90,6 +91,7 @@ test('corps de page : le second enregistrement sur la même version est refusé'
   assert.equal((await save(0, 'deux')).status, 409);
   assert.equal(store.problemText(p.id), 'un');
   assert.equal((await save(1, 'x'.repeat(2_000_001))).status, 400);
+  assert.equal((await save(1, 'x'.repeat(4_000_001))).status, 413);
   assert.deepEqual((await call<ProblemDetail>('ana', 'GET', 'problems/[id]', p.id)).data.body, { type: 'doc', content: [] });
 });
 
@@ -105,8 +107,13 @@ test('résumé : non lu, occupé, favori', async () => {
   assert.deepEqual([(await seen('bob')).favorite, (await seen('ana')).favorite], [true, false]);
   const answer = store.insertMessage({ problemId: p.id, authorKind: 'agent', authorId: 'claude', status: 'pending' });
   assert.equal((await seen('ana')).busy, true);
+  // La réponse finit après la lecture, dans un message créé avant elle : elle redevient non lue.
+  await pause();
+  await call('ana', 'PUT', 'problems/[id]/read', p.id);
+  assert.equal((await seen('ana')).unread, false);
+  await pause();
   store.patchMessage(answer.id, { status: 'done', text: 'Voilà' });
-  assert.equal((await seen('ana')).busy, false);
+  assert.deepEqual([(await seen('ana')).busy, (await seen('ana')).unread], [false, true]);
 });
 
 test('pagination : des messages écrits d’un seul coup ne se perdent pas entre deux pages', async () => {
@@ -152,6 +159,39 @@ test('réponse d’agent en cours : arrêtée puis supprimée, par n’importe q
   const m = store.insertMessage({ problemId: p.id, authorKind: 'agent', authorId: 'claude', status: 'streaming' });
   assert.equal((await call('bob', 'DELETE', 'messages/[id]', m.id)).status, 200);
   assert.ok(fake.stopped.includes(m.id));
+  assert.equal(store.getProblem(p.id)?.busy, false);
+});
+
+test('notifications : lues avec la conversation, sauf celles d’un fil, aperçu sans marques', async () => {
+  const p = await create();
+  const unread = () =>
+    all<{ preview: string }>(`SELECT preview FROM notifications WHERE user_id = 'bob' AND problem_id = ? AND read_at IS NULL ORDER BY rowid`, p.id).map((n) => n.preview);
+  const root = await say('ana', p.id, '<@bob> avant **vendredi** \\[note]');
+  await say('ana', p.id, 'Et <@bob> ici', root.id);
+  assert.deepEqual(unread(), ['@bob avant vendredi [note]', 'Et @bob ici']);
+  await pause();
+  events.length = 0;
+  await call('bob', 'PUT', 'problems/[id]/read', p.id);
+  await call('bob', 'PUT', 'problems/[id]/read', p.id);
+  assert.deepEqual(unread(), ['Et @bob ici']);
+  assert.deepEqual(events, [{ type: 'notification', userId: 'bob' }]);
+});
+
+test('réouverture : une base d’avant done_at est mise à niveau, un débat coupé rouvre son problème', () => {
+  const file = join(dir, 'ancienne.db');
+  const script = `
+    const { db, all, run } = await import(${JSON.stringify(`${src}lib/server/db.ts`)});
+    if (process.argv[1] === 'avant') {
+      run("INSERT INTO problems (id, number, status, created_by, created_at, updated_at) VALUES ('p1', 1, 'debat', 'x', 0, 0), ('p2', 2, 'debat', 'x', 0, 0)");
+      run("INSERT INTO messages (id, problem_id, author_kind, author_id, status, created_at) VALUES ('m1', 'p1', 'agent', 'claude', 'streaming', 1)");
+      run("INSERT INTO debates (id, problem_id, message_id, question, agents, rounds, synthesizer, started_by, created_at) VALUES ('d1', 'p1', 'm1', '?', '[]', 1, 'claude', 'x', 0)");
+      db().exec('DROP INDEX messages_live; DROP INDEX messages_busy; ALTER TABLE messages DROP COLUMN done_at; PRAGMA user_version = 0');
+    } else console.log(JSON.stringify([all('SELECT status FROM problems ORDER BY id'), all('SELECT status, done_at > 0 AS fini FROM messages'), all('PRAGMA user_version')]));`;
+  const node = (step: string) => execFileSync(process.execPath, ['--input-type=module', '-e', script, step], { env: { ...process.env, AGORA_DB: file }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  node('avant');
+  const after = [[{ status: 'ouvert' }, { status: 'debat' }], [{ status: 'error', fini: 1 }], [{ user_version: 1 }]];
+  assert.deepEqual(JSON.parse(node('apres')), after);
+  assert.deepEqual(JSON.parse(node('encore')), after);
 });
 
 test('réactions : bascule, un seul emoji', async () => {

@@ -3,6 +3,7 @@ import { hashPassword, hashToken, inviteUser, openSession, revokeSessions, toUse
 import { emit } from '@/lib/server/bus';
 import { get, run, tx } from '@/lib/server/db';
 import { HttpError, route } from '@/lib/server/http';
+import { PASSWORD_MIN } from '@/lib/types';
 
 type Params = { token: string };
 
@@ -10,7 +11,7 @@ const body = z.object({
   name: z.string('Indiquez votre nom.').trim().min(1, 'Indiquez votre nom.').max(80, 'Ce nom est trop long.'),
   password: z
     .string('Choisissez un mot de passe.')
-    .min(10, 'Choisissez un mot de passe d’au moins 10 caractères.')
+    .min(PASSWORD_MIN, `Choisissez un mot de passe d’au moins ${PASSWORD_MIN} caractères.`)
     .max(200, 'Ce mot de passe est trop long.'),
 });
 
@@ -19,11 +20,6 @@ function invited(token: string): UserRow {
   if (!user) throw new HttpError(404, 'Ce lien a expiré ou a déjà servi. Demandez-en un nouveau à un administrateur.');
   return user;
 }
-
-export const GET = route<Params>({ public: true }, ({ params }) => {
-  const { email, name } = invited(params.token);
-  return { email, name };
-});
 
 export const POST = route<Params, z.infer<typeof body>>({ public: true, body }, async ({ params, body }) => {
   invited(params.token);

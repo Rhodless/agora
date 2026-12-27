@@ -1,6 +1,6 @@
 'use client';
 
-import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   Agent,
   AgentId,
@@ -16,6 +16,7 @@ import type {
   VoteValue,
 } from '../types';
 import { toast } from '@/components/ui/toast';
+import { type Change, inConversation, inThread, joinPages, passing, reading, type Thread } from './messages';
 
 export class ApiError extends Error {
   constructor(
@@ -27,12 +28,15 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const body = init?.body === undefined ? undefined : JSON.stringify(init.body);
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
-      method: init?.method ?? (init?.body === undefined ? 'GET' : 'POST'),
-      headers: init?.body === undefined ? undefined : { 'content-type': 'application/json' },
-      body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+      method: init?.method ?? (body === undefined ? 'GET' : 'POST'),
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body,
+      // Une écriture courte survit à la fermeture de l'onglet. Le navigateur refuse au-delà de 64 Ko en vol, tous envois confondus.
+      keepalive: !!body && body.length < 8000,
     });
   } catch {
     throw new ApiError('Le serveur ne répond pas. Vérifiez votre connexion.', 0);
@@ -69,19 +73,17 @@ export const useProblem = (id: string) => useQuery({ queryKey: keys.problem(id),
 export const useMessages = (problemId: string) =>
   useQuery({
     queryKey: keys.messages(problemId),
-    queryFn: async ({ client }) => {
-      const recent = await api<Message[]>(`/problems/${problemId}/messages`);
-      // Une relecture ne rend que les 60 derniers : on garde les plus anciens déjà chargés, sinon la page remonte d'un coup.
-      const loaded = recent.length < 60 ? [] : (client.getQueryData<Message[]>(keys.messages(problemId)) ?? []);
-      return [...loaded.filter((m) => m.createdAt < recent[0].createdAt), ...recent];
-    },
+    queryFn: ({ client }) =>
+      reading(
+        async () => {
+          const recent = await api<Message[]>(`/problems/${problemId}/messages`);
+          return joinPages(client.getQueryData<Message[]>(keys.messages(problemId)) ?? [], recent);
+        },
+        (list, c) => inConversation(list, problemId, c),
+      ),
   });
-export interface Thread {
-  root: Message;
-  replies: Message[];
-}
-export const useThread = (rootId: string | null) =>
-  useQuery({ queryKey: keys.thread(rootId ?? ''), queryFn: () => api<Thread>(`/messages/${rootId}/thread`), enabled: !!rootId });
+export const useThread = (rootId: string) =>
+  useQuery({ queryKey: keys.thread(rootId), queryFn: () => reading(() => api<Thread>(`/messages/${rootId}/thread`), inThread) });
 export const useNotifications = () => useQuery({ queryKey: keys.notifications, queryFn: () => api<Notification[]>('/notifications') });
 export const useSearch = (q: string) =>
   useQuery({
@@ -109,9 +111,9 @@ export function useDirectory() {
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : 'Une erreur est survenue. Réessayez.');
 
-function useWrite<V, R>(fn: (vars: V) => Promise<R>, after?: (qc: QueryClient, vars: V, result: R) => void) {
+function useWrite<V, R>(fn: (vars: V) => Promise<R>, after?: (qc: QueryClient, vars: V, result: R) => void, mutationKey?: string[]) {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: fn, onSuccess: (r, v) => after?.(qc, v, r), onError: fail });
+  return useMutation({ mutationKey, mutationFn: fn, onSuccess: (r, v) => after?.(qc, v, r), onError: fail });
 }
 
 export const useCreateProblem = () =>
@@ -153,11 +155,18 @@ export function usePatchProblem() {
 export const saveBody = (id: string, v: { body: unknown; bodyText: string; bodyVersion: number }) =>
   api<{ bodyVersion: number }>(`/problems/${id}/body`, { method: 'PUT', body: v });
 
+const ARCHIVE = ['archiver'];
 export const useDeleteProblem = () =>
-  useWrite((id: string) => api(`/problems/${id}`, { method: 'DELETE' }), (qc) => void qc.invalidateQueries({ queryKey: keys.problems }));
+  useWrite((id: string) => api(`/problems/${id}`, { method: 'DELETE' }), (qc) => void qc.invalidateQueries({ queryKey: keys.problems }), ARCHIVE);
+/** Je viens d'archiver ce problème, d'où que ce soit : sa page se ferme, elle ne doit pas annoncer qu'il n'existe pas. */
+export const useArchiving = (id: string) =>
+  useMutationState({ filters: { mutationKey: ARCHIVE }, select: (m) => m.state.variables === id && m.state.status !== 'error' }).some(Boolean);
 
 export const useRestoreProblem = () =>
   useWrite((id: string) => api(`/problems/${id}/restore`, { body: {} }), (qc, id) => {
+    // La page rouverte ne doit plus se croire archivée.
+    const past = qc.getMutationCache();
+    past.findAll({ mutationKey: ARCHIVE }).forEach((m) => m.state.variables === id && past.remove(m));
     void qc.invalidateQueries({ queryKey: keys.problem(id) });
     void qc.invalidateQueries({ queryKey: keys.problems });
   });
@@ -238,6 +247,9 @@ export const useRetryMessage = () => useWrite((id: string) => api(`/messages/${i
 export const useMarkNotifications = () =>
   useWrite((v: { ids?: string[] }) => api('/notifications', { method: 'PATCH', body: v }), (qc) => void qc.invalidateQueries({ queryKey: keys.notifications }));
 
+/** Ferme la session. Chargement complet : rien du cache de ce compte ne reste en mémoire. */
+export const signOut = () => api('/auth/logout', { body: {} }).then(() => void (location.href = '/connexion'), fail);
+
 export const useInvite = () =>
   useWrite((v: { email: string; name: string; role: User['role'] }) => api<{ user: User; link: string }>('/users', { body: v }), (qc) => void qc.invalidateQueries({ queryKey: keys.users }));
 export const usePatchUser = () =>
@@ -266,50 +278,49 @@ export const usePatchSettings = () =>
 
 /* ---------- Cache et temps réel ---------- */
 
-const put = (list: Message[], m: Message) => {
-  const i = list.findIndex((x) => x.id === m.id);
-  if (i >= 0) return list.with(i, m);
-  // Mon message peut revenir par le flux avant la réponse à son envoi : il prend la place du provisoire au lieu de s'afficher deux fois.
-  const mine = m.id.startsWith('tmp-') ? -1 : list.findIndex((x) => x.id.startsWith('tmp-') && x.authorId === m.authorId && x.text.trim() === m.text);
-  return [...(mine < 0 ? list : list.toSpliced(mine, 1)), m].sort((a, b) => a.createdAt - b.createdAt);
-};
-
-export function upsertMessage(qc: QueryClient, m: Message) {
-  if (m.threadId) {
-    qc.setQueryData<Thread>(keys.thread(m.threadId), (t) => t && { ...t, replies: put(t.replies, m) });
-    return;
-  }
-  qc.setQueryData<Message[]>(keys.messages(m.problemId), (l) => l && put(l, m));
-  qc.setQueryData<Thread>(keys.thread(m.id), (t) => t && { ...t, root: m });
+/** Écrit un changement dans la conversation et dans le fil concernés, et le signale aux lectures en route. */
+function change(qc: QueryClient, c: Change) {
+  passing(c);
+  const { problemId, threadId } = c.type === 'message' ? c.message : c;
+  if (!threadId) qc.setQueryData<Message[]>(keys.messages(problemId), (l) => l && inConversation(l, problemId, c));
+  qc.setQueryData<Thread>(keys.thread(threadId ?? (c.type === 'message' ? c.message.id : c.id)), (t) => t && inThread(t, c));
 }
-
-export function removeMessage(qc: QueryClient, id: string, problemId: string, threadId: string | null) {
-  if (threadId) qc.setQueryData<Thread>(keys.thread(threadId), (t) => t && { ...t, replies: t.replies.filter((m) => m.id !== id) });
-  else qc.setQueryData<Message[]>(keys.messages(problemId), (l) => l?.filter((m) => m.id !== id));
-}
+const upsertMessage = (qc: QueryClient, message: Message) => change(qc, { type: 'message', message });
+const removeMessage = (qc: QueryClient, id: string, problemId: string, threadId: string | null) => change(qc, { type: 'message.removed', id, problemId, threadId });
 
 /** Ajoute les messages antérieurs au plus ancien chargé. Renvoie false quand il n'y en a plus. */
 export async function loadOlder(qc: QueryClient, problemId: string): Promise<boolean> {
-  const list = qc.getQueryData<Message[]>(keys.messages(problemId)) ?? [];
-  if (!list.length) return false;
-  const older = await api<Message[]>(`/problems/${problemId}/messages?before=${list[0].createdAt}`);
-  qc.setQueryData<Message[]>(keys.messages(problemId), (l = []) => [...older.filter((o) => !l.some((m) => m.id === o.id)), ...l]);
+  const first = qc.getQueryData<Message[]>(keys.messages(problemId))?.[0];
+  if (!first) return false;
+  const older = await api<Message[]>(`/problems/${problemId}/messages?before=${first.createdAt}`);
+  // Si une relecture a changé le début de la liste entre-temps, cette page ne s'y raccorde plus : le prochain défilement en demandera une autre.
+  qc.setQueryData<Message[]>(keys.messages(problemId), (l) => (l?.[0]?.id === first.id ? [...older, ...l] : l));
   return older.length > 0;
+}
+
+let due = 0;
+let timer: number | undefined;
+/** Un débat émet des dizaines d'évènements : la liste est relue tout de suite, puis au plus une fois par 400 ms. */
+function refreshProblems(qc: QueryClient) {
+  timer ??= window.setTimeout(() => {
+    timer = undefined;
+    due = Date.now() + 400;
+    void qc.invalidateQueries({ queryKey: keys.problems });
+  }, Math.max(0, due - Date.now()));
 }
 
 export function applyEvent(qc: QueryClient, e: StreamEvent, myId: string | undefined) {
   switch (e.type) {
     case 'message':
-      return upsertMessage(qc, e.message);
+    case 'message.removed':
+      return change(qc, e);
     case 'delta': {
       const add = (m: Message) => (m.id === e.id ? { ...m, status: 'streaming' as const, text: m.text + e.text } : m);
       if (e.threadId) return qc.setQueryData<Thread>(keys.thread(e.threadId), (t) => t && { ...t, replies: t.replies.map(add) });
       return qc.setQueryData<Message[]>(keys.messages(e.problemId), (l) => l?.map(add));
     }
-    case 'message.removed':
-      return removeMessage(qc, e.id, e.problemId, e.threadId);
     case 'problems':
-      return void qc.invalidateQueries({ queryKey: keys.problems });
+      return refreshProblems(qc);
     case 'problem':
       return void qc.invalidateQueries({ queryKey: keys.problem(e.id) });
     case 'notification':

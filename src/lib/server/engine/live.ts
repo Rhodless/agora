@@ -1,13 +1,37 @@
 import type { Agent, Message } from '../../types.ts';
 import { emit } from '../bus.ts';
 import { get } from '../db.ts';
-import { patchMessage } from '../store.ts';
+import { HttpError } from '../http.ts';
+import { nameOf, patchMessage } from '../store.ts';
 import type { Ask } from './prompts.ts';
 import { AgentError, runAgent, Stopped } from './run.ts';
 
 // Réponses et débats en cours, par id de message. Sur globalThis : Next duplique les modules par route.
 const g = globalThis as unknown as { __agoraRuns?: Map<string, AbortController> };
 export const runs = (g.__agoraRuns ??= new Map());
+
+interface Request {
+  userId: string;
+  agents: number;
+}
+const r = globalThis as unknown as { __agoraRequests?: Set<Request> };
+const requests = (r.__agoraRequests ??= new Set());
+const MAX_AGENTS = 24;
+const MAX_REQUESTS = 3;
+
+/** Lance une demande si la machine et la personne ont encore de la place, sinon lève une HttpError affichable telle quelle. */
+export function launch(userId: string, agents: number, work: () => Promise<void>): void {
+  const mine = [...requests].filter((q) => q.userId === userId).length;
+  if (mine >= MAX_REQUESTS)
+    throw new HttpError(429, `${nameOf(userId) ?? 'Cette personne'} a déjà ${MAX_REQUESTS} demandes en cours. Attendez que l’une se termine ou arrêtez-la, puis réessayez.`);
+  const busy = [...requests].reduce((n, q) => n + q.agents, 0);
+  if (busy + agents > MAX_AGENTS) throw new HttpError(429, 'Trop d’agents travaillent en ce moment. Attendez qu’une réponse se termine, puis réessayez.');
+  const request = { userId, agents };
+  requests.add(request);
+  work()
+    .catch(console.error)
+    .finally(() => requests.delete(request));
+}
 
 /** Faux dès que le message ou son problème est supprimé : le rediffuser le ferait réapparaître à l'écran. */
 export const present = (id: string) => !!get('SELECT 1 FROM messages WHERE id = ? AND deleted_at IS NULL', id);

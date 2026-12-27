@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { reader } from '../src/lib/server/engine/adapters.ts';
+import { CLIS, reader } from '../src/lib/server/engine/adapters.ts';
 import { convene, parseConsensus } from '../src/lib/server/engine/rules.ts';
 import { explain } from '../src/lib/server/engine/run.ts';
 import { sandboxEnv, sandboxProfile } from '../src/lib/server/engine/sandbox.ts';
@@ -91,6 +91,9 @@ test('le consensus est lu même entouré de texte, de barrières ou de sauts de 
     assert.deepEqual(c.solutions[0].votes.map((v) => [v.agent, v.value]), [['claude', 'valide'], ['codex', 'reserve']]);
     assert.equal(c.solutions[0].adoptedId, null);
   }
+  const refused = { ...good.solutions[0], title: 'Tout réécrire', votes: ['claude', 'codex'].map((agent) => ({ agent, value: 'refuse' })) };
+  const kept = parseConsensus(JSON.stringify({ ...good, solutions: [...good.solutions, refused] }), ['claude', 'codex']).solutions;
+  assert.deepEqual(kept.map((s) => s.title), ['Garder SQLite'], 'une solution refusée par tous n’est pas proposée');
 });
 
 test('un consensus incomplet est refusé avec une erreur exploitable', () => {
@@ -111,19 +114,31 @@ test('le bac à sable ferme les fichiers, les programmes et le réseau local', {
     const script = `
       r() { if { IFS= read -r x < "$1"; } 2>/dev/null; then echo "LU $1"; fi; }
       r '${project}/CLAUDE.md'; r '${project}/data/agora.db'; r '${homedir()}/.zshrc'; r '${homedir()}/.gitconfig'; r '${homedir()}/${others[id]}'
+      r '${homedir()}/.gemini/antigravity-cli/history.jsonl'; r '${homedir()}/.gemini/antigravity-cli/settings.json'
+      r '${homedir()}/.codex/history.jsonl'; r '${homedir()}/.local/share/muse/tui-history.jsonl'; r /opt/homebrew/var/mongodb/WiredTiger
+      kill -0 ${process.pid} 2>/dev/null && echo SIGNAL
       for d in Desktop Documents Downloads .ssh .aws .kube .gnupg 'Library/Application Support/Google/Chrome'; do for f in "${homedir()}/$d"/*; do [ -e "$f" ] && echo "LISTE $f"; done; done
       { echo x > '${homedir()}/agora-interdit'; } 2>/dev/null && echo ECRIT
       { echo x > '${dir}/permis' && read -r y < '${dir}/permis'; } 2>/dev/null && echo "travail $y"
       /bin/ls / >/dev/null 2>&1 && echo LANCE
       { : > /dev/tcp/127.0.0.1/9; } 2>&1 | { read -r m; case "$m" in *'not permitted'*) echo ferme;; *) echo "reseau $m";; esac; }`;
-    const out = spawnSync('/usr/bin/sandbox-exec', ['-p', profile, '/bin/bash', '-c', script], { env: sandboxEnv(dir), encoding: 'utf8' });
+    const out = spawnSync('/usr/bin/sandbox-exec', ['-p', profile, '/bin/bash', '-c', script], { env: sandboxEnv(id, dir), encoding: 'utf8' });
     assert.equal(out.stdout, 'travail x\nferme\n', `${id} : ${out.stdout}${out.stderr}`);
   }
 });
 
+test('Gemini garde la recherche web et rien d’autre, dans un dossier personnel jetable', (t) => {
+  const { args } = CLIS.gemini.command({ system: '', prompt: '', model: '', effort: '', promptFile: '' });
+  const { deny } = JSON.parse(args[args.indexOf('--settings') + 1]).permissions;
+  for (const tool of ['read_file(*)', 'write_file(*)', 'command(*)', 'mcp(*)']) assert.ok(deny.includes(tool), tool);
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agora-test-')));
+  t.after(() => rmSync(dir, { recursive: true }));
+  assert.equal(sandboxEnv('gemini', dir).HOME, join(dir, 'maison'));
+});
+
 test("l'environnement donné aux CLIs ne contient rien du serveur", () => {
   process.env.SECRET_DU_SERVEUR = 'x';
-  const env = sandboxEnv('/tmp/x');
+  const env = sandboxEnv('claude', '/tmp/x');
   assert.ok(!('SECRET_DU_SERVEUR' in env));
   assert.ok(!Object.keys(env).some((k) => /KEY|TOKEN|SECRET/.test(k)));
 });

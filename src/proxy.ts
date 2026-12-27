@@ -3,12 +3,15 @@ import { SESSION_COOKIE } from '@/lib/server/password';
 
 /** Évite d'afficher une page vide sans session. Simple présence du cookie : le layout et l'API vérifient la session. */
 export function proxy(req: NextRequest) {
-  if (req.cookies.has(SESSION_COOKIE)) return NextResponse.next();
   const url = req.nextUrl.clone();
   const retour = url.pathname + url.search;
   url.pathname = '/connexion';
   url.search = retour === '/' ? '' : `?retour=${encodeURIComponent(retour)}`;
-  return NextResponse.redirect(url);
+  if (!req.cookies.has(SESSION_COOKIE)) return NextResponse.redirect(url);
+  // Cookie périmé : c'est le layout qui redirige, sans connaître la page demandée. On lui passe l'adresse de connexion.
+  const headers = new Headers(req.headers);
+  headers.set('x-connexion', url.pathname + url.search);
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {

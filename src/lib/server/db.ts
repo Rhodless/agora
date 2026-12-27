@@ -80,6 +80,26 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, created_at);
 `;
 
+/** Changements du schéma, dans l'ordre. `PRAGMA user_version` retient combien sont passés : n'ajouter qu'à la fin. */
+const MIGRATIONS = [
+  // done_at : fin d'une réponse d'agent, écrite dans un message plus ancien. Les index évitent de lire les textes pour la liste des problèmes.
+  `ALTER TABLE messages ADD COLUMN done_at INTEGER;
+   CREATE INDEX messages_live ON messages(problem_id, created_at, done_at, author_id) WHERE deleted_at IS NULL;
+   CREATE INDEX messages_busy ON messages(problem_id) WHERE status IN ('pending', 'streaming') AND deleted_at IS NULL;`,
+];
+
+function migrate(db: DatabaseSync) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const { user_version: done } = db.prepare('PRAGMA user_version').get() as { user_version: number };
+    for (const sql of MIGRATIONS.slice(done)) db.exec(sql);
+    db.exec(`PRAGMA user_version = ${Math.max(done, MIGRATIONS.length)}; COMMIT`);
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
 const DEFAULT_CONTEXT = `Décrivez ici votre équipe et ce qu’elle construit.
 Dites aussi ce qui ne se négocie pas.
 L'équipe est petite et livre vite. Une bonne réponse est tranchée, chiffrée quand c'est possible, et applicable dès cette semaine.`;
@@ -96,6 +116,7 @@ function open(): DatabaseSync {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;');
   db.exec(SCHEMA);
+  migrate(db);
 
   const now = Date.now();
   db.prepare(
@@ -115,8 +136,12 @@ function open(): DatabaseSync {
 
   // Un redémarrage coupe les réponses en cours : on le dit au lieu de laisser un message tourner sans fin.
   db.prepare(
-    `UPDATE messages SET status = 'error', error = 'Le serveur a redémarré pendant la réponse.' WHERE status IN ('pending', 'streaming')`,
-  ).run();
+    `UPDATE messages SET status = 'error', error = 'Le serveur a redémarré pendant la réponse.', done_at = ? WHERE status IN ('pending', 'streaming')`,
+  ).run(now);
+  // Avant de clore les débats : ils disent quels problèmes n'ont été laissés « En débat » que par la coupure.
+  db.exec(
+    `UPDATE problems SET status = 'ouvert' WHERE status = 'debat' AND id IN (SELECT problem_id FROM debates WHERE status IN ('running', 'synthesizing'))`,
+  );
   db.prepare(
     `UPDATE debates SET status = 'error', error = 'Le serveur a redémarré pendant le débat.', ended_at = ? WHERE status IN ('running', 'synthesizing')`,
   ).run(now);

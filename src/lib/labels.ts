@@ -68,6 +68,12 @@ export function formatAgo(t: number, now = Date.now()): string {
   return new Date(t).getFullYear() === new Date(now).getFullYear() ? day.format(t) : dayYear.format(t);
 }
 
+/** `formatAgo` dans une phrase : « à 14:32 », « le 3 déc. ». */
+export function agoInSentence(t: number, now = Date.now()): string {
+  const s = formatAgo(t, now);
+  return /^\d+:/.test(s) ? `à ${s}` : /^\d/.test(s) ? `le ${s}` : s;
+}
+
 /** Séparateur de jour dans une conversation. */
 export function formatDay(t: number, now = Date.now()): string {
   const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86_400_000);

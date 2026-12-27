@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { countAttempt, waitMinutes } from '../src/app/api/auth/throttle.ts';
 import { excerpt, matches, words } from '../src/app/api/search/text.ts';
+import { readAddress, safeReturn, stripDomain } from '../src/components/auth/rules.ts';
 import { hashPassword, teamEmail, verifyPassword } from '../src/lib/server/password.ts';
 
 test('teamEmail : seulement @example.com', () => {
@@ -45,4 +46,15 @@ test('extrait : centré sur le terme, coupé aux mots', () => {
   const out = excerpt(`${'avant '.repeat(40)}**Tarifé** ${'après '.repeat(40)}`, words('tarife'));
   assert.ok(out.startsWith('…avant') && out.includes('Tarifé') && out.endsWith('…') && !out.includes('*'));
   assert.equal(excerpt('Court', words('absent')), 'Court');
+});
+
+test('adresse saisie : le domaine ne se retire qu’à la fin', () => {
+  assert.equal(stripDomain(' Paul@example.com '), 'Paul');
+  assert.deepEqual(readAddress('Paul@example.com'), { email: 'paul@example.com' });
+  for (const bad of ['', 'paul@example.com.fr', 'paul@gmail.com', 'paul dupont']) assert.ok('error' in readAddress(bad), bad);
+});
+
+test('retour après connexion : chemins internes seulement', () => {
+  assert.equal(safeReturn('/p/x?vue=double'), '/p/x?vue=double');
+  for (const bad of [undefined, ['/a'], 'https://a.fr', '//a.fr', '/\\a.fr', '/\t/a.fr']) assert.equal(safeReturn(bad), '/');
 });

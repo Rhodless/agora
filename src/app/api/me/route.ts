@@ -5,6 +5,7 @@ import { hashPassword, revokeSessions, SESSION_COOKIE, toUser, type UserRow, ver
 import { emit } from '@/lib/server/bus';
 import { get, run, tx } from '@/lib/server/db';
 import { HttpError, route } from '@/lib/server/http';
+import { PASSWORD_MIN } from '@/lib/types';
 import { countAttempt, waitMinutes } from '../auth/throttle';
 
 const body = z.object({
@@ -16,7 +17,7 @@ const body = z.object({
         current: z.string('Indiquez votre mot de passe actuel.').max(200, 'Ce mot de passe est trop long.'),
         next: z
           .string('Choisissez un mot de passe.')
-          .min(10, 'Choisissez un mot de passe d’au moins 10 caractères.')
+          .min(PASSWORD_MIN, `Choisissez un mot de passe d’au moins ${PASSWORD_MIN} caractères.`)
           .max(200, 'Ce mot de passe est trop long.'),
       },
       'Indiquez votre mot de passe actuel et le nouveau.',

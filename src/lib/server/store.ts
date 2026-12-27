@@ -1,3 +1,4 @@
+import { plainText } from '../../components/chat/serialize.ts';
 import { mentionIds, readableMentions } from '../mentions.ts';
 import {
   AGENT_IDS,
@@ -80,7 +81,7 @@ export const readable = (text: string) => readableMentions(text, nameOf);
 
 /* ---------- Problèmes et solutions ---------- */
 
-interface ProblemRow {
+interface SummaryRow {
   id: string;
   number: number;
   title: string;
@@ -89,11 +90,6 @@ interface ProblemRow {
   priority: ProblemSummary['priority'];
   tags: string;
   owner_id: string | null;
-  body: string | null;
-  body_text: string;
-  body_version: number;
-  decision: string;
-  decided_at: number | null;
   created_by: string;
   created_at: number;
   updated_at: number;
@@ -103,18 +99,25 @@ interface ProblemRow {
   unread: number;
   busy: number;
 }
+interface ProblemRow extends SummaryRow {
+  body: string | null;
+  body_version: number;
+  decision: string;
+  decided_at: number | null;
+}
 
-const PROBLEM_SELECT = `
-SELECT p.*,
+// Un message d'agent est créé avant sa réponse : il compte comme non lu à nouveau quand elle se termine.
+const problemSelect = (columns: string) => `
+SELECT ${columns},
   (SELECT count(*) FROM solutions s WHERE s.problem_id = p.id) AS solution_count,
   (SELECT count(*) FROM messages m WHERE m.problem_id = p.id AND m.deleted_at IS NULL) AS message_count,
   EXISTS (SELECT 1 FROM favorites f WHERE f.problem_id = p.id AND f.user_id = :user) AS favorite,
   EXISTS (SELECT 1 FROM messages m WHERE m.problem_id = p.id AND m.deleted_at IS NULL AND m.author_id != :user
-    AND m.created_at > coalesce((SELECT read_at FROM reads r WHERE r.problem_id = p.id AND r.user_id = :user), 0)) AS unread,
-  EXISTS (SELECT 1 FROM messages m WHERE m.problem_id = p.id AND m.status IN ('pending', 'streaming')) AS busy
+    AND max(m.created_at, coalesce(m.done_at, 0)) > coalesce((SELECT read_at FROM reads r WHERE r.problem_id = p.id AND r.user_id = :user), 0)) AS unread,
+  EXISTS (SELECT 1 FROM messages m WHERE m.problem_id = p.id AND m.deleted_at IS NULL AND m.status IN ('pending', 'streaming')) AS busy
 FROM problems p WHERE p.archived_at IS NULL`;
 
-const toSummary = (r: ProblemRow): ProblemSummary => ({
+const toSummary = (r: SummaryRow): ProblemSummary => ({
   id: r.id,
   number: r.number,
   title: r.title,
@@ -135,11 +138,14 @@ const toSummary = (r: ProblemRow): ProblemSummary => ({
 
 const bind = (sql: string, userId: string) => sql.replaceAll(':user', `'${userId.replace(/[^A-Za-z0-9_-]/g, '')}'`);
 
+// Sans le corps des pages : la liste est relue par chaque onglet à chaque évènement.
+const SUMMARY = 'id number title icon status priority tags owner_id created_by created_at updated_at'.split(' ').map((c) => `p.${c}`).join(', ');
+
 export const listProblems = (userId: string): ProblemSummary[] =>
-  all<ProblemRow>(`${bind(PROBLEM_SELECT, userId)} ORDER BY p.updated_at DESC`).map(toSummary);
+  all<SummaryRow>(`${bind(problemSelect(SUMMARY), userId)} ORDER BY p.updated_at DESC`).map(toSummary);
 
 export function getProblem(id: string, userId = ''): ProblemDetail | null {
-  const r = get<ProblemRow>(`${bind(PROBLEM_SELECT, userId)} AND p.id = ?`, id);
+  const r = get<ProblemRow>(`${bind(problemSelect('p.*'), userId)} AND p.id = ?`, id);
   if (!r) return null;
   return {
     ...toSummary(r),
@@ -220,7 +226,6 @@ interface DebateRow {
   error: string | null;
   started_by: string;
   created_at: number;
-  ended_at: number | null;
 }
 
 export function getDebate(id: string): Debate | null {
@@ -240,7 +245,6 @@ export function getDebate(id: string): Debate | null {
         error: r.error,
         startedBy: r.started_by,
         createdAt: r.created_at,
-        endedAt: r.ended_at,
       }
     : null;
 }
@@ -385,6 +389,7 @@ export function patchMessage(id: string, patch: { text?: string; status?: Messag
   const cur = get<MessageRow>('SELECT * FROM messages WHERE id = ?', id);
   if (!cur) return;
   run('UPDATE messages SET text = ?, status = ?, error = ? WHERE id = ?', patch.text ?? cur.text, patch.status ?? cur.status, patch.error === undefined ? cur.error : patch.error, id);
+  if (patch.status) run('UPDATE messages SET done_at = ? WHERE id = ?', patch.status === 'done' || patch.status === 'error' ? Date.now() : null, id);
   emitMessage(id);
   if (patch.status && patch.status !== cur.status) emit({ type: 'problems' });
 }
@@ -413,7 +418,8 @@ export function notify(n: {
     n.threadId ?? null,
     n.actorKind,
     n.actorId,
-    readable(n.preview).slice(0, 240),
+    // Coupé avant l'analyse : une réponse d'agent peut être très longue, et l'aperçu n'en montre que le début.
+    plainText(n.preview.slice(0, 2000), nameOf).slice(0, 240),
     Date.now(),
   );
   emit({ type: 'notification', userId: n.userId });

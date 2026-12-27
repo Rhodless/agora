@@ -111,4 +111,10 @@ export function markRead(userId: string, problemId: string, at = Date.now()) {
     problemId,
     at,
   );
+  // Lire la conversation lit aussi ce que la boîte de réception en disait. Un fil se lit quand on l'ouvre : voir problem/view.tsx.
+  const { changes } = run(
+    'UPDATE notifications SET read_at = ? WHERE user_id = ? AND problem_id = ? AND thread_id IS NULL AND read_at IS NULL AND created_at <= ?',
+    Date.now(), userId, problemId, at,
+  );
+  if (changes) emit({ type: 'notification', userId });
 }

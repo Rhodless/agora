@@ -64,16 +64,15 @@ export function parseConsensus(raw: string, agents: AgentId[]): Consensus {
   if (!found) throw new Error('Aucun objet JSON lisible avec la clé "outcome".');
   const parsed = schema.safeParse(found);
   if (!parsed.success) throw new Error(z.prettifyError(parsed.error));
-  return {
-    ...parsed.data,
-    solutions: parsed.data.solutions.map((s) => ({
-      ...s,
-      adoptedId: null,
-      votes: agents.map((agent) => {
-        const vote = s.votes.find((v) => v.agent === agent);
-        if (!vote) throw new Error(`Solution « ${s.title} » : il manque le vote de "${agent}". Il faut un vote par agent : ${agents.join(', ')}.`);
-        return { ...vote, agent };
-      }),
-    })),
-  };
+  const solutions = parsed.data.solutions.map((s) => ({
+    ...s,
+    adoptedId: null,
+    votes: agents.map((agent) => {
+      const vote = s.votes.find((v) => v.agent === agent);
+      if (!vote) throw new Error(`Solution « ${s.title} » : il manque le vote de "${agent}". Il faut un vote par agent : ${agents.join(', ')}.`);
+      return { ...vote, agent };
+    }),
+  }));
+  // Une solution que tous refusent n'a pas à être proposée à l'équipe.
+  return { ...parsed.data, solutions: solutions.filter((s) => s.votes.some((v) => v.value !== 'refuse')) };
 }

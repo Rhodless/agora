@@ -1,12 +1,4 @@
-/** Forme comparable d'un texte : sans accents, en minuscules, ligatures et apostrophes ramenées au clavier. */
-export const fold = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/œ/g, 'oe')
-    .replace(/æ/g, 'ae')
-    .replace(/[’‘]/g, "'");
+import { fold } from '../../../lib/fold.ts';
 
 export const words = (q: string) => fold(q).split(/\s+/).filter(Boolean).slice(0, 8);
 

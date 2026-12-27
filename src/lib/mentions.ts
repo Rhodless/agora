@@ -1,7 +1,7 @@
 import { AGENT_IDS, ALL_AGENTS, type AgentId } from './types.ts';
 
 // Une mention s'écrit `<@id>` dans le texte d'un message : id d'agent, id d'utilisateur, ou `agents`.
-export const MENTION = /<@([A-Za-z0-9_-]+)>/g;
+const MENTION = /<@([A-Za-z0-9_-]+)>/g;
 
 export function mentionIds(text: string): string[] {
   return [...new Set([...text.matchAll(MENTION)].map((m) => m[1]))];

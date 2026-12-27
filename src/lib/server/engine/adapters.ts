@@ -24,7 +24,7 @@ interface Cli {
   bin: string;
   /** Commande à taper dans un terminal pour se connecter. */
   login: string;
-  /** Silence toléré avant d'arrêter. Codex ne dit rien pendant qu'il réfléchit : seul le délai total compte. */
+  /** Silence toléré avant d'arrêter. Seul Claude donne des nouvelles pendant qu'il réfléchit : pour les autres, seul le délai total compte. */
   idleS: number;
   command: (c: Call) => { args: string[]; stdin?: string };
   parse: () => (e: any) => Parsed | undefined;
@@ -58,6 +58,13 @@ const CODEX_OFF = [
   'browser_use', 'browser_use_external', 'browser_use_full_cdp_access', 'in_app_browser', 'computer_use', 'image_generation', 'view_image',
   'skill_mcp_dependency_install', 'workspace_dependencies', 'sleep_tool', 'daemon_auto_start',
 ];
+
+// Il lui reste la recherche web, qui doit passer sans demander : personne n'est là pour approuver. Vaut pour cet appel seulement.
+const GEMINI_SETTINGS = JSON.stringify({
+  toolPermission: 'always-proceed',
+  allowNonWorkspaceAccess: false,
+  permissions: { allow: [], deny: ['read_file(*)', 'write_file(*)', 'command(*)', 'unsandboxed(*)', 'execute_url(*)', 'mcp(*)'] },
+});
 
 export const CLIS: Record<AgentId, Cli> = {
   claude: {
@@ -115,7 +122,7 @@ export const CLIS: Record<AgentId, Cli> = {
   muse: {
     bin: join(homedir(), '.local/bin/muse'),
     login: 'muse login',
-    idleS: 240,
+    idleS: Infinity,
     command: (c) => ({
       args: [
         'exec', '--json', '--disable-shell', '--disable-write', '--no-foreign-personal-context', '--no-session-log',
@@ -135,10 +142,10 @@ export const CLIS: Record<AgentId, Cli> = {
   gemini: {
     bin: join(homedir(), '.local/bin/agy'),
     login: 'agy login',
-    idleS: 240,
+    idleS: Infinity,
     command: (c) => ({
       args: [
-        '--output-format', 'stream-json', '--no-server', '--sandbox', '--mode', 'plan', '--disable-slash-commands',
+        '--output-format', 'stream-json', '--no-server', '--sandbox', '--mode', 'plan', '--disable-slash-commands', '--settings', GEMINI_SETTINGS,
         ...opt('--model', c.model), ...opt('--effort', c.effort), '-p', both(c),
       ],
     }),
