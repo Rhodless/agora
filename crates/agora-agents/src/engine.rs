@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use agora_store::{Error, ErrorKind, NewDebate, Result, Store};
+use agora_store::{DebateChange, Error, ErrorKind, NewDebate, Result, Store};
 use agora_types::*;
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
@@ -96,7 +96,9 @@ impl Engine {
     /// Stops a debate, and returns once it has ended with what was written so far. Does nothing when it is over.
     pub async fn stop(&self, debate_id: &str) -> Result<()> {
         self.cancel(debate_id).await;
-        self.store.debate(debate_id).await.map(drop)
+        // Ignored when it has ended, as it should have by now. Nothing can leave a question in debate for ever.
+        let stopped = DebateChange { status: Some(DebateStatus::Stopped), ..Default::default() };
+        self.store.change_debate(debate_id, stopped).await
     }
 
     /// Stops everything and waits for the processes to be gone.

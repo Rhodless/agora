@@ -223,6 +223,7 @@ const ATTACK: &str = "Attack the answer of {rival}. Read it as if you were the o
 
 What breaks a sentence: a case in their own situation where it fails, a cost or a consequence it hides, something the person said that contradicts it, a fact that is false. What does not: a missing nuance, a matter of tone, \"this needs more study\".
 If you agree with {rival}, all the more reason to look: attack what the answer rests on, or what you both took for granted. Do not make an attack that was already made.
+If you looked and the answer of {rival} stands, say so in plain words, and name the one thing that could still turn it over: a small fault made to look big would mislead the person.
 If {rival} is right where you were wrong, say it in one plain sentence. If someone attacked you before, answer that first, in one sentence.
 End with what the person should do differently if you are right.
 
@@ -340,7 +341,7 @@ fn format(names: &[&str]) -> String {
 - Keys, names, and the values of "agreement" and "stand", stay exactly as written above. Every other text follows the language rule. Links only in "why" and "detail".
 - The reader has not followed the debate. Each text is understood alone: say things, never allude to them ("this approach", "the second plan", "the risk raised"). No names in "answer", "why", "title" and "detail".
 - answer: the choice of the first option. If they are split, the one with the most support, and what it hangs on.
-- options: the two to four courses the person chooses between, the best supported first. Doing one means not doing the others: the steps of one plan are a single option. Take the course the question asks about, and those someone defended at any moment, even if they gave it up: the person may still prefer it, and sees who is against and why. No middle course that nobody defended, and never "find out more, then decide": what must be found out goes in "check". One option is enough only when nothing else was ever possible.
+- options: the two to four courses the person chooses between, the best supported first. Doing one means not doing the others: the steps of one plan are a single option. Take the course the question asks about, and those someone defended at any moment, even if they gave it up: the person may still prefer it, and sees who is against and why. No middle course that nobody defended, and never "find out more, then decide": what must be found out goes in "check". When the question asks for a fact and not for a choice, the options are the answers someone gave as their own, and one is enough.
 - stands: one per name and per option, from what they said last. "for" means they would do it. Someone who said nothing about it is unsure, and the reason says so.
 - agreement: agree when they would all do the same thing, partly when they go the same way but differ on something that changes what is done, split otherwise. Never invent an agreement.
 - disagreements: those still alive at the end that change what the person does, three at most, an empty list when there is none.
