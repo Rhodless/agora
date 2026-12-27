@@ -4,7 +4,7 @@ import {
   AtIcon, CodeBlockIcon, CodeIcon, LinkSimpleIcon, ListBulletsIcon, ListNumbersIcon, PaperPlaneRightIcon, SmileyStickerIcon, TextBIcon, TextItalicIcon,
 } from '@phosphor-icons/react';
 import { Mention } from '@tiptap/extension-mention';
-import { Placeholder } from '@tiptap/extension-placeholder';
+import { Placeholder } from '@tiptap/extensions';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
@@ -228,14 +228,15 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
         <div className="rounded-lg border border-line-strong bg-paper transition-colors duration-100 focus-within:border-blue">
           <EditorContent
             editor={editor}
-            className="prose max-h-[40vh] min-h-[38px] overflow-y-auto text-[15px] leading-[22px] [&_p]:m-0 [&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:float-left [&_p.is-editor-empty:first-child]:before:h-0 [&_p.is-editor-empty:first-child]:before:text-faint [&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]"
+            className="prose max-h-[40vh] min-h-[38px] overflow-y-auto text-[15px] leading-[22px] pointer-coarse:text-base [&_p]:m-0 [&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:float-left [&_p.is-editor-empty:first-child]:before:h-0 [&_p.is-editor-empty:first-child]:before:text-faint [&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]"
           />
           <div
             role="toolbar"
             aria-label="Mise en forme"
             // Le curseur reste dans le texte. Les champs des menus, rendus ailleurs dans la page, gardent leur clic.
             onMouseDown={(e) => e.currentTarget.contains(e.target as Node) && e.preventDefault()}
-            className="flex items-center gap-0.5 px-1.5 pb-1.5"
+            // Au doigt : 40 px par bouton, resserrés en largeur quand les dix ne tiennent pas sur la ligne.
+            className="flex items-center gap-0.5 px-1.5 pb-1.5 pointer-coarse:gap-0 pointer-coarse:*:size-10! pointer-coarse:*:min-w-0 pointer-coarse:*:shrink"
           >
             <IconButton label="Gras" keys="⌘B" side="top" active={!!state?.bold} onClick={() => editor?.chain().focus().toggleBold().run()}><TextBIcon size={16} weight="bold" /></IconButton>
             <IconButton label="Italique" keys="⌘I" side="top" active={!!state?.italic} onClick={() => editor?.chain().focus().toggleItalic().run()}><TextItalicIcon size={16} weight="bold" /></IconButton>
@@ -255,7 +256,7 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
                 side="top"
                 aria-disabled={!filled}
                 onClick={submit}
-                className={cn('ml-auto', filled ? 'bg-blue text-white hover:bg-blue-hover hover:text-white active:bg-blue-hover' : 'text-faint')}
+                className={cn('ml-auto pointer-coarse:shrink-0!', filled ? 'bg-blue text-white hover:bg-blue-hover hover:text-white active:bg-blue-hover' : 'text-faint')}
               >
                 <PaperPlaneRightIcon size={16} weight="fill" />
               </IconButton>

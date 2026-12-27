@@ -11,15 +11,12 @@ import { IconButton } from '@/components/ui/controls';
 import { toast } from '@/components/ui/toast';
 import { useDirectory, useMe } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { AGENT_IDS, ALL_AGENTS, type AgentId } from '@/lib/types';
-import { remarkMentions } from './serialize';
+import { nbsp, remarkMentions } from './serialize';
 
 function Mention({ id }: { id: string }) {
-  const { users, agents, name } = useDirectory();
+  const { name } = useDirectory();
   const { data: me } = useMe();
-  // Avant l'arrivée de l'annuaire, un nom absent n'est pas encore un compte supprimé.
-  const known = id === ALL_AGENTS || (AGENT_IDS.includes(id as AgentId) ? agents : users).length > 0;
-  return <span className={cn('mention', id === me?.id && 'mention-me')}>@{known ? name(id) : '…'}</span>;
+  return <span className={cn('mention', id === me?.id && 'mention-me')}>@{name(id)}</span>;
 }
 
 function Pre({ children }: { children?: ReactNode }) {
@@ -39,7 +36,7 @@ function Pre({ children }: { children?: ReactNode }) {
         side="top"
         size={26}
         onClick={() => void copy()}
-        className="absolute top-1.5 right-1.5 bg-paper opacity-0 shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-[opacity,background-color] group-hover/code:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+        className="absolute top-1.5 right-1.5 bg-paper opacity-0 shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-[opacity,background-color] group-hover/code:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-[7px]"
       >
         {copied ? <CheckIcon size={14} weight="bold" /> : <CopyIcon size={14} weight="fill" />}
       </IconButton>
@@ -47,14 +44,15 @@ function Pre({ children }: { children?: ReactNode }) {
   );
 }
 
-/** Une image distante préviendrait son hébergeur à chaque lecture : on n'affiche que son lien. */
-const remarkImageLinks = () => (tree: Root) => {
+/** Espaces insécables hors code. Une image distante préviendrait son hébergeur à chaque lecture : on n'affiche que son lien. */
+const remarkDisplay = () => (tree: Root) => {
   const walk = (parent: Parent, inLink: boolean) => {
     parent.children = parent.children.map((n) => {
       if (n.type === 'image') {
         const text = { type: 'text' as const, value: n.alt || n.url };
         return inLink ? text : { type: 'link' as const, url: n.url, children: [text] };
       }
+      if (n.type === 'text') return { ...n, value: nbsp(n.value) };
       if ('children' in n) walk(n, inLink || n.type === 'link');
       return n;
     });
@@ -62,7 +60,7 @@ const remarkImageLinks = () => (tree: Root) => {
   walk(tree, false);
 };
 
-const PLUGINS: ComponentProps<typeof ReactMarkdown>['remarkPlugins'] = [remarkGfm, remarkBreaks, remarkMentions, remarkImageLinks];
+const PLUGINS: ComponentProps<typeof ReactMarkdown>['remarkPlugins'] = [remarkGfm, remarkBreaks, remarkMentions, remarkDisplay];
 
 const COMPONENTS: Components = {
   a: ({ href, children }) => (href ? <a href={href} {...(/^https?:/i.test(href) && { target: '_blank', rel: 'noopener noreferrer' })}>{children}</a> : <span>{children}</span>),

@@ -1,7 +1,8 @@
-import type { JSONContent } from '@tiptap/core';
+import type { JSONContent } from '@tiptap/react';
 import type { Nodes, Parent } from 'mdast';
 import { type Extension as TreeExtension, fromMarkdown as parse } from 'mdast-util-from-markdown';
 import type { Code, Extension as SyntaxExtension, State, Tokenizer } from 'micromark-util-types';
+import { readableMentions } from '../../lib/mentions.ts';
 
 // Document du champ de saisie <-> markdown d'un message. Dans le champ, un paragraphe est une ligne :
 // deux paragraphes donnent « a\nb », un paragraphe vide donne la ligne blanche. Lecture et affichage
@@ -68,6 +69,12 @@ const minGap = (prev: Kind, next: Kind) => ((next === 'p' && prev !== 'p' && pre
 /* ---------- Document vers markdown ---------- */
 
 const URL_RE = /https?:\/\/[^\s<>]*[^\s<>.,;:!?()[\]{}'"’”»*_~`|\\]/g;
+/** L'adresse trouvée, avec les parenthèses finales qui ferment une des siennes : `…/Paris_(homonymie)`. */
+function wholeUrl(url: string, rest: string) {
+  const count = (c: string) => url.split(c).length;
+  for (let i = 0; rest[i] === ')' && count('(') > count(')'); i++) url += ')';
+  return url;
+}
 const isUrl = (s: string) => /^https?:\/\/[^\s<>]+$/.test(s);
 
 const ws = (c: string | undefined) => c !== undefined && /\s/.test(c);
@@ -104,8 +111,9 @@ function pieces(nodes: JSONContent[]): Piece[] {
       let at = 0;
       for (const m of core.matchAll(URL_RE)) {
         if (m.index > at) out.push({ kind: 'text', text: core.slice(at, m.index), marks });
-        out.push({ kind: 'url', text: m[0], marks });
-        at = m.index + m[0].length;
+        const url = wholeUrl(m[0], core.slice(m.index + m[0].length));
+        out.push({ kind: 'url', text: url, marks });
+        at = m.index + url.length;
       }
       if (at < core.length) out.push({ kind: 'text', text: core.slice(at), marks });
     }
@@ -318,3 +326,39 @@ export function fromMarkdown(md: string, nameOf: (id: string) => string): JSONCo
   const content = convert(parse(md, { extensions: [mentionSyntax], mdastExtensions: [mentionTree] }).children);
   return { type: 'doc', content: content.length ? content : [paragraph([])] };
 }
+
+/* ---------- Markdown vers texte simple ---------- */
+
+/** Le texte tel qu'on le lit, sans marques ni échappements : copie d'un message, aperçu d'une notification. */
+export function plainText(md: string, nameOf: (id: string) => string | undefined): string {
+  const inline = (n: Nodes): string => {
+    if ((n.type as string) === 'mention') return readableMentions(`<@${(n as unknown as { id: string }).id}>`, nameOf);
+    if (n.type === 'break') return '\n';
+    if (n.type === 'image') return n.alt || n.url;
+    if ('children' in n) return (n.children as Nodes[]).map(inline).join('');
+    return 'value' in n ? n.value : md.slice(n.position!.start.offset, n.position!.end.offset);
+  };
+  const block = (n: Nodes): string => {
+    if (n.type === 'list') {
+      return stack(n.children, (item, i) => {
+        const marker = n.ordered ? `${(n.start ?? 1) + i}. ` : '- ';
+        return marker + block(item).replace(/\n(?=[^\n])/g, `\n${' '.repeat(marker.length)}`);
+      });
+    }
+    return n.type === 'root' || n.type === 'listItem' || n.type === 'blockquote' ? stack(n.children, block) : inline(n);
+  };
+  // Les lignes blanches de la source sont gardées : deux blocs collés le restent.
+  const stack = <T extends Nodes>(nodes: T[], one: (n: T, i: number) => string) =>
+    nodes.map((n, i) => (i ? '\n'.repeat(Math.max(1, n.position!.start.line - nodes[i - 1].position!.end.line)) : '') + one(n, i)).join('');
+  return block(parse(md, { extensions: [mentionSyntax], mdastExtensions: [mentionTree] }));
+}
+
+/* ---------- Typographie ---------- */
+
+/** Espaces insécables du français : « 9 h 30 », « 100 % », « 12 € », ponctuation double. Pour l'affichage seulement. */
+export const nbsp = (s: string) =>
+  s
+    .replace(/(\d) (?=h(?!\p{L}))/gu, '$1\u00a0')
+    .replace(/(\d\u00a0?h) (?=\d)/g, '$1\u00a0')
+    .replace(/ (?=[%€:;?!»](?![\p{L}\p{N}]))/gu, '\u00a0')
+    .replace(/« /g, '«\u00a0');

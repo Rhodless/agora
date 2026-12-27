@@ -1,7 +1,7 @@
 'use client';
 
 import { CaretRightIcon, CheckCircleIcon, CheckIcon, MinusIcon, PlusIcon } from '@phosphor-icons/react';
-import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/controls';
 import { ActorAvatar, Pill } from '@/components/ui/display';
 import { Popover, Tip } from '@/components/ui/overlay';
@@ -9,8 +9,9 @@ import { useAdoptSolution, useDirectory, useThread } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { TAG_CLASS, type TagColor, VOTE } from '@/lib/labels';
 import type { AgentId, Consensus, Debate, Message, ProposedSolution } from '@/lib/types';
-import { Avatars, Dots, Elapsed, Notice, Retry, Stop, useSmoothHeight } from './bits';
+import { Avatars, Dots, Elapsed, Notice, Retry, Stop, TOUCH, useSmoothHeight } from './bits';
 import { Markdown } from './markdown';
+import { nbsp } from './serialize';
 
 const OUTCOME: Record<Consensus['outcome'], { label: string; color: TagColor }> = {
   accord: { label: 'Accord', color: 'green' },
@@ -22,7 +23,7 @@ const OUTCOME: Record<Consensus['outcome'], { label: string; color: TagColor }> 
  * Le débat vu de la conversation : son avancement tant qu'il dure, puis le consensus et ses solutions.
  * Les échanges eux-mêmes restent dans le fil.
  */
-export function DebateCard({ m, inThread, onThread }: { m: Message; inThread: boolean; onThread: (id: string | null) => void }) {
+export function DebateCard({ m, inThread, relaunched, onThread }: { m: Message; inThread: boolean; relaunched: boolean; onThread: (id: string | null) => void }) {
   const d = m.debate;
   const box = useSmoothHeight<HTMLDivElement>(d?.status);
   const before = useRef(d?.status);
@@ -79,7 +80,10 @@ export function DebateCard({ m, inThread, onThread }: { m: Message; inThread: bo
                 {d.error ?? (d.status === 'stopped' ? `Arrêté au tour ${d.round} sur ${d.rounds}, avant le consensus.` : 'Aucun consensus n’a été rédigé.')}
               </Notice>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">{exchanges}<Retry id={m.id} label="Relancer" /></div>
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+              {exchanges}
+              {relaunched ? <span className="text-sm text-soft">Ce débat a été relancé.</span> : <Retry id={m.id} label="Relancer" />}
+            </div>
           </>
         )}
       </div>
@@ -107,12 +111,13 @@ function Progress({ m, d }: { m: Message; d: Debate }) {
 
   return (
     <>
-      <div className="flex items-center gap-2.5">
+      {/* Carte étroite : la phrase prend sa propre ligne au lieu d'être coupée entre les logos et la durée. */}
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
         <Avatars actors={d.agents.map((id) => ({ kind: 'agent', id }))} />
-        <p role="status" className="min-w-0 flex-1 text-[15px] leading-5 font-semibold">
+        <p role="status" className="order-last basis-full text-[15px] leading-5 font-semibold @min-[520px]:order-none @min-[520px]:min-w-0 @min-[520px]:flex-1">
           {synthesis ? <>{name(d.synthesizer)} rédige le consensus<Dots /></> : `Tour ${d.round} sur ${d.rounds}`}
         </p>
-        <Elapsed from={d.createdAt} />
+        <Elapsed from={d.createdAt} className="ml-auto" />
       </div>
       <div aria-hidden className="mt-3 flex gap-1">
         {Array.from({ length: d.rounds }, (_, i) => (
@@ -166,17 +171,10 @@ function Result({ d, consensus: c }: { d: Debate; consensus: Consensus }) {
         <span className="flex-1" />
         <Avatars actors={d.agents.map((id) => ({ kind: 'agent', id }))} />
       </div>
-      <h3 className="mt-2.5 text-[17px] leading-snug font-semibold tracking-[-0.01em] [overflow-wrap:anywhere] text-pretty">{c.headline}</h3>
+      <h3 className="mt-2.5 text-[17px] leading-snug font-semibold tracking-[-0.01em] [overflow-wrap:anywhere] text-pretty">{nbsp(c.headline)}</h3>
       {c.text && <Markdown text={c.text} className="mt-2 text-[15px] leading-[23px]" />}
 
-      {c.disagreements.length > 0 && (
-        <section className="mt-4">
-          <h4 className="text-[13px] font-semibold text-soft">Points de désaccord</h4>
-          <ul className="mt-1 list-disc space-y-1 pl-5 text-[15px] leading-[22px] marker:text-faint">
-            {c.disagreements.map((t, i) => <li key={i}><Markdown text={t} /></li>)}
-          </ul>
-        </section>
-      )}
+      {c.disagreements.length > 0 && <Disagreements items={c.disagreements} />}
 
       {c.solutions.length > 0 && (
         <section className="mt-4">
@@ -190,34 +188,54 @@ function Result({ d, consensus: c }: { d: Debate; consensus: Consensus }) {
   );
 }
 
+const FEW = 3;
+
+function Disagreements({ items }: { items: string[] }) {
+  const [all, setAll] = useState(false);
+  const box = useSmoothHeight<HTMLElement>(all);
+  return (
+    <section ref={box} className="mt-4">
+      <h4 className="text-[13px] font-semibold text-soft">Points de désaccord</h4>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-[15px] leading-[22px] marker:text-faint">
+        {(all ? items : items.slice(0, FEW)).map((t, i) => <li key={i} className={cn(i >= FEW && 'animate-fade')}><Markdown text={t} /></li>)}
+      </ul>
+      {items.length > FEW && <Toggle open={all} onClick={() => setAll(!all)}>{all ? 'Réduire' : `Voir les ${items.length} désaccords`}</Toggle>}
+    </section>
+  );
+}
+
+const Toggle = ({ open, onClick, children }: { open: boolean; onClick: () => void; children: ReactNode }) => (
+  <button type="button" aria-expanded={open} onClick={onClick} className="-ml-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[13px] font-[550] text-soft transition-colors duration-100 hover:bg-hover hover:text-ink pointer-coarse:h-10">
+    <CaretRightIcon size={12} weight="bold" className={cn('transition-transform duration-150', open && 'rotate-90')} />
+    {children}
+  </button>
+);
+
+/** Une solution se lit d'un coup d'œil : son titre et qui la soutient. Le reste s'ouvre à la demande. */
 function Proposal({ s, index, debate }: { s: ProposedSolution; index: number; debate: Debate }) {
   const [open, setOpen] = useState(false);
   const box = useSmoothHeight<HTMLDivElement>(open);
   const adopt = useAdoptSolution();
-  const adopted = !!s.adoptedId || adopt.isSuccess;
-  const points = [s.pros.length && `${s.pros.length} pour`, s.cons.length && `${s.cons.length} contre`].filter(Boolean).join(', ');
 
   return (
     <li className="py-3.5 last:pb-0">
       <p className="text-[15px] font-semibold [overflow-wrap:anywhere]">{s.title}</p>
-      {s.summary && <Markdown text={s.summary} className="mt-1 text-sm" />}
-      {s.compromise.trim() && (
-        <div className="mt-2 flex gap-2 text-sm">
-          <span className="shrink-0 font-semibold">Compromis</span>
-          <Markdown text={s.compromise} className="min-w-0 flex-1 text-soft" />
-        </div>
-      )}
-
-      {points && (
-        <div ref={box} className="mt-1.5">
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="-ml-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[13px] font-[550] text-soft transition-colors duration-100 hover:bg-hover hover:text-ink">
-            <CaretRightIcon size={12} weight="bold" className={cn('transition-transform duration-150', open && 'rotate-90')} />
-            {points}
-          </button>
+      {(s.summary || s.compromise.trim() || s.pros.length + s.cons.length > 0) && (
+        <div ref={box} className="mt-0.5">
+          <Toggle open={open} onClick={() => setOpen(!open)}>{open ? 'Réduire' : 'Voir le détail'}</Toggle>
           {open && (
-            <div className="grid animate-fade gap-x-6 gap-y-2 pt-1 pb-1 text-sm @min-[520px]:grid-cols-2">
-              <Points label="Pour" items={s.pros} />
-              <Points label="Contre" items={s.cons} />
+            <div className="animate-fade space-y-2 pt-1 pb-1 text-sm">
+              {s.summary && <Markdown text={s.summary} />}
+              {s.compromise.trim() && (
+                <div className="flex gap-2">
+                  <span className="shrink-0 font-semibold">Compromis</span>
+                  <Markdown text={s.compromise} className="min-w-0 flex-1 text-soft" />
+                </div>
+              )}
+              <div className="grid gap-x-6 gap-y-2 @min-[520px]:grid-cols-2">
+                <Points label="Pour" items={s.pros} />
+                <Points label="Contre" items={s.cons} />
+              </div>
             </div>
           )}
         </div>
@@ -225,11 +243,12 @@ function Proposal({ s, index, debate }: { s: ProposedSolution; index: number; de
 
       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
         {s.votes.length > 0 && (
-          <div className="flex min-w-0 flex-1 basis-72 flex-wrap gap-1.5">
+          <div className="flex min-w-0 flex-1 basis-72 flex-wrap gap-1.5 pointer-coarse:gap-2">
             {s.votes.map((v) => <Position key={v.agent} vote={v} />)}
           </div>
         )}
-        {adopted ? (
+        {/* Le serveur seul sait si la solution est encore sur la page : supprimée, elle peut être ajoutée de nouveau. */}
+        {s.adoptedId ? (
           <span role="status" className="inline-flex h-7 animate-fade items-center gap-1.5 text-[13px] font-[550] text-tag-green-ink">
             <CheckCircleIcon size={16} weight="fill" className="text-green" />
             Ajoutée à la page
@@ -270,11 +289,11 @@ function Position({ vote }: { vote: ProposedSolution['votes'][number] }) {
       {label}
     </>
   );
-  const look = cn('inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md pr-2 pl-[3px] text-[13px] font-[550] whitespace-nowrap', TAG_CLASS[color]);
+  const look = cn('inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md pr-2 pl-[3px] text-[13px] font-[550] whitespace-nowrap pointer-coarse:h-8', TAG_CLASS[color]);
   const comment = vote.comment.trim();
   if (!comment) return <span className={look} aria-label={`${name(vote.agent)} : ${label}`}>{inside}</span>;
   return (
-    <Popover side="top" className="max-w-80 px-3 py-2 text-sm" trigger={<CommentButton tip={comment} aria-label={`${name(vote.agent)} : ${label}. ${comment}`} className={look}>{inside}</CommentButton>}>
+    <Popover side="top" className="max-w-80 px-3 py-2 text-sm" trigger={<CommentButton tip={comment} aria-label={`${name(vote.agent)} : ${label}. ${comment}`} className={cn(look, TOUCH)}>{inside}</CommentButton>}>
       <p className="font-semibold">{name(vote.agent)}</p>
       <p className="mt-0.5 text-soft">{comment}</p>
     </Popover>

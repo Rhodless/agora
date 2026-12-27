@@ -63,7 +63,6 @@ export function MentionList({ query, dom, onPick, onClose, children, ref }: {
 
   useEffect(() => {
     if (typed) onPick(typed);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typed?.id]);
 
   // Le lecteur d'écran suit la sélection alors que le focus reste dans le texte.

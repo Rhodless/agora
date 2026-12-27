@@ -16,11 +16,13 @@ import { MessageItem } from './message-item';
  * `children` reçoit l'identifiant du message à surligner.
  */
 export function Scroller({
-  messages, start = 'bottom', focusId, more = false, onOlder, className, children,
+  messages, start = 'bottom', focus, onFound, more = false, onOlder, className, children,
 }: {
   messages: Message[];
   start?: 'top' | 'bottom';
-  focusId?: string | null;
+  /** Message visé par un lien. Un nouvel objet y ramène, même pour un message déjà visé. */
+  focus?: { id: string } | null;
+  onFound?: () => void;
   /** Il reste des messages plus anciens à charger. */
   more?: boolean;
   onOlder?: () => void;
@@ -50,7 +52,8 @@ export function Scroller({
       height.current = el.scrollHeight;
       setAway(max - el.scrollTop > 120);
     };
-    const arrive = (e: Event) => void (card = { el: e.target as Element, until: Date.now() + 1000 });
+    // La ligne entière, avec son auteur, et pas seulement le cadre de la carte.
+    const arrive = (e: Event) => void (card = { el: (e.target as Element).closest('[data-message]')!, until: Date.now() + 1000 });
     follow();
     const ro = new ResizeObserver(follow);
     ro.observe(el);
@@ -106,17 +109,18 @@ export function Scroller({
   }, [last]);
 
   // Message visé par un lien : on charge plus ancien jusqu'à le trouver.
-  const reached = useRef<string | null>(null);
+  const reached = useRef<{ id: string } | null>(null);
   useLayoutEffect(() => {
-    if (!focusId || reached.current === focusId) return;
+    if (!focus || reached.current === focus) return;
     const el = box.current!;
-    const row = inner.current!.querySelector(`[data-message="${CSS.escape(focusId)}"]`);
+    const row = inner.current!.querySelector(`[data-message="${CSS.escape(focus.id)}"]`);
     if (!row) return older();
-    reached.current = focusId;
+    reached.current = focus;
     stuck.current = false;
     const r = row.getBoundingClientRect();
     el.scrollTop += r.top - el.getBoundingClientRect().top - Math.max(24, (el.clientHeight - r.height) / 2);
-    setFlash(focusId);
+    setFlash(focus.id);
+    onFound?.();
   });
   useEffect(() => {
     if (!flash) return;
@@ -163,7 +167,7 @@ export function Scroller({
                 box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: 'smooth' });
               }}
               className={cn(
-                'pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-[550] transition-colors duration-100',
+                'pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-[550] transition-colors duration-100 pointer-coarse:h-10',
                 unseen ? 'bg-blue text-white hover:bg-blue-hover' : 'bg-paper text-ink shadow-[0_0_0_1px_var(--color-line-strong)] hover:bg-hover',
               )}
             >
@@ -181,6 +185,10 @@ export function Scroller({
 
 const GROUP_MS = 5 * 60_000;
 const dayOf = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+
+/** Une relance ouvre une nouvelle carte pour la même demande : l'ancienne n'a plus rien à relancer. */
+export const isRelaunched = (m: Message, list: Message[] = []) =>
+  m.kind === 'debate' && list.some((o) => o.kind === 'debate' && !o.deleted && o.replyTo === m.replyTo && o.createdAt > m.createdAt);
 
 /** Regroupe les messages qui se suivent et pose les repères : jour, nouveaux messages, tour de débat. */
 export function Rows({
@@ -218,7 +226,7 @@ export function Rows({
         {newDay && <Mark>{formatDay(m.createdAt)}</Mark>}
         {m.id === firstNew && <Mark tone="new">Nouveaux messages</Mark>}
         {newRound && <Mark align="left">{roundTitle(round, debate?.rounds)}</Mark>}
-        <MessageItem m={m} compact={compact} inThread={inThread} flash={flash === m.id} settled={debate?.status !== 'running' && debate?.status !== 'synthesizing'} entry={i === messages.length - 1} onThread={onThread} />
+        <MessageItem m={m} compact={compact} inThread={inThread} flash={flash === m.id} settled={debate?.status !== 'running' && debate?.status !== 'synthesizing'} relaunched={isRelaunched(m, messages)} entry={i === messages.length - 1} onThread={onThread} />
       </Fragment>
     );
   });

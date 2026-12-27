@@ -8,6 +8,9 @@ import { useRetryMessage, useStopMessage } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import type { ActorKind } from '@/lib/types';
 
+/** Au doigt, une pastille de 32 px répond sur 40 : la zone déborde de 4 px, soit la moitié de l'écart entre deux pastilles. */
+export const TOUCH = 'relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1';
+
 /** Trois points qui respirent, à la fin d'une phrase d'attente. */
 export const Dots = () => (
   <span aria-hidden className="ml-1 inline-flex items-center gap-[3px]">
@@ -37,8 +40,13 @@ export function Retry({ id, label }: { id: string; label: string }) {
   );
 }
 
-/** Temps écoulé depuis `from` : « 12 s », puis « 1 min 05 s ». */
-export function Elapsed({ from, className }: { from: number; className?: string }) {
+/**
+ * Temps écoulé depuis `from` : « 12 s », puis « 1 min 05 s ».
+ * Au-delà d'une heure, plus que le délai maximal d'un agent, `from` est la date d'avant une relance : on compte depuis l'affichage.
+ */
+export function Elapsed({ from: date, className }: { from: number; className?: string }) {
+  const [shown] = useState(() => Date.now());
+  const from = shown - date > 3_600_000 ? shown : date;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -52,10 +60,10 @@ export function Elapsed({ from, className }: { from: number; className?: string 
   );
 }
 
-export const Avatars = ({ actors, size = 20 }: { actors: { kind: ActorKind; id: string }[]; size?: number }) => (
+export const Avatars = ({ actors }: { actors: { kind: ActorKind; id: string }[] }) => (
   <span className="inline-flex shrink-0 gap-1">
     {actors.map((a) => (
-      <ActorAvatar key={a.id} kind={a.kind} id={a.id} size={size} />
+      <ActorAvatar key={a.id} kind={a.kind} id={a.id} size={20} />
     ))}
   </span>
 );

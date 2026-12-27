@@ -2,9 +2,10 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/controls';
 import { Empty, Skeleton } from '@/components/ui/display';
+import { toast } from '@/components/ui/toast';
 import { loadOlder, useAgents, useMessages, useProblem, useSendMessage } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import type { Message } from '@/lib/types';
@@ -36,12 +37,34 @@ export function Chat({
   }, []);
   const overlay = layout === 'panel' || narrow;
 
+  // Un lien vers une réponse vise deux endroits : la réponse dans son fil, et la racine du fil dans la conversation.
+  // Le message atteint, son id quitte l'adresse : le même lien y ramène alors une seconde fois.
+  const [target, setTarget] = useState<{ main: { id: string }; thread: string | null; message: { id: string } } | null>(null);
+  const [asked, setAsked] = useState<string | null>(null);
+  if (focusMessageId !== asked) {
+    setAsked(focusMessageId);
+    if (focusMessageId) setTarget({ main: { id: threadId ?? focusMessageId }, thread: threadId, message: { id: focusMessageId } });
+  }
+  const search = focusMessageId
+    ? {
+        onFound: () => onThread(threadId),
+        onLost: () => {
+          setTarget(null);
+          onThread(threadId);
+          toast.error('Ce message n’existe plus.');
+        },
+      }
+    : undefined;
+
   // Fonction stable : un parent qui la recrée à chaque rendu ne doit pas redessiner toutes les lignes.
   const parent = useRef(onThread);
   const opener = useRef<Element | null>(null);
   useLayoutEffect(() => void (parent.current = onThread));
   const go = useCallback((id: string | null) => {
-    if (id) opener.current = document.activeElement;
+    // Au clavier, le bouton pressé disparaît avec la barre d'actions : le focus reviendra sur la ligne du message.
+    const el = document.activeElement;
+    if (id) opener.current = (el?.matches(':focus-visible') && el.closest('[data-message]')) || el;
+    setTarget(null);
     parent.current(id);
   }, []);
 
@@ -63,16 +86,11 @@ export function Chat({
     return () => window.removeEventListener('keydown', onKey);
   }, [threadId, go]);
 
-  // Un lien vers une réponse vise deux endroits : la réponse dans son fil, et la racine du fil dans la conversation.
-  // Figé à l'arrivée : ouvrir ensuite un autre fil ne doit pas faire défiler la conversation.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const target = useMemo(() => focusMessageId && { main: threadId ?? focusMessageId, thread: threadId, message: focusMessageId }, [focusMessageId]);
-
   return (
     <div ref={box} className="relative flex h-full min-h-0 w-full overflow-clip bg-paper">
       <style href="agora-ecriture" precedence="medium">{CARET}</style>
       <div className="@container h-full min-w-0 flex-1" inert={overlay && !!threadId}>
-        <Conversation key={problemId} problemId={problemId} layout={layout} focusId={target ? target.main : null} onThread={go} />
+        <Conversation key={problemId} problemId={problemId} layout={layout} focus={target && target.main} {...(!target?.thread && search)} onThread={go} />
       </div>
       <div className={cn('h-full shrink-0 transition-[width] duration-[240ms] ease-out', !overlay && threadId ? 'w-[420px]' : 'w-0')}>
         <aside
@@ -85,7 +103,7 @@ export function Chat({
             overlay && !threadId && 'translate-x-full',
           )}
         >
-          {shown && <ThreadPanel key={shown} problemId={problemId} rootId={shown} overlay={overlay} focusId={target && target.thread === shown ? target.message : null} onThread={go} />}
+          {shown && <ThreadPanel key={shown} problemId={problemId} rootId={shown} overlay={overlay} focus={target && target.thread === shown ? target.message : null} {...search} onThread={go} />}
         </aside>
       </div>
     </div>
@@ -94,7 +112,7 @@ export function Chat({
 
 /* ---------- Conversation principale ---------- */
 
-function Conversation({ problemId, layout, focusId, onThread }: { problemId: string; layout: 'panel' | 'full'; focusId: string | null; onThread: (id: string | null) => void }) {
+function Conversation({ problemId, layout, focus, onFound, onLost, onThread }: { problemId: string; layout: 'panel' | 'full'; focus: { id: string } | null; onFound?: () => void; onLost?: () => void; onThread: (id: string | null) => void }) {
   const qc = useQueryClient();
   const { data: messages, error, isFetching, refetch } = useMessages(problemId);
   const box = useRef<HTMLElement>(null);
@@ -116,13 +134,21 @@ function Conversation({ problemId, layout, focusId, onThread }: { problemId: str
     }
   };
 
-  const width = layout === 'full' && 'mx-auto w-full max-w-[880px]';
-  const more = !!messages && messages.length >= 60 && messages[0].id !== oldest;
+  // Le panneau ne dépasse pas 720 px : garder la limite dans toutes les vues évite un saut quand on en change.
+  const width = 'mx-auto w-full max-w-[880px]';
+  // Retenu une fois pour toutes : un message supprimé ferait repasser la liste sous une page pleine.
+  const [paged, setPaged] = useState(false);
+  if (!paged && messages && messages.length >= 60) setPaged(true);
+  const more = paged && !!messages?.length && messages[0].id !== oldest;
+
+  useEffect(() => {
+    if (focus && messages && !isFetching && !more && !messages.some((m) => m.id === focus.id)) onLost?.();
+  });
 
   return (
     <section ref={box} aria-label="Conversation" className="flex h-full min-h-0 flex-col">
       {messages?.length ? (
-        <Scroller messages={messages} focusId={focusId} more={more} onOlder={() => void older()} className={cn('flex min-h-full flex-col justify-end pt-5 pb-2', width)}>
+        <Scroller messages={messages} focus={focus} onFound={onFound} more={more} onOlder={() => void older()} className={cn('flex min-h-full flex-col justify-end pt-5 pb-2', width)}>
           {(flash) => (
             <>
               {more &&

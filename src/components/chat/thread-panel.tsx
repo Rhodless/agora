@@ -1,31 +1,33 @@
 'use client';
 
 import { ArrowLeftIcon, LinkSimpleIcon, XIcon } from '@phosphor-icons/react';
-import { copyText, messageHref } from '@/components/shell/links';
+import { useEffect } from 'react';
+import { copyAndSay, messageHref } from '@/components/shell/links';
 import { useTyping } from '@/components/shell/stream';
 import { Button, IconButton } from '@/components/ui/controls';
 import { Empty } from '@/components/ui/display';
-import { toast } from '@/components/ui/toast';
-import { useDirectory, useThread } from '@/lib/client/api';
+import { useDirectory, useMessages, useThread } from '@/lib/client/api';
 import { MessagesSkeleton, plural } from './bits';
 import { Composer } from './composer';
 import { MessageItem } from './message-item';
-import { Mark, Rows, Scroller } from './message-list';
+import { isRelaunched, Mark, Rows, Scroller } from './message-list';
 
 /** Le fil d'un message : sa racine, ses réponses, et de quoi répondre. */
-export function ThreadPanel({ problemId, rootId, overlay, focusId, onThread }: { problemId: string; rootId: string; overlay: boolean; focusId: string | null; onThread: (id: string | null) => void }) {
+export function ThreadPanel({ problemId, rootId, overlay, focus, onFound, onLost, onThread }: { problemId: string; rootId: string; overlay: boolean; focus: { id: string } | null; onFound?: () => void; onLost?: () => void; onThread: (id: string | null) => void }) {
   const { data, error, isFetching, refetch } = useThread(rootId);
+  const { data: conversation } = useMessages(problemId);
   const close = () => onThread(null);
-  const copyLink = async () =>
-    (await copyText(location.origin + messageHref(problemId, null, rootId))) ? toast.ok('Lien copié') : toast.error('La copie a échoué. Votre navigateur la bloque.');
   const { root, replies = [] } = data ?? {};
+  useEffect(() => {
+    if (focus && root && !isFetching && root.id !== focus.id && !replies.some((r) => r.id === focus.id)) onLost?.();
+  });
 
   return (
     <section aria-label="Fil" className="flex h-full min-h-0 flex-col bg-paper">
-      <header className="flex h-11 shrink-0 items-center gap-1 border-b border-line px-2.5">
+      <header className="flex h-11 shrink-0 items-center gap-1 border-b border-line px-2.5 pointer-coarse:gap-3">
         {overlay && <IconButton label="Revenir à la conversation" keys="Échap" onClick={close}><ArrowLeftIcon size={16} weight="bold" /></IconButton>}
         <h2 className="min-w-0 flex-1 truncate px-1.5 text-sm font-semibold">{root?.kind === 'debate' ? 'Débat' : 'Fil'}</h2>
-        <IconButton label="Copier le lien du fil" onClick={() => void copyLink()}><LinkSimpleIcon size={16} weight="bold" /></IconButton>
+        <IconButton label="Copier le lien du fil" onClick={() => void copyAndSay(location.origin + messageHref(problemId, null, rootId))}><LinkSimpleIcon size={16} weight="bold" /></IconButton>
         {!overlay && <IconButton label="Fermer le fil" keys="Échap" onClick={close}><XIcon size={14} weight="bold" /></IconButton>}
       </header>
 
@@ -34,12 +36,13 @@ export function ThreadPanel({ problemId, rootId, overlay, focusId, onThread }: {
           messages={replies}
           // Un débat terminé se lit depuis son consensus ; le reste, depuis la dernière réponse.
           start={root.debate?.status === 'done' ? 'top' : 'bottom'}
-          focusId={focusId}
+          focus={focus}
+          onFound={onFound}
           className="pt-4 pb-3"
         >
           {(flash) => (
             <>
-              <MessageItem m={root} compact={false} inThread flash={flash === root.id} settled entry={!replies.length} onThread={onThread} />
+              <MessageItem m={root} compact={false} inThread flash={flash === root.id} settled relaunched={isRelaunched(root, conversation)} entry={!replies.length} onThread={onThread} />
               {replies.length > 0 && <Mark align="left"><span className="font-[550] text-soft">{plural(replies.length, 'réponse')}</span></Mark>}
               <Rows messages={replies} root={root} inThread flash={flash} onThread={onThread} />
             </>
