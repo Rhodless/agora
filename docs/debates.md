@@ -35,8 +35,8 @@ The page never says that the models agree when one of them is not for the first 
 
 Nothing is decided for you. Choose an option or write your own words; you can change your mind.
 
-To go further, add a fact or an objection: the models start again from everything that was said, and say what it changes. You
-can also ask a single model, which answers alone.
+To go further, add a fact or an objection: the models start again from everything you added so far and everything that was
+said, and say what it changes. You can also ask a single model, which answers alone.
 
 ## When something goes wrong
 
