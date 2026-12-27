@@ -3,7 +3,7 @@
   "groups": { "you": "個人", "workspace": "ワークスペース" },
   "nav": {
     "account": "マイアカウント",
-    "tokens": "連携ツール",
+    "mcp": "MCP",
     "workspace": "一般",
     "members": "メンバー",
     "sign-in": "ログイン",
@@ -55,11 +55,11 @@
     "signOut": "ログアウト"
   },
   "tokens": {
-    "title": "連携ツール",
+    "title": "MCP",
     "lead": "Claude CodeやCodexなどのツールから、あなたの名前で課題を追加したり、議論を始めたりできます。",
     "add": "ツールを連携",
     "addText": "Agoraがこのツール用のキーを作成します。ツールはあなたの名前で操作します。",
-    "emptyTitle": "連携ツールはありません",
+    "emptyTitle": "MCP接続はありません",
     "emptyText": "ツールごとに専用のキーがあるため、1つを削除してもほかには影響しません。",
     "name": "名前",
     "nameHint": "一覧でツールを見分けるための名前です。",

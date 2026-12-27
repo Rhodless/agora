@@ -3,7 +3,7 @@
   "groups": { "you": "Vous", "workspace": "Espace de travail" },
   "nav": {
     "account": "Mon compte",
-    "tokens": "Outils connectés",
+    "mcp": "MCP",
     "workspace": "Général",
     "members": "Membres",
     "sign-in": "Connexion",
@@ -55,11 +55,11 @@
     "signOut": "Se déconnecter"
   },
   "tokens": {
-    "title": "Outils connectés",
+    "title": "MCP",
     "lead": "Ajoutez des problèmes et lancez des débats depuis Claude Code, Codex ou un autre outil, sous votre nom.",
     "add": "Connecter un outil",
     "addText": "Agora crée une clé pour cet outil. Il agira en votre nom.",
-    "emptyTitle": "Aucun outil connecté",
+    "emptyTitle": "Aucune connexion MCP",
     "emptyText": "Donnez une clé à chaque outil : vous pourrez en supprimer un sans toucher aux autres.",
     "name": "Nom",
     "nameHint": "Il sert à reconnaître l’outil dans votre liste.",

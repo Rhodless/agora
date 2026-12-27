@@ -10,7 +10,7 @@ explains why things are the way they are; this says where they are and what to r
 
 | | |
 | --- | --- |
-| `just dev` | Server on 3400, web app on http://localhost:3401, both reload. Its data is in `data/dev`, not in your own workspace |
+| `just dev` | Server on 3402, web app on http://localhost:3401, both reload. Its data is in `data/dev`, not in your own workspace |
 | `just test` | Every test |
 | `just lint` | Format, clippy, dependencies, TypeScript, translations. What CI checks |
 | `just types` | Rewrites `web/src/lib/types.gen.ts` from the Rust types |

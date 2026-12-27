@@ -3,7 +3,7 @@
   "groups": { "you": "Sie", "workspace": "Workspace" },
   "nav": {
     "account": "Mein Konto",
-    "tokens": "Verbundene Tools",
+    "mcp": "MCP",
     "workspace": "Allgemein",
     "members": "Mitglieder",
     "sign-in": "Anmeldung",
@@ -55,11 +55,11 @@
     "signOut": "Abmelden"
   },
   "tokens": {
-    "title": "Verbundene Tools",
+    "title": "MCP",
     "lead": "Legen Sie Probleme an und starten Sie Debatten aus Claude Code, Codex oder einem anderen Tool, in Ihrem Namen.",
     "add": "Tool verbinden",
     "addText": "Agora erstellt einen Schlüssel für dieses Tool. Es handelt dann in Ihrem Namen.",
-    "emptyTitle": "Keine verbundenen Tools",
+    "emptyTitle": "Keine MCP-Verbindungen",
     "emptyText": "Jedes Tool bekommt einen eigenen Schlüssel. So können Sie eines löschen, ohne dass es die anderen betrifft.",
     "name": "Name",
     "nameHint": "Daran erkennen Sie das Tool in Ihrer Liste.",

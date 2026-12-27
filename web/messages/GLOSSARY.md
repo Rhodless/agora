@@ -45,7 +45,7 @@ every file. How to edit and check a language is in [docs/translating.md](../../d
 | **Vendor** | The company that makes or sells models: Anthropic, OpenAI, Google | Keep it apart from "provider" |
 | **Provider** | One way to reach models, set up in Agora: a subscription or a key | Two providers can come from the same vendor |
 | **Subscription** | A plan someone already pays a vendor for, used through a command line tool | |
-| **API key**, **key** | The secret that gives access to a vendor, or lets a connected tool into Agora | |
+| **API key**, **key** | The secret that gives access to a vendor, or opens Agora to an MCP connection | |
 | **Quota** | How much a plan allows over a period | Not "limit", which is for time and length |
 | **Shared context** | What every agent should know about the team, sent with each question | Not the "context window" of a model |
 
@@ -60,7 +60,7 @@ every file. How to edit and check a language is in [docs/translating.md](../../d
 | **Sign in**, **sign-in**, **sign out** | Verb, noun, and the way out | Not "log in". Leaves "connect" free for models and tools |
 | **Work email** | The email people sign in with | A "company domain" is what follows the @ |
 | **Invitation** | Lets one person join, by email or with a link that works once | |
-| **Connected tool** | A program, such as Claude Code, that acts in Agora in someone's name with its own key | |
+| **MCP connection** | A program, such as Claude Code, that acts in Agora in someone's name with its own key. MCP is never translated | |
 
 ## Verbs that go in pairs
 
@@ -68,7 +68,7 @@ A button and the message that follows it use the same verb.
 
 | Verb | When |
 | --- | --- |
-| **Delete** | It is gone: a message, a solution, an agent, an invitation, a connected tool |
+| **Delete** | It is gone: a message, a solution, an agent, an invitation, an MCP connection |
 | **Remove** | It is taken off, and still exists elsewhere: a provider, a tag, a filter, a link |
 | **Turn on**, **turn off** | An agent, an account, sign-in. Not "enable", "activate" or "disable" |
 | **Try again** | After an error |

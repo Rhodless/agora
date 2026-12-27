@@ -1,12 +1,13 @@
 'use client';
 
-import { BuildingsIcon, ChatsIcon, CpuIcon, KeyIcon, PlugsConnectedIcon, RobotIcon, UserCircleIcon, UsersIcon } from '@phosphor-icons/react';
+import { BuildingsIcon, ChatsIcon, CpuIcon, KeyIcon, RobotIcon, UserCircleIcon, UsersIcon } from '@phosphor-icons/react';
 import { type ComponentType, useEffect, useRef } from 'react';
 import { AgentsPanel } from '@/components/models/agents';
 import { DebatesPanel } from '@/components/models/debates';
 import { ProvidersPanel } from '@/components/models/providers';
 import { NotFound } from '@/components/shell/states';
 import { TopBar } from '@/components/shell/topbar';
+import { McpIcon } from '@/components/ui/display';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { Link } from '@/lib/router';
@@ -21,7 +22,7 @@ const GROUPS = [
     id: 'you',
     tabs: [
       { id: 'account', Icon: UserCircleIcon },
-      { id: 'tokens', Icon: PlugsConnectedIcon },
+      { id: 'mcp', Icon: McpIcon },
     ],
   },
   {
@@ -40,7 +41,7 @@ type Tab = (typeof GROUPS)[number]['tabs'][number]['id'];
 
 const PAGES: Record<Tab, ComponentType> = {
   account: AccountSettings,
-  tokens: TokensSettings,
+  mcp: TokensSettings,
   workspace: WorkspaceSettings,
   members: MembersSettings,
   'sign-in': SignInSettings,

@@ -3,7 +3,7 @@
   "groups": { "you": "个人", "workspace": "工作区" },
   "nav": {
     "account": "我的账号",
-    "tokens": "已连接的工具",
+    "mcp": "MCP",
     "workspace": "通用",
     "members": "成员",
     "sign-in": "登录",
@@ -55,11 +55,11 @@
     "signOut": "退出登录"
   },
   "tokens": {
-    "title": "已连接的工具",
+    "title": "MCP",
     "lead": "在 Claude Code、Codex 或其他工具中，以您的名义添加问题、发起辩论。",
     "add": "连接工具",
     "addText": "Agora 会为此工具创建一个密钥。工具将以您的名义操作。",
-    "emptyTitle": "没有已连接的工具",
+    "emptyTitle": "没有 MCP 连接",
     "emptyText": "每个工具都有自己的密钥，删除其中一个不会影响其他工具。",
     "name": "名称",
     "nameHint": "方便您在列表中认出此工具。",

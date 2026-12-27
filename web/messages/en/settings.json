@@ -3,7 +3,7 @@
   "groups": { "you": "You", "workspace": "Workspace" },
   "nav": {
     "account": "My account",
-    "tokens": "Connected tools",
+    "mcp": "MCP",
     "workspace": "General",
     "members": "Members",
     "sign-in": "Sign-in",
@@ -55,11 +55,11 @@
     "signOut": "Sign out"
   },
   "tokens": {
-    "title": "Connected tools",
+    "title": "MCP",
     "lead": "Add problems and start debates from Claude Code, Codex or another tool, in your name.",
     "add": "Connect tool",
     "addText": "Agora creates a key for this tool. It will act in your name.",
-    "emptyTitle": "No connected tools",
+    "emptyTitle": "No MCP connection",
     "emptyText": "Each tool gets its own key, so you can delete one without affecting the others.",
     "name": "Name",
     "nameHint": "It helps you recognize the tool in your list.",

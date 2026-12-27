@@ -3,7 +3,7 @@
   "groups": { "you": "Você", "workspace": "Espaço de trabalho" },
   "nav": {
     "account": "Minha conta",
-    "tokens": "Ferramentas conectadas",
+    "mcp": "MCP",
     "workspace": "Geral",
     "members": "Membros",
     "sign-in": "Login",
@@ -55,11 +55,11 @@
     "signOut": "Sair"
   },
   "tokens": {
-    "title": "Ferramentas conectadas",
+    "title": "MCP",
     "lead": "Adicione problemas e inicie debates pelo Claude Code, pelo Codex ou por outra ferramenta, em seu nome.",
     "add": "Conectar ferramenta",
     "addText": "O Agora cria uma chave para esta ferramenta. Ela agirá em seu nome.",
-    "emptyTitle": "Nenhuma ferramenta conectada",
+    "emptyTitle": "Nenhuma conexão MCP",
     "emptyText": "Cada ferramenta tem sua própria chave, assim você pode excluir uma sem afetar as outras.",
     "name": "Nome",
     "nameHint": "Ajuda você a reconhecer a ferramenta na lista.",

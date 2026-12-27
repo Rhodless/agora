@@ -12,6 +12,15 @@ export const VendorMark = ({ vendor, size = 16, className }: { vendor: Vendor; s
   <img src={`/agents/${vendor}.svg`} alt="" width={size} height={size} className={cn('shrink-0 object-contain', className)} style={{ width: size, height: size }} />
 );
 
+/** Official mark of the Model Context Protocol, drawn like an icon: takes the colour of the text. */
+export const McpIcon = ({ size = 16, className }: { size?: number; className?: string }) => (
+  <svg aria-hidden width={size} height={size} viewBox="14 7 152 166" fill="none" stroke="currentColor" strokeWidth={15} strokeLinecap="round" className={className}>
+    <path d="m23.6 85.3 62.6-62.6c8.6-8.7 22.7-8.7 31.3 0 8.6 8.6 8.6 22.6 0 31.3l-47.3 47.2" />
+    <path d="M70.9 100.6 117.5 54c8.6-8.7 22.7-8.7 31.3 0l.3.3c8.7 8.6 8.7 22.6 0 31.3l-56.6 56.6c-2.9 2.9-2.9 7.6 0 10.4l11.6 11.7" />
+    <path d="M101.9 38.3 55.6 84.6c-8.7 8.6-8.7 22.7 0 31.3 8.6 8.6 22.6 8.6 31.3 0l46.3-46.3" />
+  </svg>
+);
+
 /** Round flag beside the name of a language, from public/flags. The ring keeps white flags visible on white. */
 export const Flag = ({ locale, size = 16 }: { locale: Locale; size?: number }) => (
   <img src={`/flags/${locale}.svg`} alt="" width={size} height={size} className="shrink-0 rounded-full shadow-[0_0_0_1px_var(--color-line-strong)]" style={{ width: size, height: size }} />
