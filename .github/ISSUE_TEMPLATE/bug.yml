@@ -24,7 +24,7 @@ body:
     id: system
     attributes:
       label: System
-      placeholder: macOS 26 on Apple silicon, Debian 13, Docker…
+      placeholder: macOS 26 on Apple silicon, Debian 13, WSL…
     validations:
       required: true
   - type: input

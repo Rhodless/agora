@@ -24,7 +24,7 @@ platform() {
     case $os in
         Darwin) echo "$arch-apple-darwin" ;;
         Linux) echo "$arch-unknown-linux-musl" ;;
-        *) fail "no binary for $os. Use the container image or build from source: $REPOSITORY" ;;
+        *) fail "no binary for $os. On Windows, use WSL. Or build from source: $REPOSITORY" ;;
     esac
 }
 
