@@ -1,0 +1,25 @@
+# docker compose up -d
+# docker compose logs agora     shows the setup link of a new instance
+#
+# Built from the sources instead when you add --build.
+services:
+  agora:
+    image: ${AGORA_IMAGE:-ghcr.io/Rhodless/agora:latest}
+    build: .
+    restart: unless-stopped
+    environment:
+      # The address people type. Links in emails use it, and the server refuses requests for any other host name.
+      AGORA_PUBLIC_URL: ${AGORA_PUBLIC_URL:-http://localhost:3400}
+    ports:
+      # This machine only. Put a reverse proxy with HTTPS in front to open it to your team.
+      - 127.0.0.1:3400:3400
+    volumes:
+      # The database and the key that seals your API keys. Back up both together.
+      - data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  data:

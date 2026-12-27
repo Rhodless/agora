@@ -61,7 +61,6 @@ dependencies = [
  "thiserror",
  "time",
  "tokio",
- "tokio-stream",
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
@@ -72,13 +71,14 @@ name = "agora-store"
 version = "0.1.0"
 dependencies = [
  "agora-types",
+ "pulldown-cmark",
  "rand",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror",
- "time",
  "tokio",
  "unicode-normalization",
 ]
@@ -2230,17 +2230,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tokio-stream"
-version = "0.1.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a3d06f0b082ba57c26b79407372e57cf2a1e28124f78e9479fe80322cf53420b"
-dependencies = [
- "futures-core",
- "pin-project-lite",
- "tokio",
-]
-
-[[package]]
 name = "tokio-util"
 version = "0.7.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2299,7 +2288,6 @@ dependencies = [
  "bytes",
  "http",
  "http-body",
- "http-body-util",
  "percent-encoding",
  "pin-project-lite",
  "tower-layer",

@@ -1,0 +1,167 @@
+name: Release
+
+# To release: set the version in Cargo.toml, give it a section in CHANGELOG.md, then push the tag `v<version>`.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  notes:
+    name: Version and notes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag, Cargo.toml and the changelog agree
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          grep -qxF "version = \"${TAG#v}\"" Cargo.toml || { echo "::error::Cargo.toml is not at ${TAG#v}"; exit 1; }
+          awk -v heading="## [${TAG#v}]" '/^## /{on = index($0, heading) == 1; next} on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "::error::CHANGELOG.md says nothing about ${TAG#v}"; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.md
+
+  ci:
+    needs: notes
+    uses: ./.github/workflows/ci.yml
+
+  # The Dockerfile is the only recipe for Linux: static binaries (musl) that run on any distribution,
+  # the very ones the container image holds.
+  linux:
+    name: Binary (${{ matrix.target }})
+    needs: ci
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, arch: amd64 }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, arch: arm64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web
+          path: web/out
+      - run: docker build --target binary --build-context web=web/out --output dist .
+      - run: dist/${{ matrix.arch }}/agora --version
+      - run: tar -czf agora-${{ matrix.target }}.tar.gz -C dist/${{ matrix.arch }} agora -C "$PWD" LICENSE README.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agora-${{ matrix.target }}
+          path: agora-${{ matrix.target }}.tar.gz
+
+  macos:
+    name: Binary (${{ matrix.target }})
+    needs: ci
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          - { target: x86_64-apple-darwin, os: macos-26-intel }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web
+          path: web/out
+      # No cache on purpose: what people download is built from the sources alone.
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --release --locked --bin agora
+      - run: target/release/agora --version
+      - run: tar -czf agora-${{ matrix.target }}.tar.gz -C target/release agora -C "$PWD" LICENSE README.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agora-${{ matrix.target }}
+          path: agora-${{ matrix.target }}.tar.gz
+
+  container:
+    name: Container image
+    needs: [linux, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: agora-*-linux-musl
+          merge-multiple: true
+      - run: |
+          mkdir -p dist/amd64 dist/arm64
+          tar -xzf agora-x86_64-unknown-linux-musl.tar.gz -C dist/amd64 agora
+          tar -xzf agora-aarch64-unknown-linux-musl.tar.gz -C dist/arm64 agora
+      # Emulation only runs the few shell commands of the last stage: nothing is compiled here.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          build-contexts: binary=dist
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          push: true
+
+  publish:
+    name: GitHub release
+    needs: container
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{notes,agora-*}"
+          merge-multiple: true
+      - run: sha256sum agora-*.tar.gz | tee SHA256SUMS
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        # A version such as 1.0.0-rc.1 is a pre-release: the installer keeps giving the last stable one.
+        run: |
+          case $TAG in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "$TAG" agora-*.tar.gz SHA256SUMS --verify-tag --title "$TAG" --notes-file notes.md "$kind"
+
+  install:
+    name: The installer works (${{ matrix.os }})
+    needs: publish
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-26-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh install.sh "$TAG" && ~/.local/bin/agora --version
+        env:
+          TAG: ${{ github.ref_name }}
