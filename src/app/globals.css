@@ -85,6 +85,8 @@
     font-size: 14px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+    /* Chrome ajoute un faux gras à la police système entre 501 et 599 : un texte en 550 sortait plus gras qu'en 600. */
+    font-synthesis-weight: none;
     overscroll-behavior: none;
   }
   button, [role='button'], [role='menuitem'], [role='option'], summary, label[for] { cursor: pointer; }
@@ -108,6 +110,8 @@
   .prose > :first-child { margin-top: 0; }
   .prose > :last-child { margin-bottom: 0; }
   .prose p { margin: 0.35em 0; }
+  .prose :is(p, li) { text-wrap: pretty; }
+  .ProseMirror :is(p, li) { text-wrap: wrap; }
   .prose h1, .prose h2, .prose h3 { font-weight: 650; line-height: 1.3; letter-spacing: -0.01em; }
   .prose h1 { font-size: 1.6em; margin: 1.1em 0 0.3em; }
   .prose h2 { font-size: 1.32em; margin: 1em 0 0.25em; }
