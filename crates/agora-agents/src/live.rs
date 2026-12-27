@@ -128,7 +128,8 @@ impl Engine {
         while let Ok(piece) = pieces.try_recv() {
             raw.push_str(&piece);
         }
-        let spoken = floor.read(result.as_ref().unwrap_or(&raw), true);
+        // Of an answer that was cut, not the header it was writing.
+        let spoken = floor.read(result.as_ref().unwrap_or(&raw), result.is_ok());
         let (status, error) = match &result {
             Ok(_) => (TurnStatus::Done, None),
             Err(AgentError::Stopped) => (TurnStatus::Stopped, None),

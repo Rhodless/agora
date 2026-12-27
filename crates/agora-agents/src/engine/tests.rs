@@ -418,6 +418,17 @@ async fn a_debate_can_be_stopped_as_soon_as_it_is_announced() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_turn_cut_in_its_first_line_shows_no_piece_of_it() {
+    let stage = Stage::new().await;
+    stage.play(|call| async move {
+        let _ = call.sink.send("CLAI".to_owned());
+        failure("agent_overloaded")
+    });
+    let debate = stage.debate(&["Claude"]).await;
+    assert_eq!(debate.turns[0].text, "");
+}
+
+#[tokio::test(start_paused = true)]
 async fn shutdown_stops_and_waits() {
     let stage = Stage::new().await;
     stage.play(hang);
