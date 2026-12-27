@@ -127,10 +127,13 @@ impl Floor<'_> {
 
     /// The rival `said` names: in full, or else by a word that no other has, as in "GPT (round 1)" for "GPT Astra".
     fn named(&self, said: &str) -> Option<&Agent> {
-        let said = fold(&plain(said));
-        let whole = self.rivals().filter(|a| said.contains(&fold(&a.name))).max_by_key(|a| a.name.len());
+        let said = words(&plain(said));
+        let in_full = |agent: &&Agent| {
+            let name = words(&agent.name);
+            !name.is_empty() && said.windows(name.len()).any(|part| part == name)
+        };
+        let whole = self.rivals().filter(in_full).max_by_key(|agent| agent.name.len());
         whole.or_else(|| {
-            let said = words(&said);
             let mut close = self.rivals().filter(|a| words(&a.name).iter().any(|word| said.contains(word)));
             close.next().filter(|_| close.next().is_none())
         })
@@ -352,6 +355,7 @@ mod tests {
         assert_eq!((nobody.against, nobody.text.as_str()), (None, "everyone | it is wrong\n\nBecause."));
         let piped = against("AGAINST: GPT Astra | \"four euros\" | It is a guess | or a hope.").unwrap();
         assert_eq!(piped.2, "It is a guess | or a hope.", "nothing is lost");
+        assert_eq!(against("AGAINST: A museum pays less."), None, "Muse has nothing to do with it");
         let claim = read(Move::Attack, "CLAIM: Raise it.\n\nBecause.", true);
         assert_eq!((claim.claim, claim.text.as_str()), (None, "Raise it.\n\nBecause."));
     }
