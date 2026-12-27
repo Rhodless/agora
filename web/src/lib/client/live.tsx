@@ -2,6 +2,7 @@
 
 import { notifyManager, useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, use, useEffect, useState } from 'react';
+import { curly } from '../debate';
 import type { Event } from '../types';
 import { receive, rereadAll } from './api';
 
@@ -39,7 +40,7 @@ export function Live({ children }: { children: ReactNode }) {
         rereadAll(qc);
       };
       stream.onmessage = ({ data }) => {
-        queue.push(JSON.parse(data) as Event);
+        queue.push(JSON.parse(data, curly) as Event);
         frame ||= window.setTimeout(flush, 16);
       };
       stream.onerror = () => {

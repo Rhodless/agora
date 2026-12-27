@@ -16,7 +16,7 @@
   "crashTitle": "Cette page n’a pas pu s’afficher",
   "crashText": "Vos questions sont en sécurité. Rechargez la page.",
   "notFoundTitle": "Il n’y a rien à cette adresse",
-  "notFoundText": "La question a peut-être été effacée, ou l’adresse est incomplète.",
+  "notFoundText": "La question a peut-être été supprimée pour de bon, ou l’adresse est incomplète.",
   "questionDeleted": "Question supprimée",
   "questionIsDeleted": "Vous avez supprimé cette question.",
   "theirAnswer": "Leur réponse :",
@@ -27,6 +27,6 @@
     "attack": "Objections",
     "last_word": "Réponses finales",
     "answer": "Réponse",
-    "result": "Leur réponse"
+    "result": "Le résultat"
   }
 }

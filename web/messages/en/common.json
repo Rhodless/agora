@@ -16,7 +16,7 @@
   "crashTitle": "This page could not be shown",
   "crashText": "Your questions are safe. Load the page again.",
   "notFoundTitle": "There is nothing at this address",
-  "notFoundText": "The question may have been erased, or the address is incomplete.",
+  "notFoundText": "The question may have been deleted for good, or the address is incomplete.",
   "questionDeleted": "Question deleted",
   "questionIsDeleted": "You deleted this question.",
   "theirAnswer": "Their answer:",
@@ -27,6 +27,6 @@
     "attack": "Objections",
     "last_word": "Final answers",
     "answer": "Answer",
-    "result": "Their answer"
+    "result": "The result"
   }
 }

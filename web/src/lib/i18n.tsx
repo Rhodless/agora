@@ -35,10 +35,10 @@ export function Words({ locale, children }: { locale: Locale; children: ReactNod
 /** The sentence of a code sent by the server. */
 export function noteText(note: Note): string {
   const known = note.code in MESSAGES[shown].errors ? (note.code as keyof Messages['errors']) : 'internal';
-  return createTranslator({ locale: shown, messages: MESSAGES[shown], namespace: 'errors' })(
-    known,
-    note.params as never,
-  );
+  // "24,000 characters". The server reads the same sentences, and only knows how to fill in a name.
+  const { max } = note.params;
+  const params = max ? { ...note.params, max: Number(max).toLocaleString(shown) } : note.params;
+  return createTranslator({ locale: shown, messages: MESSAGES[shown], namespace: 'errors' })(known, params as never);
 }
 
 type Plain<T> = { [K in keyof T]: T[K] extends string ? K : never }[keyof T];

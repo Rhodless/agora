@@ -3,6 +3,7 @@
 import { type QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale } from 'use-intl';
 import { toast } from '@/components/ui/toast';
+import { curly } from '@/lib/debate';
 import { common, noteText } from '@/lib/i18n';
 import type {
   Agent,
@@ -54,7 +55,13 @@ async function api<T>(path: string, init: { method?: string; body?: unknown; sig
   } catch {
     throw new ApiError({ code: 'unreachable', params: {} }, 0);
   }
-  const data: unknown = await res.json().catch(() => null);
+  const text = await res.text();
+  let data: unknown = null;
+  try {
+    data = JSON.parse(text, path.startsWith('/questions') ? curly : undefined);
+  } catch {
+    // Nothing to read: a 204, or something that is not Agora.
+  }
   if (!res.ok) throw new ApiError((data as Refusal | null)?.error ?? { code: 'internal', params: {} }, res.status);
   return data as T;
 }
@@ -167,14 +174,13 @@ function useOptimistic<V, R>(
 
 /* Questions */
 
-/** Creates the question and starts its debate. Then go to `/q/{number}`. */
+/** Creates the question and starts its debate. Then go to `/q/{number}`. The form shows the refusal: no toast. */
 export function useAsk() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (question: NewQuestion) => api<Question>('/questions', { body: question }),
     // Drawn at once, then read again: its debate has moved on since.
     onSuccess: (q) => (qc.setQueryData(keys.question(q.number), q), reread(qc, keys.question(q.number))),
-    onError: fail,
   });
 }
 /** Starts another debate. With one agent, it only answers. */
@@ -233,8 +239,8 @@ export const usePatchSettings = () =>
   );
 
 /**
- * A new key, or another one for `of`. For a form, which shows the refusal under its field: no toast. A key can take 20 seconds to check: abort `signal`
- * when the form closes, and nothing is saved.
+ * A new key, or another one for `of`. The form shows the refusal under its field: no toast. A key can take 20 seconds to
+ * check: abort `signal` when the form closes, and nothing is saved.
  */
 export function useSaveKey(of?: Provider) {
   const qc = useQueryClient();
