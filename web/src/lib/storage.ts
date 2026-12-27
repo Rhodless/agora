@@ -3,6 +3,7 @@ import { useState } from 'react';
 // What this tab keeps after a reload, and the only place that reads or writes it: what was being typed.
 //
 //   ask                  the question being written
+//   search               the words looked for in the past questions
 //   decision:<number>    a decision in one's own words
 //   again:<number>       a fact or an objection
 //

@@ -1,6 +1,6 @@
 {
   "title": "What are you trying to decide?",
-  "how": "AI models from rival companies answer, object to each other, and give up what does not hold. Then you decide.",
+  "how": "AI models from rival companies answer, object to each other, and give up their weak ideas. Then you decide.",
   "questionHint": "Write your question",
   "context": "What they should know",
   "contextHint": "What should they know? Numbers, dates, what you have already tried.",
@@ -11,7 +11,7 @@
   "noneChosen": "Choose at least one model.",
   "unable": "{name} cannot take part.",
   "looking": "Looking for the models on this computer.",
-  "noModel": "No model can answer yet.",
+  "noModel": "No model can answer right now.",
   "noPlan": "Agora needs an AI plan you already pay for, such as Claude or ChatGPT, or an API key.",
   "setUp": "Set up a model",
   "example": "Fill in an example",
@@ -25,9 +25,9 @@
     "your_turn": "Ready for your decision",
     "decided": "Decided"
   },
-  "delete": "Delete this question",
+  "delete": "Delete “{title}”",
   "deleted": "{count, plural, one {# deleted question} other {# deleted questions}}",
-  "erase": "Erase",
-  "eraseTitle": "Erase this question for good?",
+  "erase": "Delete for good",
+  "eraseTitle": "Delete this question for good?",
   "eraseText": "“{title}” will be gone, with its debates and your decision."
 }

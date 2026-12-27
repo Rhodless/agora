@@ -18,7 +18,11 @@ export function DeletedQuestions() {
   const behavior = useReducedMotion() ? 'instant' : 'smooth';
   if (!questions.length) return null;
   return (
-    <div className="mt-6 animate-fade px-7 max-md:px-3">
+    <section
+      aria-label={t('deleted', { count: questions.length })}
+      tabIndex={-1}
+      className="mt-6 animate-fade px-7 max-md:px-3"
+    >
       <Fold
         className="min-h-11 text-[16px] text-soft"
         title={t('deleted', { count: questions.length })}
@@ -37,7 +41,7 @@ export function DeletedQuestions() {
           </AnimatePresence>
         </ul>
       </Fold>
-    </div>
+    </section>
   );
 }
 

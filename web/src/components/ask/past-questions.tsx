@@ -2,7 +2,6 @@
 
 import { TrashIcon } from '@phosphor-icons/react';
 import { AnimatePresence } from 'motion/react';
-import { useState } from 'react';
 import { IconButton, Input } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/display';
 import { Row } from '@/components/ui/row';
@@ -10,6 +9,7 @@ import { useDeleteQuestion, useSearch } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useDates, useT } from '@/lib/i18n';
 import { Link } from '@/lib/router';
+import { useKept } from '@/lib/storage';
 import type { QuestionSummary } from '@/lib/types';
 
 /** Fewer than this are found by eye. */
@@ -18,12 +18,12 @@ const MANY = 8;
 /** Every question, the last changed first. `undefined`: they are being read. */
 export function PastQuestions({ questions }: { questions?: QuestionSummary[] }) {
   const t = useT('ask');
-  const [words, setWords] = useState('');
+  const [words, setWords] = useKept('search', '');
   const { data: found, isPlaceholderData } = useSearch(words);
   const searching = words.trim() !== '';
   const list = searching ? (found ?? questions) : questions;
   return (
-    <section aria-label={t('past')} className="mt-4">
+    <section aria-label={t('past')} tabIndex={-1} className="mt-4">
       <div className="mb-2 flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-7 max-md:px-3">
         <h2 className="heading">{t('past')}</h2>
         {questions && (questions.length >= MANY || words) && (
@@ -96,7 +96,7 @@ function Past({ question: q }: { question: QuestionSummary }) {
         </time>
       </Link>
       <IconButton
-        label={t('delete')}
+        label={t('delete', { title: q.title })}
         onClick={() => remove.mutate(q)}
         className="absolute top-1/2 right-0 -translate-y-1/2 opacity-0 -outline-offset-2 group-hover:opacity-100 focus-visible:opacity-100 max-[940px]:hidden pointer-coarse:hidden"
       >

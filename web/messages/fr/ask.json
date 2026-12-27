@@ -1,9 +1,9 @@
 {
   "title": "Que cherchez‑vous à décider ?",
-  "how": "Des IA d’entreprises rivales répondent, se font des objections et abandonnent ce qui ne tient pas. Ensuite, vous décidez.",
+  "how": "Des modèles d’IA d’entreprises rivales répondent, se font des objections et abandonnent leurs idées les plus faibles. Ensuite, vous décidez.",
   "questionHint": "Écrivez votre question",
-  "context": "Ce qu’ils doivent savoir",
-  "contextHint": "Que doivent-ils savoir ? Des chiffres, des dates, ce que vous avez déjà essayé.",
+  "context": "Ce que les modèles doivent savoir",
+  "contextHint": "Que doivent savoir les modèles ? Des chiffres, des dates, ce que vous avez déjà essayé.",
   "models": "Qui participe",
   "start": "Lancer le débat",
   "startOne": "Demander à {name}",
@@ -12,7 +12,7 @@
   "unable": "{name} ne peut pas participer.",
   "looking": "Recherche des modèles sur cet ordinateur.",
   "noModel": "Aucun modèle ne peut répondre pour l’instant.",
-  "noPlan": "Il faut à Agora un abonnement que vous payez déjà, comme Claude ou ChatGPT, ou une clé d’API.",
+  "noPlan": "Agora a besoin d’un abonnement à une IA que vous payez déjà, comme Claude ou ChatGPT, ou d’une clé d’API.",
   "setUp": "Configurer un modèle",
   "example": "Remplir avec un exemple",
   "exampleQuestion": "Augmenter nos prix, ou les garder un an de plus ?",
@@ -25,9 +25,9 @@
     "your_turn": "À vous de décider",
     "decided": "Décidé"
   },
-  "delete": "Supprimer cette question",
+  "delete": "Supprimer « {title} »",
   "deleted": "{count, plural, one {# question supprimée} other {# questions supprimées}}",
-  "erase": "Effacer",
-  "eraseTitle": "Effacer cette question pour de bon ?",
+  "erase": "Supprimer pour de bon",
+  "eraseTitle": "Supprimer cette question pour de bon ?",
   "eraseText": "« {title} » disparaîtra, avec ses débats et votre décision."
 }

@@ -1,10 +1,11 @@
 'use client';
 
 import { CircleNotchIcon } from '@phosphor-icons/react';
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useRef } from 'react';
+import { useTrouble } from '@/components/settings/trouble';
 import { Button, button } from '@/components/ui/controls';
 import { Mark, Skeleton } from '@/components/ui/display';
-import { looking as isLooking, useAgents, useAsk, useProviders } from '@/lib/client/api';
+import { ApiError, looking as isLooking, useAgents, useAsk, useProviders } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { noteText, useT } from '@/lib/i18n';
 import { Link, navigate } from '@/lib/router';
@@ -18,11 +19,11 @@ const EMPTY = { title: '', context: '', without: [] as string[] };
 export function QuestionBox({ first }: { first: boolean }) {
   const t = useT('ask');
   const [draft, setDraft] = useKept('ask', EMPTY);
-  const [forgotten, setForgotten] = useState(false);
   const title = useRef<HTMLTextAreaElement>(null);
   const context = useRef<HTMLTextAreaElement>(null);
   const start = useRef<HTMLButtonElement>(null);
   const ask = useAsk();
+  const trouble = useTrouble();
   const { data: providers } = useProviders();
   const { data: agents } = useAgents();
   const able = agents?.filter((a) => a.available) ?? [];
@@ -32,7 +33,13 @@ export function QuestionBox({ first }: { first: boolean }) {
   const loading = !agents || !providers;
   const looking = !loading && isLooking(agents, providers);
   const none = !loading && !looking && !able.length;
-  const reminder = forgotten && noteText({ code: 'title_required', params: {} });
+  /** The server refused this field. Its codes begin with the name of the field. */
+  const wrong = (field: string, error: unknown = ask.error) =>
+    (error instanceof ApiError && error.note.code.startsWith(field)) || undefined;
+  const write = (change: Partial<typeof EMPTY>) => {
+    setDraft({ ...draft, ...change });
+    if (ask.error) ask.reset();
+  };
 
   // Ready to type, except on a phone: its keyboard would cover the page.
   useEffect(() => {
@@ -42,22 +49,16 @@ export function QuestionBox({ first }: { first: boolean }) {
   const send = (e: FormEvent) => {
     e.preventDefault();
     if (!chosen.length || ask.isPending) return;
-    if (!draft.title.trim()) {
-      setDraft({ ...draft, title: '' });
-      setForgotten(true);
-      title.current?.focus();
-      return;
-    }
     // Everyone: the server takes them all, and says in the debate who could not come.
     const agentIds = chosen.length === able.length ? undefined : chosen.map((a) => a.id);
     const sent = ask.mutateAsync(
       { title: draft.title, context: draft.context, agentIds },
       { onSuccess: (q) => navigate(`/q/${q.number}`) },
     );
-    // Even when the person has left this screen meanwhile. A refusal is said in a toast, and the text stays.
+    // Even when the person has left this screen meanwhile. Refused, the text stays, and the reason is under the box.
     sent.then(
       () => setDraft(EMPTY),
-      () => {},
+      (e) => (wrong('title', e) ? title : wrong('context', e) ? context : start).current?.focus(),
     );
   };
   const keys = (e: KeyboardEvent<HTMLFormElement>) => {
@@ -68,7 +69,7 @@ export function QuestionBox({ first }: { first: boolean }) {
     e.preventDefault();
   };
   const fill = () => {
-    setDraft({ ...draft, title: t('exampleQuestion'), context: t('exampleContext') });
+    write({ title: t('exampleQuestion'), context: t('exampleContext') });
     start.current?.focus();
   };
 
@@ -83,25 +84,20 @@ export function QuestionBox({ first }: { first: boolean }) {
           ref={title}
           rows={2}
           value={draft.title}
-          onChange={(e) => (setDraft({ ...draft, title: e.target.value }), setForgotten(false))}
+          onChange={(e) => write({ title: e.target.value })}
           aria-label={t('title')}
-          aria-invalid={forgotten || undefined}
-          placeholder={reminder || t('questionHint')}
+          aria-invalid={wrong('title')}
+          placeholder={t('questionHint')}
           enterKeyHint="next"
-          className={cn(
-            'field-sizing-content block max-h-[40vh] min-h-[66px] w-full resize-none px-7 pt-6 pb-2 text-[24px] leading-[1.35] font-semibold tracking-[-0.014em] outline-none placeholder:text-icon max-md:min-h-[58px] max-md:px-3 max-md:pt-4 max-md:text-[21px]',
-            forgotten && 'placeholder:text-red',
-          )}
+          className="field-sizing-content block max-h-[40vh] min-h-[66px] w-full resize-none px-7 pt-6 pb-2 text-[24px] leading-[1.35] font-semibold tracking-[-0.014em] outline-none placeholder:text-faint max-md:min-h-[58px] max-md:px-3 max-md:pt-4 max-md:text-[21px]"
         />
-        <p role="alert" className="sr-only">
-          {reminder}
-        </p>
         <textarea
           ref={context}
           rows={3}
           value={draft.context}
-          onChange={(e) => setDraft({ ...draft, context: e.target.value })}
+          onChange={(e) => write({ context: e.target.value })}
           aria-label={t('context')}
+          aria-invalid={wrong('context')}
           placeholder={t('contextHint')}
           className="field-sizing-content block max-h-[40vh] min-h-[92px] w-full resize-none px-7 pt-1 pb-4 outline-none placeholder:text-faint max-md:px-3"
         />
@@ -115,7 +111,7 @@ export function QuestionBox({ first }: { first: boolean }) {
               {able.map((a) => {
                 const on = chosen.includes(a);
                 const without = on ? [...draft.without, a.id] : draft.without.filter((id) => id !== a.id);
-                return <Model key={a.id} agent={a} on={on} onToggle={() => setDraft({ ...draft, without })} />;
+                return <Model key={a.id} agent={a} on={on} onToggle={() => write({ without })} />;
               })}
             </fieldset>
           ) : (
@@ -148,18 +144,26 @@ export function QuestionBox({ first }: { first: boolean }) {
       </form>
       {/* As high as one line: a remark that comes or goes does not move the page. */}
       <div className="min-h-12 px-7 pt-3 text-[15px] text-soft max-md:px-3">
+        <p role="alert" className="text-red not-empty:mb-1.5">
+          {ask.error?.message}
+        </p>
         <p role="status" className="not-empty:mb-1.5">
           {able.length > 0 && !chosen.length && t('noneChosen')}
           {chosen.length === 1 && t('onlyOne')}
         </p>
         {none && !unable.length && <p>{t('noPlan')}</p>}
         {!loading &&
-          unable.map((a) => (
-            <p key={a.id} className="mb-1.5">
-              <strong className="font-semibold text-ink">{t('unable', { name: a.name })}</strong>{' '}
-              {a.unavailable && noteText(a.unavailable)}
-            </p>
-          ))}
+          unable.map((a) => {
+            const provider = providers.find((p) => p.id === a.providerId);
+            return (
+              <p key={a.id} className="mb-1.5">
+                <strong className="font-semibold text-ink">{t('unable', { name: a.name })}</strong>{' '}
+                {a.enabled && provider && provider.state !== 'ok'
+                  ? trouble(provider)
+                  : a.unavailable && noteText(a.unavailable)}
+              </p>
+            );
+          })}
         {first && !draft.title && !draft.context && (
           <Button variant="quiet" onClick={fill} className="-ml-3 text-blue-ink hover:text-blue-ink">
             {t('example')}
