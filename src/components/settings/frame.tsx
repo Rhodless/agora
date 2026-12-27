@@ -1,6 +1,6 @@
 'use client';
 
-import { ChatsIcon, RobotIcon, UserCircleIcon, UsersIcon } from '@phosphor-icons/react';
+import { ChatsIcon, PlugsConnectedIcon, RobotIcon, UserCircleIcon, UsersIcon } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useEffect, useRef } from 'react';
@@ -9,6 +9,7 @@ import { cn } from '@/lib/cn';
 
 const TABS = [
   { href: '/reglages', label: 'Mon compte', Icon: UserCircleIcon },
+  { href: '/reglages/connexions', label: 'Connexions', Icon: PlugsConnectedIcon },
   { href: '/reglages/membres', label: 'Membres', Icon: UsersIcon },
   { href: '/reglages/agents', label: 'Agents', Icon: RobotIcon },
   { href: '/reglages/debats', label: 'Débats', Icon: ChatsIcon },
