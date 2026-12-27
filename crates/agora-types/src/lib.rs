@@ -610,7 +610,7 @@ impl Note {
 }
 
 /// Tells an absent field (`None`) from an explicit `null` (`Some(None)`).
-pub fn present<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
+fn present<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
 where
     T: Deserialize<'de>,
     D: serde::Deserializer<'de>,
