@@ -53,6 +53,7 @@ const TAGS: &[&str] = &[
     "about_the_person",
     "question",
     "context",
+    "added_before",
     "decision",
     "earlier_debates",
     "added",
@@ -127,28 +128,29 @@ fn tail(entries: &[String], max: usize) -> String {
 /// The question and everything that came before this debate.
 fn matter(topic: &Topic) -> String {
     let Question { summary, context, .. } = &topic.question;
-    let earlier: Vec<_> = (1..).zip(topic.earlier()).map(|(number, debate)| earlier(topic, number, debate)).collect();
+    let added = topic.question.debates.iter().filter(|debate| !debate.text.is_empty());
+    let added: Vec<_> = added.map(|debate| clip(&debate.text, 8000)).collect();
+    let earlier: Vec<_> =
+        (1..).zip(topic.earlier()).flat_map(|(number, debate)| earlier(topic, number, debate)).collect();
     join(&[
         &block("about_the_person", &clip(&topic.settings.about, 8000)),
         &block("question", &clip(&summary.title, 1000)),
         &block("context", &clip(context, 24_000)),
+        &block("added_before", &tail(&added, 40_000)),
         &block("earlier_debates", &tail(&earlier, 40_000)),
         &block("decision", &clip(summary.decision.as_deref().unwrap_or_default(), 8000)),
         &block("added", &clip(&topic.added, 8000)),
     ])
 }
 
-fn earlier(topic: &Topic, number: usize, debate: &Debate) -> String {
-    let added = match clip(&debate.text, 8000) {
-        text if text.is_empty() => text,
-        text => format!("The person had added: {text}"),
-    };
-    let said: Vec<_> = debate.turns.iter().filter(|t| t.status == TurnStatus::Done).map(|t| spoken(topic, t)).collect();
+/// In pieces: when there is too much to read, the end of the last debate stays.
+fn earlier(topic: &Topic, number: usize, debate: &Debate) -> Vec<String> {
+    let said = debate.turns.iter().filter(|t| t.status == TurnStatus::Done).map(|t| spoken(topic, t));
     let result = debate.result.as_ref().map(|result| {
         let options: Vec<_> = result.options.iter().map(|o| format!("- {}. {}", o.title, o.detail)).collect();
-        quoted(&format!("[Result given to the person]\n{}\n{}\n{}", result.answer, result.why, options.join("\n")))
+        clip(&format!("[Result given to the person]\n{}\n{}\n{}", result.answer, result.why, options.join("\n")), 8000)
     });
-    join(&[&format!("Debate {number}"), &added, &said.join("\n\n"), &result.unwrap_or_default()])
+    [format!("Debate {number}")].into_iter().chain(said).chain(result).collect()
 }
 
 /// A turn as the others read it.

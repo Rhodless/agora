@@ -369,7 +369,7 @@ async fn one_agent_asked_alone_answers_after_reading_everything() {
     let again = stage.debate(&["Claude", "Codex"]).await;
     assert_eq!((again.text.as_str(), again.turns.len()), ("", 6));
     let prompts = stage.heard();
-    assert!(prompts[..2].iter().all(|p| p.contains("The person had added: And the") && p.contains("[Muse, asked alone]")));
+    assert!(prompts[..2].iter().all(|p| p.contains("<added_before>\nAnd the") && p.contains("[Muse, asked alone]")));
     assert!(prompts[..2].iter().all(|p| p.contains("look for what those missed") && !p.contains("<debate>")));
 }
 
@@ -426,6 +426,36 @@ async fn a_turn_cut_in_its_first_line_shows_no_piece_of_it() {
     });
     let debate = stage.debate(&["Claude"]).await;
     assert_eq!(debate.turns[0].text, "");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_the_person_added_is_known_even_when_nobody_answered_then() {
+    let stage = Stage::new().await;
+    stage.play(|_| async { failure("agent_overloaded") });
+    let both = || stage.named(&["Claude", "Codex"]);
+    let silent = stage.engine.ask(&stage.question, "Schools pay in June.", both()).await.unwrap();
+    stage.over(&silent.id).await;
+    stage.heard();
+    stage.play(play_along);
+    stage.debate(&["Claude", "Codex"]).await;
+    let added = "<added_before>\nSchools pay in June.\n</added_before>";
+    assert!(stage.heard().iter().all(|prompt| prompt.contains(added)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_a_very_long_debate_its_end_is_still_known() {
+    let stage = Stage::new().await;
+    stage.play(|call| async move {
+        let end = if part(&call.ask) == "result" { String::new() } else { " and so on".repeat(600) };
+        play_along(call).await.map(|said| said + &end)
+    });
+    let names = ["Claude", "Codex", "Muse", "Gemini"];
+    stage.debate(&names).await;
+    stage.heard();
+    stage.debate(&names).await;
+    let first = stage.heard().remove(0);
+    assert!(first.contains("[Result given to the person]\nRaise it in March."), "{first}");
+    assert!(first.contains("[Gemini, last word]") && !first.contains("[Claude, first answer]"));
 }
 
 #[tokio::test(start_paused = true)]
