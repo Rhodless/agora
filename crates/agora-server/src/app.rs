@@ -65,13 +65,12 @@ impl App {
         Ok(())
     }
 
-    /// Takes a question out of the list, and stops its debate. It can be restored.
+    /// Takes a question out of the list, then stops its debate: none can start in between. It can be restored.
     pub async fn delete(&self, id: &str) -> Result<()> {
-        let question = self.store.question(id).await?;
-        if let Some(debate) = question.debates.iter().find(|debate| debate.ended_at.is_none()) {
-            self.engine.stop(&debate.id).await?;
+        match self.store.delete_question(id).await?.running() {
+            Some(debate) => self.engine.stop(&debate.id).await,
+            None => Ok(()),
         }
-        self.store.delete_question(id).await
     }
 }
 

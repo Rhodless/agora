@@ -347,6 +347,13 @@ pub struct Question {
     pub debates: Vec<Debate>,
 }
 
+impl Question {
+    /// The debate under way: there is one at most.
+    pub fn running(&self) -> Option<&Debate> {
+        self.debates.iter().find(|debate| debate.ended_at.is_none())
+    }
+}
+
 /// An option of a result.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]

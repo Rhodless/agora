@@ -359,7 +359,7 @@ impl Desk {
             }
             "stop_debate" => {
                 let question = self.one(args).await?;
-                let Some(debate) = question.debates.iter().find(|debate| debate.ended_at.is_none()) else {
+                let Some(debate) = question.running() else {
                     return Ok("No debate is running on this question.".to_owned());
                 };
                 self.app.engine.stop(&debate.id).await?;
@@ -418,7 +418,7 @@ impl Desk {
         let end = Instant::now() + MAX_WAIT;
         loop {
             let question = self.app.store.question(&number.to_string()).await?;
-            let Some(debate) = question.debates.iter().find(|debate| debate.ended_at.is_none()) else {
+            let Some(debate) = question.running() else {
                 return self.show(&question).await;
             };
             if Instant::now() >= end {

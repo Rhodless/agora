@@ -72,13 +72,14 @@ impl Store {
         .await
     }
 
-    /// Leaves the list. Nothing is erased, and a debate that runs goes on.
-    pub async fn delete_question(&self, id: &str) -> Result<()> {
+    /// Leaves the list. Nothing is erased, and no other debate can start. One that runs goes on.
+    pub async fn delete_question(&self, id: &str) -> Result<Question> {
         let id = id.to_owned();
         self.write(move |tx, events| {
             let (id, _) = find(tx, &id)?;
             tx.execute("UPDATE questions SET deleted_at = coalesce(deleted_at, ?) WHERE id = ?", params![now(), id])?;
-            announce(tx, events, &id)
+            announce(tx, events, &id)?;
+            load(tx, &id)
         })
         .await
     }

@@ -4,10 +4,15 @@
 mod common;
 
 use std::collections::HashMap;
+use std::pin::pin;
 use std::time::Duration;
 
+use agora_agents::{Engine, Secrets};
+use agora_server::App;
+use agora_store::Store;
 use agora_types::*;
 use common::*;
+use futures_util::FutureExt;
 use reqwest::Method;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
@@ -168,6 +173,27 @@ async fn a_deleted_question_comes_back_until_it_is_erased() {
     me.send(Method::DELETE, &path).await;
     me.send(Method::DELETE, &format!("{path}/forever")).await;
     assert_eq!(me.refused(Method::GET, &path, json!({})).await, (404, "question_not_found".into()));
+}
+
+#[tokio::test]
+async fn nothing_is_debated_on_a_question_deleted_at_the_same_moment() {
+    let models = Models::new(silent).await;
+    let store = Store::memory().unwrap();
+    let engine = Engine::new(store.clone(), Secrets::ephemeral(), true);
+    let plan = NewProvider { vendor: Vendor::Custom, key: None, base_url: Some(models.url.clone()) };
+    let provider_id = engine.add_provider(plan).await.unwrap().id;
+    let alpha = NewAgent { name: "Alpha".into(), provider_id, model: Some("alpha".into()), effort: None };
+    store.create_agent(alpha).await.unwrap();
+    let id = store.create_question("Which database?", "").await.unwrap().summary.id;
+
+    let app = App { store: store.clone(), engine: engine.clone(), allow_open: false };
+    let mut deleting = pin!(app.delete(&id));
+    // Begun, then left there while the other request gets through.
+    assert!(deleting.as_mut().now_or_never().is_none());
+    sleep(Duration::from_millis(50)).await;
+    let _ = engine.ask(&id, "", None).await;
+    deleting.await.unwrap();
+    assert_eq!(store.question(&id).await.unwrap().summary.state, QuestionState::YourTurn);
 }
 
 #[tokio::test]
