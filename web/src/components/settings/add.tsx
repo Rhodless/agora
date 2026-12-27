@@ -92,7 +92,7 @@ function Source({
       <div className="flex items-center gap-3">
         <Mark vendor={p.vendor} />
         <p className="min-w-0 flex-1 truncate text-[16px]">
-          {p.label} <span className="text-[15px] text-soft">{about}</span>
+          {p.vendor === 'custom' ? t('vendors.custom') : p.label} <span className="text-[15px] text-soft">{about}</span>
         </p>
         {works(p) ? (
           <Button
