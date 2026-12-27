@@ -96,6 +96,14 @@ test('le consensus est lu même entouré de texte, de barrières ou de sauts de 
   assert.deepEqual(kept.map((s) => s.title), ['Garder SQLite'], 'une solution refusée par tous n’est pas proposée');
 });
 
+test('titres et commentaires de vote perdent leur markdown, le consensus le garde', () => {
+  const [s] = good.solutions;
+  const marked = { ...good, headline: 'Garder `VACUUM INTO`, **sans** réplication', text: 'Garder `WAL`.', solutions: [{ ...s, title: '**Garder** `SQLite`', votes: [{ agent: 'claude', value: 'valide', comment: 'Oui, `WAL` *suffit*' }] }] };
+  const c = parseConsensus(JSON.stringify(marked), ['claude']);
+  assert.deepEqual([c.headline, c.solutions[0].title, c.solutions[0].votes[0].comment], ['Garder VACUUM INTO, sans réplication', 'Garder SQLite', 'Oui, WAL suffit']);
+  assert.equal(c.text, 'Garder `WAL`.');
+});
+
 test('un consensus incomplet est refusé avec une erreur exploitable', () => {
   assert.throws(() => parseConsensus('Je ne sais pas.', ['claude']), /Aucun objet JSON/);
   assert.throws(() => parseConsensus(JSON.stringify(good), ['claude', 'muse']), /vote de "muse"/);

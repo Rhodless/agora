@@ -93,7 +93,12 @@ export const SlashMenu = Extension.create({
         char: '/',
         decorationClass: 'slash-query',
         decorationContent: 'Filtrer…',
-        allow: ({ state, range }) => state.doc.resolve(range.from).parent.type.name !== 'codeBlock',
+        // « /liste à puces » s'écrit avec ses espaces ; « TVA / HT » et un texte qui ne nomme aucun bloc restent du texte.
+        allowSpaces: true,
+        allow: ({ state, range }) => {
+          const query = state.doc.textBetween(range.from + 1, range.to);
+          return state.doc.resolve(range.from).parent.type.name !== 'codeBlock' && !/^\s/.test(query) && find(query).length > 0;
+        },
         items: ({ query }) => find(query),
         command: ({ editor, range, props }) => void props.apply(editor.chain().focus().deleteRange(range)).run(),
         render: () => {
