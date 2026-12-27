@@ -2,7 +2,16 @@
 
 import { ListChecksIcon } from '@phosphor-icons/react';
 import { motion } from 'motion/react';
-import { type FormEvent, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  type FormEvent,
+  type ReactNode,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useLocale } from 'use-intl';
 import { TopBar } from '@/components/shell/topbar';
 import { useNewProblem } from '@/components/shell/use-new-problem';
@@ -16,7 +25,7 @@ import { local } from '@/lib/storage';
 import { BoardSkeleton, ProblemBoard } from './board';
 import { useEdit } from './parts';
 import { ListSkeleton, ProblemList, ProblemTable, TableSkeleton } from './table';
-import { Toolbar, type View } from './toolbar';
+import { ProblemsToolbar, type View } from './toolbar';
 import { arrange, FILTER_KEYS, keepList, readParams, type Sort } from './view';
 
 /* ---------- Remembered view ---------- */
@@ -27,7 +36,11 @@ const onStorage = (f: () => void) => {
 };
 /** Preference of this browser, shared between its tabs. */
 function useStored(key: string, fallback: string) {
-  const value = useSyncExternalStore(onStorage, () => local.read(key, fallback), () => fallback);
+  const value = useSyncExternalStore(
+    onStorage,
+    () => local.read(key, fallback),
+    () => fallback,
+  );
   const set = (v: string) => {
     local.write(key, v);
     // The browser only tells the other tabs.
@@ -78,16 +91,35 @@ function useQueryText(url: string) {
 
 /* ---------- Page ---------- */
 
-/** A single scroll in both directions: the header stays on the left, column names stay on top. `relative` holds the `sr-only` texts, which would otherwise stretch the shell. */
-function Frame({ ready, minWidth, header, children }: { ready: boolean; minWidth?: number; header: ReactNode; children: ReactNode }) {
+/**
+ * A single scroll in both directions: the header stays on the left, column names stay on top. `relative` holds the
+ * `sr-only` texts, which would otherwise stretch the shell.
+ */
+function ProblemsFrame({
+  ready,
+  minWidth,
+  header,
+  children,
+}: {
+  ready: boolean;
+  minWidth?: number;
+  header: ReactNode;
+  children: ReactNode;
+}) {
   const t = useT('problems');
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TopBar crumbs={[{ label: t('title'), icon: <ListChecksIcon size={16} weight="fill" /> }]} />
-      <motion.div ref={useKeptScroll<HTMLDivElement>(ready ? 'problems' : null)} layoutScroll className="@container relative min-h-0 flex-1 overflow-auto">
+      <motion.div
+        ref={useKeptScroll<HTMLDivElement>(ready ? 'problems' : null)}
+        layoutScroll
+        className="@container relative min-h-0 flex-1 overflow-auto"
+      >
         <div style={{ minWidth }} className="pb-24">
           <header className="sticky left-0 w-[100cqw] px-4 pt-6 pb-3 md:px-10 md:pt-10">
-            <h1 className="mb-4 text-[28px] leading-tight font-[700] tracking-[-0.015em] md:text-[32px]">{t('title')}</h1>
+            <h1 className="mb-4 text-[28px] leading-tight font-[700] tracking-[-0.015em] md:text-[32px]">
+              {t('title')}
+            </h1>
             {header}
           </header>
           <div className="px-4 md:px-10">{children}</div>
@@ -115,8 +147,11 @@ export function Problems() {
   useEffect(() => keepList(params.size ? `?${params}` : ''), [params]);
   const { filters, sort } = useMemo(() => readParams(params), [params]);
   const search = useDeferredValue(q);
-  const list = useMemo(() => data && arrange(data, held, filters, search, sort, locale), [data, held, filters, search, sort, locale]);
-  // Another list is asked for: nothing is held in it.
+  const list = useMemo(
+    () => data && arrange(data, held, filters, search, sort, locale),
+    [data, held, filters, search, sort, locale],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another list is asked for, nothing is held in it.
   useEffect(release, [release, params, search, view, grouped]);
 
   const clear = () => {
@@ -124,30 +159,46 @@ export function Problems() {
     writeParams((p) => FILTER_KEYS.forEach((k) => p.delete(k)));
   };
   const board = view === 'board';
-  const has = !!list?.length;
   const loading = !data && !error;
 
   let body: ReactNode;
-  if (loading) body = <div role="status" aria-label={t('loading')}>{board ? <BoardSkeleton /> : narrow ? <ListSkeleton /> : <TableSkeleton />}</div>;
+  if (loading)
+    body = (
+      <div role="status" aria-label={t('loading')}>
+        {board ? <BoardSkeleton /> : narrow ? <ListSkeleton /> : <TableSkeleton />}
+      </div>
+    );
   else if (!data) {
     body = (
-      <Empty title={t('loadFailed')} action={<Button loading={isFetching} onClick={() => void refetch()}>{retry}</Button>}>
+      <Empty
+        title={t('loadFailed')}
+        action={
+          <Button loading={isFetching} onClick={() => void refetch()}>
+            {retry}
+          </Button>
+        }
+      >
         {error?.message}
       </Empty>
     );
-  } else if (!data.length) body = <First />;
-  else if (!has) body = <Empty title={t('noMatch')} action={<Button onClick={clear}>{t('clearFilters')}</Button>}>{t('noMatchHint')}</Empty>;
-  else if (board) body = <ProblemBoard list={list!} sort={sort} onEdit={onEdit} />;
-  else if (narrow) body = <ProblemList list={list!} grouped={grouped} onEdit={onEdit} />;
-  else body = <ProblemTable list={list!} grouped={grouped} onEdit={onEdit} sort={sort} onSort={writeSort} />;
+  } else if (!data.length) body = <NoProblem />;
+  else if (!list?.length)
+    body = (
+      <Empty title={t('noMatch')} action={<Button onClick={clear}>{t('clearFilters')}</Button>}>
+        {t('noMatchHint')}
+      </Empty>
+    );
+  else if (board) body = <ProblemBoard list={list} sort={sort} onEdit={onEdit} />;
+  else if (narrow) body = <ProblemList list={list} grouped={grouped} onEdit={onEdit} />;
+  else body = <ProblemTable list={list} grouped={grouped} onEdit={onEdit} sort={sort} onSort={writeSort} />;
 
   return (
-    <Frame
+    <ProblemsFrame
       ready={!loading}
-      minWidth={!loading && !has ? undefined : board ? 1180 : narrow ? undefined : 1030}
+      minWidth={!loading && !list?.length ? undefined : board ? 1180 : narrow ? undefined : 1030}
       header={
         data && !data.length ? null : (
-          <Toolbar
+          <ProblemsToolbar
             view={view}
             onView={setView}
             grouped={grouped}
@@ -172,13 +223,15 @@ export function Problems() {
         {data && list && list.length !== data.length ? t('shown', { shown: list.length, total: data.length }) : ''}
       </p>
       {/* A picker counts as part of its row: moving into it is not leaving, and the row waits until it closes. */}
-      <div onPointerLeave={(e) => !e.currentTarget.querySelector('[aria-haspopup][aria-expanded=true]') && release()}>{body}</div>
-    </Frame>
+      <div onPointerLeave={(e) => !e.currentTarget.querySelector('[aria-haspopup][aria-expanded=true]') && release()}>
+        {body}
+      </div>
+    </ProblemsFrame>
   );
 }
 
 /** First visit: write the problem right away, without going through an empty page. */
-function First() {
+function NoProblem() {
   const t = useT('problems');
   const { create, pending } = useNewProblem();
   const [title, setTitle] = useState('');
@@ -188,12 +241,28 @@ function First() {
   };
   return (
     <form onSubmit={submit} className="max-w-xl pt-2">
-      <label htmlFor="first-problem" className="mb-2 block text-lg font-semibold">{t('first.question')}</label>
+      <label htmlFor="first-problem" className="mb-2 block text-lg font-semibold">
+        {t('first.question')}
+      </label>
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Input big autoFocus id="first-problem" className="text-ellipsis" aria-describedby="first-hint" placeholder={t('first.example')} value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
-        <Button type="submit" variant="primary" size="lg" loading={pending} disabled={!title.trim()}>{t('first.create')}</Button>
+        <Input
+          big
+          autoFocus
+          id="first-problem"
+          className="text-ellipsis"
+          aria-describedby="first-hint"
+          placeholder={t('first.example')}
+          value={title}
+          maxLength={300}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <Button type="submit" variant="primary" size="lg" loading={pending} disabled={!title.trim()}>
+          {t('first.create')}
+        </Button>
       </div>
-      <p id="first-hint" className="mt-3 text-sm text-soft">{t('first.hint')}</p>
+      <p id="first-hint" className="mt-3 text-sm text-soft">
+        {t('first.hint')}
+      </p>
     </form>
   );
 }

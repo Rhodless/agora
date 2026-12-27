@@ -4,7 +4,15 @@ import { type ReactNode, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { createTranslator, IntlProvider, useLocale, useTranslations } from 'use-intl';
 import { loadMessages, type Messages } from '../../messages';
 import { local } from './storage';
-import { type Locale, LOCALES, type Note, type Priority, type ProblemStatus, type SolutionStatus, type VoteValue } from './types';
+import {
+  LOCALES,
+  type Locale,
+  type Note,
+  type Priority,
+  type ProblemStatus,
+  type SolutionStatus,
+  type VoteValue,
+} from './types';
 
 declare module 'use-intl' {
   interface AppConfig {
@@ -27,7 +35,7 @@ const subs = new Set<() => void>();
 const isLocale = (x: string | null | undefined): x is Locale => !!x && x in LOCALES;
 
 /** Language before anyone chose one: the last used here, else the browser's, else English. */
-export function guessLocale(): Locale {
+function guessLocale(): Locale {
   const stored = local.read('locale', '');
   return isLocale(stored) ? stored : (navigator.languages.map((l) => l.slice(0, 2)).find(isLocale) ?? 'en');
 }
@@ -73,11 +81,19 @@ export function noteText(note: Note): string {
   if (!current) return note.code;
   const known = current.messages.errors as Record<string, string>;
   const code = note.code in known ? note.code : 'internal';
-  return createTranslator({ locale: current.locale, messages: current.messages, namespace: 'errors' })(code as keyof Messages['errors'], note.params as never);
+  return createTranslator({ locale: current.locale, messages: current.messages, namespace: 'errors' })(
+    code as keyof Messages['errors'],
+    note.params as never,
+  );
 }
 
 /** Same as `useT('common')`, outside React. */
-export function common(key: Extract<{ [K in keyof Messages['common']]: Messages['common'][K] extends string ? K : never }[keyof Messages['common']], string>): string {
+export function common(
+  key: Extract<
+    { [K in keyof Messages['common']]: Messages['common'][K] extends string ? K : never }[keyof Messages['common']],
+    string
+  >,
+): string {
   return current?.messages.common[key] ?? key;
 }
 
@@ -121,6 +137,8 @@ export function useDates() {
     const days = (at: number, now: number) => Math.round((midnight(now) - midnight(at)) / DAY);
     return {
       time: (at: number) => time.format(at),
+      /** "3 Dec". */
+      date: (at: number) => day.format(at),
       full: (at: number) => full.format(at),
       /** "just now", "12 min ago", "14:32", "yesterday", "3 Dec". */
       ago(at: number, now = Date.now()) {

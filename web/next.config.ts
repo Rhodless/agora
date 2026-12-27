@@ -8,7 +8,7 @@ const config: NextConfig = {
     ? {
         rewrites: async () => ({
           beforeFiles: [
-            { source: '/api/:path*', destination: `${process.env.AGORA_API ?? 'http://127.0.0.1:3400'}/api/:path*` },
+            { source: '/api/:path*', destination: `${process.env.AGORA_API ?? 'http://127.0.0.1:3402'}/api/:path*` },
             { source: '/:path((?!_next|api)[^.]*)', destination: '/' },
           ],
           afterFiles: [],

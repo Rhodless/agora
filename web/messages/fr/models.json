@@ -46,8 +46,8 @@
     "ready": "Prêt, {count, plural, one {# modèle} other {# modèles}}",
     "readyBare": "Prêt",
     "limited": "Quota atteint",
-    "limitedUntil": "Quota atteint jusqu’au {at, date, ::MMMd} à {at, time, ::jmm}",
-    "limitedUntilToday": "Quota atteint jusqu’à {at, time, ::jmm}",
+    "limitedUntil": "Quota atteint jusqu’au {date} à {time}",
+    "limitedUntilToday": "Quota atteint jusqu’à {time}",
     "signedOut": "Déconnecté",
     "keyRefused": "Clé refusée",
     "missing": "Non installé",
@@ -60,8 +60,8 @@
     "hours": "{used, number, percent} utilisés sur {count, plural, one {une heure} other {# heures}}",
     "days": "{used, number, percent} utilisés sur {count, plural, one {la journée} other {# jours}}",
     "weeks": "{used, number, percent} utilisés sur {count, plural, one {la semaine} other {# semaines}}",
-    "resetsToday": "remis à zéro à {at, time, ::jmm}",
-    "resetsOn": "remis à zéro le {at, date, ::MMMd}"
+    "resetsToday": "remis à zéro à {time}",
+    "resetsOn": "remis à zéro le {date}"
   },
   "key": {
     "addTitle": "Ajouter une clé",

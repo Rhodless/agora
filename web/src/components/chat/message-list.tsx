@@ -13,11 +13,18 @@ import { MessageItem } from './message-item';
 /* ---------- Scrolling ---------- */
 
 /**
- * Scrolling area. Stuck to the bottom, it follows what is being written; once scrolled up, it stays still and offers to go back.
- * `children` receives the id of the message to highlight.
+ * Scrolling area. Stuck to the bottom, it follows what is being written; once scrolled up, it stays still and offers to
+ * go back. `children` receives the id of the message to highlight.
  */
 export function Scroller({
-  messages, start = 'bottom', focus, onFound, more = false, onOlder, className, children,
+  messages,
+  start = 'bottom',
+  focus,
+  onFound,
+  more = false,
+  onOlder,
+  className,
+  children,
 }: {
   messages: Message[];
   start?: 'top' | 'bottom';
@@ -49,7 +56,10 @@ export function Scroller({
     const follow = () => {
       const max = el.scrollHeight - el.clientHeight;
       if (stuck.current) {
-        const limit = card && Date.now() < card.until ? el.scrollTop + card.el.getBoundingClientRect().top - el.getBoundingClientRect().top - 12 : Infinity;
+        const limit =
+          card && Date.now() < card.until
+            ? el.scrollTop + card.el.getBoundingClientRect().top - el.getBoundingClientRect().top - 12
+            : Infinity;
         if (max > limit) stuck.current = false;
         el.scrollTop = Math.min(max, limit);
       } else if (max - el.scrollTop <= 2) stuck.current = true;
@@ -57,7 +67,8 @@ export function Scroller({
       setAway(!quiet.current && max - el.scrollTop > 120);
     };
     // The whole row, with its author, not only the frame of the card.
-    const arrive = (e: Event) => void (card = { el: (e.target as Element).closest('[data-message]')!, until: Date.now() + 1000 });
+    const arrive = (e: Event) =>
+      void (card = { el: (e.target as Element).closest('[data-message]')!, until: Date.now() + 1000 });
     follow();
     const ro = new ResizeObserver(follow);
     ro.observe(el);
@@ -144,6 +155,7 @@ export function Scroller({
 
   return (
     <div className="relative min-h-0 flex-1">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: only hears what its messages receive. */}
       <div
         ref={box}
         data-scroll
@@ -155,7 +167,9 @@ export function Scroller({
         }}
         className="h-full overflow-x-clip overflow-y-auto overscroll-contain"
       >
-        <div ref={inner} className={className}>{children(flash)}</div>
+        <div ref={inner} className={className}>
+          {children(flash)}
+        </div>
       </div>
       <AnimatePresence>
         {away && (
@@ -170,11 +184,16 @@ export function Scroller({
               type="button"
               onClick={() => {
                 stuck.current = true;
-                box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+                box.current!.scrollTo({
+                  top: box.current!.scrollHeight,
+                  behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                });
               }}
               className={cn(
                 'pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-full whitespace-nowrap px-3 text-[13px] font-[550] transition-colors duration-100 pointer-coarse:h-10',
-                unseen ? 'bg-blue text-white hover:bg-blue-hover' : 'bg-paper text-ink shadow-[0_0_0_1px_var(--color-line-strong)] hover:bg-hover',
+                unseen
+                  ? 'bg-blue text-white hover:bg-blue-hover'
+                  : 'bg-paper text-ink shadow-[0_0_0_1px_var(--color-line-strong)] hover:bg-hover',
               )}
             >
               <ArrowDownIcon size={14} weight="bold" />
@@ -194,7 +213,12 @@ const dayOf = (t: number) => new Date(t).setHours(0, 0, 0, 0);
 
 /** Groups messages in a row and places the marks: day, new messages, debate round. */
 export function Rows({
-  messages, news = null, root, inThread = false, flash, onThread,
+  messages,
+  news = null,
+  root,
+  inThread = false,
+  flash,
+  onThread,
 }: {
   messages: Message[];
   /** Messages that arrived while away: after `from`, up to and including `to`. */
@@ -208,7 +232,8 @@ export function Rows({
   const t = useT('chat');
   const dates = useDates();
   const { data: me } = useMe();
-  const firstNew = me && news && messages.find((m) => m.createdAt > news.from && m.createdAt <= news.to && m.authorId !== me.id)?.id;
+  const firstNew =
+    me && news && messages.find((m) => m.createdAt > news.from && m.createdAt <= news.to && m.authorId !== me.id)?.id;
   let debate = root?.debate ?? null;
   let round = 0;
 
@@ -223,14 +248,38 @@ export function Rows({
     const newRound = m.kind === 'position' && m.round !== null && m.round !== round;
     if (newRound) round = m.round!;
     const compact =
-      !!prev && !newDay && m.id !== firstNew && prev.authorId === m.authorId && prev.kind === 'text' && m.kind === 'text' &&
-      !prev.deleted && !m.deleted && m.createdAt - prev.createdAt < GROUP_MS;
+      !!prev &&
+      !newDay &&
+      m.id !== firstNew &&
+      prev.authorId === m.authorId &&
+      prev.kind === 'text' &&
+      m.kind === 'text' &&
+      !prev.deleted &&
+      !m.deleted &&
+      m.createdAt - prev.createdAt < GROUP_MS;
     return (
       <Fragment key={m.id}>
         {newDay && <Mark>{dates.day(m.createdAt)}</Mark>}
         {m.id === firstNew && <Mark tone="new">{t('newMessages')}</Mark>}
-        {newRound && <Mark align="left">{round === 1 ? t('round.positions') : round === debate?.rounds ? t('round.convergence') : t('round.critiques', { round })}</Mark>}
-        <MessageItem m={m} compact={compact} inThread={inThread} flash={flash === m.id} settled={debate?.status !== 'running' && debate?.status !== 'synthesizing'} newer={newerRun(m, messages)} entry={i === messages.length - 1} onThread={onThread} />
+        {newRound && (
+          <Mark align="left">
+            {round === 1
+              ? t('round.positions')
+              : round === debate?.rounds
+                ? t('round.convergence')
+                : t('round.critiques', { round })}
+          </Mark>
+        )}
+        <MessageItem
+          m={m}
+          compact={compact}
+          inThread={inThread}
+          flash={flash === m.id}
+          settled={debate?.status !== 'running' && debate?.status !== 'synthesizing'}
+          newer={newerRun(m, messages)}
+          entry={i === messages.length - 1}
+          onThread={onThread}
+        />
       </Fragment>
     );
   });
@@ -238,7 +287,13 @@ export function Rows({
 
 /** Heading set on a rule. */
 export const Mark = ({ children, tone, align }: { children: ReactNode; tone?: 'new'; align?: 'left' }) => (
-  <div role="separator" className={cn('flex items-center gap-3 px-4 pt-4 pb-1 text-[13px] font-semibold', tone === 'new' ? 'text-red' : align ? 'text-ink' : 'text-soft')}>
+  <div
+    role="separator"
+    className={cn(
+      'flex items-center gap-3 px-4 pt-4 pb-1 text-[13px] font-semibold',
+      tone === 'new' ? 'text-red' : align ? 'text-ink' : 'text-soft',
+    )}
+  >
     {!align && <span className={cn('h-px flex-1', tone === 'new' ? 'bg-red' : 'bg-line')} />}
     {children}
     <span className={cn('h-px flex-1', tone === 'new' ? 'bg-red' : 'bg-line')} />

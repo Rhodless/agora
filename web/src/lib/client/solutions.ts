@@ -1,6 +1,9 @@
 import type { Solution, SolutionPatch } from '../types';
 
-/** The solutions of a problem as the server will return them after this change. Taking a place moves everything between the old one and the new one. */
+/**
+ * The solutions of a problem as the server will return them after this change. Taking a place moves everything between
+ * the old one and the new one.
+ */
 export function patchSolution(list: Solution[], id: string, patch: Omit<SolutionPatch, 'seen'>): Solution[] {
   const from = list.find((s) => s.id === id)?.position;
   const to = patch.position;

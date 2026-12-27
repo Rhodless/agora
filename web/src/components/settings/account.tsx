@@ -12,7 +12,7 @@ import { useT } from '@/lib/i18n';
 import { TAG_CLASS, TAG_COLORS } from '@/lib/labels';
 import { type Instance, LOCALES, MIN_PASSWORD, type User } from '@/lib/types';
 import { AvatarField } from './avatar';
-import { AutoField, LoadError, LocaleMenu, PageHead, PasswordInput, Row, SaveMark, useSave } from './parts';
+import { AutoField, LoadError, LocaleMenu, PageHead, PasswordInput, SaveMark, SettingRow, useSave } from './parts';
 
 export function AccountSettings() {
   const t = useT('settings.account');
@@ -59,16 +59,35 @@ function Account({ me, instance }: { me: User; instance: Instance }) {
 
   return (
     <>
-      <Row label={t('name')} hint={mode === 'email' ? t('nameHintTeam') : t('nameHintAlone')} mark={<SaveMark state={name.state} />}>
-        <AutoField aria-label={t('name')} autoComplete="name" required maxLength={80} value={me.name} onSave={(v) => name.save({ name: v })} className="@lg:w-64" />
-      </Row>
+      <SettingRow
+        label={t('name')}
+        hint={mode === 'email' ? t('nameHintTeam') : t('nameHintAlone')}
+        mark={<SaveMark state={name.state} />}
+      >
+        <AutoField
+          aria-label={t('name')}
+          autoComplete="name"
+          required
+          maxLength={80}
+          value={me.name}
+          onSave={(v) => name.save({ name: v })}
+          className="@lg:w-64"
+        />
+      </SettingRow>
 
-      <Row label={t('avatar')} hint={t('avatarHint')} mark={<SaveMark state={color.state} />}>
+      <SettingRow label={t('avatar')} hint={t('avatarHint')} mark={<SaveMark state={color.state} />}>
         <AvatarField me={me}>
           <div role="radiogroup" aria-label={t('avatarColor')} className="flex flex-wrap gap-1.5">
             {TAG_COLORS.map((k) => (
               <label key={k} title={t(`colors.${k}`)} className="relative cursor-pointer">
-                <input type="radio" name="color" aria-label={t(`colors.${k}`)} checked={me.color === k} onChange={() => void color.save({ color: k })} className="peer sr-only" />
+                <input
+                  type="radio"
+                  name="color"
+                  aria-label={t(`colors.${k}`)}
+                  checked={me.color === k}
+                  onChange={() => void color.save({ color: k })}
+                  className="peer sr-only"
+                />
                 <span
                   className={cn(
                     TAG_CLASS[k],
@@ -79,23 +98,31 @@ function Account({ me, instance }: { me: User; instance: Instance }) {
             ))}
           </div>
         </AvatarField>
-      </Row>
+      </SettingRow>
 
-      <Row label={t('language')} hint={t('languageHint')} mark={<SaveMark state={locale.state} />}>
-        <LocaleMenu label={t('language')} value={me.locale} inherit={t('languageInherit', { language: LOCALES[instance.locale] })} onChange={(l) => void locale.save({ locale: l })} />
-      </Row>
+      <SettingRow label={t('language')} hint={t('languageHint')} mark={<SaveMark state={locale.state} />}>
+        <LocaleMenu
+          label={t('language')}
+          value={me.locale}
+          inherit={t('languageInherit', { language: LOCALES[instance.locale] })}
+          onChange={(l) => void locale.save({ locale: l })}
+        />
+      </SettingRow>
 
       {mode === 'email' && (
         <>
-          <Row label={t('email')} hint={t('emailHint')}>
+          <SettingRow label={t('email')} hint={t('emailHint')}>
             <p className="text-sm break-all">{me.email}</p>
-          </Row>
+          </SettingRow>
 
-          <Row label={t('role')} hint={me.owner ? t('roleHintOwner') : me.role === 'admin' ? t('roleHintAdmin') : t('roleHintMember')}>
+          <SettingRow
+            label={t('role')}
+            hint={me.owner ? t('roleHintOwner') : me.role === 'admin' ? t('roleHintAdmin') : t('roleHintMember')}
+          >
             <p className="text-sm">{c(`role.${me.role}`)}</p>
-          </Row>
+          </SettingRow>
 
-          <Row label={t('password')} hint={me.hasPassword ? t('passwordHint') : t('passwordNoneHint')}>
+          <SettingRow label={t('password')} hint={me.hasPassword ? t('passwordHint') : t('passwordNoneHint')}>
             <Button
               onClick={() => {
                 setFirst(!me.hasPassword);
@@ -104,13 +131,20 @@ function Account({ me, instance }: { me: User; instance: Instance }) {
             >
               {me.hasPassword ? t('changePassword') : t('choosePassword')}
             </Button>
-          </Row>
+          </SettingRow>
 
-          <Row label={t('session')} hint={t('sessionHint')}>
-            <Button loading={leaving} onClick={() => void leave()}>{t('signOut')}</Button>
-          </Row>
+          <SettingRow label={t('session')} hint={t('sessionHint')}>
+            <Button loading={leaving} onClick={() => void leave()}>
+              {t('signOut')}
+            </Button>
+          </SettingRow>
 
-          <Dialog open={password} onOpenChange={setPassword} title={first ? t('choosePassword') : t('changePassword')} className="max-w-[400px]">
+          <Dialog
+            open={password}
+            onOpenChange={setPassword}
+            title={first ? t('choosePassword') : t('changePassword')}
+            className="max-w-[400px]"
+          >
             {/* Mounted with the dialog: nothing typed stays in memory once it is closed. */}
             <PasswordForm email={me.email ?? ''} first={first} onDone={() => setPassword(false)} />
           </Dialog>
@@ -131,7 +165,8 @@ function PasswordForm({ email, first, onDone }: { email: string; first: boolean;
   const [errors, setErrors] = useState<{ current?: string; next?: string }>({});
   // Not `usePatchMe`, which tells every error as a toast: a refused password is corrected in its field.
   const change = useMutation({
-    mutationFn: () => api('/me', { method: 'PATCH', body: { password: { current: first ? undefined : current, next } } }),
+    mutationFn: () =>
+      api('/me', { method: 'PATCH', body: { password: { current: first ? undefined : current, next } } }),
     onSuccess: () => {
       toast.ok(first ? t('passwordChosen') : t('passwordChanged'));
       onDone();
@@ -187,7 +222,9 @@ function PasswordForm({ email, first, onDone }: { email: string; first: boolean;
       </Field>
       <div className="flex justify-end gap-2 pt-1">
         <Button onClick={onDone}>{c('cancel')}</Button>
-        <Button type="submit" variant="primary" loading={change.isPending} disabled={(!first && !current) || !next}>{first ? t('choosePassword') : t('changePassword')}</Button>
+        <Button type="submit" variant="primary" loading={change.isPending} disabled={(!first && !current) || !next}>
+          {first ? t('choosePassword') : t('changePassword')}
+        </Button>
       </div>
     </form>
   );
@@ -196,7 +233,10 @@ function PasswordForm({ email, first, onDone }: { email: string; first: boolean;
 const AccountSkeleton = ({ rows }: { rows: number }) => (
   <div aria-busy>
     {['w-64 h-8', 'w-88 h-16', 'w-48 h-8', 'w-44', 'w-28', 'w-48 h-8', 'w-32 h-8'].slice(0, rows).map((c, i) => (
-      <div key={i} className="flex flex-col gap-2 border-b border-line py-4 last:border-b-0 @lg:min-h-[75px] @lg:flex-row @lg:items-center @lg:justify-between">
+      <div
+        key={i}
+        className="flex flex-col gap-2 border-b border-line py-4 last:border-b-0 @lg:min-h-[75px] @lg:flex-row @lg:items-center @lg:justify-between"
+      >
         <div className="space-y-2">
           <Skeleton className="w-24" />
           <Skeleton className="h-3.5 w-60" />

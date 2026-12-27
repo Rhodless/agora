@@ -1,8 +1,9 @@
 'use client';
 
 import { Popover } from 'radix-ui';
-import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useEffectEvent, useId, useImperativeHandle, useState } from 'react';
 import { modelOf } from '@/components/models/util';
+import { useActiveOption } from '@/components/ui/active-option';
 import { ActorAvatar } from '@/components/ui/display';
 import { useDirectory, useProviders } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
@@ -29,7 +30,14 @@ interface Item {
 }
 
 /** List of mentions, anchored above the text field (`children`). The focus stays in the editor `dom`. */
-export function MentionList({ query, dom, onPick, onClose, children, ref }: {
+export function MentionList({
+  query,
+  dom,
+  onPick,
+  onClose,
+  children,
+  ref,
+}: {
   /** Text typed after "@", or null when no mention is in progress. */
   query: string | null;
   dom: HTMLElement | undefined;
@@ -57,23 +65,49 @@ export function MentionList({ query, dom, onPick, onClose, children, ref }: {
 
   const on = agents.filter((a) => a.enabled);
   const ready = on.filter((a) => a.available);
-  const row = (a: Agent): Item => ({ id: a.id, kind: 'agent', label: a.name, detail: a.unavailable && !a.available ? noteText(a.unavailable) : setup(a), off: !a.available });
+  const row = (a: Agent): Item => ({
+    id: a.id,
+    kind: 'agent',
+    label: a.name,
+    detail: a.unavailable && !a.available ? noteText(a.unavailable) : setup(a),
+    off: !a.available,
+  });
   const all: Item[] = [
     ...(on.length > 1
-      ? [{
-          id: ALL_AGENTS, kind: 'agent' as const, label: common('agents'), also: ALL_AGENTS, off: !ready.length,
-          detail: ready.length > 1 && ready.length < on.length ? t('someAgents', { count: ready.length, total: on.length }) : t('allAgents', { count: ready.length }),
-        }]
+      ? [
+          {
+            id: ALL_AGENTS,
+            kind: 'agent' as const,
+            label: common('agents'),
+            also: ALL_AGENTS,
+            off: !ready.length,
+            detail:
+              ready.length > 1 && ready.length < on.length
+                ? t('someAgents', { count: ready.length, total: on.length })
+                : t('allAgents', { count: ready.length }),
+          },
+        ]
       : []),
     ...ready.map(row),
     ...on.filter((a) => !a.available).map(row),
-    ...users.filter((u) => u.status === 'active').map((u) => ({ id: u.id, kind: 'user' as const, label: u.name, detail: u.email ?? '', also: u.email ?? undefined })),
+    ...users
+      .filter((u) => u.status === 'active')
+      .map((u) => ({
+        id: u.id,
+        kind: 'user' as const,
+        label: u.name,
+        detail: u.email ?? '',
+        also: u.email ?? undefined,
+      })),
   ];
   const find = (text: string) => {
     const q = fold(text);
     const items = all.filter((i) => ` ${fold(i.label)}`.includes(` ${q}`) || i.also?.startsWith(q));
     // As in Slack, "@claude" followed by a space counts as a choice: left as text, it would call nobody.
-    const typed = !items.length && /\S\s$/.test(q) ? all.find((i) => fold(i.label) === q.trim() || (i.id === ALL_AGENTS && i.also === q.trim())) : undefined;
+    const typed =
+      !items.length && /\S\s$/.test(q)
+        ? all.find((i) => fold(i.label) === q.trim() || (i.id === ALL_AGENTS && i.also === q.trim()))
+        : undefined;
     return { items, typed };
   };
   const { items, typed } = query === null ? { items: [] } : find(query);
@@ -87,31 +121,24 @@ export function MentionList({ query, dom, onPick, onClose, children, ref }: {
       return !!found.typed || found.items.length > 0;
     },
     onKey: (key) => {
-      if (!open) return false;
+      const item = items[index];
+      if (!item) return false;
       if (key === 'ArrowDown') select(index + 1);
       else if (key === 'ArrowUp') select(index - 1);
-      else if (key === 'Enter' || key === 'Tab') onPick(items[index]);
+      else if (key === 'Enter' || key === 'Tab') onPick(item);
       else if (key === 'Escape') onClose();
       else return false;
       return true;
     },
   }));
 
+  const pickTyped = useEffectEvent(() => typed && onPick(typed));
+  const typedId = typed?.id;
   useEffect(() => {
-    if (typed) onPick(typed);
-  }, [typed?.id]);
+    if (typedId) pickTyped();
+  }, [typedId]);
 
-  // Screen readers follow the selection while the focus stays in the text.
-  useEffect(() => {
-    if (!dom || !open) return;
-    dom.setAttribute('aria-controls', id);
-    dom.setAttribute('aria-activedescendant', `${id}-${index}`);
-    document.getElementById(`${id}-${index}`)?.scrollIntoView({ block: 'nearest' });
-    return () => {
-      dom.removeAttribute('aria-controls');
-      dom.removeAttribute('aria-activedescendant');
-    };
-  }, [dom, id, index, open]);
+  useActiveOption(dom, id, open ? `${id}-${index}` : null);
 
   return (
     <Popover.Root open={open}>
@@ -144,9 +171,18 @@ export function MentionList({ query, dom, onPick, onClose, children, ref }: {
               className="flex min-h-8 items-center gap-2 rounded-md px-2 py-1 text-sm select-none aria-selected:bg-hover pointer-coarse:min-h-10"
             >
               <ActorAvatar kind={item.kind} id={item.id} size={20} className={cn(item.off && 'grayscale')} />
-              <span className={cn('max-w-[60%] shrink-0 truncate font-[550]', item.off && 'text-soft')}>{item.label}</span>
+              <span className={cn('max-w-[60%] shrink-0 truncate font-[550]', item.off && 'text-soft')}>
+                {item.label}
+              </span>
               {/* A sentence is worth two lines, a model name is not. */}
-              <span className={cn('min-w-0 text-[13px] leading-[18px] text-soft', item.off || item.id === ALL_AGENTS ? 'line-clamp-2' : 'truncate')}>{item.detail}</span>
+              <span
+                className={cn(
+                  'min-w-0 text-[13px] leading-[18px] text-soft',
+                  item.off || item.id === ALL_AGENTS ? 'line-clamp-2' : 'truncate',
+                )}
+              >
+                {item.detail}
+              </span>
             </div>
           ))}
         </Popover.Content>

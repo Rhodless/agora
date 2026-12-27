@@ -1,16 +1,33 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isEmail, isPublicDomain, isSender, joinsByDomain, nameFrom, readAddress, readDomain, readDomains, serviceByDomain, serviceByHost, signInChange } from './rules.ts';
+import {
+  isEmail,
+  isPublicDomain,
+  isSender,
+  joinsByDomain,
+  nameFrom,
+  readAddress,
+  readDomain,
+  readDomains,
+  serviceByDomain,
+  serviceByHost,
+  signInChange,
+} from './rules.ts';
 
 test('a domain is found in what people paste', () => {
-  for (const raw of ['acme.com', ' @Acme.com ', 'jane@acme.com', 'https://www.acme.com/about', 'acme.com.']) assert.equal(readDomain(raw), 'acme.com');
+  for (const raw of ['acme.com', ' @Acme.com ', 'jane@acme.com', 'https://www.acme.com/about', 'acme.com.'])
+    assert.equal(readDomain(raw), 'acme.com');
   assert.equal(readDomain('mail.acme.co.uk'), 'mail.acme.co.uk');
   assert.equal(readDomain('bücher.de'), 'xn--bcher-kva.de');
-  for (const raw of ['', 'acme', 'acme.', '-acme.com', 'acme..com', 'ac me.com', '10.0.0.1', '@']) assert.equal(readDomain(raw), null, raw);
+  for (const raw of ['', 'acme', 'acme.', '-acme.com', 'acme..com', 'ac me.com', '10.0.0.1', '@'])
+    assert.equal(readDomain(raw), null, raw);
 });
 
 test('a list is split, without duplicates, and what is wrong is named', () => {
-  assert.deepEqual(readDomains('acme.com, @acme.com;acme.fr\nnope'), { domains: ['acme.com', 'acme.fr'], wrong: ['nope'] });
+  assert.deepEqual(readDomains('acme.com, @acme.com;acme.fr\nnope'), {
+    domains: ['acme.com', 'acme.fr'],
+    wrong: ['nope'],
+  });
 });
 
 test('an address must be in one of the domains', () => {
@@ -23,12 +40,26 @@ test('an address must be in one of the domains', () => {
   assert.deepEqual(readAddress('  ', ['acme.com']), { error: 'empty' });
   // The same answers as `clean_email` on the server.
   for (const v of ['a#b@acme.com', 'a.b+c@acme.com']) assert.ok(isEmail(v), v);
-  for (const v of ['josé@acme.com', 'ana@-acme.com', 'ana@acme.123', 'a..b@acme.com', '.a@acme.com', `${'a'.repeat(65)}@acme.com`]) assert.ok(!isEmail(v), v);
+  for (const v of [
+    'josé@acme.com',
+    'ana@-acme.com',
+    'ana@acme.123',
+    'a..b@acme.com',
+    '.a@acme.com',
+    `${'a'.repeat(65)}@acme.com`,
+  ])
+    assert.ok(!isEmail(v), v);
   assert.ok(isEmail('a@b.co') && !isEmail('a@b') && !isEmail('@b.co') && !isEmail('a@www.b.co/x'));
 });
 
 test('a sender may have a name', () => {
-  assert.ok(isSender('a@b.co') && isSender('Agora <a@b.co>') && !isSender('Agora <a@b>') && !isSender('Agora') && !isSender('a@b.co>'));
+  assert.ok(
+    isSender('a@b.co') &&
+      isSender('Agora <a@b.co>') &&
+      !isSender('Agora <a@b>') &&
+      !isSender('Agora') &&
+      !isSender('a@b.co>'),
+  );
 });
 
 test('public mail providers are told from companies', () => {

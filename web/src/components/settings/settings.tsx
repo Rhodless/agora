@@ -1,6 +1,14 @@
 'use client';
 
-import { BuildingsIcon, ChatsIcon, CpuIcon, KeyIcon, RobotIcon, UserCircleIcon, UsersIcon } from '@phosphor-icons/react';
+import {
+  BuildingsIcon,
+  ChatsIcon,
+  CpuIcon,
+  KeyIcon,
+  RobotIcon,
+  UserCircleIcon,
+  UsersIcon,
+} from '@phosphor-icons/react';
 import { type ComponentType, useEffect, useRef } from 'react';
 import { AgentsPanel } from '@/components/models/agents';
 import { DebatesPanel } from '@/components/models/debates';
@@ -56,7 +64,11 @@ export function Settings({ section }: { section: string }) {
   const nav = useRef<HTMLElement>(null);
   const scroll = useKeptScroll<HTMLDivElement>(`settings:${section}`);
   // On a phone the tabs overflow: the open one must be whole.
-  useEffect(() => void nav.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }), [section]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `section` is what moves `aria-current`.
+  useEffect(
+    () => void nav.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }),
+    [section],
+  );
   if (!isTab(section)) return <NotFound />;
   const Page = PAGES[section];
   return (
@@ -64,10 +76,21 @@ export function Settings({ section }: { section: string }) {
     <div className="@container flex h-full min-h-0 flex-col">
       <TopBar crumbs={[{ label: t('title'), href: '/settings' }, { label: t(`nav.${section}`) }]} />
       <div className="flex min-h-0 flex-1 flex-col @3xl:flex-row">
-        <nav ref={nav} aria-label={t('title')} className="flex shrink-0 overflow-x-auto border-b border-line px-3 py-1.5 @3xl:w-56 @3xl:flex-col @3xl:gap-5 @3xl:overflow-x-hidden @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0 @3xl:px-2 @3xl:py-4">
+        <nav
+          ref={nav}
+          aria-label={t('title')}
+          className="flex shrink-0 overflow-x-auto border-b border-line px-3 py-1.5 @3xl:w-56 @3xl:flex-col @3xl:gap-5 @3xl:overflow-x-hidden @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0 @3xl:px-2 @3xl:py-4"
+        >
           {GROUPS.map((g) => (
-            <div key={g.id} role="group" aria-label={t(`groups.${g.id}`)} className="flex shrink-0 gap-0.5 not-first:ml-2 not-first:border-l not-first:border-line not-first:pl-2 @3xl:flex-col @3xl:not-first:ml-0 @3xl:not-first:border-l-0 @3xl:not-first:pl-0">
-              <p aria-hidden className="hidden px-2 pb-1 text-xs font-[550] text-faint @3xl:block">{t(`groups.${g.id}`)}</p>
+            <div
+              key={g.id}
+              role="group"
+              aria-label={t(`groups.${g.id}`)}
+              className="flex shrink-0 gap-0.5 not-first:ml-2 not-first:border-l not-first:border-line not-first:pl-2 @3xl:flex-col @3xl:not-first:ml-0 @3xl:not-first:border-l-0 @3xl:not-first:pl-0"
+            >
+              <p aria-hidden className="hidden px-2 pb-1 text-xs font-[550] text-faint @3xl:block">
+                {t(`groups.${g.id}`)}
+              </p>
               {g.tabs.map(({ id, Icon }) => {
                 const on = id === section;
                 return (
@@ -90,7 +113,9 @@ export function Settings({ section }: { section: string }) {
         </nav>
         <div key={section} ref={scroll} className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[860px] px-4 pt-6 pb-24 @3xl:px-10 @3xl:pt-10">
-            <div className="@container animate-fade"><Page /></div>
+            <div className="@container animate-fade">
+              <Page />
+            </div>
           </div>
         </div>
       </div>

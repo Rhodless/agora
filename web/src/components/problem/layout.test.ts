@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { slide, viewOf } from './layout.ts';
 
-// node --test src/components/problem/layout.test.ts
 const view = (query: string, wide = true, kept: string | null = null) => viewOf(new URLSearchParams(query), wide, kept);
 
 test('the address wins over the view last chosen', () => {

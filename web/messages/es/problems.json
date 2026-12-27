@@ -45,13 +45,22 @@
   "sort": "Ordenar",
   "sortBy": "Ordenar por",
   "sorts": {
-    "updated": { "name": "Última actualización", "natural": "Más recientes primero", "reverse": "Más antiguos primero" },
+    "updated": {
+      "name": "Última actualización",
+      "natural": "Más recientes primero",
+      "reverse": "Más antiguos primero"
+    },
     "created": { "name": "Fecha de creación", "natural": "Más recientes primero", "reverse": "Más antiguos primero" },
     "priority": { "name": "Prioridad", "natural": "Más urgentes primero", "reverse": "Menos urgentes primero" },
     "title": { "name": "Título", "natural": "De la A a la Z", "reverse": "De la Z a la A" },
     "status": { "name": "Estado", "natural": "Abiertos primero", "reverse": "Cerrados primero" }
   },
-  "search": { "open": "Buscar", "label": "Buscar problemas", "placeholder": "Título o etiqueta", "clear": "Borrar búsqueda" },
+  "search": {
+    "open": "Buscar",
+    "label": "Buscar problemas",
+    "placeholder": "Título o etiqueta",
+    "clear": "Borrar búsqueda"
+  },
   "owner": { "search": "Buscar personas" },
   "tags": {
     "none": "Ninguna",

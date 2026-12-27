@@ -2,10 +2,21 @@
   "problems": "问题",
   "edit": "编辑",
   "authorOnly": "仅限作者",
-  "view": { "label": "布局", "page": "页面", "split": "页面和对话", "chat": "对话", "newMessages": "新消息", "chatWidth": "对话宽度" },
+  "view": {
+    "label": "布局",
+    "page": "页面",
+    "split": "页面和对话",
+    "chat": "对话",
+    "newMessages": "新消息",
+    "chatWidth": "对话宽度"
+  },
   "save": { "saving": "正在保存…", "saved": "已保存", "failed": "未保存，请重试", "conflict": "未保存" },
   "missing": { "title": "此问题不存在", "text": "链接可能不完整。", "action": "查看问题" },
-  "archived": { "mine": "此问题已归档。请先恢复再修改。", "others": "此问题已归档。其作者或管理员可以恢复它。", "restore": "恢复" },
+  "archived": {
+    "mine": "此问题已归档。请先恢复再修改。",
+    "others": "此问题已归档。其作者或管理员可以恢复它。",
+    "restore": "恢复"
+  },
   "loadFailed": "无法加载此页面",
   "loading": "正在加载问题",
   "menu": {

@@ -27,13 +27,19 @@ export function TokensSettings() {
   const [target, setTarget] = useState<ApiToken | null>(null);
   const [open, setOpen] = useState(false);
   const list = tokens.data;
-  const add = <Button variant="primary" onClick={() => setCreating(true)}><PlusIcon size={14} weight="bold" />{t('add')}</Button>;
+  const add = (
+    <Button variant="primary" onClick={() => setCreating(true)}>
+      <PlusIcon size={14} weight="bold" />
+      {t('add')}
+    </Button>
+  );
 
   const confirm = () =>
     target &&
     remove.mutate(target.id, {
       onSuccess: () => {
-        // The row leaves before the dialog gives the focus back: it then goes to the list, not to a button about to disappear.
+        // The row leaves before the dialog gives the focus back: it then goes to the list, not to a button about to
+        // disappear.
         qc.setQueryData<ApiToken[]>(keys.tokens, (l) => l?.filter((x) => x.id !== target.id));
         setOpen(false);
         toast.ok(t('deleted', { name: target.name }));
@@ -44,12 +50,16 @@ export function TokensSettings() {
     <>
       {/* `tabIndex`: takes the focus when the button that opened a dialog is gone. */}
       <div tabIndex={-1} className="outline-none">
-        <PageHead title={t('title')} action={list?.length !== 0 && add}>{t('lead')}</PageHead>
+        <PageHead title={t('title')} action={list?.length !== 0 && add}>
+          {t('lead')}
+        </PageHead>
         {!list && tokens.error ? (
           <LoadError error={tokens.error} retry={() => void tokens.refetch()} busy={tokens.isFetching} />
         ) : list && !list.length ? (
           <div className="border-y border-line">
-            <Empty title={t('emptyTitle')} action={add}>{t('emptyText')}</Empty>
+            <Empty title={t('emptyTitle')} action={add}>
+              {t('emptyText')}
+            </Empty>
           </div>
         ) : (
           <table className="w-full text-left text-sm" aria-busy={!list}>
@@ -58,13 +68,24 @@ export function TokensSettings() {
                 <th>{t('name')}</th>
                 <th className="hidden pr-8! @xl:table-cell">{t('created')}</th>
                 <th className="hidden pr-8! @xl:table-cell">{t('lastUsed')}</th>
-                <th className="w-px pr-0!"><span className="sr-only">{t('actions')}</span></th>
+                <th className="w-px pr-0!">
+                  <span className="sr-only">{t('actions')}</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {list
-                ? list.map((x) => <TokenRow key={x.id} token={x} onRemove={() => { setTarget(x); setOpen(true); }} />)
-                : [0, 1].map((i) => <SkeletonRow key={i} />)}
+                ? list.map((x) => (
+                    <TokenRow
+                      key={x.id}
+                      token={x}
+                      onRemove={() => {
+                        setTarget(x);
+                        setOpen(true);
+                      }}
+                    />
+                  ))
+                : [0, 1].map((i) => <TokenSkeleton key={i} />)}
             </tbody>
           </table>
         )}
@@ -74,7 +95,11 @@ export function TokensSettings() {
         <h2 className="text-[15px] font-semibold">{t('canTitle')}</h2>
         <p className="mt-1 text-sm text-soft">{t('canLead')}</p>
         <ul className="mt-2">
-          {EXAMPLES.map((e) => <li key={e} className="border-b border-line py-2.5 text-sm text-pretty">{t(`examples.${e}`)}</li>)}
+          {EXAMPLES.map((e) => (
+            <li key={e} className="border-b border-line py-2.5 text-sm text-pretty">
+              {t(`examples.${e}`)}
+            </li>
+          ))}
         </ul>
         <p className="mt-3 text-[13px] text-soft">{t('cannot')}</p>
       </section>
@@ -102,28 +127,40 @@ function TokenRow({ token, onRemove }: { token: ApiToken; onRemove: () => void }
   return (
     <tr className="border-b border-line [&>td]:py-2 [&>td]:pr-3">
       <td className="w-full max-w-0">
-        <p className="truncate font-[550]" title={token.name}>{token.name}</p>
+        <p className="truncate font-[550]" title={token.name}>
+          {token.name}
+        </p>
         {/* Two short facts, not a sentence: dates change shape from one language to the next. */}
         <p className="text-[13px] text-soft @xl:hidden">{t('createdOn', { when: created })}</p>
         <p className="text-[13px] text-soft @xl:hidden">{used ? t('usedOn', { when: used }) : t('neverUsed')}</p>
       </td>
       <td className="hidden pr-8! whitespace-nowrap text-soft @xl:table-cell">{created}</td>
       <td className="hidden pr-8! whitespace-nowrap text-soft @xl:table-cell">{used || t('neverUsed')}</td>
-      <td className="pr-0!"><Button size="sm" aria-label={t('deleteNamed', { name: token.name })} onClick={onRemove}>{c('delete')}</Button></td>
+      <td className="pr-0!">
+        <Button size="sm" aria-label={t('deleteNamed', { name: token.name })} onClick={onRemove}>
+          {c('delete')}
+        </Button>
+      </td>
     </tr>
   );
 }
 
-const SkeletonRow = () => (
+const TokenSkeleton = () => (
   <tr className="border-b border-line [&>td]:py-2 [&>td]:pr-3">
     <td className="w-full">
       <Skeleton className="my-0.5 w-48 max-w-full" />
       <Skeleton className="mt-1.5 mb-0.5 h-3.5 w-40 @xl:hidden" />
       <Skeleton className="mt-1.5 mb-0.5 h-3.5 w-32 @xl:hidden" />
     </td>
-    <td className="hidden pr-8! @xl:table-cell"><Skeleton className="w-16" /></td>
-    <td className="hidden pr-8! @xl:table-cell"><Skeleton className="w-28" /></td>
-    <td className="pr-0!"><Skeleton className="h-7 w-[72px]" /></td>
+    <td className="hidden pr-8! @xl:table-cell">
+      <Skeleton className="w-16" />
+    </td>
+    <td className="hidden pr-8! @xl:table-cell">
+      <Skeleton className="w-28" />
+    </td>
+    <td className="pr-0!">
+      <Skeleton className="h-7 w-[72px]" />
+    </td>
   </tr>
 );
 
@@ -133,7 +170,15 @@ function device() {
   return /iPhone|iPad|Android/.test(ua) ? 'computer' : /Mac/.test(ua) ? 'mac' : /Windows/.test(ua) ? 'pc' : 'computer';
 }
 
-function NewToken({ open, onOpenChange, taken }: { open: boolean; onOpenChange: (o: boolean) => void; taken: string[] }) {
+function NewToken({
+  open,
+  onOpenChange,
+  taken,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  taken: string[];
+}) {
   const t = useT('settings.tokens');
   const c = useT('common');
   const [secret, setSecret] = useState<string | null>(null);
@@ -152,12 +197,20 @@ function NewToken({ open, onOpenChange, taken }: { open: boolean; onOpenChange: 
       className={secret ? 'max-w-[560px]' : undefined}
       footer={secret && <Button onClick={close}>{c('close')}</Button>}
     >
-      {secret ? <Setup secret={secret} /> : <NameForm taken={taken} onCancel={close} onDone={setSecret} />}
+      {secret ? <TokenCommands secret={secret} /> : <NameForm taken={taken} onCancel={close} onDone={setSecret} />}
     </Dialog>
   );
 }
 
-function NameForm({ taken, onCancel, onDone }: { taken: string[]; onCancel: () => void; onDone: (secret: string) => void }) {
+function NameForm({
+  taken,
+  onCancel,
+  onDone,
+}: {
+  taken: string[];
+  onCancel: () => void;
+  onDone: (secret: string) => void;
+}) {
   const t = useT('settings.tokens');
   const c = useT('common');
   const create = useCreateToken();
@@ -174,11 +227,21 @@ function NameForm({ taken, onCancel, onDone }: { taken: string[]; onCancel: () =
   return (
     <form onSubmit={submit} className="space-y-4 pb-1">
       <Field label={t('name')} hint={t('nameHint')}>
-        <Input autoFocus autoComplete="off" maxLength={60} placeholder={suggestion} value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />
+        <Input
+          autoFocus
+          autoComplete="off"
+          maxLength={60}
+          placeholder={suggestion}
+          value={name}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setName(e.target.value)}
+        />
       </Field>
       <div className="flex justify-end gap-2">
         <Button onClick={onCancel}>{c('cancel')}</Button>
-        <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim()}>{t('create')}</Button>
+        <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim()}>
+          {t('create')}
+        </Button>
       </div>
     </form>
   );
@@ -186,7 +249,7 @@ function NameForm({ taken, onCancel, onDone }: { taken: string[]; onCancel: () =
 
 const ENV = 'AGORA_TOKEN';
 
-function Setup({ secret }: { secret: string }) {
+function TokenCommands({ secret }: { secret: string }) {
   const t = useT('settings.tokens');
   const url = `${location.origin}/api/mcp`;
   const bearer = `Bearer ${secret}`;
@@ -196,14 +259,24 @@ function Setup({ secret }: { secret: string }) {
     {
       id: 'claude',
       name: 'Claude Code',
-      body: <Copyable primary id="command" text={`claude mcp add --scope user --transport http agora ${url} --header "Authorization: ${bearer}"`} />,
+      body: (
+        <Copyable
+          primary
+          id="command"
+          text={`claude mcp add --scope user --transport http agora ${url} --header "Authorization: ${bearer}"`}
+        />
+      ),
     },
     {
       id: 'codex',
       name: 'Codex',
       body: (
         <>
-          <Copyable id="codexConfig" hint={t.rich('codexConfigHint', { code })} text={`[mcp_servers.agora]\nurl = "${url}"\nbearer_token_env_var = "${ENV}"`} />
+          <Copyable
+            id="codexConfig"
+            hint={t.rich('codexConfigHint', { code })}
+            text={`[mcp_servers.agora]\nurl = "${url}"\nbearer_token_env_var = "${ENV}"`}
+          />
           <Copyable id="codexKey" hint={t.rich('codexKeyHint', { code })} text={`export ${ENV}="${secret}"`} />
         </>
       ),
@@ -235,7 +308,14 @@ function Setup({ secret }: { secret: string }) {
       </Tabs.List>
       {/* All panels stay mounted: `autoFocus` only plays on arrival, not at each change of tab. */}
       {tools.map(({ id, body }) => (
-        <Tabs.Content key={id} value={id} forceMount className="space-y-4 pt-4 outline-none data-[state=inactive]:hidden">{body}</Tabs.Content>
+        <Tabs.Content
+          key={id}
+          value={id}
+          forceMount
+          className="space-y-4 pt-4 outline-none data-[state=inactive]:hidden"
+        >
+          {body}
+        </Tabs.Content>
       ))}
       <ul className="mt-4 list-disc space-y-1 pl-5 text-[13px] text-soft">
         <li>{t('keepSecret')}</li>
@@ -245,7 +325,17 @@ function Setup({ secret }: { secret: string }) {
   );
 }
 
-function Copyable({ id, hint, text, primary }: { id: 'command' | 'codexConfig' | 'codexKey' | 'address' | 'header' | 'json'; hint?: ReactNode; text: string; primary?: boolean }) {
+function Copyable({
+  id,
+  hint,
+  text,
+  primary,
+}: {
+  id: 'command' | 'codexConfig' | 'codexKey' | 'address' | 'header' | 'json';
+  hint?: ReactNode;
+  text: string;
+  primary?: boolean;
+}) {
   const t = useT('settings.tokens');
   const c = useT('common');
   const code = useRef<HTMLElement>(null);
@@ -257,12 +347,21 @@ function Copyable({ id, hint, text, primary }: { id: 'command' | 'codexConfig' |
           <p className="text-[13px] font-[550]">{t(`copy.${id}.label`)}</p>
           {hint && <p className="text-[13px] text-soft">{hint}</p>}
         </div>
-        <Button size="sm" variant={primary ? 'primary' : 'secondary'} autoFocus={primary} aria-label={t(`copy.${id}.action`)} onClick={async () => (await copy()) && toast.ok(t(`copy.${id}.done`))} className="min-w-[82px]">
+        <Button
+          size="sm"
+          variant={primary ? 'primary' : 'secondary'}
+          autoFocus={primary}
+          aria-label={t(`copy.${id}.action`)}
+          onClick={async () => (await copy()) && toast.ok(t(`copy.${id}.done`))}
+          className="min-w-[82px]"
+        >
           {copied ? <CheckIcon size={14} weight="bold" /> : <CopyIcon size={14} weight="fill" />}
           {copied ? c('copied') : c('copy')}
         </Button>
       </div>
-      <pre className="rounded-md bg-wash px-3 py-2 font-mono text-[13px] leading-relaxed wrap-anywhere whitespace-pre-wrap select-all"><code ref={code}>{text}</code></pre>
+      <pre className="rounded-md bg-wash px-3 py-2 font-mono text-[13px] leading-relaxed wrap-anywhere whitespace-pre-wrap select-all">
+        <code ref={code}>{text}</code>
+      </pre>
     </div>
   );
 }

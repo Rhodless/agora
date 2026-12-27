@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { centered, type Crop, drag, MAX_ZOOM, move, type Size, zoomOf, zoomTo } from './crop.ts';
+import { type Crop, centered, drag, MAX_ZOOM, move, type Size, zoomOf, zoomTo } from './crop.ts';
 
 const wide = { width: 4000, height: 3000 };
-const near = (got: Crop, want: Crop) => (['x', 'y', 'side'] as const).forEach((k) => assert.ok(Math.abs(got[k] - want[k]) < 1e-6, `${k}: ${got[k]}, not ${want[k]}`));
-const fits = (p: Size, c: Crop) => c.x >= 0 && c.y >= 0 && c.x + c.side <= p.width + 1e-6 && c.y + c.side <= p.height + 1e-6;
+const near = (got: Crop, want: Crop) =>
+  (['x', 'y', 'side'] as const).forEach((k) =>
+    assert.ok(Math.abs(got[k] - want[k]) < 1e-6, `${k}: ${got[k]}, not ${want[k]}`),
+  );
+const fits = (p: Size, c: Crop) =>
+  c.x >= 0 && c.y >= 0 && c.x + c.side <= p.width + 1e-6 && c.y + c.side <= p.height + 1e-6;
 
 test('a picture starts centered, as large as it can be', () => {
   assert.deepEqual(centered(wide), { x: 500, y: 0, side: 3000 });
@@ -32,9 +36,23 @@ test('zooming keeps the point under the pointer, within limits', () => {
 test('one finger moves, two fingers zoom', () => {
   const start = zoomTo(wide, centered(wide), 2);
   near(drag(wide, start, [{ x: 0.5, y: 0.5 }], [{ x: 0.6, y: 0.5 }]), move(wide, start, 0.1, 0));
-  const pinch = drag(wide, start, [{ x: 0.4, y: 0.5 }, { x: 0.6, y: 0.5 }], [{ x: 0.3, y: 0.5 }, { x: 0.7, y: 0.5 }]);
+  const pinch = drag(
+    wide,
+    start,
+    [
+      { x: 0.4, y: 0.5 },
+      { x: 0.6, y: 0.5 },
+    ],
+    [
+      { x: 0.3, y: 0.5 },
+      { x: 0.7, y: 0.5 },
+    ],
+  );
   near(pinch, zoomTo(wide, start, 4));
-  const together = [{ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.5 }];
+  const together = [
+    { x: 0.5, y: 0.5 },
+    { x: 0.5, y: 0.5 },
+  ];
   assert.ok(fits(wide, drag(wide, start, together, together)), 'two fingers on the same point');
 });
 
@@ -42,7 +60,10 @@ test('whatever the gesture, the frame stays in the picture', () => {
   for (const p of [wide, { width: 1, height: 1 }, { width: 5000, height: 2 }, { width: 333, height: 777 }]) {
     let c = centered(p);
     for (let i = 0; i < 200; i++) {
-      c = i % 3 ? move(p, c, Math.sin(i), Math.cos(i * 7)) : zoomTo(p, c, 1 + ((i * 13) % 80) / 10, { x: (i % 5) / 4, y: (i % 7) / 6 });
+      c =
+        i % 3
+          ? move(p, c, Math.sin(i), Math.cos(i * 7))
+          : zoomTo(p, c, 1 + ((i * 13) % 80) / 10, { x: (i % 5) / 4, y: (i % 7) / 6 });
       assert.ok(fits(p, c), JSON.stringify({ p, c }));
     }
   }

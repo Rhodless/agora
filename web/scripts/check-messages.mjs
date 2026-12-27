@@ -5,19 +5,32 @@ import { createRequire } from 'node:module';
 const root = new URL('../', import.meta.url);
 // The parser the app itself uses, through use-intl.
 const chain = ['use-intl', 'intl-messageformat', '@formatjs/icu-messageformat-parser'];
-const require = chain.slice(0, -1).reduce((from, name) => createRequire(from.resolve(name)), createRequire(import.meta.url));
+const require = chain
+  .slice(0, -1)
+  .reduce((from, name) => createRequire(from.resolve(name)), createRequire(import.meta.url));
 const { parse, TYPE } = require(chain.at(-1));
 
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 // `Locale` comes from the Rust contract: a language added there must be translated here.
-const locales = [...read('src/lib/types.gen.ts').match(/export type Locale = ([^;]+);/)[1].matchAll(/"([\w-]+)"/g)].map((m) => m[1]);
-const files = readdirSync(new URL('messages/en/', root)).filter((f) => f.endsWith('.json')).sort();
+const locales = [
+  ...read('src/lib/types.gen.ts')
+    .match(/export type Locale = ([^;]+);/)[1]
+    .matchAll(/"([\w-]+)"/g),
+].map((m) => m[1]);
+const files = readdirSync(new URL('messages/en/', root))
+  .filter((f) => f.endsWith('.json'))
+  .sort();
 
 /** "status.open" → text, for a whole file. */
 const flat = (tree, prefix = '') =>
-  Object.entries(tree).flatMap(([k, v]) => (v && typeof v === 'object' ? flat(v, `${prefix}${k}.`) : [[prefix + k, v]]));
+  Object.entries(tree).flatMap(([k, v]) =>
+    v && typeof v === 'object' ? flat(v, `${prefix}${k}.`) : [[prefix + k, v]],
+  );
 
-/** Arguments of a message: names, kinds, choices of a `select`, tags. Plural forms differ between languages, so they are not compared. */
+/**
+ * Arguments of a message: names, kinds, choices of a `select`, tags. Plural forms differ between languages, so they are
+ * not compared.
+ */
 function args(text) {
   const found = new Set();
   const walk = (nodes) =>
@@ -25,7 +38,10 @@ function args(text) {
       if (n.type === TYPE.literal || n.type === TYPE.pound) return;
       const kind = Object.keys(TYPE).find((k) => TYPE[k] === n.type);
       if (n.type === TYPE.tag) found.add(`<${n.value}>`);
-      else found.add(`{${n.value}${kind === 'argument' ? '' : `, ${kind}`}${n.type === TYPE.select ? `: ${Object.keys(n.options).sort().join('/')}` : ''}}`);
+      else
+        found.add(
+          `{${n.value}${kind === 'argument' ? '' : `, ${kind}`}${n.type === TYPE.select ? `: ${Object.keys(n.options).sort().join('/')}` : ''}}`,
+        );
       if (n.options) Object.values(n.options).forEach((o) => walk(o.value));
       if (n.children) walk(n.children);
     });

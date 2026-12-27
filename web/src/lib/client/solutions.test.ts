@@ -4,7 +4,11 @@ import type { Solution } from '../types.ts';
 import { patchSolution } from './solutions.ts';
 
 const list = ['a', 'b', 'c', 'd'].map((id, position) => ({ id, position, status: 'proposed' }) as Solution);
-const order = (l: Solution[]) => l.toSorted((x, y) => x.position - y.position).map((s) => s.id).join('');
+const order = (l: Solution[]) =>
+  l
+    .toSorted((x, y) => x.position - y.position)
+    .map((s) => s.id)
+    .join('');
 
 test('a solution takes the place of another, both ways, and nobody shares a place', () => {
   assert.equal(order(patchSolution(list, 'a', { position: 2 })), 'bcad');

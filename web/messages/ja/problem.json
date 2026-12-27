@@ -2,10 +2,30 @@
   "problems": "課題",
   "edit": "編集",
   "authorOnly": "作成者のみ",
-  "view": { "label": "レイアウト", "page": "ページ", "split": "ページとチャット", "chat": "チャット", "newMessages": "新着メッセージ", "chatWidth": "チャットの幅" },
-  "save": { "saving": "保存中…", "saved": "保存しました", "failed": "保存できませんでした。再試行", "conflict": "未保存" },
-  "missing": { "title": "この課題は存在しません", "text": "リンクが途中で切れている可能性があります。", "action": "課題を見る" },
-  "archived": { "mine": "この課題はアーカイブされています。変更するには復元してください。", "others": "この課題はアーカイブされています。作成者または管理者が復元できます。", "restore": "復元" },
+  "view": {
+    "label": "レイアウト",
+    "page": "ページ",
+    "split": "ページとチャット",
+    "chat": "チャット",
+    "newMessages": "新着メッセージ",
+    "chatWidth": "チャットの幅"
+  },
+  "save": {
+    "saving": "保存中…",
+    "saved": "保存しました",
+    "failed": "保存できませんでした。再試行",
+    "conflict": "未保存"
+  },
+  "missing": {
+    "title": "この課題は存在しません",
+    "text": "リンクが途中で切れている可能性があります。",
+    "action": "課題を見る"
+  },
+  "archived": {
+    "mine": "この課題はアーカイブされています。変更するには復元してください。",
+    "others": "この課題はアーカイブされています。作成者または管理者が復元できます。",
+    "restore": "復元"
+  },
   "loadFailed": "このページを読み込めませんでした",
   "loading": "課題を読み込み中",
   "menu": {
@@ -18,7 +38,13 @@
   },
   "title": "課題のタイトル",
   "icon": { "add": "アイコンを追加", "change": "アイコンを変更" },
-  "properties": { "status": "ステータス", "priority": "優先度", "owner": "担当者", "tags": "タグ", "createdBy": "作成者" },
+  "properties": {
+    "status": "ステータス",
+    "priority": "優先度",
+    "owner": "担当者",
+    "tags": "タグ",
+    "createdBy": "作成者"
+  },
   "body": {
     "label": "課題の説明",
     "placeholder": "課題の内容、背景、妨げになっていることを書いてください。「/」でブロックを挿入できます。",
@@ -97,7 +123,13 @@
     "deleteText": "「{title}」とその投票が、全員の画面から削除されます。",
     "deleted": "解決策を削除しました"
   },
-  "fields": { "title": "タイトル", "summary": "概要", "pros": "メリット", "cons": "デメリット", "compromise": "妥協点" },
+  "fields": {
+    "title": "タイトル",
+    "summary": "概要",
+    "pros": "メリット",
+    "cons": "デメリット",
+    "compromise": "妥協点"
+  },
   "form": {
     "title": "提案する内容",
     "summary": "仕組み、費用、かかる期間。Markdownを使えます。",

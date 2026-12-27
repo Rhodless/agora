@@ -9,6 +9,22 @@ export interface Range {
   from: number;
   to: number;
 }
+/** The nodes a page is made of, as the editor of body.tsx declares them. */
+export type PageSchema = Schema<
+  | 'doc'
+  | 'paragraph'
+  | 'heading'
+  | 'bulletList'
+  | 'orderedList'
+  | 'listItem'
+  | 'taskList'
+  | 'taskItem'
+  | 'blockquote'
+  | 'codeBlock'
+  | 'hardBreak'
+>;
+const schemaOf = (doc: Node) => doc.type.schema as PageSchema;
+
 export type Kind = 'text' | 'heading1' | 'heading2' | 'heading3' | 'bullets' | 'numbers' | 'tasks' | 'quote' | 'code';
 
 export const isList = (n: Node) => ['bulletList', 'orderedList', 'taskList'].includes(n.type.name);
@@ -16,7 +32,8 @@ export const isItem = (n: Node) => ['listItem', 'taskItem'].includes(n.type.name
 const isEmptyLine = (n?: Node | null) => n?.type.name === 'paragraph' && !n.content.size;
 
 /** Start of the first line of text of a block. */
-export const textStart = (node: Node, pos: number): number => (node.isTextblock || !node.firstChild ? pos + 1 : textStart(node.firstChild, pos + 1));
+const textStart = (node: Node, pos: number): number =>
+  node.isTextblock || !node.firstChild ? pos + 1 : textStart(node.firstChild, pos + 1);
 
 /** The blocks around a position, from the outside in, and where their parent starts. */
 function around($p: ResolvedPos, side: 1 | -1) {
@@ -26,7 +43,12 @@ function around($p: ResolvedPos, side: 1 | -1) {
     if (d && !isList($p.node(d))) break;
     const parent = $p.start(d);
     if (d < $p.depth) out.push({ parent, from: $p.before(d + 1), to: $p.after(d + 1) });
-    else out.push({ parent, from: side > 0 ? $p.pos : $p.pos - ($p.nodeBefore?.nodeSize ?? 0), to: side > 0 ? $p.pos + ($p.nodeAfter?.nodeSize ?? 0) : $p.pos });
+    else
+      out.push({
+        parent,
+        from: side > 0 ? $p.pos : $p.pos - ($p.nodeBefore?.nodeSize ?? 0),
+        to: side > 0 ? $p.pos + ($p.nodeAfter?.nodeSize ?? 0) : $p.pos,
+      });
   }
   return out;
 }
@@ -35,9 +57,11 @@ function around($p: ResolvedPos, side: 1 | -1) {
 export function blocksAt({ $from, $to }: Pick<Selection, '$from' | '$to'>): Range | null {
   const [a, b] = [around($from, 1), around($to, -1)];
   let found: Range | null = null;
-  for (let i = 0; a[i] && b[i] && a[i].parent === b[i].parent; i++) {
-    found = { from: a[i].from, to: b[i].to };
-    if (a[i].from !== b[i].from) break;
+  for (const [i, first] of a.entries()) {
+    const last = b[i];
+    if (first.parent !== last?.parent) break;
+    found = { from: first.from, to: last.to };
+    if (first.from !== last.from) break;
   }
   return found && found.from < found.to ? found : null;
 }
@@ -64,12 +88,18 @@ function joinLists(tr: Transaction, pos: number) {
   return true;
 }
 
-/** Inserts blocks and returns where the first one is, inside its list if it has one. A list of another kind opens to let them in. */
+/**
+ * Inserts blocks and returns where the first one is, inside its list if it has one. A list of another kind opens to let
+ * them in.
+ */
 function put(tr: Transaction, pos: number, blocks: Node[]): number {
   const $pos = tr.doc.resolve(pos);
   if (isList($pos.parent)) {
     if (blocks.every((b) => b.type === $pos.parent.type)) {
-      tr.insert(pos, blocks.flatMap((b) => [...b.content.content]));
+      tr.insert(
+        pos,
+        blocks.flatMap((b) => [...b.content.content]),
+      );
       return pos;
     }
     if (!$pos.nodeBefore) pos--;
@@ -79,8 +109,11 @@ function put(tr: Transaction, pos: number, blocks: Node[]): number {
     }
   }
   tr.insert(pos, blocks);
-  joinLists(tr, blocks.reduce((end, b) => end + b.nodeSize, pos));
-  const first = isList(blocks[0]) ? pos + 1 : pos;
+  joinLists(
+    tr,
+    blocks.reduce((end, b) => end + b.nodeSize, pos),
+  );
+  const first = blocks[0] && isList(blocks[0]) ? pos + 1 : pos;
   return joinLists(tr, pos) ? first - 2 : first;
 }
 
@@ -88,7 +121,7 @@ function put(tr: Transaction, pos: number, blocks: Node[]): number {
 function cut(tr: Transaction, { from, to }: Range) {
   const $from = tr.doc.resolve(from);
   if (isList($from.parent) && from === $from.start() && to === $from.end()) [from, to] = [from - 1, to + 1];
-  if (from === 0 && to === tr.doc.content.size) tr.replaceWith(0, to, tr.doc.type.schema.nodes.paragraph.create());
+  if (from === 0 && to === tr.doc.content.size) tr.replaceWith(0, to, schemaOf(tr.doc).nodes.paragraph.create());
   else tr.delete(from, to);
   joinLists(tr, from);
 }
@@ -111,7 +144,9 @@ function follow(tr: Transaction, old: Selection, { from, to }: Range, start: num
   if (old.from < from || old.to > to) return;
   const place = (pos: number) => Math.min(tr.doc.content.size, Math.max(0, pos - start + at));
   tr.setSelection(
-    old instanceof NodeSelection ? NodeSelection.create(tr.doc, place(old.from)) : TextSelection.between(tr.doc.resolve(place(old.anchor)), tr.doc.resolve(place(old.head))),
+    old instanceof NodeSelection
+      ? NodeSelection.create(tr.doc, place(old.from))
+      : TextSelection.between(tr.doc.resolve(place(old.anchor)), tr.doc.resolve(place(old.head))),
   );
 }
 
@@ -125,7 +160,8 @@ export function move(tr: Transaction, range: Range, pos: number): Transaction {
 }
 
 /** The empty line that always ends the page is not a block to step over. */
-export const lastPlace = ({ content, lastChild }: Node) => content.size - (content.childCount > 1 && isEmptyLine(lastChild) ? lastChild!.nodeSize : 0);
+export const lastPlace = ({ content, lastChild }: Node) =>
+  content.size - (content.childCount > 1 && isEmptyLine(lastChild) ? lastChild!.nodeSize : 0);
 
 /** The place one step up or down: over the neighbour, or out of the list. */
 function next(doc: Node, { from, to }: Range, dir: 1 | -1): number | null {
@@ -159,24 +195,37 @@ export function remove(tr: Transaction, range: Range): boolean {
   return true;
 }
 
-/** Puts the cursor on an empty line under the blocks: a new item in a list. A block that is already empty is the one. */
+/**
+ * Puts the cursor on an empty line under the blocks: a new item in a list. A block that is already empty is the one.
+ */
 export function addBelow(tr: Transaction, range: Range) {
   const node = tr.doc.nodeAt(range.from)!;
   let at = range.from;
   if (!isEmptyLine(node) && !(isItem(node) && node.childCount === 1 && !node.textContent)) {
-    const { paragraph } = tr.doc.type.schema.nodes;
+    const { paragraph } = schemaOf(tr.doc).nodes;
     const { parent } = tr.doc.resolve(range.from);
-    at = put(tr, range.to, [isItem(node) ? parent.copy(Fragment.from(node.type.create(null, paragraph.create()))) : paragraph.create()]);
+    at = put(tr, range.to, [
+      isItem(node) ? parent.copy(Fragment.from(node.type.create(null, paragraph.create()))) : paragraph.create(),
+    ]);
   }
   tr.setSelection(TextSelection.create(tr.doc, textStart(tr.doc.nodeAt(at)!, at)));
 }
 
-const KINDS: Record<string, Kind> = { paragraph: 'text', bulletList: 'bullets', orderedList: 'numbers', taskList: 'tasks', blockquote: 'quote', codeBlock: 'code' };
+const KINDS: Record<string, Kind> = {
+  paragraph: 'text',
+  bulletList: 'bullets',
+  orderedList: 'numbers',
+  taskList: 'tasks',
+  blockquote: 'quote',
+  codeBlock: 'code',
+};
 
 /** What the blocks are, when they are all the same and can become something else. */
 export function kindOf(doc: Node, range: Range): Kind | null {
   const { parent } = doc.resolve(range.from);
-  const kinds = nodesIn(doc, range).map((n) => (n.type.name === 'heading' ? (`heading${n.attrs.level}` as Kind) : KINDS[(isItem(n) ? parent : n).type.name]));
+  const kinds = nodesIn(doc, range).map((n) =>
+    n.type.name === 'heading' ? (`heading${n.attrs.level}` as Kind) : KINDS[(isItem(n) ? parent : n).type.name],
+  );
   return new Set(kinds).size === 1 ? (kinds[0] ?? null) : null;
 }
 
@@ -194,18 +243,22 @@ const piecesOf = (n: Node): Piece[] => {
 };
 
 /** Lines of a code block are separated by "\n", those of other blocks by a line break. */
-function lineIn(schema: Schema, line: Node, code: boolean): Fragment {
+function lineIn(schema: PageSchema, line: Node, code: boolean): Fragment {
   if (code) {
     const text = line.textBetween(0, line.content.size, '\n', '\n');
     return text ? Fragment.from(schema.text(text)) : Fragment.empty;
   }
   if (!line.type.spec.code) return line.content;
-  return Fragment.from(line.textContent.split('\n').flatMap((text, i) => [...(i ? [schema.nodes.hardBreak.create()] : []), ...(text ? [schema.text(text)] : [])]));
+  return Fragment.from(
+    line.textContent
+      .split('\n')
+      .flatMap((text, i) => [...(i ? [schema.nodes.hardBreak.create()] : []), ...(text ? [schema.text(text)] : [])]),
+  );
 }
 
 /** Turns blocks into another kind. Only them: the rest of their list stays a list. */
 export function turnInto(tr: Transaction, range: Range, kind: Kind): boolean {
-  const { schema } = tr.doc.type;
+  const schema = schemaOf(tr.doc);
   const { nodes } = schema;
   if (kindOf(tr.doc, range) === kind) return true;
   const build = (line: Node, under: Node[]): Node[] => {
@@ -224,8 +277,15 @@ export function turnInto(tr: Transaction, range: Range, kind: Kind): boolean {
     for (const node of 'line' in piece ? build(piece.line, piece.under) : [piece]) {
       const last = out.at(-1);
       const same = last?.type === node.type;
-      if (same && (isList(node) || node.type.name === 'blockquote')) out.push(out.pop()!.copy(last!.content.append(node.content)));
-      else if (same && kind === 'code') out.push(node.type.create(last!.attrs, schema.text([...out.splice(-1), node].map((c) => c.textContent).join('\n') || ' ')));
+      if (same && (isList(node) || node.type.name === 'blockquote'))
+        out.push(out.pop()!.copy(last!.content.append(node.content)));
+      else if (same && kind === 'code')
+        out.push(
+          node.type.create(
+            last!.attrs,
+            schema.text([...out.splice(-1), node].map((c) => c.textContent).join('\n') || ' '),
+          ),
+        );
       else out.push(node);
     }
   }
@@ -235,6 +295,8 @@ export function turnInto(tr: Transaction, range: Range, kind: Kind): boolean {
   const at = replace(tr, range, range.to, out);
   const node = tr.doc.nodeAt(at)!;
   const start = textStart(node, at);
-  tr.setSelection(Selection.near(tr.doc.resolve(start + Math.min(offset, tr.doc.resolve(start).parent.content.size)), -1));
+  tr.setSelection(
+    Selection.near(tr.doc.resolve(start + Math.min(offset, tr.doc.resolve(start).parent.content.size)), -1),
+  );
   return true;
 }

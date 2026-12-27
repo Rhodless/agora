@@ -2,10 +2,25 @@
   "problems": "Problemi",
   "edit": "Modifica",
   "authorOnly": "Solo l’autore",
-  "view": { "label": "Layout", "page": "Pagina", "split": "Pagina e chat", "chat": "Chat", "newMessages": "Nuovi messaggi", "chatWidth": "Larghezza della chat" },
+  "view": {
+    "label": "Layout",
+    "page": "Pagina",
+    "split": "Pagina e chat",
+    "chat": "Chat",
+    "newMessages": "Nuovi messaggi",
+    "chatWidth": "Larghezza della chat"
+  },
   "save": { "saving": "Salvataggio…", "saved": "Salvato", "failed": "Non salvato. Riprova", "conflict": "Non salvato" },
-  "missing": { "title": "Questo problema non esiste", "text": "Il link potrebbe essere incompleto.", "action": "Vedi i problemi" },
-  "archived": { "mine": "Questo problema è archiviato. Ripristinalo per modificarlo.", "others": "Questo problema è archiviato. Può ripristinarlo l’autore o un admin.", "restore": "Ripristina" },
+  "missing": {
+    "title": "Questo problema non esiste",
+    "text": "Il link potrebbe essere incompleto.",
+    "action": "Vedi i problemi"
+  },
+  "archived": {
+    "mine": "Questo problema è archiviato. Ripristinalo per modificarlo.",
+    "others": "Questo problema è archiviato. Può ripristinarlo l’autore o un admin.",
+    "restore": "Ripristina"
+  },
   "loadFailed": "Impossibile caricare questa pagina",
   "loading": "Caricamento del problema",
   "menu": {
@@ -18,7 +33,13 @@
   },
   "title": "Titolo del problema",
   "icon": { "add": "Aggiungi icona", "change": "Cambia icona" },
-  "properties": { "status": "Stato", "priority": "Priorità", "owner": "Responsabile", "tags": "Tag", "createdBy": "Creato da" },
+  "properties": {
+    "status": "Stato",
+    "priority": "Priorità",
+    "owner": "Responsabile",
+    "tags": "Tag",
+    "createdBy": "Creato da"
+  },
   "body": {
     "label": "Descrizione del problema",
     "placeholder": "Descrivi il problema, il contesto e gli ostacoli. Digita / per i blocchi.",

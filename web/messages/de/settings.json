@@ -42,7 +42,17 @@
     "avatarZoom": "Zoom",
     "avatarSave": "Bild speichern",
     "avatarSaved": "Bild gespeichert",
-    "colors": { "gray": "Grau", "brown": "Braun", "orange": "Orange", "yellow": "Gelb", "green": "Grün", "blue": "Blau", "purple": "Lila", "pink": "Rosa", "red": "Rot" },
+    "colors": {
+      "gray": "Grau",
+      "brown": "Braun",
+      "orange": "Orange",
+      "yellow": "Gelb",
+      "green": "Grün",
+      "blue": "Blau",
+      "purple": "Lila",
+      "pink": "Rosa",
+      "red": "Rot"
+    },
     "language": "Sprache",
     "languageHint": "Nur für Sie. Agenten antworten in der Sprache der jeweiligen Anfrage.",
     "languageInherit": "Wie der Workspace ({language})",
@@ -97,7 +107,11 @@
       "consensus": "„Gib mir den Konsens der letzten Debatte über die Suche.“"
     },
     "cannot": "Es kann keine Mitglieder verwalten und keine Einstellungen ändern.",
-    "suggest": { "mac": "Claude Code auf meinem Mac", "pc": "Claude Code auf meinem PC", "computer": "Claude Code auf meinem Computer" },
+    "suggest": {
+      "mac": "Claude Code auf meinem Mac",
+      "pc": "Claude Code auf meinem PC",
+      "computer": "Claude Code auf meinem Computer"
+    },
     "toolToConnect": "Zu verbindendes Tool",
     "otherTool": "Anderes Tool",
     "codexConfigHint": "Fügen Sie dies am Ende von <code>~/.codex/config.toml</code> hinzu.",
@@ -108,7 +122,11 @@
       "codexKey": { "label": "Schlüssel", "action": "Schlüssel kopieren", "done": "Schlüssel kopiert" },
       "address": { "label": "Adresse", "action": "Adresse kopieren", "done": "Adresse kopiert" },
       "header": { "label": "Header", "action": "Header kopieren", "done": "Header kopiert" },
-      "json": { "label": "JSON-Konfiguration", "action": "JSON-Konfiguration kopieren", "done": "JSON-Konfiguration kopiert" }
+      "json": {
+        "label": "JSON-Konfiguration",
+        "action": "JSON-Konfiguration kopieren",
+        "done": "JSON-Konfiguration kopiert"
+      }
     },
     "keepSecret": "Der Schlüssel handelt in Ihrem Namen: Geben Sie ihn niemandem weiter.",
     "ifLost": "Wenn Sie ihn verlieren, löschen Sie dieses Tool und verbinden es neu."

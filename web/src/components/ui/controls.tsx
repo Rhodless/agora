@@ -20,10 +20,27 @@ const VARIANTS = {
   danger: 'bg-red text-white hover:bg-red-hover active:bg-red-hover',
 };
 
-export type ButtonProps = ComponentProps<'button'> & { variant?: keyof typeof VARIANTS; size?: 'sm' | 'md' | 'lg'; loading?: boolean };
+type ButtonProps = ComponentProps<'button'> & {
+  variant?: keyof typeof VARIANTS;
+  size?: 'sm' | 'md' | 'lg';
+  loading?: boolean;
+};
 
-/** One shape of button: radius 6, height 28 / 32 / 40. `loading` keeps the width and blocks a double submit. Not `disabled` then: the browser would drop the focus. */
-export function Button({ variant = 'secondary', size = 'md', loading, disabled, className, children, type = 'button', onClick, ...p }: ButtonProps) {
+/**
+ * One shape of button: radius 6, height 28 / 32 / 40. `loading` keeps the width and blocks a double submit. Not
+ * `disabled` then: the browser would drop the focus.
+ */
+export function Button({
+  variant = 'secondary',
+  size = 'md',
+  loading,
+  disabled,
+  className,
+  children,
+  type = 'button',
+  onClick,
+  ...p
+}: ButtonProps) {
   return (
     <button
       type={type}
@@ -49,8 +66,21 @@ export function Button({ variant = 'secondary', size = 'md', loading, disabled, 
 
 /** Square icon button, always named: `label` is both the tooltip and the accessible name. */
 export function IconButton({
-  label, size = 28, active, keys, side, className, children, ...p
-}: ComponentProps<'button'> & { label: string; size?: number; active?: boolean; keys?: string; side?: 'top' | 'bottom' | 'left' | 'right' }) {
+  label,
+  size = 28,
+  active,
+  keys,
+  side,
+  className,
+  children,
+  ...p
+}: ComponentProps<'button'> & {
+  label: string;
+  size?: number;
+  active?: boolean;
+  keys?: string;
+  side?: 'top' | 'bottom' | 'left' | 'right';
+}) {
   return (
     <Tip label={label} keys={keys} side={side}>
       <button
@@ -84,35 +114,66 @@ function useNamed(own?: string) {
 }
 
 export const Input = ({ className, big, ...p }: ComponentProps<'input'> & { big?: boolean }) => (
-  <input className={cn(FIELD, big ? 'h-10 px-3 text-[15px]' : 'h-8 px-2.5 text-sm pointer-coarse:h-10', className)} {...useNamed(p['aria-label'])} {...p} />
+  <input
+    className={cn(FIELD, big ? 'h-10 px-3 text-[15px]' : 'h-8 px-2.5 text-sm pointer-coarse:h-10', className)}
+    {...useNamed(p['aria-label'])}
+    {...p}
+  />
 );
 
 /** Text area that grows with its content. */
 export function Textarea({ className, value, ...p }: ComponentProps<'textarea'>) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const named = useNamed(p['aria-label']);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the text is what changes the height.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
   }, [value]);
-  return <textarea ref={ref} rows={2} value={value} className={cn(FIELD, 'resize-none px-2.5 py-1.5 text-sm leading-normal', className)} {...named} {...p} />;
+  return (
+    <textarea
+      ref={ref}
+      rows={2}
+      value={value}
+      className={cn(FIELD, 'resize-none px-2.5 py-1.5 text-sm leading-normal', className)}
+      {...named}
+      {...p}
+    />
+  );
 }
 
-export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: string | null; children: ReactNode }) {
+export function Field({
+  label,
+  hint,
+  error,
+  children,
+}: {
+  label: string;
+  hint?: ReactNode;
+  error?: string | null;
+  children: ReactNode;
+}) {
   const id = useId();
   // The hint stays under the error: it often says how to correct it.
   const note = error || hint ? `${id}-note` : undefined;
   return (
     <div>
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is in `children`. */}
       <label className="block">
-        <span id={id} className="mb-1 block text-[13px] font-[550] text-ink">{label}</span>
+        <span id={id} className="mb-1 block text-[13px] font-[550] text-ink">
+          {label}
+        </span>
         <Named value={{ label: id, note }}>{children}</Named>
       </label>
       {note && (
         <div id={note} className="mt-1 text-[13px] text-soft">
-          {error && <p role="alert" className="text-red">{error}</p>}
+          {error && (
+            <p role="alert" className="text-red">
+              {error}
+            </p>
+          )}
           {hint && <p>{hint}</p>}
         </div>
       )}
@@ -123,7 +184,10 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 export const Switch = ({ label, ...p }: ComponentProps<typeof RSwitch.Root> & { label: string }) => (
   <RSwitch.Root
     aria-label={label}
-    className={cn(HIT, 'h-[18px] w-[30px] shrink-0 rounded-full bg-line-strong transition-colors duration-150 disabled:bg-hover data-[state=checked]:bg-blue')}
+    className={cn(
+      HIT,
+      'h-[18px] w-[30px] shrink-0 rounded-full bg-line-strong transition-colors duration-150 disabled:bg-hover data-[state=checked]:bg-blue',
+    )}
     {...p}
   >
     <RSwitch.Thumb className="block size-[14px] translate-x-[2px] rounded-full bg-white shadow-sm transition-transform duration-150 ease-out data-[state=checked]:translate-x-[14px]" />

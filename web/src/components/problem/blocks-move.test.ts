@@ -1,14 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Node } from '@tiptap/pm/model';
-import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { TaskItem } from '@tiptap/extension-task-item';
 import { TaskList } from '@tiptap/extension-task-list';
+import type { Node } from '@tiptap/pm/model';
+import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { getSchema } from '@tiptap/react';
 import { StarterKit } from '@tiptap/starter-kit';
-import { addBelow, blocksAt, duplicate, type Kind, move, type Range, remove, step, turnInto } from './blocks-move.ts';
+import {
+  addBelow,
+  blocksAt,
+  duplicate,
+  type Kind,
+  move,
+  type PageSchema,
+  type Range,
+  remove,
+  step,
+  turnInto,
+} from './blocks-move.ts';
 
-const schema = getSchema([StarterKit, TaskList, TaskItem.configure({ nested: true })]);
+const schema = getSchema([StarterKit, TaskList, TaskItem.configure({ nested: true })]) as PageSchema;
 const { nodes } = schema;
 type Block = Node | string;
 const line = (b: Block) => (typeof b === 'string' ? nodes.paragraph.create(null, b ? schema.text(b) : null) : b);
@@ -16,14 +27,32 @@ const doc = (...blocks: Block[]) => nodes.doc.create(null, blocks.map(line));
 const h = (text: string) => nodes.heading.create({ level: 1 }, schema.text(text));
 const quote = (...blocks: Block[]) => nodes.blockquote.create(null, blocks.map(line));
 const code = (text: string) => nodes.codeBlock.create(null, schema.text(text));
-const list = (type: 'bulletList' | 'orderedList' | 'taskList') => (...items: (Block | Block[])[]) =>
-  nodes[type].create(null, items.map((i) => nodes[type === 'taskList' ? 'taskItem' : 'listItem'].create(null, [i].flat().map((b) => line(b as Block)))));
+const list =
+  (type: 'bulletList' | 'orderedList' | 'taskList') =>
+  (...items: (Block | Block[])[]) =>
+    nodes[type].create(
+      null,
+      items.map((i) =>
+        nodes[type === 'taskList' ? 'taskItem' : 'listItem'].create(
+          null,
+          [i].flat().map((b) => line(b as Block)),
+        ),
+      ),
+    );
 const [ul, ol, todo] = [list('bulletList'), list('orderedList'), list('taskList')];
 
 /** "- a", "# a"… : a page in one string, nested blocks between brackets. */
 const show = (n: Node): string => {
   const inside = n.children.map(show).join(' ');
-  const sign = { heading: '#', bulletList: 'ul', orderedList: 'ol', taskList: 'todo', blockquote: '>', codeBlock: 'code', horizontalRule: '--' }[n.type.name];
+  const sign = {
+    heading: '#',
+    bulletList: 'ul',
+    orderedList: 'ol',
+    taskList: 'todo',
+    blockquote: '>',
+    codeBlock: 'code',
+    horizontalRule: '--',
+  }[n.type.name];
   if (n.isText) return n.text!;
   if (n.type.name === 'doc') return inside;
   if (n.type.name === 'hardBreak') return '/';
@@ -31,7 +60,9 @@ const show = (n: Node): string => {
 };
 const at = (d: Node, text: string) => {
   let found = -1;
-  d.descendants((n, pos) => void (found < 0 && n.isText && n.text!.includes(text) && (found = pos + n.text!.indexOf(text))));
+  d.descendants(
+    (n, pos) => void (found < 0 && n.isText && n.text!.includes(text) && (found = pos + n.text!.indexOf(text))),
+  );
   return found;
 };
 /** Runs a change on the block that holds `text`, the cursor one letter inside. */
@@ -59,7 +90,8 @@ test('a block is moved up and down, in and out of its list', () => {
 });
 
 test('blocks are dropped anywhere', () => {
-  const drop = (d: Node, text: string, on: string, side: 'from' | 'to') => show(run(d, text, (tr, r) => move(tr, r, placeOf(d, on, side))).doc);
+  const drop = (d: Node, text: string, on: string, side: 'from' | 'to') =>
+    show(run(d, text, (tr, r) => move(tr, r, placeOf(d, on, side))).doc);
   assert.equal(drop(doc(h('hh'), ul('aa', 'bb')), 'hh', 'aa', 'to'), 'ul[(aa)] #[hh] ul[(bb)]');
   assert.equal(drop(doc(h('hh'), ul('aa', 'bb')), 'hh', 'aa', 'from'), '#[hh] ul[(aa) (bb)]');
   assert.equal(drop(doc(ul('aa', 'bb'), todo('cc')), 'bb', 'cc', 'to'), 'ul[(aa)] todo[(cc)] ul[(bb)]');
@@ -70,7 +102,11 @@ test('blocks are dropped anywhere', () => {
 
 test('the cursor stays in the block that moves', () => {
   const d = doc('zz', ul('aa', 'bbbb'), 'yy');
-  for (const change of [(tr: Transaction, r: Range) => step(tr, r, -1), (tr: Transaction, r: Range) => step(tr, r, 1), duplicate]) {
+  for (const change of [
+    (tr: Transaction, r: Range) => step(tr, r, -1),
+    (tr: Transaction, r: Range) => step(tr, r, 1),
+    duplicate,
+  ]) {
     const { selection } = run(d, 'bbbb', change);
     assert.equal(selection.$from.parent.textContent, 'bbbb');
     assert.equal(selection.$from.parentOffset, 1);

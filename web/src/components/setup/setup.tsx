@@ -8,16 +8,16 @@ import { AuthColumn, AuthField, describe, FIELD_TEXT } from '@/components/auth/p
 import { Down } from '@/components/shell/states';
 import { Button, Input } from '@/components/ui/controls';
 import { Flag } from '@/components/ui/display';
-import { api, ApiError, keys, useAgents, useInstance, useMail, useMe } from '@/lib/client/api';
+import { ApiError, api, keys, useAgents, useInstance, useMail, useMe } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { setLocale, useT } from '@/lib/i18n';
 import { navigate, useSearchParams } from '@/lib/router';
-import { type Instance, type Locale, LOCALES, type Provider, type SignInMode } from '@/lib/types';
-import { First, Mail, Models } from './configure';
-import { How } from './how';
-import { Nav, Page, useKept } from './page';
+import { type Instance, LOCALES, type Locale, type Provider, type SignInMode } from '@/lib/types';
+import { FirstStep, MailStep, ModelsStep } from './configure';
+import { HowStep } from './how';
+import { Nav, StepPage, useAnswer } from './page';
 import { around, readSetupToken, resumeAt, stepAt } from './steps';
-import { Who } from './who';
+import { WhoStep } from './who';
 
 /** The step lives in the address: reloading keeps it, and so do the browser's own back and forward. */
 function goTo(step: string, token?: string | null, replace = false) {
@@ -27,7 +27,13 @@ function goTo(step: string, token?: string | null, replace = false) {
 
 /** Whether the server accepts this setup code. Asked once for each code. */
 const checkToken = (token: string) =>
-  queryOptions({ queryKey: ['setup', 'token', token], queryFn: () => api('/setup/token', { body: { token } }).then(() => true), retry: false, staleTime: Infinity, gcTime: Infinity });
+  queryOptions({
+    queryKey: ['setup', 'token', token],
+    queryFn: () => api('/setup/token', { body: { token } }).then(() => true),
+    retry: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
 const isRefused = (e: unknown) => e instanceof ApiError && e.note.code === 'setup_token_refused';
 
 /** First run of an instance: its owner, its models, its agents, a first problem. */
@@ -43,7 +49,8 @@ export function Setup() {
   const check = useQuery({ ...checkToken(token ?? ''), enabled: locked && !!token });
 
   if (!instance || instance.setup === 'done') return null;
-  if (locked && (!token || isRefused(check.error))) return <MissingToken refused={!!token || search.has('refused')} step={wanted ?? 'language'} />;
+  if (locked && (!token || isRefused(check.error)))
+    return <MissingToken refused={!!token || search.has('refused')} step={wanted ?? 'language'} />;
   if (locked && check.isPending) return null;
   if (!owned) return <Flow instance={instance} wanted={wanted} token={token} />;
   if (me.data) return me.data.role === 'admin' ? <Flow instance={instance} wanted={wanted} token={null} /> : null;
@@ -51,7 +58,14 @@ export function Setup() {
 }
 
 /** Someone else on the network must not claim the instance first. */
-function MissingToken({ refused, step }: { refused: boolean; /** Where the person was going: the answers are still there. */ step: string }) {
+function MissingToken({
+  refused,
+  step,
+}: {
+  refused: boolean;
+  /** Where the person was going: the answers are still there. */
+  step: string;
+}) {
   const t = useT('setup.token');
   const qc = useQueryClient();
   const [checking, setChecking] = useState(false);
@@ -82,13 +96,22 @@ function MissingToken({ refused, step }: { refused: boolean; /** Where the perso
       >
         <AuthField id="setup-token" label={t('label')} error={error}>
           <Input
-            big autoFocus id="setup-token" autoComplete="off" autoCapitalize="none" spellCheck={false}
-            value={value} aria-invalid={!!error || undefined} aria-describedby={describe(error && 'setup-token-error')}
+            big
+            autoFocus
+            id="setup-token"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={value}
+            aria-invalid={!!error || undefined}
+            aria-describedby={describe(error && 'setup-token-error')}
             onChange={(e) => (setValue(e.target.value), setError(null))}
             className={cn(FIELD_TEXT, 'font-mono')}
           />
         </AuthField>
-        <Button type="submit" variant="primary" size="lg" loading={checking} className="w-full">{t('open')}</Button>
+        <Button type="submit" variant="primary" size="lg" loading={checking} className="w-full">
+          {t('open')}
+        </Button>
       </form>
     </AuthColumn>
   );
@@ -97,7 +120,7 @@ function MissingToken({ refused, step }: { refused: boolean; /** Where the perso
 function Flow({ instance, wanted, token }: { instance: Instance; wanted: string | null; token: string | null }) {
   const t = useT('setup');
   const stage = instance.setup;
-  const [chosen, setMode] = useKept<SignInMode>('mode', instance.needsSetupToken ? 'email' : 'none');
+  const [chosen, setMode] = useAnswer<SignInMode>('mode', instance.needsSetupToken ? 'email' : 'none');
   const mode = instance.openAllowed ? chosen : 'email';
   const team = (stage === 'owner' ? mode : instance.signIn.mode) === 'email';
   const step = stepAt(wanted, stage, team);
@@ -124,15 +147,26 @@ function Flow({ instance, wanted, token }: { instance: Instance; wanted: string 
 
   return (
     <main className="flex h-dvh flex-col overflow-hidden">
-      <div role="progressbar" aria-valuemin={1} aria-valuemax={at.total} aria-valuenow={index + 1} aria-label={t('progress', { step: index + 1, total: at.total })} className="h-0.5 shrink-0 bg-hover">
-        <motion.div initial={false} animate={{ scaleX: (index + 1) / at.total }} className="h-full origin-left bg-blue" />
+      <div
+        role="progressbar"
+        aria-valuemin={1}
+        aria-valuemax={at.total}
+        aria-valuenow={index + 1}
+        aria-label={t('progress', { step: index + 1, total: at.total })}
+        className="h-0.5 shrink-0 bg-hover"
+      >
+        <motion.div
+          initial={false}
+          animate={{ scaleX: (index + 1) / at.total }}
+          className="h-full origin-left bg-blue"
+        />
       </div>
       <Nav value={nav}>
         <AnimatePresence mode="wait" custom={dir}>
-          {step === 'language' && <Language key="language" next={next} />}
-          {step === 'how' && <How key="how" next={next} />}
+          {step === 'language' && <LanguageStep key="language" next={next} />}
+          {step === 'how' && <HowStep key="how" next={next} />}
           {step === 'who' && (
-            <Who
+            <WhoStep
               key="who"
               mode={mode}
               onMode={setMode}
@@ -144,9 +178,9 @@ function Flow({ instance, wanted, token }: { instance: Instance; wanted: string 
               refused={() => navigate('/setup?step=who&refused=1', { replace: true })}
             />
           )}
-          {step === 'mail' && <Mail key="mail" next={next} join={instance.signIn.join} />}
-          {step === 'models' && <Models key="models" next={next} {...detection} />}
-          {step === 'first' && <First key="first" />}
+          {step === 'mail' && <MailStep key="mail" next={next} join={instance.signIn.join} />}
+          {step === 'models' && <ModelsStep key="models" next={next} {...detection} />}
+          {step === 'first' && <FirstStep key="first" />}
         </AnimatePresence>
       </Nav>
     </main>
@@ -175,7 +209,10 @@ export interface Detection {
   checking: boolean;
 }
 
-/** Asks every provider for its state once, as soon as there is an owner, and follows the answers: most have come in when their step opens. */
+/**
+ * Asks every provider for its state once, as soon as there is an owner, and follows the answers: most have come in when
+ * their step opens.
+ */
 function useDetection(enabled: boolean): Detection {
   const qc = useQueryClient();
   const sweep = useQuery({
@@ -185,7 +222,11 @@ function useDetection(enabled: boolean): Detection {
       await qc.invalidateQueries({ queryKey: keys.providers });
       return true;
     },
-    enabled, retry: false, staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false,
+    enabled,
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const unchecked = (l: Provider[] | undefined) => !!l?.some((p) => p.state === 'unchecked');
   const list = useQuery({
@@ -197,7 +238,7 @@ function useDetection(enabled: boolean): Detection {
   return { providers: list.data ?? [], checking: list.isPending || sweep.isFetching || unchecked(list.data) };
 }
 
-function Language({ next }: { next: () => void }) {
+function LanguageStep({ next }: { next: () => void }) {
   const t = useT('setup.language');
   const qc = useQueryClient();
   const locale = useLocale();
@@ -213,7 +254,7 @@ function Language({ next }: { next: () => void }) {
   useEffect(() => void qc.setQueryData<Instance>(keys.instance, (i) => i && { ...i, locale }), [qc, locale]);
 
   return (
-    <Page mark form title={t('title')} lead={t('lead')} next={{ run: next }}>
+    <StepPage mark form title={t('title')} lead={t('lead')} next={{ run: next }}>
       <fieldset className="grid grid-cols-2 gap-2">
         <legend className="mb-2 text-[13px] font-[550]">{t('legend')}</legend>
         {(Object.keys(LOCALES) as Locale[]).map((l) => (
@@ -222,12 +263,19 @@ function Language({ next }: { next: () => void }) {
             lang={l}
             className="flex h-12 items-center gap-3 rounded-md px-3.5 text-[15px] shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-colors duration-100 hover:bg-hover has-checked:bg-blue-wash has-checked:shadow-[inset_0_0_0_1px_var(--color-blue)] has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-blue"
           >
-            <input type="radio" name="locale" checked={picked === l} autoFocus={l === locale} onChange={() => pick(l)} className="size-4 shrink-0 accent-blue outline-none" />
+            <input
+              type="radio"
+              name="locale"
+              checked={picked === l}
+              autoFocus={l === locale}
+              onChange={() => pick(l)}
+              className="size-4 shrink-0 accent-blue outline-none"
+            />
             <Flag locale={l} size={22} />
             {LOCALES[l]}
           </label>
         ))}
       </fieldset>
-    </Page>
+    </StepPage>
   );
 }

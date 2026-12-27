@@ -28,6 +28,24 @@
   "solution": { "proposed": "提议中", "compromise": "折中", "chosen": "已采纳", "rejected": "未采纳" },
   "vote": { "approve": "赞成", "reserve": "有条件赞成", "reject": "反对" },
   "role": { "admin": "管理员", "member": "成员" },
-  "effort": { "none": "无", "minimal": "极低", "low": "低", "medium": "中", "high": "高", "xhigh": "很高", "max": "最高", "ultra": "极限" },
-  "vendor": { "anthropic": "Anthropic", "openai": "OpenAI", "google": "Google", "meta": "Meta", "xai": "xAI", "mistral": "Mistral", "openrouter": "OpenRouter", "custom": "自定义服务器" }
+  "effort": {
+    "none": "无",
+    "minimal": "极低",
+    "low": "低",
+    "medium": "中",
+    "high": "高",
+    "xhigh": "很高",
+    "max": "最高",
+    "ultra": "极限"
+  },
+  "vendor": {
+    "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "google": "Google",
+    "meta": "Meta",
+    "xai": "xAI",
+    "mistral": "Mistral",
+    "openrouter": "OpenRouter",
+    "custom": "自定义服务器"
+  }
 }

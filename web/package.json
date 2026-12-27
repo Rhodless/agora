@@ -7,6 +7,8 @@
     "dev": "next dev -p 3401",
     "build": "next build",
     "type-check": "tsc --noEmit",
+    "lint": "biome check --error-on-warnings .",
+    "format": "biome check --write .",
     "test": "bun test src",
     "i18n": "node scripts/check-messages.mjs"
   },
@@ -35,6 +37,7 @@
     "use-intl": "^4.16.2"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/mdast": "^4.0.4",
     "@types/node": "^24",

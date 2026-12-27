@@ -20,11 +20,21 @@ export const valuesOf = (s?: Solution): Values => ({
   compromise: s?.compromise ?? '',
 });
 
-const toLines = (text: string) => text.split('\n').map((l) => l.replace(/^\s*[-*•]\s+/, '').trim()).filter(Boolean);
+const toLines = (text: string) =>
+  text
+    .split('\n')
+    .map((l) => l.replace(/^\s*[-*•]\s+/, '').trim())
+    .filter(Boolean);
 
 /** What was really changed: sending the rest would erase a colleague's work. */
 export function changes({ start, v }: SolutionDraft): SolutionPatch {
-  const all = { title: v.title.trim(), summary: v.summary.trim(), pros: toLines(v.pros), cons: toLines(v.cons), compromise: v.compromise.trim() };
+  const all = {
+    title: v.title.trim(),
+    summary: v.summary.trim(),
+    pros: toLines(v.pros),
+    cons: toLines(v.cons),
+    compromise: v.compromise.trim(),
+  };
   return Object.fromEntries(Object.entries(all).filter(([k]) => v[k as FieldKey] !== start[k as FieldKey]));
 }
 
@@ -39,7 +49,8 @@ const blocksIn = (body: unknown) => (body as { content?: unknown[] } | null)?.co
 
 /** The page with the changes of both sides, when they are in different blocks. `null` when they meet in one. */
 export function merge(base: unknown, theirs: unknown, mine: unknown): { body: unknown } | null {
-  const [was, t, m] = [base, theirs, mine].map((body) => blocksIn(body).map((block) => hashKey([block])));
+  const hashes = (body: unknown) => blocksIn(body).map((block) => hashKey([block]));
+  const was = hashes(base);
   /** The blocks of `base` that a side replaced, from the first difference to the last. */
   const changed = (now: string[]) => {
     const most = Math.min(was.length, now.length);
@@ -49,7 +60,7 @@ export function merge(base: unknown, theirs: unknown, mine: unknown): { body: un
     while (kept < most - from && was.at(-1 - kept) === now.at(-1 - kept)) kept++;
     return { from, to: was.length - kept };
   };
-  const [a, b] = [changed(t), changed(m)];
+  const [a, b] = [changed(hashes(theirs)), changed(hashes(mine))];
   const join = (first: unknown, end: number, second: unknown) => {
     const head = blocksIn(first);
     const content = [...head.slice(0, head.length - (was.length - end)), ...blocksIn(second).slice(end)];
@@ -60,7 +71,9 @@ export function merge(base: unknown, theirs: unknown, mine: unknown): { body: un
   return null;
 }
 
-/** Brings the editor to the server's document, replacing only what differs: the cursor and the undo history stay right. */
+/**
+ * Brings the editor to the server's document, replacing only what differs: the cursor and the undo history stay right.
+ */
 export function toRemote(state: EditorState, body: unknown): Transaction {
   const { doc, schema } = state;
   const next = body ? schema.nodeFromJSON(body) : schema.topNodeType.createAndFill()!;

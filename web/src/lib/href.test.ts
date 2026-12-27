@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { toHref } from './href.ts';
 
 test('what people type becomes an address', () => {
-  for (const [typed, href] of <[string, string][]>[
+  for (const [typed, href] of [
     [' ada@example.com ', 'mailto:ada@example.com'],
     ['example.com/a?b=c@d', 'https://example.com/a?b=c@d'],
     ['localhost:3400/p/1', 'https://localhost:3400/p/1'],
@@ -13,5 +13,6 @@ test('what people type becomes an address', () => {
     // Left as it is: the caller refuses it.
     ['javascript:alert(1)', 'javascript:alert(1)'],
     ['', ''],
-  ]) assert.equal(toHref(typed), href);
+  ] as const)
+    assert.equal(toHref(typed), href);
 });

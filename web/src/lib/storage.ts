@@ -1,5 +1,5 @@
-// What the browser keeps, and the only place that reads or writes it. Values are JSON. It can be full, refused or damaged: the app
-// then works without it, and forgets.
+// What the browser keeps, and the only place that reads or writes it. Values are JSON. It can be full, refused or
+// damaged: the app then works without it, and forgets.
 //
 // For this browser (`local`)            For this tab (`session`)
 //   locale            last language       draft:<problem>:<thread>   message being written

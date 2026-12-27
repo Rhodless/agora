@@ -10,12 +10,17 @@ test('the domain is only stripped at the end, and only when there is one', () =>
 });
 
 test('one domain: the name is enough, a full address works', () => {
-  for (const ok of ['Ana', 'ana@acme.com', ' ANA@Acme.com ']) assert.deepEqual(readAddress(ok, ['acme.com']), { email: 'ana@acme.com', outside: false });
+  for (const ok of ['Ana', 'ana@acme.com', ' ANA@Acme.com '])
+    assert.deepEqual(readAddress(ok, ['acme.com']), { email: 'ana@acme.com', outside: false });
   assert.deepEqual(readAddress('  ', ['acme.com']), { error: 'missing' });
   assert.deepEqual(readAddress('ana@gmail.com', ['acme.com']), { email: 'ana@gmail.com', outside: true });
-  assert.deepEqual(readAddress('ana@acme.com.evil.com', ['acme.com']), { email: 'ana@acme.com.evil.com', outside: true });
+  assert.deepEqual(readAddress('ana@acme.com.evil.com', ['acme.com']), {
+    email: 'ana@acme.com.evil.com',
+    outside: true,
+  });
   assert.deepEqual(readAddress('ana@mail.acme.com', ['acme.com']), { email: 'ana@mail.acme.com', outside: true });
-  for (const bad of ['ana smith', 'a@b@acme.com', '@acme.com', 'ana@', 'Ana <ana@acme.com>']) assert.deepEqual(readAddress(bad, ['acme.com']), { error: 'format' }, bad);
+  for (const bad of ['ana smith', 'a@b@acme.com', '@acme.com', 'ana@', 'Ana <ana@acme.com>'])
+    assert.deepEqual(readAddress(bad, ['acme.com']), { error: 'format' }, bad);
 });
 
 test('several domains, or none: a full address is expected', () => {
@@ -44,7 +49,8 @@ test('code: whatever was pasted around the digits goes away', () => {
 
 test('return after signing in: paths of this app only', () => {
   assert.equal(safeReturn('/p/x?view=split'), '/p/x?view=split');
-  for (const bad of [undefined, null, ['/a'], 'https://a.fr', '//a.fr', '/\\a.fr', '/\t/a.fr']) assert.equal(safeReturn(bad), '/');
+  for (const bad of [undefined, null, ['/a'], 'https://a.fr', '//a.fr', '/\\a.fr', '/\t/a.fr'])
+    assert.equal(safeReturn(bad), '/');
 });
 
 test('password level', () => {

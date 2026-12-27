@@ -41,7 +41,7 @@
   "error": "Fehler",
   "notFound": "Seite nicht gefunden",
   "notFoundTitle": "Diese Seite gibt es nicht",
-  "notFoundText": "Vielleicht ist der Link unvollständig oder die Seite wurde archiviert.",
+  "notFoundText": "Vielleicht ist der Link unvollständig.",
   "seeProblems": "Probleme anzeigen",
   "palette": {
     "label": "Nach einem Problem, einer Lösung oder einer Nachricht suchen",

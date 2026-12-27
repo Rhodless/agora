@@ -25,7 +25,14 @@ export function Down({ retry }: { retry: () => unknown }) {
   };
   return (
     <main role="alert" className="flex h-dvh animate-fade items-center justify-center">
-      <Empty title={t('downTitle')} action={<Button variant="primary" loading={asking} onClick={() => void again()}>{words('retry')}</Button>}>
+      <Empty
+        title={t('downTitle')}
+        action={
+          <Button variant="primary" loading={asking} onClick={() => void again()}>
+            {words('retry')}
+          </Button>
+        }
+      >
         {t('downText')}
       </Empty>
     </main>
@@ -39,7 +46,14 @@ export function NotFound() {
     <>
       <TopBar crumbs={[{ label: t('notFound') }]} />
       <div className="flex flex-1 items-center justify-center pb-24">
-        <Empty title={t('notFoundTitle')} action={<Link href="/" className={`${LINK} bg-blue text-white hover:bg-blue-hover`}>{t('seeProblems')}</Link>}>
+        <Empty
+          title={t('notFoundTitle')}
+          action={
+            <Link href="/" className={`${LINK} bg-blue text-white hover:bg-blue-hover`}>
+              {t('seeProblems')}
+            </Link>
+          }
+        >
           {t('notFoundText')}
         </Empty>
       </div>
@@ -73,14 +87,24 @@ function Broken({ error, framed }: { error: Error; framed?: boolean }) {
   const words = useT('common');
   useEffect(() => console.error(error), [error]);
   const body = (
-    <div role="alert" className={framed ? 'flex flex-1 items-center justify-center pb-24' : 'flex h-dvh items-center justify-center'}>
+    <div
+      role="alert"
+      className={framed ? 'flex flex-1 items-center justify-center pb-24' : 'flex h-dvh items-center justify-center'}
+    >
       <Empty
         title={words('crashed')}
         action={
           <div className="flex flex-wrap items-center justify-center gap-2">
-            {/* A reload: the faulty data may be cached, or the server was updated and the files of this tab are gone. */}
-            <Button variant="primary" onClick={() => location.reload()}>{words('retry')}</Button>
-            {framed && <Link href="/" className={`${LINK} hover:bg-hover`}>{t('seeProblems')}</Link>}
+            {/* A reload: the faulty data may be cached, or the server was updated and the files of this tab are
+                gone. */}
+            <Button variant="primary" onClick={() => location.reload()}>
+              {words('retry')}
+            </Button>
+            {framed && (
+              <Link href="/" className={`${LINK} hover:bg-hover`}>
+                {t('seeProblems')}
+              </Link>
+            )}
           </div>
         }
       >
@@ -88,5 +112,12 @@ function Broken({ error, framed }: { error: Error; framed?: boolean }) {
       </Empty>
     </div>
   );
-  return framed ? <><TopBar crumbs={[{ label: t('error') }]} />{body}</> : body;
+  return framed ? (
+    <>
+      <TopBar crumbs={[{ label: t('error') }]} />
+      {body}
+    </>
+  ) : (
+    body
+  );
 }

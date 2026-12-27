@@ -23,11 +23,35 @@
   "dayYesterday": "昨日",
   "default": "デフォルト",
   "defaultOf": "デフォルト（{value}）",
-  "status": { "open": "検討中", "debating": "議論中", "to_decide": "決定待ち", "decided": "決定済み", "dropped": "見送り" },
+  "status": {
+    "open": "検討中",
+    "debating": "議論中",
+    "to_decide": "決定待ち",
+    "decided": "決定済み",
+    "dropped": "見送り"
+  },
   "priority": { "urgent": "緊急", "high": "高", "medium": "中", "low": "低" },
   "solution": { "proposed": "提案中", "compromise": "妥協案", "chosen": "採用", "rejected": "不採用" },
   "vote": { "approve": "賛成", "reserve": "条件付き賛成", "reject": "反対" },
   "role": { "admin": "管理者", "member": "メンバー" },
-  "effort": { "none": "なし", "minimal": "最小", "low": "低", "medium": "中", "high": "高", "xhigh": "非常に高い", "max": "最大", "ultra": "ウルトラ" },
-  "vendor": { "anthropic": "Anthropic", "openai": "OpenAI", "google": "Google", "meta": "Meta", "xai": "xAI", "mistral": "Mistral", "openrouter": "OpenRouter", "custom": "カスタムサーバー" }
+  "effort": {
+    "none": "なし",
+    "minimal": "最小",
+    "low": "低",
+    "medium": "中",
+    "high": "高",
+    "xhigh": "非常に高い",
+    "max": "最大",
+    "ultra": "ウルトラ"
+  },
+  "vendor": {
+    "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "google": "Google",
+    "meta": "Meta",
+    "xai": "xAI",
+    "mistral": "Mistral",
+    "openrouter": "OpenRouter",
+    "custom": "カスタムサーバー"
+  }
 }

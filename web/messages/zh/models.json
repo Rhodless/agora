@@ -46,8 +46,8 @@
     "ready": "已就绪，{count, plural, other {# 个模型}}",
     "readyBare": "已就绪",
     "limited": "额度已用完",
-    "limitedUntil": "额度已用完，{at, date, ::MMMd} {at, time, ::jmm} 恢复",
-    "limitedUntilToday": "额度已用完，{at, time, ::jmm} 恢复",
+    "limitedUntil": "额度已用完，{date} {time} 恢复",
+    "limitedUntilToday": "额度已用完，{time} 恢复",
     "signedOut": "未登录",
     "keyRefused": "密钥被拒绝",
     "missing": "未安装",
@@ -60,8 +60,8 @@
     "hours": "{count, plural, other {# 小时}}额度已用 {used, number, percent}",
     "days": "{count, plural, =1 {每日} other {# 天}}额度已用 {used, number, percent}",
     "weeks": "{count, plural, =1 {每周} other {# 周}}额度已用 {used, number, percent}",
-    "resetsToday": "{at, time, ::jmm} 重置",
-    "resetsOn": "{at, date, ::MMMd}重置"
+    "resetsToday": "{time} 重置",
+    "resetsOn": "{date}重置"
   },
   "key": {
     "addTitle": "添加密钥",

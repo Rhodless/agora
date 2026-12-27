@@ -1,5 +1,11 @@
 import { fold } from '../../lib/fold.ts';
-import { PRIORITIES, PROBLEM_STATUSES, type Priority, type ProblemStatus, type ProblemSummary } from '../../lib/types.ts';
+import {
+  PRIORITIES,
+  PROBLEM_STATUSES,
+  type Priority,
+  type ProblemStatus,
+  type ProblemSummary,
+} from '../../lib/types.ts';
 
 // Filters and sort of the Problems page. The URL is their only source: a copied link opens the same list.
 
@@ -42,7 +48,13 @@ export function filterProblems(list: ProblemSummary[], f: Filters, q: string): P
   const words = fold(q).split(/\s+/).filter(Boolean);
   const ok = (values: string[], v: string[]) => !values.length || v.some((x) => values.includes(x));
   return list.filter((p) => {
-    if (!ok(f.status, [p.status]) || !ok(f.priority, [p.priority]) || !ok(f.owner, [p.ownerId ?? NOBODY]) || !ok(f.tag, p.tags)) return false;
+    if (
+      !ok(f.status, [p.status]) ||
+      !ok(f.priority, [p.priority]) ||
+      !ok(f.owner, [p.ownerId ?? NOBODY]) ||
+      !ok(f.tag, p.tags)
+    )
+      return false;
     const text = fold(`${p.title} ${p.tags.join(' ')}`);
     return words.every((w) => text.includes(w));
   });
@@ -66,11 +78,31 @@ const COMPARE: Record<Exclude<SortKey, 'title'>, Compare> = {
 export function sortProblems(list: ProblemSummary[], { key, reverse }: Sort, locale: string): ProblemSummary[] {
   const titles = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
   const compare: Compare = key === 'title' ? (a, b) => titles.compare(a.title, b.title) : COMPARE[key];
-  return list.toSorted((a, b) => (key === 'title' && !a.title !== !b.title ? (a.title ? -1 : 1) : (reverse ? -1 : 1) * compare(a, b) || newest(a, b)));
+  return list.toSorted((a, b) =>
+    key === 'title' && !a.title !== !b.title ? (a.title ? -1 : 1) : (reverse ? -1 : 1) * compare(a, b) || newest(a, b),
+  );
 }
 
-/** The list to show. A problem in `held` keeps the place it had as that older copy, even if a filter would now leave it out. */
-export function arrange(list: ProblemSummary[], held: ReadonlyMap<string, ProblemSummary>, filters: Filters, q: string, sort: Sort, locale: string): ProblemSummary[] {
+/**
+ * The list to show. A problem in `held` keeps the place it had as that older copy, even if a filter would now leave it
+ * out.
+ */
+export function arrange(
+  list: ProblemSummary[],
+  held: ReadonlyMap<string, ProblemSummary>,
+  filters: Filters,
+  q: string,
+  sort: Sort,
+  locale: string,
+): ProblemSummary[] {
   const now = new Map(list.map((p) => [p.id, p]));
-  return sortProblems(filterProblems(list.map((p) => held.get(p.id) ?? p), filters, q), sort, locale).map((p) => now.get(p.id)!);
+  return sortProblems(
+    filterProblems(
+      list.map((p) => held.get(p.id) ?? p),
+      filters,
+      q,
+    ),
+    sort,
+    locale,
+  ).map((p) => now.get(p.id)!);
 }

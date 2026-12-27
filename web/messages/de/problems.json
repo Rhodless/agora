@@ -33,7 +33,11 @@
   "view": { "label": "Ansicht", "table": "Tabelle", "board": "Board" },
   "groupByStatus": "Nach Status gruppieren",
   "more": "Weitere Optionen",
-  "archived": { "title": "Archivierte Probleme", "empty": "Keine archivierten Probleme", "restore": "Wiederherstellen" },
+  "archived": {
+    "title": "Archivierte Probleme",
+    "empty": "Keine archivierten Probleme",
+    "restore": "Wiederherstellen"
+  },
   "filter": "Filtern",
   "filterBy": "Filtern nach…",
   "filters": {
@@ -51,7 +55,12 @@
     "title": { "name": "Titel", "natural": "A bis Z", "reverse": "Z bis A" },
     "status": { "name": "Status", "natural": "Offene zuerst", "reverse": "Abgeschlossene zuerst" }
   },
-  "search": { "open": "Suchen", "label": "Probleme suchen", "placeholder": "Titel oder Label", "clear": "Suche löschen" },
+  "search": {
+    "open": "Suchen",
+    "label": "Probleme suchen",
+    "placeholder": "Titel oder Label",
+    "clear": "Suche löschen"
+  },
   "owner": { "search": "Personen suchen" },
   "tags": {
     "none": "Keine",

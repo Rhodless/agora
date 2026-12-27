@@ -1,14 +1,24 @@
 'use client';
 
-import { useLocale } from 'use-intl';
 import { useState } from 'react';
+import { useLocale } from 'use-intl';
 import { Button, Textarea } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/display';
 import { useAgents, useMe, usePatchSettings, useSettings } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { LOCALES, type Settings, type Vendor } from '@/lib/types';
-import { AutoField, LoadError, LocaleMenu, PageHead, ReadOnlyNote, Row, SaveMark, useSave, useSettingField } from './parts';
+import {
+  AutoField,
+  LoadError,
+  LocaleMenu,
+  PageHead,
+  ReadOnlyNote,
+  SaveMark,
+  SettingRow,
+  useSave,
+  useSettingField,
+} from './parts';
 
 const CONTEXT_MAX = 8000;
 /** Context changed but not saved: kept here to survive a change of page. */
@@ -27,7 +37,11 @@ export function WorkspaceSettings() {
       {me.data && settings.data ? (
         <Workspace settings={settings.data} admin={admin} />
       ) : error ? (
-        <LoadError error={error} retry={() => void Promise.all([settings.refetch(), me.refetch()])} busy={settings.isFetching || me.isFetching} />
+        <LoadError
+          error={error}
+          retry={() => void Promise.all([settings.refetch(), me.refetch()])}
+          busy={settings.isFetching || me.isFetching}
+        />
       ) : (
         <WorkspaceSkeleton />
       )}
@@ -41,20 +55,28 @@ function Workspace({ settings, admin }: { settings: Settings; admin: boolean }) 
   const locale = useSettingField();
   return (
     <>
-      <Row label={t('name')} hint={t('nameHint')} mark={<SaveMark state={name.state} />}>
+      <SettingRow label={t('name')} hint={t('nameHint')} mark={<SaveMark state={name.state} />}>
         {admin ? (
-          <AutoField aria-label={t('name')} autoComplete="off" required maxLength={60} value={settings.workspaceName} onSave={(v) => name.save({ workspaceName: v })} className="@lg:w-64" />
+          <AutoField
+            aria-label={t('name')}
+            autoComplete="off"
+            required
+            maxLength={60}
+            value={settings.workspaceName}
+            onSave={(v) => name.save({ workspaceName: v })}
+            className="@lg:w-64"
+          />
         ) : (
           <p className="text-sm text-soft wrap-anywhere">{settings.workspaceName}</p>
         )}
-      </Row>
-      <Row label={t('language')} hint={t('languageHint')} mark={<SaveMark state={locale.state} />}>
+      </SettingRow>
+      <SettingRow label={t('language')} hint={t('languageHint')} mark={<SaveMark state={locale.state} />}>
         {admin ? (
           <LocaleMenu label={t('language')} value={settings.locale} onChange={(l) => void locale.save({ locale: l })} />
         ) : (
           <p className="text-sm text-soft">{LOCALES[settings.locale]}</p>
         )}
-      </Row>
+      </SettingRow>
       <ContextRow settings={settings} admin={admin} />
     </>
   );
@@ -72,13 +94,14 @@ function ContextRow({ settings, admin }: { settings: Settings; admin: boolean })
   const tooLong = text.length > CONTEXT_MAX;
 
   // The draft goes only once saved: if it fails, the text must stay in the field.
-  const save = () => run(async () => {
-    await patch.mutateAsync({ context: text });
-    if (unsaved === text) setDraft(null);
-  });
+  const save = () =>
+    run(async () => {
+      await patch.mutateAsync({ context: text });
+      if (unsaved === text) setDraft(null);
+    });
 
   return (
-    <Row
+    <SettingRow
       stack
       label={t('context')}
       mark={<SaveMark state={state} />}
@@ -103,15 +126,28 @@ function ContextRow({ settings, admin }: { settings: Settings; admin: boolean })
             className="min-h-40 px-3 py-2.5"
           />
           <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-            <p className={cn('flex-1 text-[13px] tabular-nums', tooLong ? 'text-red' : 'text-soft')}>{t('contextCount', { count: text.length, max: CONTEXT_MAX })}</p>
-            {dirty && <Button variant="ghost" disabled={patch.isPending} onClick={() => setDraft(null)}>{c('cancel')}</Button>}
-            <Button variant="primary" disabled={!dirty || tooLong} loading={patch.isPending} onClick={() => void save()}>{c('save')}</Button>
+            <p className={cn('flex-1 text-[13px] tabular-nums', tooLong ? 'text-red' : 'text-soft')}>
+              {t('contextCount', { count: text.length, max: CONTEXT_MAX })}
+            </p>
+            {dirty && (
+              <Button variant="ghost" disabled={patch.isPending} onClick={() => setDraft(null)}>
+                {c('cancel')}
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              disabled={!dirty || tooLong}
+              loading={patch.isPending}
+              onClick={() => void save()}
+            >
+              {c('save')}
+            </Button>
           </div>
         </>
       ) : (
         <p className="text-sm whitespace-pre-wrap text-soft wrap-anywhere">{settings.context || t('contextEmpty')}</p>
       )}
-    </Row>
+    </SettingRow>
   );
 }
 
@@ -125,7 +161,9 @@ function Recipients() {
   const word = (v: Vendor) => (v === 'custom' ? t('customServer') : c(`vendor.${v}`));
   return (
     <span className="mt-1 block font-[550] text-ink">
-      {vendors.length ? t('contextPrivacy', { vendors: new Intl.ListFormat(locale).format(vendors.map(word)) }) : t('contextPrivacyNobody')}
+      {vendors.length
+        ? t('contextPrivacy', { vendors: new Intl.ListFormat(locale).format(vendors.map(word)) })
+        : t('contextPrivacyNobody')}
     </span>
   );
 }
@@ -133,7 +171,10 @@ function Recipients() {
 const WorkspaceSkeleton = () => (
   <div aria-busy>
     {['h-8 w-64', 'h-8 w-28'].map((c) => (
-      <div key={c} className="flex flex-col gap-2 border-b border-line py-4 @lg:min-h-[75px] @lg:flex-row @lg:items-center @lg:justify-between">
+      <div
+        key={c}
+        className="flex flex-col gap-2 border-b border-line py-4 @lg:min-h-[75px] @lg:flex-row @lg:items-center @lg:justify-between"
+      >
         <div className="space-y-2">
           <Skeleton className="w-36" />
           <Skeleton className="h-3.5 w-72 max-w-full" />
@@ -143,7 +184,9 @@ const WorkspaceSkeleton = () => (
     ))}
     <div className="space-y-2 py-4">
       <Skeleton className="w-36" />
-      {[0, 1].map((i) => <Skeleton key={i} className="h-3.5 w-80 max-w-full" />)}
+      {[0, 1].map((i) => (
+        <Skeleton key={i} className="h-3.5 w-80 max-w-full" />
+      ))}
       <Skeleton className="h-40 w-full" />
       <div className="flex h-8 items-center justify-between">
         <Skeleton className="w-40" />

@@ -2,10 +2,25 @@
   "problems": "Problems",
   "edit": "Edit",
   "authorOnly": "Author only",
-  "view": { "label": "Layout", "page": "Page", "split": "Page and chat", "chat": "Chat", "newMessages": "New messages", "chatWidth": "Chat width" },
+  "view": {
+    "label": "Layout",
+    "page": "Page",
+    "split": "Page and chat",
+    "chat": "Chat",
+    "newMessages": "New messages",
+    "chatWidth": "Chat width"
+  },
   "save": { "saving": "Saving…", "saved": "Saved", "failed": "Not saved. Try again", "conflict": "Not saved" },
-  "missing": { "title": "This problem does not exist", "text": "The link may be incomplete.", "action": "See problems" },
-  "archived": { "mine": "This problem is archived. Restore it to change it.", "others": "This problem is archived. Its author or an admin can restore it.", "restore": "Restore" },
+  "missing": {
+    "title": "This problem does not exist",
+    "text": "The link may be incomplete.",
+    "action": "See problems"
+  },
+  "archived": {
+    "mine": "This problem is archived. Restore it to change it.",
+    "others": "This problem is archived. Its author or an admin can restore it.",
+    "restore": "Restore"
+  },
   "loadFailed": "This page could not be loaded",
   "loading": "Loading problem",
   "menu": {
@@ -18,7 +33,13 @@
   },
   "title": "Problem title",
   "icon": { "add": "Add icon", "change": "Change icon" },
-  "properties": { "status": "Status", "priority": "Priority", "owner": "Owner", "tags": "Tags", "createdBy": "Created by" },
+  "properties": {
+    "status": "Status",
+    "priority": "Priority",
+    "owner": "Owner",
+    "tags": "Tags",
+    "createdBy": "Created by"
+  },
   "body": {
     "label": "Problem description",
     "placeholder": "Describe the problem, its context and what is in the way. Type / for blocks.",

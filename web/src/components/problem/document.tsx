@@ -1,25 +1,59 @@
 'use client';
 
-import { CircleHalfIcon, ClockIcon, FlagIcon, type Icon, SmileyIcon, TagIcon, UserIcon, UsersThreeIcon } from '@phosphor-icons/react';
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  CircleHalfIcon,
+  ClockIcon,
+  FlagIcon,
+  type Icon,
+  SmileyIcon,
+  TagIcon,
+  UserIcon,
+  UsersThreeIcon,
+} from '@phosphor-icons/react';
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useFormatter } from 'use-intl';
-import { IconPicker, OwnerPicker, PriorityPicker, ProblemIcon, StatusPicker, TagsPicker } from '@/components/problems/pickers';
+import {
+  IconPicker,
+  OwnerPicker,
+  PriorityPicker,
+  ProblemIcon,
+  StatusPicker,
+  TagsPicker,
+} from '@/components/problems/pickers';
 import { Button } from '@/components/ui/controls';
 import { ActorAvatar } from '@/components/ui/display';
 import { useAgents, useDirectory, useMessages, usePatchProblem } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useDates, useT } from '@/lib/i18n';
 import { mentionedAgents } from '@/lib/mentions';
+import { isComposing } from '@/lib/platform';
 import { Link } from '@/lib/router';
 import { ALL_AGENTS, type ProblemDetail, type ProblemPatch, type ProblemSummary } from '@/lib/types';
-import { Body, type BodyHandle, type SaveState } from './body';
+import { PageEditor, type PageEditorHandle, type SaveState } from './body';
 import { Decision } from './decision';
 import { COLUMN } from './layout';
 import { TextSkeleton } from './skeleton';
 import { Solutions } from './solutions';
 
-/** `known` holds the title and the properties, `problem` the texts as well once they are read. The title keeps its place, and what is being typed in it. */
-export function ProblemDocument({ known: p, problem, body, asking, onAsk, onState }: { known: ProblemSummary; problem?: ProblemDetail; body: RefObject<BodyHandle | null>; asking: boolean; onAsk: (text: string) => void; onState: (s: SaveState) => void }) {
+/**
+ * `known` holds the title and the properties, `problem` the texts as well once they are read. The title keeps its
+ * place, and what is being typed in it.
+ */
+export function ProblemDocument({
+  known: p,
+  problem,
+  body,
+  asking,
+  onAsk,
+  onState,
+}: {
+  known: ProblemSummary;
+  problem?: ProblemDetail;
+  body: RefObject<PageEditorHandle | null>;
+  asking: boolean;
+  onAsk: (text: string) => void;
+  onState: (s: SaveState) => void;
+}) {
   const t = useT('problem');
   const dates = useDates();
   const patch = usePatchProblem();
@@ -28,11 +62,19 @@ export function ProblemDocument({ known: p, problem, body, asking, onAsk, onStat
 
   return (
     // Archived, every control below is off at once; its links still work and its text can still be selected.
-    <fieldset role="presentation" disabled={!!p.archivedAt} className={cn('min-w-0', COLUMN, p.archivedAt && '[&_button]:pointer-events-none')}>
+    <fieldset
+      role="presentation"
+      disabled={!!p.archivedAt}
+      className={cn('min-w-0', COLUMN, p.archivedAt && '[&_button]:pointer-events-none')}
+    >
       <div className="group/title">
         {p.icon ? (
           <IconPicker value={p.icon} onChange={(icon) => set({ icon })}>
-            <button type="button" aria-label={t('icon.change')} className="-ml-3 mb-2 inline-flex rounded-lg p-1.5 transition-colors duration-100 hover:bg-hover">
+            <button
+              type="button"
+              aria-label={t('icon.change')}
+              className="-ml-3 mb-2 inline-flex rounded-lg p-1.5 transition-colors duration-100 hover:bg-hover"
+            >
               <ProblemIcon icon={p.icon} size={60} />
             </button>
           </IconPicker>
@@ -51,15 +93,29 @@ export function ProblemDocument({ known: p, problem, body, asking, onAsk, onStat
       </div>
 
       <div className="mt-4">
-        <Property icon={CircleHalfIcon} label={t('properties.status')}><StatusPicker value={p.status} onChange={(status) => set({ status })} /></Property>
-        <Property icon={FlagIcon} label={t('properties.priority')}><PriorityPicker value={p.priority} onChange={(priority) => set({ priority })} /></Property>
-        <Property icon={UserIcon} label={t('properties.owner')}><OwnerPicker value={p.ownerId} onChange={(ownerId) => set({ ownerId })} /></Property>
-        <Property icon={TagIcon} label={t('properties.tags')}><TagsPicker value={p.tags} onChange={(tags) => set({ tags })} /></Property>
+        <Property icon={CircleHalfIcon} label={t('properties.status')}>
+          <StatusPicker value={p.status} onChange={(status) => set({ status })} />
+        </Property>
+        <Property icon={FlagIcon} label={t('properties.priority')}>
+          <PriorityPicker value={p.priority} onChange={(priority) => set({ priority })} />
+        </Property>
+        <Property icon={UserIcon} label={t('properties.owner')}>
+          <OwnerPicker value={p.ownerId} onChange={(ownerId) => set({ ownerId })} />
+        </Property>
+        <Property icon={TagIcon} label={t('properties.tags')}>
+          <TagsPicker value={p.tags} onChange={(tags) => set({ tags })} />
+        </Property>
         <Property icon={ClockIcon} label={t('properties.createdBy')}>
           <span className="flex min-w-0 items-center gap-1.5 px-1.5">
             <ActorAvatar kind="user" id={p.createdBy} size={18} />
             <span className="truncate">{name(p.createdBy)}</span>
-            <time dateTime={new Date(p.createdAt).toISOString()} title={dates.full(p.createdAt)} className="shrink-0 text-soft">{dates.ago(p.createdAt)}</time>
+            <time
+              dateTime={new Date(p.createdAt).toISOString()}
+              title={dates.full(p.createdAt)}
+              className="shrink-0 text-soft"
+            >
+              {dates.ago(p.createdAt)}
+            </time>
           </span>
         </Property>
       </div>
@@ -67,9 +123,13 @@ export function ProblemDocument({ known: p, problem, body, asking, onAsk, onStat
       {problem ? (
         <>
           <div className="mt-8">
-            <Body key={p.archivedAt} ref={body} problem={problem} onState={onState} />
+            <PageEditor key={p.archivedAt} ref={body} problem={problem} onState={onState} />
           </div>
-          <Solutions problem={problem} onAsk={onAsk} banner={<DebateBanner problem={problem} asking={asking} onAsk={onAsk} />} />
+          <Solutions
+            problem={problem}
+            onAsk={onAsk}
+            banner={<DebateBanner problem={problem} asking={asking} onAsk={onAsk} />}
+          />
           <Decision problem={problem} />
         </>
       ) : (
@@ -115,20 +175,23 @@ function Title({ problem: p, onEnter }: { problem: ProblemSummary; onEnter: () =
       },
     );
   };
+  const leave = useEffectEvent(flush);
   useEffect(() => {
     // A reload or a closed tab unmounts nothing: this is the last guaranteed event.
-    const onHide = () => document.visibilityState === 'hidden' && flush();
+    const onHide = () => document.visibilityState === 'hidden' && leave();
     document.addEventListener('visibilitychange', onHide);
     return () => {
       document.removeEventListener('visibilitychange', onHide);
-      flush();
+      leave();
     };
   }, []);
 
   return (
     // The invisible twin gives the field its height, also when the column changes width.
     <h1 className="grid text-[32px] leading-[1.2] font-[700] tracking-[-0.015em] sm:text-[38px]">
-      <span aria-hidden className={`invisible ${TITLE}`}>{value || untitled}{' '}</span>
+      <span aria-hidden className={`invisible ${TITLE}`}>
+        {value || untitled}{' '}
+      </span>
       <textarea
         rows={1}
         aria-label={t('title')}
@@ -149,7 +212,7 @@ function Title({ problem: p, onEnter }: { problem: ProblemSummary; onEnter: () =
           else setDraft(null);
         }}
         onKeyDown={(e) => {
-          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+          if (e.key !== 'Enter' || isComposing(e)) return;
           e.preventDefault();
           flush();
           onEnter();
@@ -164,35 +227,60 @@ function Title({ problem: p, onEnter }: { problem: ProblemSummary; onEnter: () =
 export function useSummoned() {
   const { data } = useAgents();
   const able = data && mentionedAgents(`<@${ALL_AGENTS}>`, data);
-  const why = !able || able.length ? null : data.some((a) => a.enabled && !a.deleted) ? ('ask.unavailable' as const) : ('ask.off' as const);
+  const why =
+    !able || able.length
+      ? null
+      : data.some((a) => a.enabled && !a.deleted)
+        ? ('ask.unavailable' as const)
+        : ('ask.off' as const);
   return { able, why };
 }
 
 /** Offered as long as nothing was debated or proposed. */
-function DebateBanner({ problem: p, asking, onAsk }: { problem: ProblemDetail; asking: boolean; onAsk: (text: string) => void }) {
+function DebateBanner({
+  problem: p,
+  asking,
+  onAsk,
+}: {
+  problem: ProblemDetail;
+  asking: boolean;
+  onAsk: (text: string) => void;
+}) {
   const { data: messages } = useMessages(p.id);
   const t = useT('problem');
   const format = useFormatter();
   const { able, why } = useSummoned();
-  if (!messages || !able || p.solutions.length || messages.some((m) => m.kind === 'debate') || p.status === 'decided' || p.status === 'dropped' || p.archivedAt) return null;
+  if (
+    !messages ||
+    !able ||
+    p.solutions.length ||
+    messages.some((m) => m.kind === 'debate') ||
+    p.status === 'decided' ||
+    p.status === 'dropped' ||
+    p.archivedAt
+  )
+    return null;
   const empty = !p.title.trim() && !p.body;
+  const names = format.list(able.map((a) => a.name));
 
   return (
     <div className="flex animate-fade flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-wash px-4 py-3">
       <p className="min-w-52 flex-1 text-soft">
         {why
-          ? t.rich(why, { link: (c) => <Link href="/settings/agents" className="text-blue-ink underline underline-offset-2">{c}</Link> })
+          ? t.rich(why, {
+              link: (c) => (
+                <Link href="/settings/agents" className="text-blue-ink underline underline-offset-2">
+                  {c}
+                </Link>
+              ),
+            })
           : empty
             ? t('ask.untitled')
             : able.length === 1
-              ? t('ask.one', { name: able[0].name })
-              : t('ask.many', { names: format.list(able.map((a) => a.name)) })}
+              ? t('ask.one', { name: names })
+              : t('ask.many', { names })}
       </p>
-      <Button
-        loading={asking}
-        disabled={empty || !!why}
-        onClick={() => onAsk(t('ask.problem'))}
-      >
+      <Button loading={asking} disabled={empty || !!why} onClick={() => onAsk(t('ask.problem'))}>
         <UsersThreeIcon size={16} weight="fill" /> {t('ask.action')}
       </Button>
     </div>

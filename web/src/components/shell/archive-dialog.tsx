@@ -7,13 +7,22 @@ import { useT } from '@/lib/i18n';
 import { navigate } from '@/lib/router';
 
 /** Archives a problem, the same way from its page and from the sidebar: confirmation, leaving the page, "Undo". */
-export function ArchiveDialog({ problem: { id, title }, open, onOpenChange }: { problem: { id: string; title: string }; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function ArchiveDialog({
+  problem: { id, title },
+  open,
+  onOpenChange,
+}: {
+  problem: { id: string; title: string };
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
   const t = useT('shell');
   const words = useT('common');
   const archive = useDeleteProblem();
   const restore = useRestoreProblem();
 
-  // mutateAsync: the row or the page is gone before the response and before a click on "Undo", what follows must work anyway.
+  // mutateAsync: the row or the page is gone before the response and before a click on "Undo", what follows must work
+  // anyway.
   const undo = () =>
     restore.mutateAsync(id).then(
       () => {

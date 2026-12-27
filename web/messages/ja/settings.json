@@ -42,7 +42,17 @@
     "avatarZoom": "ズーム",
     "avatarSave": "写真を保存",
     "avatarSaved": "写真を保存しました",
-    "colors": { "gray": "グレー", "brown": "ブラウン", "orange": "オレンジ", "yellow": "イエロー", "green": "グリーン", "blue": "ブルー", "purple": "パープル", "pink": "ピンク", "red": "レッド" },
+    "colors": {
+      "gray": "グレー",
+      "brown": "ブラウン",
+      "orange": "オレンジ",
+      "yellow": "イエロー",
+      "green": "グリーン",
+      "blue": "ブルー",
+      "purple": "パープル",
+      "pink": "ピンク",
+      "red": "レッド"
+    },
     "language": "言語",
     "languageHint": "あなたの画面だけに適用されます。エージェントは質問ごとに、その言語で回答します。",
     "languageInherit": "ワークスペースと同じ（{language}）",
@@ -97,13 +107,21 @@
       "consensus": "「検索についての直近の議論のコンセンサスを教えて。」"
     },
     "cannot": "メンバーの管理や設定の変更はできません。",
-    "suggest": { "mac": "自分のMacのClaude Code", "pc": "自分のPCのClaude Code", "computer": "自分のコンピューターのClaude Code" },
+    "suggest": {
+      "mac": "自分のMacのClaude Code",
+      "pc": "自分のPCのClaude Code",
+      "computer": "自分のコンピューターのClaude Code"
+    },
     "toolToConnect": "連携するツール",
     "otherTool": "その他のツール",
     "codexConfigHint": "これを<code>~/.codex/config.toml</code>の末尾に追加してください。",
     "codexKeyHint": "Codexを使うターミナルで実行してください。次回以降も使うには、この行を<code>~/.zshrc</code>または<code>~/.bashrc</code>に追加してください。",
     "copy": {
-      "command": { "label": "ターミナルに貼り付けてください", "action": "コマンドをコピー", "done": "コマンドをコピーしました" },
+      "command": {
+        "label": "ターミナルに貼り付けてください",
+        "action": "コマンドをコピー",
+        "done": "コマンドをコピーしました"
+      },
       "codexConfig": { "label": "設定", "action": "設定をコピー", "done": "設定をコピーしました" },
       "codexKey": { "label": "キー", "action": "キーをコピー", "done": "キーをコピーしました" },
       "address": { "label": "アドレス", "action": "アドレスをコピー", "done": "アドレスをコピーしました" },

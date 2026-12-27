@@ -11,7 +11,8 @@ const isTmp = (m: Message) => m.id.startsWith('tmp-');
 function put(list: Message[], m: Message): Message[] {
   const i = list.findIndex((x) => x.id === m.id);
   if (i >= 0) return list.with(i, m);
-  // My message can come back through the stream before the reply to its own request: it takes the place of the optimistic one instead of showing twice.
+  // My message can come back through the stream before the reply to its own request: it takes the place of the
+  // optimistic one instead of showing twice.
   const mine = isTmp(m) ? -1 : list.findIndex((x) => isTmp(x) && x.authorId === m.authorId && x.text.trim() === m.text);
   return [...(mine < 0 ? list : list.toSpliced(mine, 1)), m].sort((a, b) => a.createdAt - b.createdAt);
 }
@@ -20,21 +21,26 @@ export function inConversation(list: Message[], problemId: string, c: Change): M
   if (c.type === 'message_removed') return list.filter((m) => m.id !== c.id);
   const m = c.message;
   if (m.threadId || m.problemId !== problemId) return list;
-  // Older than the first one loaded: it will come with its page. Inserting it would make pagination skip everything in between.
+  // Older than the first one loaded: it will come with its page. Inserting it would make pagination skip everything in
+  // between.
   const first = list[0];
   if (first && !isTmp(first) && !isTmp(m) && m.createdAt < first.createdAt) return list;
   return put(list, m);
 }
 
 export function inThread(t: Thread, c: Change): Thread {
-  // The root is gone too when it had no reply: the panel says so, instead of offering to answer a message nobody can see.
+  // The root is gone too when it had no reply: the panel says so, instead of offering to answer a message nobody can
+  // see.
   if (c.type === 'message_removed' && c.id === t.root.id) return { ...t, root: { ...t.root, deleted: true, text: '' } };
   if (c.type === 'message_removed') return { ...t, replies: t.replies.filter((m) => m.id !== c.id) };
   if (c.message.id === t.root.id) return { ...t, root: c.message };
   return c.message.threadId === t.root.id ? { ...t, replies: put(t.replies, c.message) } : t;
 }
 
-/** The message once this person's reaction is there, or gone. The first one of an emoji adds it, the last one takes it away. */
+/**
+ * The message once this person's reaction is there, or gone. The first one of an emoji adds it, the last one takes it
+ * away.
+ */
 export function withReaction(m: Message, userId: string, emoji: string, on: boolean): Message {
   const known = m.reactions.some((r) => r.emoji === emoji);
   const reactions = known || !on ? m.reactions : [...m.reactions, { emoji, userIds: [] }];
@@ -72,7 +78,10 @@ export async function reading<T>(read: () => Promise<T>, replay: (value: T, c: C
   }
 }
 
-/** Who will read a message that calls no agent, in the thread of a debate: the agents when the next round starts, the one that writes the consensus, or nobody. Each reads the thread once, before writing. */
+/**
+ * Who will read a message that calls no agent, in the thread of a debate: the agents when the next round starts, the
+ * one that writes the consensus, or nobody. Each reads the thread once, before writing.
+ */
 export function debateReaders({ root, replies }: Thread): 'round' | 'consensus' | 'nobody' | undefined {
   const debate = [root, ...replies].findLast((m) => m.debate)?.debate;
   if (!debate) return;
@@ -80,8 +89,17 @@ export function debateReaders({ root, replies }: Thread): 'round' | 'consensus' 
   return debate.round < debate.rounds ? 'round' : 'consensus';
 }
 
-/** The run that came after `m` for the same request: a newer debate, or the answer obtained after a refusal. Nothing is left to retry in `m`. */
+/**
+ * The run that came after `m` for the same request: a newer debate, or the answer obtained after a refusal. Nothing is
+ * left to retry in `m`.
+ */
 export function newerRun(m: Message, list: Message[] = []): string | undefined {
   if (!m.replyTo || m.authorKind !== 'system') return;
-  return list.findLast((o) => o.replyTo === m.replyTo && o.createdAt > m.createdAt && !o.deleted && (m.kind !== 'debate' || o.kind === 'debate'))?.id;
+  return list.findLast(
+    (o) =>
+      o.replyTo === m.replyTo &&
+      o.createdAt > m.createdAt &&
+      !o.deleted &&
+      (m.kind !== 'debate' || o.kind === 'debate'),
+  )?.id;
 }

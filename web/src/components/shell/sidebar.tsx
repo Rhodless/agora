@@ -1,21 +1,52 @@
 'use client';
 
 import {
-  ArchiveIcon, ArrowClockwiseIcon, CaretDoubleLeftIcon, CaretDownIcon, CaretRightIcon, DotsThreeIcon, GearSixIcon, LinkIcon, ListChecksIcon,
-  MagnifyingGlassIcon, NotePencilIcon, PlusIcon, SignOutIcon, StarIcon, TranslateIcon, TrayIcon,
+  ArchiveIcon,
+  ArrowClockwiseIcon,
+  CaretDoubleLeftIcon,
+  CaretDownIcon,
+  CaretRightIcon,
+  DotsThreeIcon,
+  GearSixIcon,
+  LinkIcon,
+  ListChecksIcon,
+  MagnifyingGlassIcon,
+  NotePencilIcon,
+  PlusIcon,
+  SignOutIcon,
+  StarIcon,
+  TranslateIcon,
+  TrayIcon,
 } from '@phosphor-icons/react';
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { ProblemIcon } from '@/components/problems/pickers';
 import { IconButton, Kbd, Spinner } from '@/components/ui/controls';
 import { ActorAvatar, Flag, Skeleton } from '@/components/ui/display';
 import { Menu, MenuItem, MenuSeparator, SubMenu } from '@/components/ui/overlay';
-import { signOut, useAgents, useFavorite, useInstance, useMe, useNotifications, usePatchMe, useProblems } from '@/lib/client/api';
+import {
+  signOut,
+  useAgents,
+  useFavorite,
+  useInstance,
+  useMe,
+  useNotifications,
+  usePatchMe,
+  useProblems,
+} from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { MOD } from '@/lib/platform';
 import { Link, navigate, usePath } from '@/lib/router';
-import { type Locale, LOCALES, type ProblemSummary } from '@/lib/types';
+import { LOCALES, type Locale, type ProblemSummary } from '@/lib/types';
 import { ArchiveDialog } from './archive-dialog';
 import { copyAndSay } from './links';
 import { openPalette } from './palette';
@@ -54,7 +85,8 @@ export function Sidebar() {
   useEffect(() => {
     if (mobile && drawer) panel.current?.focus();
   }, [mobile, drawer]);
-  // Closed with the focus inside, it hands it to the button that opens it again; opened by that button, which goes away, it takes it.
+  // Closed with the focus inside, it hands it to the button that opens it again; opened by that button, which goes
+  // away, it takes it.
   useLayoutEffect(() => {
     if (!shown && panel.current?.contains(document.activeElement)) document.getElementById('open-sidebar')?.focus();
   }, [shown]);
@@ -70,13 +102,21 @@ export function Sidebar() {
         style={{ width: prefs.open ? 'var(--side-w)' : 0 }}
       />
       {!prefs.open && (
-        <div aria-hidden className="fixed inset-y-0 left-0 z-30 w-2 max-md:hidden" onPointerMove={(e) => e.pointerType === 'mouse' && setPeek(true)} />
+        <div
+          aria-hidden
+          className="fixed inset-y-0 left-0 z-30 w-2 max-md:hidden"
+          onPointerMove={(e) => e.pointerType === 'mouse' && setPeek(true)}
+        />
       )}
       <div
         aria-hidden
         onClick={() => setDrawer(false)}
-        className={cn('fixed inset-0 z-30 bg-[#0f0f0f66] transition-opacity duration-240 md:hidden', !drawer && 'pointer-events-none opacity-0')}
+        className={cn(
+          'fixed inset-0 z-30 bg-[#0f0f0f66] transition-opacity duration-240 md:hidden',
+          !drawer && 'pointer-events-none opacity-0',
+        )}
       />
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: hears the links it holds, Enter on them is a click too. */}
       <aside
         ref={panel}
         tabIndex={-1}
@@ -90,13 +130,17 @@ export function Sidebar() {
           prefs.open ? 'transition-[translate,top,bottom]' : 'transition-[translate]',
           drawer ? 'max-md:translate-x-0' : 'max-md:-translate-x-full',
           float && 'md:top-12 md:bottom-3 md:rounded-r-xl md:border-r-0 md:shadow-pop',
-          prefs.open || peek ? 'md:translate-x-0' : float ? 'md:-translate-x-[calc(100%+40px)]' : 'md:-translate-x-full',
+          prefs.open || peek
+            ? 'md:translate-x-0'
+            : float
+              ? 'md:-translate-x-[calc(100%+40px)]'
+              : 'md:-translate-x-full',
         )}
       >
         <Header />
         <PrimaryNav />
-        <Problems />
-        <Footer />
+        <ProblemLinks />
+        <SidebarFooter />
         {prefs.open && <Resizer />}
       </aside>
     </>
@@ -115,7 +159,10 @@ function Header() {
       <Menu
         className="w-64"
         trigger={
-          <button type="button" className="flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm font-semibold transition-colors duration-100 hover:bg-hover aria-expanded:bg-hover pointer-coarse:h-10">
+          <button
+            type="button"
+            className="flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm font-semibold transition-colors duration-100 hover:bg-hover aria-expanded:bg-hover pointer-coarse:h-10"
+          >
             <Logo />
             <span className="truncate">{instance?.name || 'Agora'}</span>
             <CaretDownIcon size={12} weight="bold" className="shrink-0 text-icon" />
@@ -132,11 +179,15 @@ function Header() {
           </div>
         )}
         <MenuSeparator />
-        <Language />
-        <MenuItem icon={<GearSixIcon size={16} weight="fill" />} onSelect={() => navigate('/settings')}>{t('settings')}</MenuItem>
+        <LanguageMenu />
+        <MenuItem icon={<GearSixIcon size={16} weight="fill" />} onSelect={() => navigate('/settings')}>
+          {t('settings')}
+        </MenuItem>
         {/* Without sign-in there is no session to leave. */}
         {instance?.signIn.mode === 'email' && (
-          <MenuItem icon={<SignOutIcon size={16} weight="bold" />} onSelect={() => void signOut()}>{t('signOut')}</MenuItem>
+          <MenuItem icon={<SignOutIcon size={16} weight="bold" />} onSelect={() => void signOut()}>
+            {t('signOut')}
+          </MenuItem>
         )}
       </Menu>
       <div className="flex-1" />
@@ -147,7 +198,13 @@ function Header() {
       >
         <CaretDoubleLeftIcon size={14} weight="bold" className={cn(!mobile && !prefs.open && 'rotate-180')} />
       </IconButton>
-      <IconButton label={t('newProblem')} keys={mobile ? undefined : 'C'} onClick={() => create()} disabled={pending} aria-busy={pending}>
+      <IconButton
+        label={t('newProblem')}
+        keys={mobile ? undefined : 'C'}
+        onClick={() => create()}
+        disabled={pending}
+        aria-busy={pending}
+      >
         {pending ? <Spinner /> : <NotePencilIcon size={18} weight="fill" />}
       </IconButton>
     </div>
@@ -155,7 +212,7 @@ function Header() {
 }
 
 /** Each language in its own words, so that anyone finds the way back to theirs. */
-function Language() {
+function LanguageMenu() {
   const t = useT('shell');
   const { data: me } = useMe();
   const { data: instance } = useInstance();
@@ -164,7 +221,12 @@ function Language() {
   return (
     <SubMenu icon={<TranslateIcon size={16} weight="bold" />} label={t('language')} hint={mine && LOCALES[mine]}>
       {(Object.entries(LOCALES) as [Locale, string][]).map(([id, name]) => (
-        <MenuItem key={id} icon={<Flag locale={id} />} checked={id === mine} onSelect={() => id !== mine && patch.mutate({ locale: id })}>
+        <MenuItem
+          key={id}
+          icon={<Flag locale={id} />}
+          checked={id === mine}
+          onSelect={() => id !== mine && patch.mutate({ locale: id })}
+        >
           <span lang={id}>{name}</span>
         </MenuItem>
       ))}
@@ -172,7 +234,8 @@ function Language() {
   );
 }
 
-const ROW = 'flex h-[30px] w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm font-[500] transition-colors duration-100 pointer-coarse:h-10';
+const ROW =
+  'flex h-[30px] w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm font-[500] transition-colors duration-100 pointer-coarse:h-10';
 const rowTone = (active: boolean) => (active ? 'bg-active text-ink' : 'text-soft hover:bg-hover hover:text-ink');
 
 function PrimaryNav() {
@@ -197,7 +260,11 @@ function PrimaryNav() {
         <span className="flex-1 truncate">{t('search')}</span>
         {!mobile && <Kbd>{MOD}K</Kbd>}
       </button>
-      <Link href="/inbox" aria-current={path === '/inbox' ? 'page' : undefined} className={cn(ROW, rowTone(path === '/inbox'))}>
+      <Link
+        href="/inbox"
+        aria-current={path === '/inbox' ? 'page' : undefined}
+        className={cn(ROW, rowTone(path === '/inbox'))}
+      >
         <TrayIcon size={18} weight="fill" className="shrink-0 text-soft" />
         <span className="flex-1 truncate">{t('inbox')}</span>
         {unread > 0 && (
@@ -215,7 +282,7 @@ function PrimaryNav() {
   );
 }
 
-function Problems() {
+function ProblemLinks() {
   const t = useT('shell');
   const { data, isError, isFetching, refetch } = useProblems();
   const { create, pending } = useNewProblem();
@@ -226,12 +293,16 @@ function Problems() {
   return (
     <nav aria-label={t('pages')} aria-busy={!data && !isError} className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
       {favorites.length > 0 && (
-        <Section id="favorites" label={t('favorites')}>
-          {favorites.map((p) => <ProblemRow key={p.id} problem={p} />)}
-        </Section>
+        <SidebarSection id="favorites" label={t('favorites')}>
+          {favorites.map((p) => (
+            <ProblemRow key={p.id} problem={p} />
+          ))}
+        </SidebarSection>
       )}
-      <Section id="current" label={t('current')}>
-        {current.slice(0, MAX_ROWS).map((p) => <ProblemRow key={p.id} problem={p} />)}
+      <SidebarSection id="current" label={t('current')}>
+        {current.slice(0, MAX_ROWS).map((p) => (
+          <ProblemRow key={p.id} problem={p} />
+        ))}
         {current.length > MAX_ROWS && (
           <Link href="/" className={quiet}>
             <DotsThreeIcon size={18} weight="bold" className="shrink-0" />
@@ -245,7 +316,7 @@ function Problems() {
           </button>
         )}
         {!data && (isError ? <Failed busy={isFetching} retry={() => void refetch()} /> : <RowsLoading />)}
-      </Section>
+      </SidebarSection>
     </nav>
   );
 }
@@ -256,7 +327,12 @@ function Failed({ busy, retry }: { busy: boolean; retry: () => void }) {
   return (
     <div role="alert" className="px-2 py-1 text-[13px] text-soft">
       {t('problemsFailed')}
-      <button type="button" disabled={busy} onClick={retry} className="-mx-1.5 mt-0.5 flex h-7 items-center gap-1.5 rounded-md px-1.5 font-[550] text-ink hover:bg-hover pointer-coarse:h-10">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={retry}
+        className="-mx-1.5 mt-0.5 flex h-7 items-center gap-1.5 rounded-md px-1.5 font-[550] text-ink hover:bg-hover pointer-coarse:h-10"
+      >
         {busy ? <Spinner /> : <ArrowClockwiseIcon size={14} weight="bold" />}
         {words('retry')}
       </button>
@@ -269,13 +345,15 @@ export const RowsLoading = ({ widths = [68, 52, 76, 60, 44] }: { widths?: number
     {widths.map((w) => (
       <div key={w} className={ROW}>
         <Skeleton className="size-[18px] shrink-0" />
-        <div style={{ width: `${w}%` }}><Skeleton className="h-3" /></div>
+        <div style={{ width: `${w}%` }}>
+          <Skeleton className="h-3" />
+        </div>
       </div>
     ))}
   </div>
 );
 
-function Section({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+function SidebarSection({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   const { prefs, setPrefs } = useShell();
   const body = useId();
   const open = !prefs.closed.includes(id);
@@ -292,10 +370,20 @@ function Section({ id, label, children }: { id: string; label: string; children:
         <CaretRightIcon
           size={12}
           weight="bold"
-          className={cn('transition-[rotate,opacity] duration-150 group-hover/head:opacity-100 group-focus-visible/head:opacity-100', open && 'rotate-90 opacity-0 pointer-coarse:opacity-100')}
+          className={cn(
+            'transition-[rotate,opacity] duration-150 group-hover/head:opacity-100 group-focus-visible/head:opacity-100',
+            open && 'rotate-90 opacity-0 pointer-coarse:opacity-100',
+          )}
         />
       </button>
-      <div id={body} inert={!open} className={cn('grid transition-[grid-template-rows] duration-240 ease-out', open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
+      <div
+        id={body}
+        inert={!open}
+        className={cn(
+          'grid transition-[grid-template-rows] duration-240 ease-out',
+          open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
+        )}
+      >
         <div className="flex min-h-0 flex-col gap-px overflow-hidden">{children}</div>
       </div>
     </section>
@@ -317,13 +405,25 @@ function ProblemRow({ problem: p }: { problem: ProblemSummary }) {
   const canArchive = me?.role === 'admin' || me?.id === p.createdBy;
 
   return (
-    <div className={cn('group/row flex h-[30px] shrink-0 items-center rounded-md pr-1 transition-colors duration-100 pointer-coarse:h-10', active ? 'bg-active' : 'hover:bg-hover has-[[aria-expanded=true]]:bg-hover')}>
+    <div
+      className={cn(
+        'group/row flex h-[30px] shrink-0 items-center rounded-md pr-1 transition-colors duration-100 pointer-coarse:h-10',
+        active ? 'bg-active' : 'hover:bg-hover has-[[aria-expanded=true]]:bg-hover',
+      )}
+    >
       <Link
         href={href}
         aria-current={active ? 'page' : undefined}
-        className={cn('flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-sm', p.unread ? 'font-semibold text-ink' : cn('font-[500]', active ? 'text-ink' : 'text-soft group-hover/row:text-ink'))}
+        className={cn(
+          'flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-sm',
+          p.unread
+            ? 'font-semibold text-ink'
+            : cn('font-[500]', active ? 'text-ink' : 'text-soft group-hover/row:text-ink'),
+        )}
       >
-        <span className="flex w-[18px] shrink-0 justify-center"><ProblemIcon icon={p.icon} size={15} /></span>
+        <span className="flex w-[18px] shrink-0 justify-center">
+          <ProblemIcon icon={p.icon} size={15} />
+        </span>
         <span className="truncate">{title}</span>
         {p.unread && <span className="sr-only">{t('unreadPage')}</span>}
       </Link>
@@ -346,9 +446,19 @@ function ProblemRow({ problem: p }: { problem: ProblemSummary }) {
         >
           {t(p.favorite ? 'removeFavorite' : 'addFavorite')}
         </MenuItem>
-        <MenuItem icon={<LinkIcon size={16} weight="bold" />} onSelect={() => void copyAndSay(location.origin + href)}>{words('copyLink')}</MenuItem>
+        <MenuItem icon={<LinkIcon size={16} weight="bold" />} onSelect={() => void copyAndSay(location.origin + href)}>
+          {words('copyLink')}
+        </MenuItem>
         <MenuSeparator />
-        <MenuItem danger={canArchive} disabled={!canArchive} hint={canArchive ? undefined : t('authorOnly')} icon={<ArchiveIcon size={16} weight="fill" />} onSelect={() => setConfirm(true)}>{t('archive')}</MenuItem>
+        <MenuItem
+          danger={canArchive}
+          disabled={!canArchive}
+          hint={canArchive ? undefined : t('authorOnly')}
+          icon={<ArchiveIcon size={16} weight="fill" />}
+          onSelect={() => setConfirm(true)}
+        >
+          {t('archive')}
+        </MenuItem>
       </Menu>
       <ArchiveDialog problem={p} open={confirm} onOpenChange={setConfirm} />
     </div>
@@ -360,12 +470,17 @@ const Typing = ({ label }: { label: string }) => (
   <span className="mx-1 flex shrink-0 gap-[3px] group-hover/row:hidden max-md:mr-2">
     <span className="sr-only">{label}</span>
     {[0, 160, 320].map((d) => (
-      <span key={d} aria-hidden className="size-[5px] animate-pulse rounded-full bg-blue [animation-duration:1.1s]" style={{ animationDelay: `${d}ms` }} />
+      <span
+        key={d}
+        aria-hidden
+        className="size-[5px] animate-pulse rounded-full bg-blue [animation-duration:1.1s]"
+        style={{ animationDelay: `${d}ms` }}
+      />
     ))}
   </span>
 );
 
-function Footer() {
+function SidebarFooter() {
   const t = useT('shell');
   const path = usePath();
   const { data } = useAgents();
@@ -380,16 +495,29 @@ function Footer() {
         <span className="truncate">{t('settings')}</span>
       </Link>
       {data ? (
-        <Link href="/settings/agents" aria-current={onAgents ? 'page' : undefined} className={cn(ROW, rowTone(onAgents))}>
+        <Link
+          href="/settings/agents"
+          aria-current={onAgents ? 'page' : undefined}
+          className={cn(ROW, rowTone(onAgents))}
+        >
           {agents.length > 0 && (
             // The words come first: the marks that do not fit beside them wrap out of sight.
             <span className="flex h-[18px] min-w-[18px] flex-wrap gap-x-0.5 overflow-hidden">
               {/* Those that can answer come first. */}
-              {agents.toSorted((a, b) => +b.available - +a.available).slice(0, MAX_MARKS).map((a) => <ActorAvatar key={a.id} kind="agent" id={a.id} size={18} />)}
+              {agents
+                .toSorted((a, b) => +b.available - +a.available)
+                .slice(0, MAX_MARKS)
+                .map((a) => (
+                  <ActorAvatar key={a.id} kind="agent" id={a.id} size={18} />
+                ))}
             </span>
           )}
           <span className="max-w-[calc(100%-26px)] shrink-0 truncate text-[13px]">
-            {!agents.length ? t('agentsNone') : ready < agents.length ? t('agentsPartly', { ready, total: agents.length }) : t('agentsReady', { count: ready })}
+            {!agents.length
+              ? t('agentsNone')
+              : ready < agents.length
+                ? t('agentsPartly', { ready, total: agents.length })
+                : t('agentsReady', { count: ready })}
           </span>
         </Link>
       ) : (
@@ -401,7 +529,11 @@ function Footer() {
 
 export const FooterLoading = () => (
   <div aria-hidden className={ROW}>
-    <span className="flex shrink-0 gap-0.5">{[0, 1, 2].map((i) => <Skeleton key={i} className="size-[18px]" />)}</span>
+    <span className="flex shrink-0 gap-0.5">
+      {[0, 1, 2].map((i) => (
+        <Skeleton key={i} className="size-[18px]" />
+      ))}
+    </span>
     <Skeleton className="h-3 w-24" />
   </div>
 );

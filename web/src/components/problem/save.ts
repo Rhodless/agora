@@ -19,7 +19,7 @@ export interface Draft {
   sent?: unknown[];
 }
 
-export interface Ports {
+interface Ports {
   /** The text on screen. `null` before the editor is there. */
   read: () => Omit<BodyUpdate, 'bodyVersion'> | null;
   /** Puts a text on screen, without counting it as an edit. */
@@ -31,7 +31,10 @@ export interface Ports {
   onState: (s: SaveState, why?: string) => void;
 }
 
-/** Saves the text of a page as it is typed, and never loses it. No editor and no React here: save.test.ts plays each case. */
+/**
+ * Saves the text of a page as it is typed, and never loses it. No editor and no React here: save.test.ts plays each
+ * case.
+ */
 export function createSaver(page: Page, draft: Draft | null, io: Ports) {
   // Those of the text on screen, never those of the cache.
   let version = draft?.version ?? page.bodyVersion;
@@ -170,4 +173,3 @@ export function createSaver(page: Page, draft: Draft | null, io: Ports) {
     },
   };
 }
-export type Saver = ReturnType<typeof createSaver>;

@@ -45,18 +45,17 @@ export interface EmojiGroup {
 
 /** Emojis to choose from, named in the reader's language. Call it from what the picker opens, not from its button. */
 export function useEmojis(set: keyof typeof EMOJI_SETS = 'problem'): EmojiGroup[] {
-  const { groups, ...words } = useMessages().emojis;
-  return useMemo(
-    () =>
-      EMOJI_SETS[set].map(({ key, chars, shortcut }) => ({
-        group: (groups as Record<string, string>)[key],
-        shortcut,
-        items: chars.map((char) => {
-          // "thumbs up, yes agree": the name, then the other words.
-          const text = (words as Record<string, string>)[char] ?? char;
-          return { char, name: text.split(',')[0], words: text.replace(',', '') };
-        }),
-      })),
-    [set, groups],
-  );
+  const { emojis } = useMessages();
+  return useMemo(() => {
+    const { groups, ...words } = emojis as { groups: Record<string, string> };
+    return EMOJI_SETS[set].map(({ key, chars, shortcut }) => ({
+      group: groups[key] ?? key,
+      shortcut,
+      items: chars.map((char) => {
+        // "thumbs up, yes agree": the name, then the other words.
+        const text = (words as Record<string, string>)[char] ?? char;
+        return { char, name: text.replace(/,.*/, ''), words: text.replace(',', '') };
+      }),
+    }));
+  }, [set, emojis]);
 }

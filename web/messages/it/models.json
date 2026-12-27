@@ -46,8 +46,8 @@
     "ready": "Pronto, {count, plural, one {# modello} other {# modelli}}",
     "readyBare": "Pronto",
     "limited": "Quota esaurita",
-    "limitedUntil": "Quota esaurita, di nuovo disponibile {at, date, ::EEEMMMd} alle {at, time, ::jmm}",
-    "limitedUntilToday": "Quota esaurita, di nuovo disponibile alle {at, time, ::jmm}",
+    "limitedUntil": "Quota esaurita, di nuovo disponibile in data {date} alle {time}",
+    "limitedUntilToday": "Quota esaurita, di nuovo disponibile alle {time}",
     "signedOut": "Accesso non effettuato",
     "keyRefused": "Chiave rifiutata",
     "missing": "Non installato",
@@ -60,8 +60,8 @@
     "hours": "{used, number, percent} usato su {count, plural, one {un’ora} other {# ore}}",
     "days": "{used, number, percent} usato su {count, plural, one {un giorno} other {# giorni}}",
     "weeks": "{used, number, percent} usato su {count, plural, one {una settimana} other {# settimane}}",
-    "resetsToday": "si azzera alle {at, time, ::jmm}",
-    "resetsOn": "si azzera {at, date, ::EEEMMMd}"
+    "resetsToday": "si azzera alle {time}",
+    "resetsOn": "si azzera in data {date}"
   },
   "key": {
     "addTitle": "Aggiungi chiave",

@@ -2,18 +2,17 @@
 
 import { AnimatePresence, motion } from 'motion/react';
 import { useId } from 'react';
-import { LoadError, PageHead, ReadOnlyNote, Row, SaveMark, useSettingField } from '@/components/settings/parts';
+import { LoadError, PageHead, ReadOnlyNote, SaveMark, SettingRow, useSettingField } from '@/components/settings/parts';
 import { ActorAvatar, Skeleton } from '@/components/ui/display';
 import { Menu, MenuItem } from '@/components/ui/overlay';
 import { useAgents, useMe, useSettings } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { EASE } from '@/lib/motion';
 import { Link } from '@/lib/router';
 import { type Agent, MAX_ROUNDS, type Settings } from '@/lib/types';
 import { LINK, Select } from './select';
 import { alive, callsOf, stepsOf } from './util';
-
-const EASE = [0.22, 0.8, 0.24, 1] as const;
 
 export function DebatesPanel() {
   const t = useT('models.debates');
@@ -30,7 +29,11 @@ export function DebatesPanel() {
       {me.data && settings.data && agents.data ? (
         <Debates settings={settings.data} agents={alive(agents.data)} admin={admin} />
       ) : error ? (
-        <LoadError error={error} retry={() => all.forEach((q) => void q.refetch())} busy={all.some((q) => q.isFetching)} />
+        <LoadError
+          error={error}
+          retry={() => all.forEach((q) => void q.refetch())}
+          busy={all.some((q) => q.isFetching)}
+        />
       ) : (
         <DebatesSkeleton />
       )}
@@ -48,18 +51,45 @@ function Debates({ settings, agents, admin }: { settings: Settings; agents: Agen
 
   return (
     <>
-      <Row stack label={t('rounds')} mark={<SaveMark state={rounds.state} />} hint={t('roundsHint')}>
+      <SettingRow stack label={t('rounds')} mark={<SaveMark state={rounds.state} />} hint={t('roundsHint')}>
         <fieldset disabled={!admin} className="min-w-0">
           <RoundsPicker value={settings.debateRounds} onChange={(n) => void rounds.save({ debateRounds: n })} linked />
         </fieldset>
-      </Row>
+      </SettingRow>
 
-      <Row label={t('writer')} mark={<SaveMark state={writer.state} />} hint={current && !current.available ? <span className="text-red">{t('writerOff', { name: current.name })}</span> : t('writerHint')}>
+      <SettingRow
+        label={t('writer')}
+        mark={<SaveMark state={writer.state} />}
+        hint={
+          current && !current.available ? (
+            <span className="text-red">{t('writerOff', { name: current.name })}</span>
+          ) : (
+            t('writerHint')
+          )
+        }
+      >
         {admin ? (
-          <Menu align="end" trigger={<Select label={t('writer')} value={name} icon={current && <ActorAvatar kind="agent" id={current.id} size={18} />} className="@lg:w-56" />}>
-            <MenuItem checked={!current} onSelect={() => current && void writer.save({ synthesizer: null })}>{t('firstAvailable')}</MenuItem>
+          <Menu
+            align="end"
+            trigger={
+              <Select
+                label={t('writer')}
+                value={name}
+                icon={current && <ActorAvatar kind="agent" id={current.id} size={18} />}
+                className="@lg:w-56"
+              />
+            }
+          >
+            <MenuItem checked={!current} onSelect={() => current && void writer.save({ synthesizer: null })}>
+              {t('firstAvailable')}
+            </MenuItem>
             {active.map((a) => (
-              <MenuItem key={a.id} icon={<ActorAvatar kind="agent" id={a.id} size={18} />} checked={a.id === current?.id} onSelect={() => a.id !== current?.id && void writer.save({ synthesizer: a.id })}>
+              <MenuItem
+                key={a.id}
+                icon={<ActorAvatar kind="agent" id={a.id} size={18} />}
+                checked={a.id === current?.id}
+                onSelect={() => a.id !== current?.id && void writer.save({ synthesizer: a.id })}
+              >
                 {a.name}
               </MenuItem>
             ))}
@@ -70,20 +100,34 @@ function Debates({ settings, agents, admin }: { settings: Settings; agents: Agen
             {name}
           </p>
         )}
-      </Row>
+      </SettingRow>
     </>
   );
 }
 
-/** How many rounds, and what happens in each of them for the chosen number: told while choosing, not in a manual. `linked`: the agents have a page to go to. */
-export function RoundsPicker({ value, onChange, linked }: { value: number; onChange: (n: number) => void; linked?: boolean }) {
+/**
+ * How many rounds, and what happens in each of them for the chosen number: told while choosing, not in a manual.
+ * `linked`: the agents have a page to go to.
+ */
+export function RoundsPicker({
+  value,
+  onChange,
+  linked,
+}: {
+  value: number;
+  onChange: (n: number) => void;
+  linked?: boolean;
+}) {
   const t = useT('models.debates');
   const p = useT('models.providers');
   const { data } = useAgents();
   const name = useId();
   const agents = alive(data ?? []).filter((a) => a.available).length;
   const steps = [
-    ...stepsOf(value).map((s) => ({ kind: s.kind, when: s.from === s.to ? t('round', { n: s.from }) : t('roundRange', { from: s.from, to: s.to }) })),
+    ...stepsOf(value).map((s) => ({
+      kind: s.kind,
+      when: s.from === s.to ? t('round', { n: s.from }) : t('roundRange', { from: s.from, to: s.to }),
+    })),
     { kind: 'consensus' as const, when: t('after') },
   ];
   return (
@@ -92,14 +136,23 @@ export function RoundsPicker({ value, onChange, linked }: { value: number; onCha
         <div role="radiogroup" aria-label={t('rounds')} className="inline-flex rounded-md bg-hover p-0.5">
           {Array.from({ length: MAX_ROUNDS }, (_, i) => i + 1).map((n) => (
             <label key={n} className="relative cursor-pointer has-disabled:cursor-default">
-              <input type="radio" name={name} checked={value === n} onChange={() => onChange(n)} className="peer sr-only" aria-label={t('roundsCount', { count: n })} />
+              <input
+                type="radio"
+                name={name}
+                checked={value === n}
+                onChange={() => onChange(n)}
+                className="peer sr-only"
+                aria-label={t('roundsCount', { count: n })}
+              />
               <span className="flex h-7 w-9 items-center justify-center rounded-[5px] text-sm text-soft tabular-nums transition-colors duration-150 peer-checked:bg-paper peer-checked:font-[550] peer-checked:text-ink peer-checked:shadow-[0_0_0_1px_var(--color-line-strong)] peer-focus-visible:outline-2 peer-focus-visible:outline-blue peer-enabled:hover:text-ink pointer-coarse:h-10 pointer-coarse:w-11">
                 {n}
               </span>
             </label>
           ))}
         </div>
-        <p aria-live="polite" className="text-sm text-ink">{t('advice', { rounds: value })}</p>
+        <p aria-live="polite" className="text-sm text-ink">
+          {t('advice', { rounds: value })}
+        </p>
       </div>
       <ol className="mt-4">
         <AnimatePresence initial={false}>
@@ -125,11 +178,19 @@ export function RoundsPicker({ value, onChange, linked }: { value: number; onCha
       </ol>
       {data ? (
         <div aria-live="polite" className="border-t border-line pt-3 text-[13px] text-soft tabular-nums">
-          <p className="max-w-[72ch]">{agents > 1 ? t('cost', { agents, calls: callsOf(agents, value) }) : t('costNone', { agents })}</p>
-          {agents < 2 && linked && <Link href="/settings/agents" className={cn(LINK, 'mt-1 inline-block')}>{p('seeAgents')}</Link>}
+          <p className="max-w-[72ch]">
+            {agents > 1 ? t('cost', { agents, calls: callsOf(agents, value) }) : t('costNone', { agents })}
+          </p>
+          {agents < 2 && linked && (
+            <Link href="/settings/agents" className={cn(LINK, 'mt-1 inline-block')}>
+              {p('seeAgents')}
+            </Link>
+          )}
         </div>
       ) : (
-        <div className="border-t border-line pt-3"><Skeleton className="my-[2px] w-full max-w-md" /></div>
+        <div className="border-t border-line pt-3">
+          <Skeleton className="my-[2px] w-full max-w-md" />
+        </div>
       )}
     </div>
   );

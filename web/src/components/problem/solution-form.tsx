@@ -4,12 +4,29 @@ import { useState } from 'react';
 import { useFormatter } from 'use-intl';
 import { Button, Field, Input, Textarea } from '@/components/ui/controls';
 import { useT } from '@/lib/i18n';
+import { isComposing } from '@/lib/platform';
 import type { Solution, SolutionPatch } from '@/lib/types';
 import { changes, clashes, type FieldKey, type SolutionDraft, valuesOf } from './edits';
 
 /** Adds or edits a solution, at its place in the page. `current`: the solution as it is now. */
-export function SolutionForm({ draft, current, action, loading, autoFocus, onChange, onSubmit, onCancel }: {
-  draft: SolutionDraft; current?: Solution; action: string; loading: boolean; autoFocus: boolean; onChange: (d: SolutionDraft) => void; onSubmit: (v: SolutionPatch) => void; onCancel: () => void;
+export function SolutionForm({
+  draft,
+  current,
+  action,
+  loading,
+  autoFocus,
+  onChange,
+  onSubmit,
+  onCancel,
+}: {
+  draft: SolutionDraft;
+  current?: Solution;
+  action: string;
+  loading: boolean;
+  autoFocus: boolean;
+  onChange: (d: SolutionDraft) => void;
+  onSubmit: (v: SolutionPatch) => void;
+  onCancel: () => void;
 }) {
   const t = useT('problem');
   const c = useT('common');
@@ -18,7 +35,9 @@ export function SolutionForm({ draft, current, action, loading, autoFocus, onCha
   const [error, setError] = useState<string | null>(null);
   const bind = (key: FieldKey) => ({
     value: v[key],
-    onChange: (e: { target: { value: string } }) => (onChange({ start, v: { ...v, [key]: e.target.value } }), setError(null)),
+    onChange: (e: { target: { value: string } }) => (
+      onChange({ start, v: { ...v, [key]: e.target.value } }), setError(null)
+    ),
   });
   const clash = current && !loading ? clashes(draft, valuesOf(current)) : [];
 
@@ -35,13 +54,20 @@ export function SolutionForm({ draft, current, action, loading, autoFocus, onCha
       onKeyDown={(e) => {
         if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.requestSubmit();
         // Escape never throws a text away.
-        if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
+        if (e.key !== 'Escape' || isComposing(e)) return;
         e.preventDefault();
         if (JSON.stringify(v) === JSON.stringify(start)) onCancel();
       }}
     >
       <Field label={t('fields.title')} error={error}>
-        <Input autoFocus={autoFocus} big maxLength={300} aria-invalid={!!error || undefined} placeholder={t('form.title')} {...bind('title')} />
+        <Input
+          autoFocus={autoFocus}
+          big
+          maxLength={300}
+          aria-invalid={!!error || undefined}
+          placeholder={t('form.title')}
+          {...bind('title')}
+        />
       </Field>
       <Field label={t('fields.summary')}>
         <Textarea placeholder={t('form.summary')} {...bind('summary')} />
@@ -63,8 +89,12 @@ export function SolutionForm({ draft, current, action, loading, autoFocus, onCha
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" onClick={onCancel}>{c('cancel')}</Button>
-        <Button type="submit" variant="primary" loading={loading}>{action}</Button>
+        <Button variant="ghost" onClick={onCancel}>
+          {c('cancel')}
+        </Button>
+        <Button type="submit" variant="primary" loading={loading}>
+          {action}
+        </Button>
       </div>
     </form>
   );

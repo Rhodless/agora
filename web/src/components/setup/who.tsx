@@ -12,13 +12,21 @@ import { ApiError, api, keys } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { noteText, useT } from '@/lib/i18n';
 import { type Instance, type JoinPolicy, MIN_PASSWORD, type SetupOwner, type SignInMode, type User } from '@/lib/types';
-import { Aside, Page, useKept } from './page';
+import { Aside, StepPage, useAnswer } from './page';
 import { companyOf } from './steps';
 
 type Bad = { field: 'name' | 'email' | 'password' | 'workspace' | 'domains'; text: string } | null;
 
 /** Creates the owner. Until then, nothing has been saved. */
-export function Who({ mode, onMode, token, exposed, openAllowed, done, refused }: {
+export function WhoStep({
+  mode,
+  onMode,
+  token,
+  exposed,
+  openAllowed,
+  done,
+  refused,
+}: {
   mode: SignInMode;
   onMode: (m: SignInMode) => void;
   token: string | null;
@@ -35,12 +43,12 @@ export function Who({ mode, onMode, token, exposed, openAllowed, done, refused }
   // No toast for a refusal: most of them belong next to a field.
   const create = useMutation({ mutationFn: (v: SetupOwner) => api<User>('/setup/owner', { body: v }) });
   const team = mode === 'email';
-  const [name, setName] = useKept('name', '');
-  const [email, setEmail] = useKept('email', '');
+  const [name, setName] = useAnswer('name', '');
+  const [email, setEmail] = useAnswer('email', '');
   // `null`: still following the address.
-  const [workspace, setWorkspace] = useKept<string | null>('workspace', null);
-  const [domains, setDomains] = useKept<string | null>('domains', null);
-  const [join, setJoin] = useKept<JoinPolicy>('join', 'invite');
+  const [workspace, setWorkspace] = useAnswer<string | null>('workspace', null);
+  const [domains, setDomains] = useAnswer<string | null>('domains', null);
+  const [join, setJoin] = useAnswer<JoinPolicy>('join', 'invite');
   const [password, setPassword] = useState('');
   const [bad, setBad] = useState<Bad>(null);
   const fields = useRef<HTMLDivElement>(null);
@@ -75,7 +83,8 @@ export function Who({ mode, onMode, token, exposed, openAllowed, done, refused }
     if (team) {
       if (!isEmail(address)) return refuse('email', address ? t('emailWrong') : t('emailMissing'));
       if (secret.length < MIN_PASSWORD) return refuse('password', t('passwordShort', { min: MIN_PASSWORD }));
-      if (listed.wrong.length) return refuse('domains', t('domainWrong', { domain: listed.wrong[0] }));
+      const [wrong] = listed.wrong;
+      if (wrong) return refuse('domains', t('domainWrong', { domain: wrong }));
       if (join === 'domain' && !listed.domains.length) return refuse('domains', t('domainMissing'));
     }
     setBad(null);
@@ -98,34 +107,85 @@ export function Who({ mode, onMode, token, exposed, openAllowed, done, refused }
       if (code === 'setup_token_refused') return refused();
       // Claimed from another window in the meantime: the address of the instance now leads elsewhere.
       if (code === 'already_set_up') void qc.invalidateQueries({ queryKey: keys.instance });
-      const where = code.startsWith('domain_') ? 'domains' : code.startsWith('email_') ? 'email' : code.startsWith('password_') ? 'password' : code.startsWith('name_') ? 'name' : null;
+      const where = code.startsWith('domain_')
+        ? 'domains'
+        : code.startsWith('email_')
+          ? 'email'
+          : code.startsWith('password_')
+            ? 'password'
+            : code.startsWith('name_')
+              ? 'name'
+              : null;
       const text = e instanceof ApiError ? e.message : noteText({ code: 'internal', params: {} });
-      return where ? refuse(where, text) : toast.error(text);
+      if (where) refuse(where, text);
+      else toast.error(text);
+      return;
     }
     // Written at once: the next step must not wait for the instance to be read again.
-    qc.setQueryData<Instance>(keys.instance, (i) => i && { ...i, locale, setup: 'configure', needsSetupToken: false, signIn: { ...i.signIn, mode, domains: team ? listed.domains : [], join } });
+    qc.setQueryData<Instance>(
+      keys.instance,
+      (i) =>
+        i && {
+          ...i,
+          locale,
+          setup: 'configure',
+          needsSetupToken: false,
+          signIn: { ...i.signIn, mode, domains: team ? listed.domains : [], join },
+        },
+    );
     void qc.invalidateQueries({ queryKey: keys.instance });
     void qc.invalidateQueries({ queryKey: keys.settings });
     done(team);
   }
 
   return (
-    <Page form title={t('title')} next={{ label: team ? t('createTeam') : undefined, run: () => void submit(), loading: create.isPending }}>
+    <StepPage
+      form
+      title={t('title')}
+      next={{ label: team ? t('createTeam') : undefined, run: () => void submit(), loading: create.isPending }}
+    >
       <fieldset>
         <legend className="sr-only">{t('title')}</legend>
-        <Choice name="mode" checked={!team} disabled={!openAllowed} onChange={() => (onMode('none'), setBad(null))} label={t('solo')} hint={t(openAllowed ? 'soloHint' : 'soloRefused')} />
-        <Choice name="mode" checked={team} onChange={() => (onMode('email'), setBad(null))} label={t('team')} hint={t('teamHint')} />
+        <Choice
+          name="mode"
+          checked={!team}
+          disabled={!openAllowed}
+          onChange={() => (onMode('none'), setBad(null))}
+          label={t('solo')}
+          hint={t(openAllowed ? 'soloHint' : 'soloRefused')}
+        />
+        <Choice
+          name="mode"
+          checked={team}
+          onChange={() => (onMode('email'), setBad(null))}
+          label={t('team')}
+          hint={t('teamHint')}
+        />
       </fieldset>
       {exposed && !team && <Aside className="mt-3">{t('soloExposed')}</Aside>}
 
       <div ref={fields} className="mt-6 space-y-4">
         <AuthField id="setup-name" label={team ? t('name') : t('firstName')} error={error('name')}>
-          <Input {...field('name', setName)} autoFocus autoComplete={team ? 'name' : 'given-name'} maxLength={80} value={name} />
+          <Input
+            {...field('name', setName)}
+            autoFocus
+            autoComplete={team ? 'name' : 'given-name'}
+            maxLength={80}
+            value={name}
+          />
         </AuthField>
         {team && (
           <div className="animate-fade space-y-4">
             <AuthField id="setup-email" label={t('email')} error={error('email')}>
-              <Input {...field('email', setEmail)} type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} value={email} />
+              <Input
+                {...field('email', setEmail)}
+                type="email"
+                inputMode="email"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={email}
+              />
             </AuthField>
             <PasswordField
               id="setup-password"
@@ -141,20 +201,49 @@ export function Who({ mode, onMode, token, exposed, openAllowed, done, refused }
               <PasswordLevel id="setup-password-level" password={password} hidden={!!error('password')} />
             </PasswordField>
             <AuthField id="setup-workspace" label={t('workspace')}>
-              <Input {...field('workspace', setWorkspace)} autoComplete="organization" maxLength={80} placeholder="Agora" value={workspace ?? company.workspace} />
+              <Input
+                {...field('workspace', setWorkspace)}
+                autoComplete="organization"
+                maxLength={80}
+                placeholder="Agora"
+                value={workspace ?? company.workspace}
+              />
             </AuthField>
             <AuthField id="setup-domains" label={t('domains')} error={error('domains')}>
-              <Input {...field('domains', setDomains, true)} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={t('domainsExample')} value={domains ?? company.domain} />
-              {!error('domains') && <p id="setup-domains-hint" className="mt-1 text-[13px] text-pretty text-soft">{t('domainsHint')}</p>}
+              <Input
+                {...field('domains', setDomains, true)}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder={t('domainsExample')}
+                value={domains ?? company.domain}
+              />
+              {!error('domains') && (
+                <p id="setup-domains-hint" className="mt-1 text-[13px] text-pretty text-soft">
+                  {t('domainsHint')}
+                </p>
+              )}
             </AuthField>
             <fieldset>
               <legend className="mb-1 text-[13px] font-[550]">{t('join')}</legend>
-              <Choice name="join" checked={join === 'invite'} onChange={() => setJoin('invite')} label={t('invite')} hint={t('inviteHint')} />
-              <Choice name="join" checked={join === 'domain'} onChange={() => setJoin('domain')} label={t('domain')} hint={t('domainHint')} />
+              <Choice
+                name="join"
+                checked={join === 'invite'}
+                onChange={() => setJoin('invite')}
+                label={t('invite')}
+                hint={t('inviteHint')}
+              />
+              <Choice
+                name="join"
+                checked={join === 'domain'}
+                onChange={() => setJoin('domain')}
+                label={t('domain')}
+                hint={t('domainHint')}
+              />
             </fieldset>
           </div>
         )}
       </div>
-    </Page>
+    </StepPage>
   );
 }

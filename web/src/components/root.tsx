@@ -3,20 +3,24 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type ComponentType, Suspense, use, useEffect, useState } from 'react';
 import { useLocale } from 'use-intl';
-import { api, ApiError, isRefusal, keys, useInstance, useMe } from '@/lib/client/api';
+import { ApiError, api, isRefusal, keys, useInstance, useMe } from '@/lib/client/api';
 import { setLocale } from '@/lib/i18n';
-import { local } from '@/lib/storage';
 import { navigate, usePath, useSearchParams } from '@/lib/router';
+import { local } from '@/lib/storage';
 import { safeReturn } from './auth/rules';
 import { Providers } from './providers';
 import { Boundary, Down, NotFound } from './shell/states';
 
-/** A part of the app in its own files. Once `preload` is done it draws at once: `lazy` would leave the screen empty for a frame. */
+/**
+ * A part of the app in its own files. Once `preload` is done it draws at once: `lazy` would leave the screen empty for
+ * a frame.
+ */
 function view<P extends object>(load: () => Promise<ComponentType<P>>) {
   let Ready: ComponentType<P> | undefined;
   let coming: Promise<void> | undefined;
   // A failure stays: `use` must meet the same refused promise again to hand it to the Boundary, which offers a reload.
   const fetch = () => (coming ??= load().then((c) => void (Ready = c)));
+  // biome-ignore lint/correctness/noComponentHookFactories: called once per part, at the top of this file.
   function View(props: P) {
     if (!Ready) use(fetch());
     const Drawn = Ready!;
@@ -82,21 +86,28 @@ function Gate() {
 
   const locale = me.data ? (me.data.locale ?? instance.data?.locale) : undefined;
   useEffect(() => void (locale && setLocale(locale)), [locale]);
-  // This browser may have guessed another language than the one of the account: the first page waits for the right words.
+  // This browser may have guessed another language than the one of the account: the first page waits for the right
+  // words.
   const shown = useLocale();
   const [worded, setWorded] = useState(false);
   if (!worded && locale && locale === shown) setWorded(true);
 
   const to =
-    !path || !setup || invite ? null
-    : setup === 'owner' || (setup === 'configure' && me.data?.role === 'admin') ? '/setup'
-    : signedOut ? '/sign-in'
-    : me.data && (path === '/setup' || path === '/sign-in') ? back
-    : null;
+    !path || !setup || invite
+      ? null
+      : setup === 'owner' || (setup === 'configure' && me.data?.role === 'admin')
+        ? '/setup'
+        : signedOut
+          ? '/sign-in'
+          : me.data && (path === '/setup' || path === '/sign-in')
+            ? back
+            : null;
   const here = to === path;
   useEffect(() => {
     if (!to || here) return;
-    navigate(to === '/sign-in' && path !== '/' ? `/sign-in?return=${encodeURIComponent(path + location.search)}` : to, { replace: true });
+    navigate(to === '/sign-in' && path !== '/' ? `/sign-in?return=${encodeURIComponent(path + location.search)}` : to, {
+      replace: true,
+    });
   }, [to, here, path]);
 
   // The next person to sign in on this tab must not see the lists of the previous one.
@@ -106,8 +117,11 @@ function Gate() {
   }, [left, qc]);
 
   // Both reads try again on their own. Asked by hand, the server must answer before the screen changes.
-  const lost = instance.data ? !me.data && !!me.failureReason && !isRefusal(me.failureReason) : !!instance.failureReason;
-  if (lost && path) return <Down retry={() => api('/instance').then(() => void (instance.data ? me : instance).refetch())} />;
+  const lost = instance.data
+    ? !me.data && !!me.failureReason && !isRefusal(me.failureReason)
+    : !!instance.failureReason;
+  if (lost && path)
+    return <Down retry={() => api('/instance').then(() => void (instance.data ? me : instance).refetch())} />;
   if (!path || (!instance.data && !early) || (to && !here)) return null;
   if (invite) return <Invite token={invite} />;
   if (path === '/setup' || path === '/sign-in') {
@@ -118,13 +132,13 @@ function Gate() {
   return (
     <Frame ready={!!instance.data && worded}>
       <Suspense>
-        <Page path={path} />
+        <Screen path={path} />
       </Suspense>
     </Frame>
   );
 }
 
-function Page({ path }: { path: string }) {
+function Screen({ path }: { path: string }) {
   // The likely next views, once this one is drawn.
   useEffect(() => {
     const t = setTimeout(() => [Problems, Problem, Inbox, Settings].forEach((v) => v.preload()), 300);

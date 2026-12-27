@@ -46,8 +46,8 @@
     "ready": "Ready, {count, plural, one {# model} other {# models}}",
     "readyBare": "Ready",
     "limited": "Quota reached",
-    "limitedUntil": "Quota reached, back on {at, date, ::MMMd} at {at, time, ::jmm}",
-    "limitedUntilToday": "Quota reached, back at {at, time, ::jmm}",
+    "limitedUntil": "Quota reached, back on {date} at {time}",
+    "limitedUntilToday": "Quota reached, back at {time}",
     "signedOut": "Signed out",
     "keyRefused": "Key refused",
     "missing": "Not installed",
@@ -60,8 +60,8 @@
     "hours": "{used, number, percent} used {count, plural, one {this hour} other {of # hours}}",
     "days": "{used, number, percent} used {count, plural, one {today} other {of # days}}",
     "weeks": "{used, number, percent} used {count, plural, one {this week} other {of # weeks}}",
-    "resetsToday": "resets at {at, time, ::jmm}",
-    "resetsOn": "resets on {at, date, ::MMMd}"
+    "resetsToday": "resets at {time}",
+    "resetsOn": "resets on {date}"
   },
   "key": {
     "addTitle": "Add key",

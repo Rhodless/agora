@@ -26,19 +26,42 @@ function List() {
   const t = useT('problems');
   const retry = useT('common')('retry');
   const { data, error, isFetching, refetch } = useArchivedProblems();
-  if (data?.length) return <ul>{data.map((p) => <Row key={p.id} problem={p} />)}</ul>;
+  if (data?.length)
+    return (
+      <ul>
+        {data.map((p) => (
+          <ArchivedRow key={p.id} problem={p} />
+        ))}
+      </ul>
+    );
   if (data) return <Empty title={t('archived.empty')} />;
-  if (error) return <Empty title={t('loadFailed')} action={<Button loading={isFetching} onClick={() => void refetch()}>{retry}</Button>}>{error.message}</Empty>;
+  if (error)
+    return (
+      <Empty
+        title={t('loadFailed')}
+        action={
+          <Button loading={isFetching} onClick={() => void refetch()}>
+            {retry}
+          </Button>
+        }
+      >
+        {error.message}
+      </Empty>
+    );
   return (
     <div role="status" aria-label={t('loading')} className="animate-late">
       {['w-1/2', 'w-2/5', 'w-3/5'].map((w) => (
-        <div key={w} className={ROW}><Skeleton className="size-5" /><Skeleton className={cn('h-3.5', w)} /><Skeleton className="ml-auto h-7 w-16" /></div>
+        <div key={w} className={ROW}>
+          <Skeleton className="size-5" />
+          <Skeleton className={cn('h-3.5', w)} />
+          <Skeleton className="ml-auto h-7 w-16" />
+        </div>
       ))}
     </div>
   );
 }
 
-function Row({ problem: p }: { problem: ProblemSummary }) {
+function ArchivedRow({ problem: p }: { problem: ProblemSummary }) {
   const t = useT('problems');
   const shell = useT('shell');
   const dates = useDates();
@@ -46,14 +69,35 @@ function Row({ problem: p }: { problem: ProblemSummary }) {
   const restore = useRestoreProblem();
   // mutateAsync: the row leaves the list before the answer is handled.
   const bringBack = () =>
-    void restore.mutateAsync(p.id).then(() => toast.ok(shell('restored'), { label: t('open'), onClick: () => navigate(`/p/${p.id}`) }), () => {});
+    void restore.mutateAsync(p.id).then(
+      () => toast.ok(shell('restored'), { label: t('open'), onClick: () => navigate(`/p/${p.id}`) }),
+      () => {},
+    );
   return (
     <li className={ROW}>
       <ProblemIcon icon={p.icon} />
-      <Link href={`/p/${p.id}`} className={cn('mr-auto min-w-0 truncate font-[550] decoration-line-strong underline-offset-[3px] hover:underline', !p.title && 'text-faint')}>{titleOf(p)}</Link>
-      {p.archivedAt && <time dateTime={new Date(p.archivedAt).toISOString()} title={dates.full(p.archivedAt)} className="shrink-0 text-xs text-faint max-sm:hidden">{dates.ago(p.archivedAt)}</time>}
+      <Link
+        href={`/p/${p.id}`}
+        className={cn(
+          'mr-auto min-w-0 truncate font-[550] decoration-line-strong underline-offset-[3px] hover:underline',
+          !p.title && 'text-faint',
+        )}
+      >
+        {titleOf(p)}
+      </Link>
+      {p.archivedAt && (
+        <time
+          dateTime={new Date(p.archivedAt).toISOString()}
+          title={dates.full(p.archivedAt)}
+          className="shrink-0 text-xs text-faint max-sm:hidden"
+        >
+          {dates.ago(p.archivedAt)}
+        </time>
+      )}
       {me?.role === 'admin' || me?.id === p.createdBy ? (
-        <Button size="sm" loading={restore.isPending} onClick={bringBack}>{t('archived.restore')}</Button>
+        <Button size="sm" loading={restore.isPending} onClick={bringBack}>
+          {t('archived.restore')}
+        </Button>
       ) : (
         <span className="shrink-0 text-xs text-soft">{shell('authorOnly')}</span>
       )}

@@ -1,8 +1,8 @@
 'use client';
 
 import { CheckIcon, CopyIcon } from '@phosphor-icons/react';
-import { useLocale } from 'use-intl';
 import { type FormEvent, useRef, useState } from 'react';
+import { useLocale } from 'use-intl';
 import { Button, Field, Input } from '@/components/ui/controls';
 import { Dialog } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
@@ -14,7 +14,17 @@ import type { Invited, InviteLink, Role, SignIn, User } from '@/lib/types';
 import { Choice } from './parts';
 import { type AddressError, nameFrom, readAddress } from './rules';
 
-export function InviteDialog({ open, onOpenChange, members, signIn }: { open: boolean; onOpenChange: (o: boolean) => void; members: User[]; signIn: SignIn }) {
+export function InviteDialog({
+  open,
+  onOpenChange,
+  members,
+  signIn,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  members: User[];
+  signIn: SignIn;
+}) {
   const t = useT('settings.invite');
   const [sent, setSent] = useState<Invited | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
@@ -38,13 +48,23 @@ export function InviteDialog({ open, onOpenChange, members, signIn }: { open: bo
       {sent ? (
         <LinkPanel sent={sent} onClose={() => onOpenChange(false)} />
       ) : (
-        <InviteForm members={members} domains={signIn.domains} onCancel={() => onOpenChange(false)} onSent={done} />
+        <NewMemberForm members={members} domains={signIn.domains} onCancel={() => onOpenChange(false)} onSent={done} />
       )}
     </Dialog>
   );
 }
 
-function InviteForm({ members, domains, onCancel, onSent }: { members: User[]; domains: string[]; onCancel: () => void; onSent: (r: Invited) => void }) {
+function NewMemberForm({
+  members,
+  domains,
+  onCancel,
+  onSent,
+}: {
+  members: User[];
+  domains: string[];
+  onCancel: () => void;
+  onSent: (r: Invited) => void;
+}) {
   const t = useT('settings.invite');
   const s = useT('settings');
   const c = useT('common');
@@ -62,20 +82,25 @@ function InviteForm({ members, domains, onCancel, onSent }: { members: User[]; d
   const tail = !address.includes('@') && suffix;
 
   const say = (e: AddressError) =>
-    e === 'outside' ? t('outside', { domains: new Intl.ListFormat(locale, { type: 'disjunction' }).format(domains) }) : e === 'empty' ? t('noAddress') : t('wrongAddress');
+    e === 'outside'
+      ? t('outside', { domains: new Intl.ListFormat(locale, { type: 'disjunction' }).format(domains) })
+      : e === 'empty'
+        ? t('noAddress')
+        : t('wrongAddress');
   const type = (raw: string) => {
     // A full address loses its suffix, already shown in the field.
     const v = raw.trim().toLowerCase();
     const short = suffix && v.endsWith(suffix) ? v.slice(0, -suffix.length) : v;
     setAddress(short);
     setError(null);
-    if (!named) setName(nameFrom(short.split('@')[0]));
+    if (!named) setName(nameFrom(short.replace(/@.*/, '')));
   };
   // Judged once the person leaves the field: a half-typed address is not a mistake.
   const check = () => {
     const read = readAddress(address, domains);
     if ('error' in read) return void (address && setError(say(read.error)));
-    if (members.some((m) => m.email?.toLowerCase() === read.email)) return void setError(t('taken', { email: read.email }));
+    if (members.some((m) => m.email?.toLowerCase() === read.email))
+      return void setError(t('taken', { email: read.email }));
     return read.email;
   };
   const submit = (e: FormEvent) => {
@@ -128,24 +153,53 @@ function InviteForm({ members, domains, onCancel, onSent }: { members: User[]; d
       <fieldset>
         <legend className="mb-1 text-[13px] font-[550]">{s('role')}</legend>
         {(['member', 'admin'] as const).map((r) => (
-          <Choice key={r} name="role" checked={role === r} onChange={() => setRole(r)} label={c(`role.${r}`)} hint={t(`${r}Hint`)} />
+          <Choice
+            key={r}
+            name="role"
+            checked={role === r}
+            onChange={() => setRole(r)}
+            label={c(`role.${r}`)}
+            hint={t(`${r}Hint`)}
+          />
         ))}
       </fieldset>
       <div className="flex justify-end gap-2">
         <Button onClick={onCancel}>{c('cancel')}</Button>
-        <Button type="submit" variant="primary" loading={invite.isPending} disabled={!address || !name.trim() || !!error}>{t('invite')}</Button>
+        <Button
+          type="submit"
+          variant="primary"
+          loading={invite.isPending}
+          disabled={!address || !name.trim() || !!error}
+        >
+          {t('invite')}
+        </Button>
       </div>
     </form>
   );
 }
 
 /** Link made from a member's menu: a new invitation, or a password reset for an active account. */
-export function LinkDialog({ open, onOpenChange, user, sent }: { open: boolean; onOpenChange: (o: boolean) => void; user: User; sent: InviteLink }) {
+export function LinkDialog({
+  open,
+  onOpenChange,
+  user,
+  sent,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  user: User;
+  sent: InviteLink;
+}) {
   const t = useT('settings.invite');
   const who = { name: user.name, email: user.email ?? '' };
   const invited = user.status === 'invited';
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={invited ? t('linkTitle') : t('resetTitle')} description={invited ? t('linkAgain', who) : t('resetFor', who)}>
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={invited ? t('linkTitle') : t('resetTitle')}
+      description={invited ? t('linkAgain', who) : t('resetFor', who)}
+    >
       <LinkPanel sent={sent} onClose={() => onOpenChange(false)} />
     </Dialog>
   );
@@ -161,11 +215,21 @@ function LinkPanel({ sent, onClose }: { sent: InviteLink; onClose: () => void })
       {/* Every email will fail the same way until the mail server is corrected. */}
       {sent.emailError && (
         <p className="mb-3 text-sm wrap-anywhere">
-          {noteText(sent.emailError)} <Link href="/settings/sign-in" className="rounded font-[550] text-blue-ink hover:underline">{t('mailSettings')}</Link>
+          {noteText(sent.emailError)}{' '}
+          <Link href="/settings/sign-in" className="rounded font-[550] text-blue-ink hover:underline">
+            {t('mailSettings')}
+          </Link>
         </p>
       )}
       {/* The server may answer with a path or with a whole address. */}
-      <Input ref={input} readOnly aria-label={t('link')} value={new URL(sent.link, location.origin).href} onFocus={(e) => e.target.select()} className="text-[13px]" />
+      <Input
+        ref={input}
+        readOnly
+        aria-label={t('link')}
+        value={new URL(sent.link, location.origin).href}
+        onFocus={(e) => e.target.select()}
+        className="text-[13px]"
+      />
       <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-soft">
         <li>{t('linkPass')}</li>
         <li>{t('linkLife')}</li>

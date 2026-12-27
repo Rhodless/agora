@@ -40,14 +40,25 @@ export function Inbox() {
   // One flat list, days included: a row that leaves pulls the rest up without a jump.
   const entries = list.flatMap((n, i) => {
     const day = dates.day(n.createdAt);
-    return i && dates.day(list[i - 1].createdAt) === day ? [{ key: n.id, n }] : [{ key: day, day }, { key: n.id, n }];
+    const before = list[i - 1];
+    return before && dates.day(before.createdAt) === day
+      ? [{ key: n.id, n }]
+      : [
+          { key: day, day },
+          { key: n.id, n },
+        ];
   }) as ({ key: string; day: string; n?: undefined } | { key: string; n: Notification; day?: undefined })[];
 
   return (
     <>
       <TopBar crumbs={[{ label: t('inbox'), icon: <TrayIcon size={16} weight="fill" /> }]}>
         {unread > 0 && (
-          <Button size="sm" variant="ghost" loading={markAll.isPending} onClick={() => (passFocus(), markAll.mutate({ ids: null }))}>
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={markAll.isPending}
+            onClick={() => (passFocus(), markAll.mutate({ ids: null }))}
+          >
             <ChecksIcon size={14} weight="bold" />
             {t('inboxPage.markAll')}
           </Button>
@@ -76,17 +87,27 @@ export function Inbox() {
         </div>
 
         {isPending || users.isPending ? (
-          <Loading label={t('inboxPage.loading')} />
+          <InboxSkeleton label={t('inboxPage.loading')} />
         ) : error && !data ? (
           <div role="alert">
-            <Empty title={t('inboxPage.failed')} action={<Button loading={isFetching} onClick={() => void refetch()}>{words('retry')}</Button>}>
+            <Empty
+              title={t('inboxPage.failed')}
+              action={
+                <Button loading={isFetching} onClick={() => void refetch()}>
+                  {words('retry')}
+                </Button>
+              }
+            >
               {error.message}
             </Empty>
           </div>
         ) : !list.length ? (
           <div className="animate-fade">
             {data?.length ? (
-              <Empty title={t('inboxPage.allRead')} action={<Button onClick={() => setFilter('all')}>{t('inboxPage.seeAll')}</Button>} />
+              <Empty
+                title={t('inboxPage.allRead')}
+                action={<Button onClick={() => setFilter('all')}>{t('inboxPage.seeAll')}</Button>}
+              />
             ) : (
               <Empty title={t('inboxPage.empty')}>{t('inboxPage.emptyText')}</Empty>
             )}
@@ -96,7 +117,11 @@ export function Inbox() {
             <AnimatePresence initial={false}>
               {entries.map((e) => (
                 <motion.li key={e.key} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                  {e.n ? <Row n={e.n} onMark={passFocus} /> : <h2 className="px-2 pt-4 pb-1 text-xs font-[550] text-faint">{e.day}</h2>}
+                  {e.n ? (
+                    <NotificationRow n={e.n} onMark={passFocus} />
+                  ) : (
+                    <h2 className="px-2 pt-4 pb-1 text-xs font-[550] text-faint">{e.day}</h2>
+                  )}
                 </motion.li>
               ))}
             </AnimatePresence>
@@ -107,7 +132,7 @@ export function Inbox() {
   );
 }
 
-function Row({ n, onMark }: { n: Notification; onMark: (row: HTMLElement | null) => void }) {
+function NotificationRow({ n, onMark }: { n: Notification; onMark: (row: HTMLElement | null) => void }) {
   const t = useT('shell');
   const words = useT('common');
   const dates = useDates();
@@ -122,7 +147,11 @@ function Row({ n, onMark }: { n: Notification; onMark: (row: HTMLElement | null)
     b: (who) => <strong className="font-semibold">{who}</strong>,
     place: (title) => (
       <span className="font-semibold">
-        {n.problemIcon && <span className="mr-0.5 inline-flex align-[-1px]"><ProblemIcon icon={n.problemIcon} size={14} /></span>}
+        {n.problemIcon && (
+          <span className="mr-0.5 inline-flex align-[-1px]">
+            <ProblemIcon icon={n.problemIcon} size={14} />
+          </span>
+        )}
         {title}
       </span>
     ),
@@ -130,14 +159,32 @@ function Row({ n, onMark }: { n: Notification; onMark: (row: HTMLElement | null)
 
   return (
     <div className="group relative rounded-md transition-colors duration-100 hover:bg-hover">
-      <Link href={messageHref(n.problemId, n.messageId, n.threadId)} onClick={read} className="flex gap-3 rounded-md py-2.5 pr-3 pl-5 focus-visible:-outline-offset-2">
-        {!n.readAt && <span className="absolute top-[21px] left-1.5 size-2 rounded-full bg-blue"><span className="sr-only">{t('inboxPage.unread')}</span></span>}
+      <Link
+        href={messageHref(n.problemId, n.messageId, n.threadId)}
+        onClick={read}
+        className="flex gap-3 rounded-md py-2.5 pr-3 pl-5 focus-visible:-outline-offset-2"
+      >
+        {!n.readAt && (
+          <span className="absolute top-[21px] left-1.5 size-2 rounded-full bg-blue">
+            <span className="sr-only">{t('inboxPage.unread')}</span>
+          </span>
+        )}
         <ActorAvatar kind={n.actorKind} id={n.actorId} size={28} className="mt-0.5" />
         <span className="min-w-0 flex-1">
           <span className={cn('block text-sm wrap-anywhere', n.readAt && 'text-soft')}>{sentence}</span>
-          {n.preview && n.kind !== 'assigned' && <span className="mt-0.5 line-clamp-2 text-[13px] wrap-anywhere text-soft">{n.preview}</span>}
+          {n.preview && n.kind !== 'assigned' && (
+            <span className="mt-0.5 line-clamp-2 text-[13px] wrap-anywhere text-soft">{n.preview}</span>
+          )}
         </span>
-        <time dateTime={new Date(n.createdAt).toISOString()} className={cn('shrink-0 pt-0.5 text-xs text-faint', !n.readAt && 'group-hover:invisible group-has-[button:focus-visible]:invisible')}>{ago}</time>
+        <time
+          dateTime={new Date(n.createdAt).toISOString()}
+          className={cn(
+            'shrink-0 pt-0.5 text-xs text-faint',
+            !n.readAt && 'group-hover:invisible group-has-[button:focus-visible]:invisible',
+          )}
+        >
+          {ago}
+        </time>
       </Link>
       {!n.readAt && (
         <IconButton
@@ -153,15 +200,21 @@ function Row({ n, onMark }: { n: Notification; onMark: (row: HTMLElement | null)
   );
 }
 
-const Loading = ({ label }: { label: string }) => (
+const InboxSkeleton = ({ label }: { label: string }) => (
   <div role="status" aria-label={label} className="pt-2">
-    <div className="px-2 pt-4 pb-2"><Skeleton className="h-3 w-20" /></div>
+    <div className="px-2 pt-4 pb-2">
+      <Skeleton className="h-3 w-20" />
+    </div>
     {[56, 68, 48, 62, 52].map((w) => (
       <div key={w} className="flex gap-3 py-2.5 pr-3 pl-5">
         <Skeleton className="mt-0.5 size-7 shrink-0" />
         <div className="flex-1 pt-1">
-          <div style={{ width: `${w}%` }}><Skeleton className="h-3.5" /></div>
-          <div style={{ width: `${w + 20}%` }}><Skeleton className="mt-2 h-3" /></div>
+          <div style={{ width: `${w}%` }}>
+            <Skeleton className="h-3.5" />
+          </div>
+          <div style={{ width: `${w + 20}%` }}>
+            <Skeleton className="mt-2 h-3" />
+          </div>
         </div>
         <Skeleton className="mt-1 h-3 w-10 shrink-0" />
       </div>

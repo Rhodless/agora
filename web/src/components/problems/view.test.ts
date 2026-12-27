@@ -3,9 +3,18 @@ import { test } from 'node:test';
 import type { ProblemSummary } from '../../lib/types.ts';
 import { arrange, filterProblems, NOBODY, readParams, sortProblems } from './view.ts';
 
-// node --test src/components/problems/view.test.ts
 const p = (id: string, v: Partial<ProblemSummary>) =>
-  ({ id, title: id, status: 'open', priority: 'medium', tags: [], ownerId: null, createdAt: 0, updatedAt: 0, ...v }) as ProblemSummary;
+  ({
+    id,
+    title: id,
+    status: 'open',
+    priority: 'medium',
+    tags: [],
+    ownerId: null,
+    createdAt: 0,
+    updatedAt: 0,
+    ...v,
+  }) as ProblemSummary;
 const ids = (l: ProblemSummary[]) => l.map((x) => x.id).join('');
 const list = [
   p('a', { title: 'Zone', priority: 'low', updatedAt: 3 }),
@@ -38,11 +47,13 @@ test('sort', () => {
 
 test('an edited problem keeps its place while it is held', () => {
   const { filters, sort } = read('status=open');
+  const held = list.slice(1, 2);
   const edited = list.map((x) => (x.id === 'b' ? { ...x, status: 'decided' as const, updatedAt: 9 } : x));
-  const show = (held: ProblemSummary[], f = filters) => arrange(edited, new Map(held.map((x) => [x.id, x])), f, '', sort, 'en');
-  assert.equal(ids(show([list[1]])), 'ab');
+  const show = (kept: ProblemSummary[], f = filters) =>
+    arrange(edited, new Map(kept.map((x) => [x.id, x])), f, '', sort, 'en');
+  assert.equal(ids(show(held)), 'ab');
   // In its old place, with its new values.
-  assert.equal(show([list[1]])[1].status, 'decided');
+  assert.equal(show(held)[1]?.status, 'decided');
   assert.equal(ids(show([])), 'a');
   assert.equal(ids(show([], read('').filters)), 'bac');
 });

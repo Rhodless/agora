@@ -1,16 +1,16 @@
 import type { Locale } from '@/lib/types';
-import type common from './en/common.json';
-import type shell from './en/shell.json';
-import type problems from './en/problems.json';
-import type problem from './en/problem.json';
+import type auth from './en/auth.json';
 import type chat from './en/chat.json';
+import type common from './en/common.json';
 import type composer from './en/composer.json';
 import type emojis from './en/emojis.json';
-import type settings from './en/settings.json';
-import type models from './en/models.json';
-import type auth from './en/auth.json';
-import type setup from './en/setup.json';
 import type errors from './en/errors.json';
+import type models from './en/models.json';
+import type problem from './en/problem.json';
+import type problems from './en/problems.json';
+import type settings from './en/settings.json';
+import type setup from './en/setup.json';
+import type shell from './en/shell.json';
 
 /** English is the source: its files give the keys, the others are checked against them (`bun run i18n`). */
 export interface Messages {
@@ -28,7 +28,20 @@ export interface Messages {
   errors: typeof errors;
 }
 
-const NAMESPACES = ['common', 'shell', 'problems', 'problem', 'chat', 'composer', 'emojis', 'settings', 'models', 'auth', 'setup', 'errors'] as const;
+const NAMESPACES = [
+  'common',
+  'shell',
+  'problems',
+  'problem',
+  'chat',
+  'composer',
+  'emojis',
+  'settings',
+  'models',
+  'auth',
+  'setup',
+  'errors',
+] as const;
 
 type Tree = { [key: string]: string | Tree };
 /** A key missing from a translation falls back to English. */
@@ -42,7 +55,9 @@ const over = (base: Tree, top: Tree): Tree =>
 
 /** A file missing from a translation counts as empty; when none comes, the server is not answering. */
 const read = async (locale: Locale): Promise<Tree> => {
-  const files = await Promise.allSettled(NAMESPACES.map(async (n) => [n, (await import(`./${locale}/${n}.json`)).default as Tree] as const));
+  const files = await Promise.allSettled(
+    NAMESPACES.map(async (n) => [n, (await import(`./${locale}/${n}.json`)).default as Tree] as const),
+  );
   const found = files.flatMap((f) => (f.status === 'fulfilled' ? [f.value] : []));
   if (!found.length) throw new Error(`No messages for ${locale}`);
   return Object.fromEntries(found);

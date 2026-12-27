@@ -1,19 +1,31 @@
 'use client';
 
 import { CaretDownIcon, CheckIcon } from '@phosphor-icons/react';
-import { type ComponentProps, type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, type KeyboardEvent, type ReactNode, useId, useMemo, useState } from 'react';
+import { useShown } from '@/components/ui/active-option';
 import { HIT } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/display';
 import { Menu, MenuItem, Popover } from '@/components/ui/overlay';
 import { cn } from '@/lib/cn';
 import { useLabels, useT } from '@/lib/i18n';
+import { isComposing } from '@/lib/platform';
 import type { Provider } from '@/lib/types';
 import { effortsOf, findModels, modelOf, needsModel, typedId } from './util';
 
 export const LINK = 'text-blue-ink underline decoration-[#a9cbea] underline-offset-2 hover:decoration-current';
 
 /** A caption above a control that is not a plain input. `form`: drawn like the `Field`s around it. */
-export const Labelled = ({ label, hint, form, children }: { label: string; hint?: ReactNode; form?: boolean; children: ReactNode }) => (
+export const Labelled = ({
+  label,
+  hint,
+  form,
+  children,
+}: {
+  label: string;
+  hint?: ReactNode;
+  form?: boolean;
+  children: ReactNode;
+}) => (
   <div className="min-w-0">
     <p className={cn('mb-1 text-[13px]', form ? 'font-[550] text-ink' : 'text-soft')}>{label}</p>
     {children}
@@ -23,10 +35,26 @@ export const Labelled = ({ label, hint, form, children }: { label: string; hint?
 
 /** A setting that cannot be changed, in the exact place of its control. */
 export const Value = ({ ready = true, children }: { ready?: boolean; children: ReactNode }) =>
-  ready ? <p className="flex items-center text-sm wrap-anywhere @lg:min-h-8">{children}</p> : <Skeleton className="my-0.5 w-28 @lg:my-2" />;
+  ready ? (
+    <p className="flex items-center text-sm wrap-anywhere @lg:min-h-8">{children}</p>
+  ) : (
+    <Skeleton className="my-0.5 w-28 @lg:my-2" />
+  );
 
 /** Button of a list of choices: a field showing its value, which is part of the name read aloud. */
-export function Select({ label, value, ready = true, icon, className, ...p }: Omit<ComponentProps<'button'>, 'value' | 'children'> & { label: string; value: string; ready?: boolean; icon?: ReactNode }) {
+export function Select({
+  label,
+  value,
+  ready = true,
+  icon,
+  className,
+  ...p
+}: Omit<ComponentProps<'button'>, 'value' | 'children'> & {
+  label: string;
+  value: string;
+  ready?: boolean;
+  icon?: ReactNode;
+}) {
   const t = useT('models.pick');
   return (
     <button
@@ -68,7 +96,19 @@ export function useChoiceNames() {
   };
 }
 
-export function ModelPicker({ label, provider, value, ready, onPick }: { label: string; provider: Provider | undefined; value: string | null; ready?: boolean; onPick: (id: string | null) => void }) {
+export function ModelPicker({
+  label,
+  provider,
+  value,
+  ready,
+  onPick,
+}: {
+  label: string;
+  provider: Provider | undefined;
+  value: string | null;
+  ready?: boolean;
+  onPick: (id: string | null) => void;
+}) {
   const [open, setOpen] = useState(false);
   const names = useChoiceNames();
   return (
@@ -92,41 +132,67 @@ export function ModelPicker({ label, provider, value, ready, onPick }: { label: 
 
 type Line = { id: string | null; name: string; code?: string; text?: string; legacy?: boolean; typed?: boolean };
 
-/** Every model of the provider, searched by name, description or id. Whatever is typed can be used as an exact id: vendors ship models before lists know them. */
-function ModelList({ provider, value, onPick }: { provider: Provider | undefined; value: string | null; onPick: (id: string | null) => void }) {
+/**
+ * Every model of the provider, searched by name, description or id. Whatever is typed can be used as an exact id:
+ * vendors ship models before lists know them.
+ */
+function ModelList({
+  provider,
+  value,
+  onPick,
+}: {
+  provider: Provider | undefined;
+  value: string | null;
+  onPick: (id: string | null) => void;
+}) {
   const t = useT('models');
   const names = useChoiceNames();
   const id = useId();
-  const list = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState('');
   const [active, setActive] = useState<number | null>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `names` is made of the same translations as `t`, and is new at every render.
   const lines = useMemo(() => {
     const models = provider?.models ?? [];
-    const found: Line[] = findModels(models, q).map((m) => ({ id: m.id, name: m.name, code: m.id === m.name ? undefined : m.id, text: m.description, legacy: m.legacy }));
+    const found: Line[] = findModels(models, q).map((m) => ({
+      id: m.id,
+      name: m.name,
+      code: m.id === m.name ? undefined : m.id,
+      text: m.description,
+      legacy: m.legacy,
+    }));
     const typed = typedId(models, q);
     if (typed) found.push({ id: typed, name: t('pick.use', { id: typed }), typed: true });
     if (q.trim()) return found;
-    const byHand: Line[] = value && !models.some((m) => m.id === value) ? [{ id: value, name: value, text: t('pick.typed') }] : [];
-    const usual: Line[] = needsModel(provider) ? [] : [{ id: null, name: names.model(provider, null), text: t('pick.defaultHint') }];
+    const byHand: Line[] =
+      value && !models.some((m) => m.id === value) ? [{ id: value, name: value, text: t('pick.typed') }] : [];
+    const usual: Line[] = needsModel(provider)
+      ? []
+      : [{ id: null, name: names.model(provider, null), text: t('pick.defaultHint') }];
     return [...usual, ...byHand, ...found];
-    // `names` is left out: it is made of the same translations as `t`.
   }, [provider, q, value, t]);
 
   // Opens on the current choice. While searching, an exact id wins over a name that only looks like it.
-  const start = Math.max(0, lines.findIndex((l) => l.id === (q.trim() || value)));
+  const start = Math.max(
+    0,
+    lines.findIndex((l) => l.id === (q.trim() || value)),
+  );
   const at = Math.min(active ?? start, lines.length - 1);
-  useEffect(() => void list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }), [at, q]);
+  useShown(`${id}-${at}`);
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.nativeEvent.isComposing || !lines.length) return;
+    if (isComposing(e) || !lines.length) return;
     const move = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[e.key];
     if (move) {
       e.preventDefault();
-      setActive(Math.abs(move) === 1 ? (at + move + lines.length) % lines.length : Math.max(0, Math.min(lines.length - 1, at + move)));
+      setActive(
+        Math.abs(move) === 1
+          ? (at + move + lines.length) % lines.length
+          : Math.max(0, Math.min(lines.length - 1, at + move)),
+      );
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      onPick(lines[at].id);
+      if (lines[at]) onPick(lines[at].id);
     }
   };
 
@@ -148,15 +214,26 @@ function ModelList({ provider, value, onPick }: { provider: Provider | undefined
         onKeyDown={onKeyDown}
         className="-mx-1 -mt-1 mb-1 h-9 shrink-0 rounded-t-lg border-b border-line bg-side px-3 text-sm placeholder:text-faint pointer-coarse:h-11 pointer-coarse:text-base"
       />
-      <div ref={list} id={id} role="listbox" aria-label={t('pick.search')} className="max-h-[360px] min-h-0 overflow-y-auto overscroll-contain">
+      <div
+        id={id}
+        role="listbox"
+        aria-label={t('pick.search')}
+        className="max-h-[360px] min-h-0 overflow-y-auto overscroll-contain"
+      >
         {lines.map((l, i) => (
           <div key={l.typed ? 'typed' : (l.id ?? '')} role="presentation">
-            {l.legacy && !lines[i - 1]?.legacy && <p className="px-2 pt-2 pb-1 text-xs font-[550] text-faint">{t('providers.older')}</p>}
+            {l.legacy && !lines[i - 1]?.legacy && (
+              <p className="px-2 pt-2 pb-1 text-xs font-[550] text-faint">{t('providers.older')}</p>
+            )}
             <div
               id={`${id}-${i}`}
               role="option"
               aria-selected={i === at}
-              aria-label={l.id === value && !l.typed ? t('pick.selected', { label: l.name }) : [l.name, l.code, l.text].filter(Boolean).join(', ')}
+              aria-label={
+                l.id === value && !l.typed
+                  ? t('pick.selected', { label: l.name })
+                  : [l.name, l.code, l.text].filter(Boolean).join(', ')
+              }
               onMouseMove={() => i !== at && setActive(i)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onPick(l.id)}
@@ -167,7 +244,9 @@ function ModelList({ provider, value, onPick }: { provider: Provider | undefined
             </div>
           </div>
         ))}
-        {!lines.length && q && <p className="px-2 py-1.5 text-sm text-soft">{t(/\s/.test(q.trim()) ? 'pick.noneSpace' : 'pick.none')}</p>}
+        {!lines.length && q && (
+          <p className="px-2 py-1.5 text-sm text-soft">{t(/\s/.test(q.trim()) ? 'pick.noneSpace' : 'pick.none')}</p>
+        )}
         {!q && !provider?.models.length && <p className="px-2 py-1.5 text-[13px] text-soft">{t('pick.empty')}</p>}
       </div>
     </div>
@@ -185,14 +264,38 @@ export const ModelText = ({ name, code, text }: { name: string; code?: string; t
   </span>
 );
 
-export function EffortPicker({ label, provider, model, value, ready = true, onPick }: { label: string; provider: Provider | undefined; model: string | null; value: string | null; ready?: boolean; onPick: (effort: string | null) => void }) {
+export function EffortPicker({
+  label,
+  provider,
+  model,
+  value,
+  ready = true,
+  onPick,
+}: {
+  label: string;
+  provider: Provider | undefined;
+  model: string | null;
+  value: string | null;
+  ready?: boolean;
+  onPick: (effort: string | null) => void;
+}) {
   const names = useChoiceNames();
   const levels = effortsOf(provider, model);
-  if (ready && !levels.length && !value) return <p className="flex h-8 items-center text-sm text-soft pointer-coarse:h-10">{names.effort(provider, model, value)}</p>;
+  if (ready && !levels.length && !value)
+    return (
+      <p className="flex h-8 items-center text-sm text-soft pointer-coarse:h-10">
+        {names.effort(provider, model, value)}
+      </p>
+    );
   return (
-    <Menu className="w-(--radix-dropdown-menu-trigger-width)" trigger={<Select label={label} ready={ready} value={names.effort(provider, model, value)} />}>
+    <Menu
+      className="w-(--radix-dropdown-menu-trigger-width)"
+      trigger={<Select label={label} ready={ready} value={names.effort(provider, model, value)} />}
+    >
       {[null, ...levels].map((e) => (
-        <MenuItem key={e ?? ''} checked={e === value} onSelect={() => e !== value && onPick(e)}>{names.effort(provider, model, e)}</MenuItem>
+        <MenuItem key={e ?? ''} checked={e === value} onSelect={() => e !== value && onPick(e)}>
+          {names.effort(provider, model, e)}
+        </MenuItem>
       ))}
     </Menu>
   );

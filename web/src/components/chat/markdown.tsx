@@ -60,20 +60,40 @@ const remarkDisplay = (locale: string) => (tree: Root) => {
 const remarkShallow = () => (tree: Root, file: unknown) => shallow(tree, String(file));
 
 // `remarkShallow` first: the others walk the tree by recursion.
-const plugins = (locale: string): ComponentProps<typeof ReactMarkdown>['remarkPlugins'] => [remarkShallow, remarkGfm, remarkBreaks, remarkMentions, [remarkDisplay, locale]];
+const plugins = (locale: string): ComponentProps<typeof ReactMarkdown>['remarkPlugins'] => [
+  remarkShallow,
+  remarkGfm,
+  remarkBreaks,
+  remarkMentions,
+  [remarkDisplay, locale],
+];
 
 /** An address of Agora opens in place, like any link of the app. The others get their own tab. */
 function Anchor({ href, children }: { href?: string; children?: ReactNode }) {
   if (!href) return <span>{children}</span>;
   const url = URL.canParse(href, location.href) ? new URL(href, location.href) : null;
-  if (url?.origin === location.origin && !url.pathname.startsWith('/api/')) return <Link href={url.pathname + url.search + url.hash}>{children}</Link>;
-  return <a href={href} {...(url && /^https?:$/.test(url.protocol) && { target: '_blank', rel: 'noopener noreferrer' })}>{children}</a>;
+  if (url?.origin === location.origin && !url.pathname.startsWith('/api/'))
+    return <Link href={url.pathname + url.search + url.hash}>{children}</Link>;
+  return (
+    <a href={href} {...(url && /^https?:$/.test(url.protocol) && { target: '_blank', rel: 'noopener noreferrer' })}>
+      {children}
+    </a>
+  );
 }
 
 const COMPONENTS: Components = {
   a: ({ href, children }) => <Anchor href={href}>{children}</Anchor>,
   // The box of a task: the one of the page, to read only. Disabled, the browser would draw it grey even when ticked.
-  input: ({ checked }) => <input type="checkbox" checked={!!checked} readOnly aria-readonly tabIndex={-1} className="pointer-events-none mr-1 -ml-[22px] size-3.5 align-[-2px] accent-blue" />,
+  input: ({ checked }) => (
+    <input
+      type="checkbox"
+      checked={!!checked}
+      readOnly
+      aria-readonly
+      tabIndex={-1}
+      className="pointer-events-none mr-1 -ml-[22px] size-3.5 align-[-2px] accent-blue"
+    />
+  ),
   img: ({ alt }) => <span>{alt}</span>,
   pre: ({ children }) => <Pre>{children}</Pre>,
   span: ({ node, ...p }) => {
@@ -87,7 +107,13 @@ export const Markdown = memo(function Markdown({ text, className }: { text: stri
   const locale = useLocale();
   return (
     <div className={cn('prose', className)}>
-      {isKnotted(text) ? <p className="whitespace-pre-wrap">{text}</p> : <ReactMarkdown remarkPlugins={plugins(locale)} components={COMPONENTS}>{text}</ReactMarkdown>}
+      {isKnotted(text) ? (
+        <p className="whitespace-pre-wrap">{text}</p>
+      ) : (
+        <ReactMarkdown remarkPlugins={plugins(locale)} components={COMPONENTS}>
+          {text}
+        </ReactMarkdown>
+      )}
     </div>
   );
 });

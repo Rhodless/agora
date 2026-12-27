@@ -42,7 +42,17 @@
     "avatarZoom": "Zoom",
     "avatarSave": "Salvar foto",
     "avatarSaved": "Foto salva",
-    "colors": { "gray": "Cinza", "brown": "Marrom", "orange": "Laranja", "yellow": "Amarelo", "green": "Verde", "blue": "Azul", "purple": "Roxo", "pink": "Rosa", "red": "Vermelho" },
+    "colors": {
+      "gray": "Cinza",
+      "brown": "Marrom",
+      "orange": "Laranja",
+      "yellow": "Amarelo",
+      "green": "Verde",
+      "blue": "Azul",
+      "purple": "Roxo",
+      "pink": "Rosa",
+      "red": "Vermelho"
+    },
     "language": "Idioma",
     "languageHint": "Só para você. Os agentes respondem no idioma de cada pedido.",
     "languageInherit": "O mesmo do espaço de trabalho ({language})",
@@ -97,7 +107,11 @@
       "consensus": "“Me dê o consenso do último debate sobre a busca.”"
     },
     "cannot": "Ela não pode gerenciar membros nem alterar configurações.",
-    "suggest": { "mac": "Claude Code no meu Mac", "pc": "Claude Code no meu PC", "computer": "Claude Code no meu computador" },
+    "suggest": {
+      "mac": "Claude Code no meu Mac",
+      "pc": "Claude Code no meu PC",
+      "computer": "Claude Code no meu computador"
+    },
     "toolToConnect": "Ferramenta a conectar",
     "otherTool": "Outra ferramenta",
     "codexConfigHint": "Adicione isto ao final de <code>~/.codex/config.toml</code>.",
@@ -108,7 +122,11 @@
       "codexKey": { "label": "Chave", "action": "Copiar chave", "done": "Chave copiada" },
       "address": { "label": "Endereço", "action": "Copiar endereço", "done": "Endereço copiado" },
       "header": { "label": "Cabeçalho", "action": "Copiar cabeçalho", "done": "Cabeçalho copiado" },
-      "json": { "label": "Configurações em JSON", "action": "Copiar configurações em JSON", "done": "Configurações em JSON copiadas" }
+      "json": {
+        "label": "Configurações em JSON",
+        "action": "Copiar configurações em JSON",
+        "done": "Configurações em JSON copiadas"
+      }
     },
     "keepSecret": "A chave age em seu nome: não a passe para ninguém.",
     "ifLost": "Se você a perder, exclua esta ferramenta e conecte-a de novo."

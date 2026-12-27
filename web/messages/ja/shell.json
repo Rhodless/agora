@@ -41,7 +41,7 @@
   "error": "エラー",
   "notFound": "ページが見つかりません",
   "notFoundTitle": "このページは存在しません",
-  "notFoundText": "リンクが途中で切れているか、ページがアーカイブされた可能性があります。",
+  "notFoundText": "リンクが途中で切れている可能性があります。",
   "seeProblems": "課題を見る",
   "palette": {
     "label": "課題、解決策、メッセージを検索",

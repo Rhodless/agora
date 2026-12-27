@@ -8,7 +8,8 @@ const working = {
   setItem: (k: string, v: string) => void kept.set(k, v),
   removeItem: (k: string) => void kept.delete(k),
 };
-const use = (storage: object) => Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
+const use = (storage: object) =>
+  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
 afterEach(() => kept.clear());
 
 test('a value comes back under one prefix, and null forgets it', () => {

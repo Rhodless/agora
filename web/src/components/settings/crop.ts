@@ -22,7 +22,11 @@ const between = (v: number, min: number, max: number) => Math.min(Math.max(v, mi
 const widest = (p: Size) => Math.min(p.width, p.height);
 
 /** A frame never leaves the picture: an avatar has no empty band. */
-const inside = (p: Size, { x, y, side }: Crop): Crop => ({ x: between(x, 0, p.width - side), y: between(y, 0, p.height - side), side });
+const inside = (p: Size, { x, y, side }: Crop): Crop => ({
+  x: between(x, 0, p.width - side),
+  y: between(y, 0, p.height - side),
+  side,
+});
 
 export function centered(p: Size): Crop {
   const side = widest(p);
@@ -33,7 +37,8 @@ export function centered(p: Size): Crop {
 export const zoomOf = (p: Size, c: Crop) => widest(p) / c.side;
 
 /** The picture follows the hand: to the right, the frame goes to the left of it. */
-export const move = (p: Size, c: Crop, dx: number, dy: number) => inside(p, { ...c, x: c.x - dx * c.side, y: c.y - dy * c.side });
+export const move = (p: Size, c: Crop, dx: number, dy: number) =>
+  inside(p, { ...c, x: c.x - dx * c.side, y: c.y - dy * c.side });
 
 /** What is under `at` stays there. */
 export function zoomTo(p: Size, c: Crop, zoom: number, at: Point = { x: 0.5, y: 0.5 }): Crop {
@@ -48,5 +53,8 @@ export function drag(p: Size, c: Crop, from: Point[], to: Point[]): Crop {
   return from.length < 2 ? moved : zoomTo(p, moved, (zoomOf(p, c) * spread(to)) / (spread(from) || 1), b);
 }
 
-const middle = (l: Point[]): Point => ({ x: l.reduce((s, q) => s + q.x, 0) / l.length, y: l.reduce((s, q) => s + q.y, 0) / l.length });
-const spread = ([a, b]: Point[]) => Math.hypot(a.x - b.x, a.y - b.y);
+const middle = (l: Point[]): Point => ({
+  x: l.reduce((s, q) => s + q.x, 0) / l.length,
+  y: l.reduce((s, q) => s + q.y, 0) / l.length,
+});
+const spread = ([a, b]: Point[]) => (a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0);

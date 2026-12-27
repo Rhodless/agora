@@ -46,8 +46,8 @@
     "ready": "Listo, {count, plural, one {# modelo} other {# modelos}}",
     "readyBare": "Listo",
     "limited": "Cuota agotada",
-    "limitedUntil": "Cuota agotada, disponible el {at, date, ::MMMd} a las {at, time, ::jmm}",
-    "limitedUntilToday": "Cuota agotada, disponible a las {at, time, ::jmm}",
+    "limitedUntil": "Cuota agotada, disponible el {date} a las {time}",
+    "limitedUntilToday": "Cuota agotada, disponible a las {time}",
     "signedOut": "Sesión cerrada",
     "keyRefused": "Clave rechazada",
     "missing": "Sin instalar",
@@ -60,8 +60,8 @@
     "hours": "Cuota {count, plural, one {por hora} other {de # horas}}: {used, number, percent} usado",
     "days": "Cuota {count, plural, one {diaria} other {de # días}}: {used, number, percent} usado",
     "weeks": "Cuota {count, plural, one {semanal} other {de # semanas}}: {used, number, percent} usado",
-    "resetsToday": "se renueva a las {at, time, ::jmm}",
-    "resetsOn": "se renueva el {at, date, ::MMMd}"
+    "resetsToday": "se renueva a las {time}",
+    "resetsOn": "se renueva el {date}"
   },
   "key": {
     "addTitle": "Añadir clave",

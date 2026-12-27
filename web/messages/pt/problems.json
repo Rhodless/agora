@@ -45,7 +45,11 @@
   "sort": "Ordenar",
   "sortBy": "Ordenar por",
   "sorts": {
-    "updated": { "name": "Última atualização", "natural": "Mais recentes primeiro", "reverse": "Mais antigos primeiro" },
+    "updated": {
+      "name": "Última atualização",
+      "natural": "Mais recentes primeiro",
+      "reverse": "Mais antigos primeiro"
+    },
     "created": { "name": "Data de criação", "natural": "Mais recentes primeiro", "reverse": "Mais antigos primeiro" },
     "priority": { "name": "Prioridade", "natural": "Mais urgentes primeiro", "reverse": "Menos urgentes primeiro" },
     "title": { "name": "Título", "natural": "De A a Z", "reverse": "De Z a A" },

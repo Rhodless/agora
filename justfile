@@ -14,7 +14,7 @@ dev-server:
 [private]
 [working-directory("web")]
 dev-web: deps
-    AGORA_API=http://127.0.0.1:3402 bun run dev
+    bun run dev
 
 # One binary with the web app inside: target/release/agora
 build: web
@@ -25,12 +25,17 @@ test: deps
     cargo test --workspace --locked
     cd web && bun run test
 
+# Formats the Rust and the web app
+fmt: deps
+    cargo fmt --all
+    cd web && bun run format
+
 # Everything CI checks without running the code
 lint: web
     cargo fmt --all --check
     cargo clippy --workspace --all-targets --locked -- -D warnings
     cargo deny check
-    cd web && bun run type-check && bun run i18n
+    cd web && bun run lint && bun run type-check && bun run i18n
     shellcheck install.sh
 
 # Rewrite web/src/lib/types.gen.ts from the Rust types

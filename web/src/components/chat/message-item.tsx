@@ -1,7 +1,13 @@
 'use client';
 
 import {
-  ChatTeardropTextIcon, CopyIcon, DotsThreeIcon, LinkSimpleIcon, PencilSimpleIcon, SmileyStickerIcon, TrashIcon,
+  ChatTeardropTextIcon,
+  CopyIcon,
+  DotsThreeIcon,
+  LinkSimpleIcon,
+  PencilSimpleIcon,
+  SmileyStickerIcon,
+  TrashIcon,
 } from '@phosphor-icons/react';
 import { DropdownMenu } from 'radix-ui';
 import { memo, type ReactNode, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -24,7 +30,7 @@ import { plainText } from './serialize';
 
 const QUICK = ['👍', '✅', '👀', '🎉', '❤️', '🤔'];
 
-export interface MessageItemProps {
+interface MessageItemProps {
   m: Message;
   /** Follows a message by the same author: no avatar, no name. */
   compact: boolean;
@@ -40,7 +46,16 @@ export interface MessageItemProps {
   onThread: (id: string | null) => void;
 }
 
-export const MessageItem = memo(function MessageItem({ m, compact, inThread, flash, settled, newer, entry, onThread }: MessageItemProps) {
+export const MessageItem = memo(function MessageItem({
+  m,
+  compact,
+  inThread,
+  flash,
+  settled,
+  newer,
+  entry,
+  onThread,
+}: MessageItemProps) {
   const t = useT('chat');
   const dates = useDates();
   const { name } = useDirectory();
@@ -96,7 +111,8 @@ export const MessageItem = memo(function MessageItem({ m, compact, inThread, fla
         if (inside) mouse.current = false;
       }}
       onBlur={() => {
-        // A menu opened from the keyboard moves focus twice in a row: a forgotten timer would close the bar, and the menu with it.
+        // A menu opened from the keyboard moves focus twice in a row: a forgotten timer would close the bar, and the
+        // menu with it.
         window.clearTimeout(blur.current);
         blur.current = window.setTimeout(() => setFocus(false));
       }}
@@ -110,7 +126,14 @@ export const MessageItem = memo(function MessageItem({ m, compact, inThread, fla
     >
       <div className="w-9 shrink-0">
         {compact ? (
-          <span className={cn('block pt-[3px] text-right text-[11px] leading-[18px] text-faint tabular-nums', !active && 'invisible')}>{time}</span>
+          <span
+            className={cn(
+              'block pt-[3px] text-right text-[11px] leading-[18px] text-faint tabular-nums',
+              !active && 'invisible',
+            )}
+          >
+            {time}
+          </span>
         ) : (
           <ActorAvatar kind={m.authorKind} id={m.authorId} size={36} className="mt-0.5" />
         )}
@@ -126,10 +149,24 @@ export const MessageItem = memo(function MessageItem({ m, compact, inThread, fla
 
         {editing ? (
           <div className="py-1">
-            <Composer problemId={m.problemId} threadId={m.threadId} placeholder={t('editPlaceholder')} autoFocus edit={{ message: m, onDone: () => (setEditing(false), row.current?.focus()) }} />
+            <Composer
+              problemId={m.problemId}
+              threadId={m.threadId}
+              placeholder={t('editPlaceholder')}
+              autoFocus
+              edit={{ message: m, onDone: () => (setEditing(false), row.current?.focus()) }}
+            />
           </div>
         ) : (
-          <Content m={m} inThread={inThread} settled={settled} newer={newer} sending={sending} author={author} onThread={onThread} />
+          <MessageContent
+            m={m}
+            inThread={inThread}
+            settled={settled}
+            newer={newer}
+            sending={sending}
+            author={author}
+            onThread={onThread}
+          />
         )}
 
         {m.reactions.length > 0 && !m.deleted && <Reactions m={m} />}
@@ -149,21 +186,52 @@ export const MessageItem = memo(function MessageItem({ m, compact, inThread, fla
       </div>
 
       {actions && (
-        <Actions m={m} inThread={inThread} coarse={coarse} onThread={onThread} onEdit={() => setEditing(true)} onDelete={() => setConfirm(true)} />
+        <MessageActions
+          m={m}
+          inThread={inThread}
+          coarse={coarse}
+          onThread={onThread}
+          onEdit={() => setEditing(true)}
+          onDelete={() => setConfirm(true)}
+        />
       )}
-      {(active || confirm) && <DeleteDialog m={m} open={confirm} onOpenChange={setConfirm} onDeleted={() => inThread && !m.threadId && !m.thread && onThread(null)} />}
+      {(active || confirm) && (
+        <DeleteDialog
+          m={m}
+          open={confirm}
+          onOpenChange={setConfirm}
+          onDeleted={() => inThread && !m.threadId && !m.thread && onThread(null)}
+        />
+      )}
     </div>
   );
 });
 
 /* ---------- Content ---------- */
 
-function Content({ m, inThread, settled, newer, sending, author, onThread }: { m: Message; inThread: boolean; settled: boolean; newer?: string; sending: boolean; author: string; onThread: (id: string | null) => void }) {
+function MessageContent({
+  m,
+  inThread,
+  settled,
+  newer,
+  sending,
+  author,
+  onThread,
+}: {
+  m: Message;
+  inThread: boolean;
+  settled: boolean;
+  newer?: string;
+  sending: boolean;
+  author: string;
+  onThread: (id: string | null) => void;
+}) {
   const t = useT('chat');
   const common = useT('common');
   // A retried answer keeps its date: its wait is counted from the retry.
   const [wait, setWait] = useState({ status: m.status, from: m.createdAt });
-  if (m.status !== wait.status) setWait({ status: m.status, from: wait.status === 'error' || wait.status === 'stopped' ? Date.now() : wait.from });
+  if (m.status !== wait.status)
+    setWait({ status: m.status, from: wait.status === 'error' || wait.status === 'stopped' ? Date.now() : wait.from });
 
   if (m.deleted) return <p className="py-0.5 text-[15px] text-faint">{t('deleted')}</p>;
   if (m.kind === 'debate') return <DebateCard m={m} inThread={inThread} newer={newer} onThread={onThread} />;
@@ -176,25 +244,42 @@ function Content({ m, inThread, settled, newer, sending, author, onThread }: { m
     <>
       {waiting && (
         <div className="flex min-h-7 flex-wrap items-center gap-x-3 text-[15px] text-soft">
-          <span role="status">{t('thinking', { name: author })}<Dots /></span>
+          <span role="status">
+            {t('thinking', { name: author })}
+            <Dots />
+          </span>
           <Elapsed from={wait.from} />
           {single && <Stop id={m.id} />}
         </div>
       )}
       {!waiting && m.text && (
-        <Fold live={writing} off={inThread}>
+        <LongText live={writing} off={inThread}>
           <div className={cn('text-[15px] leading-[22px]', sending && 'text-soft', writing && 'writing')}>
-            {/* The last paragraph goes inline so that "(edited)" follows the text; after a list or code, it has its own line. */}
+            {/* The last paragraph goes inline so that "(edited)" follows the text; after a list or code, it has its
+                own line. */}
             <Markdown text={m.text} className={m.editedAt ? 'inline [&>p:last-child]:inline' : undefined} />
             {m.editedAt && <span className="ml-1.5 text-xs text-faint">{t('edited')}</span>}
           </div>
-        </Fold>
+        </LongText>
       )}
-      {writing && single && <div className="-ml-2.5"><Stop id={m.id} /></div>}
+      {writing && single && (
+        <div className="-ml-2.5">
+          <Stop id={m.id} />
+        </div>
+      )}
       {m.status === 'error' && (
-        <Notice tone={newer ? 'quiet' : 'error'} action={(single || settled) && m.replyTo && !newer && <Retry id={m.id} label={common('retry')} />}>{m.error ? noteText(m.error) : t('noAnswer', { name: author })}</Notice>
+        <Notice
+          tone={newer ? 'quiet' : 'error'}
+          action={(single || settled) && m.replyTo && !newer && <Retry id={m.id} label={common('retry')} />}
+        >
+          {m.error ? noteText(m.error) : t('noAnswer', { name: author })}
+        </Notice>
       )}
-      {m.status === 'stopped' && <Notice tone="quiet" action={single && <Retry id={m.id} label={t('runAgain')} />}>{t('answerStopped')}</Notice>}
+      {m.status === 'stopped' && (
+        <Notice tone="quiet" action={single && <Retry id={m.id} label={t('runAgain')} />}>
+          {t('answerStopped')}
+        </Notice>
+      )}
     </>
   );
 }
@@ -210,8 +295,11 @@ function lastLine(el: HTMLElement) {
   return Math.max(0, ...bottoms) || FOLDED;
 }
 
-/** Folds a text longer than 14 lines. An answer one saw being written stays open: folding it before one's eyes would make the page jump. */
-function Fold({ live, off, children }: { live: boolean; off: boolean; children: ReactNode }) {
+/**
+ * Folds a text longer than 14 lines. An answer one saw being written stays open: folding it before one's eyes would
+ * make the page jump.
+ */
+function LongText({ live, off, children }: { live: boolean; off: boolean; children: ReactNode }) {
   const t = useT('chat');
   const [open, setOpen] = useState(live);
   /** Height once folded, or null when the whole text fits. */
@@ -237,12 +325,14 @@ function Fold({ live, off, children }: { live: boolean; off: boolean; children: 
       // When folding, the start of the message comes back on screen instead of leaving the reader further down.
       const row = box.current?.closest('[data-message]');
       const scroller = row?.closest('[data-scroll]');
-      if (row && scroller && row.getBoundingClientRect().top < scroller.getBoundingClientRect().top) row.scrollIntoView({ block: 'start' });
+      if (row && scroller && row.getBoundingClientRect().top < scroller.getBoundingClientRect().top)
+        row.scrollIntoView({ block: 'start' });
     }
     setOpen(!open);
   };
   return (
     <>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: only hears that the focus came in, to unfold what it holds. */}
       <div
         ref={box}
         className={cn(folded && 'overflow-clip')}
@@ -252,7 +342,12 @@ function Fold({ live, off, children }: { live: boolean; off: boolean; children: 
         <div ref={text}>{children}</div>
       </div>
       {cut !== null && !live && (
-        <button type="button" aria-expanded={open} onClick={toggle} className="-ml-1 rounded-md px-1 py-0.5 text-[13px] font-semibold text-blue-ink transition-colors duration-100 hover:bg-active pointer-coarse:min-h-10">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={toggle}
+          className="-ml-1 rounded-md px-1 py-0.5 text-[13px] font-semibold text-blue-ink transition-colors duration-100 hover:bg-active pointer-coarse:min-h-10"
+        >
           {open ? t('showLess') : t('showMore')}
         </button>
       )}
@@ -285,7 +380,9 @@ function Reactions({ m }: { m: Message }) {
               className={cn(
                 'inline-flex h-6 items-center gap-1 rounded-full px-2 text-[13px] tabular-nums transition-colors duration-100 pointer-coarse:h-8 pointer-coarse:px-2.5',
                 HIT,
-                mine ? 'bg-blue-wash font-semibold text-blue-ink shadow-[inset_0_0_0_1px_var(--color-blue)]' : 'bg-hover text-soft enabled:hover:bg-active',
+                mine
+                  ? 'bg-blue-wash font-semibold text-blue-ink shadow-[inset_0_0_0_1px_var(--color-blue)]'
+                  : 'bg-hover text-soft enabled:hover:bg-active',
               )}
             >
               <span className="text-sm leading-none">{r.emoji}</span>
@@ -296,7 +393,9 @@ function Reactions({ m }: { m: Message }) {
       })}
       {!readOnly && (
         <EmojiPicker onPick={(emoji) => react.mutate({ message: m, emoji, on: true })}>
-          <IconButton label={t('addReaction')} size={24} className="rounded-full pointer-coarse:size-8!"><SmileyStickerIcon size={16} weight="fill" /></IconButton>
+          <IconButton label={t('addReaction')} size={24} className="rounded-full pointer-coarse:size-8!">
+            <SmileyStickerIcon size={16} weight="fill" />
+          </IconButton>
         </EmojiPicker>
       )}
     </div>
@@ -305,7 +404,7 @@ function Reactions({ m }: { m: Message }) {
 
 /* ---------- Actions ---------- */
 
-interface ActionsProps {
+interface MessageActionsProps {
   m: Message;
   inThread: boolean;
   coarse: boolean;
@@ -314,7 +413,7 @@ interface ActionsProps {
   onDelete: () => void;
 }
 
-function Actions({ m, inThread, coarse, onThread, onEdit, onDelete }: ActionsProps) {
+function MessageActions({ m, inThread, coarse, onThread, onEdit, onDelete }: MessageActionsProps) {
   const t = useT('chat');
   const common = useT('common');
   const { data: me } = useMe();
@@ -332,7 +431,11 @@ function Actions({ m, inThread, coarse, onThread, onEdit, onDelete }: ActionsPro
   const menu = (
     <Menu
       align="end"
-      trigger={<IconButton label={t('moreActions')} size={coarse ? 40 : 28} side="top"><DotsThreeIcon size={18} weight="bold" /></IconButton>}
+      trigger={
+        <IconButton label={t('moreActions')} size={coarse ? 40 : 28} side="top">
+          <DotsThreeIcon size={18} weight="bold" />
+        </IconButton>
+      }
     >
       {coarse && (
         <>
@@ -353,8 +456,16 @@ function Actions({ m, inThread, coarse, onThread, onEdit, onDelete }: ActionsPro
               <MenuSeparator />
             </>
           )}
-          {reply && <MenuItem icon={<ChatTeardropTextIcon size={16} weight="fill" />} onSelect={reply}>{t('replyInThread')}</MenuItem>}
-          {text && <MenuItem icon={<CopyIcon size={16} weight="fill" />} onSelect={copyMessage}>{t('copyText')}</MenuItem>}
+          {reply && (
+            <MenuItem icon={<ChatTeardropTextIcon size={16} weight="fill" />} onSelect={reply}>
+              {t('replyInThread')}
+            </MenuItem>
+          )}
+          {text && (
+            <MenuItem icon={<CopyIcon size={16} weight="fill" />} onSelect={copyMessage}>
+              {t('copyText')}
+            </MenuItem>
+          )}
         </>
       )}
       <MenuItem
@@ -363,11 +474,17 @@ function Actions({ m, inThread, coarse, onThread, onEdit, onDelete }: ActionsPro
       >
         {t('copyLink')}
       </MenuItem>
-      {mine && !readOnly && m.kind === 'text' && <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={onEdit}>{t('edit')}</MenuItem>}
+      {mine && !readOnly && m.kind === 'text' && (
+        <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={onEdit}>
+          {t('edit')}
+        </MenuItem>
+      )}
       {canDelete && (
         <>
           <MenuSeparator />
-          <MenuItem danger icon={<TrashIcon size={16} weight="fill" />} onSelect={onDelete}>{common('delete')}</MenuItem>
+          <MenuItem danger icon={<TrashIcon size={16} weight="fill" />} onSelect={onDelete}>
+            {common('delete')}
+          </MenuItem>
         </>
       )}
     </Menu>
@@ -375,24 +492,52 @@ function Actions({ m, inThread, coarse, onThread, onEdit, onDelete }: ActionsPro
 
   if (coarse) return <div className="-my-1 -mr-3 -ml-1 shrink-0">{menu}</div>;
   return (
-    <div role="toolbar" aria-label={t('messageActions')} className="absolute -top-4 right-4 z-10 flex animate-fade gap-0.5 rounded-lg bg-paper p-0.5 shadow-[0_0_0_1px_var(--color-line-strong)]">
+    <div
+      role="toolbar"
+      aria-label={t('messageActions')}
+      className="absolute -top-4 right-4 z-10 flex animate-fade gap-0.5 rounded-lg bg-paper p-0.5 shadow-[0_0_0_1px_var(--color-line-strong)]"
+    >
       {!readOnly && (
         <EmojiPicker onPick={(emoji) => react.mutate({ message: m, emoji, on: true })}>
-          <IconButton label={t('react')} side="top"><SmileyStickerIcon size={18} weight="fill" /></IconButton>
+          <IconButton label={t('react')} side="top">
+            <SmileyStickerIcon size={18} weight="fill" />
+          </IconButton>
         </EmojiPicker>
       )}
-      {reply && <IconButton label={t('replyInThread')} side="top" onClick={reply}><ChatTeardropTextIcon size={18} weight="fill" /></IconButton>}
-      {text && <IconButton label={t('copyText')} side="top" onClick={copyMessage}><CopyIcon size={18} weight="fill" /></IconButton>}
+      {reply && (
+        <IconButton label={t('replyInThread')} side="top" onClick={reply}>
+          <ChatTeardropTextIcon size={18} weight="fill" />
+        </IconButton>
+      )}
+      {text && (
+        <IconButton label={t('copyText')} side="top" onClick={copyMessage}>
+          <CopyIcon size={18} weight="fill" />
+        </IconButton>
+      )}
       {menu}
     </div>
   );
 }
 
-function DeleteDialog({ m, open, onOpenChange, onDeleted }: { m: Message; open: boolean; onOpenChange: (o: boolean) => void; onDeleted: () => void }) {
+function DeleteDialog({
+  m,
+  open,
+  onOpenChange,
+  onDeleted,
+}: {
+  m: Message;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onDeleted: () => void;
+}) {
   const t = useT('chat');
   const common = useT('common');
   const remove = useDeleteMessage();
-  const running = m.status === 'pending' || m.status === 'streaming' || m.debate?.status === 'running' || m.debate?.status === 'synthesizing';
+  const running =
+    m.status === 'pending' ||
+    m.status === 'streaming' ||
+    m.debate?.status === 'running' ||
+    m.debate?.status === 'synthesizing';
   return (
     <ConfirmDialog
       open={open}

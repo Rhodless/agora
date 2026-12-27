@@ -41,7 +41,7 @@
   "error": "Error",
   "notFound": "Página no encontrada",
   "notFoundTitle": "Esta página no existe",
-  "notFoundText": "Puede que el enlace esté incompleto o que la página se haya archivado.",
+  "notFoundText": "Puede que el enlace esté incompleto.",
   "seeProblems": "Ver problemas",
   "palette": {
     "label": "Buscar un problema, una solución o un mensaje",

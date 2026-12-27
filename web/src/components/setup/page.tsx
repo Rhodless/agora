@@ -6,6 +6,8 @@ import { createContext, type ReactNode, use, useEffect, useId, useRef, useState 
 import { Button } from '@/components/ui/controls';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { EASE } from '@/lib/motion';
+import { isComposing } from '@/lib/platform';
 import { session } from '@/lib/storage';
 
 /** `dir`: 1 when the setup moves forward, -1 when it goes back. */
@@ -18,7 +20,7 @@ function keep(next: typeof kept) {
   session.write('setup', kept);
 }
 /** What was typed in a step survives going back and forth, and reloading. In this tab only, and never a password. */
-export function useKept<T>(key: string, initial: T) {
+export function useAnswer<T>(key: string, initial: T) {
   const [value, set] = useState<T>(() => (key in kept ? (kept[key] as T) : initial));
   return [value, (v: T) => (keep({ ...kept, [key]: v }), set(v))] as const;
 }
@@ -42,13 +44,31 @@ const SLIDE = {
   gone: (dir: number) => ({ opacity: 0, x: dir * -28, transition: { duration: 0.14 } }),
 };
 /** Where Enter already means something else. */
-const BUSY = 'form, a, button, input:not([type=radio]), textarea, select, [contenteditable=true], [role=menu], [role=listbox], [role=combobox]';
+const BUSY =
+  'form, a, button, input:not([type=radio]), textarea, select, [contenteditable=true], [role=menu], [role=listbox], [role=combobox]';
 
 /**
- * One step: its title, its content, and the bar that moves on. Only the content slides, the bar stays under the pointer.
- * `form`: the content is made of fields, sent by Enter from any of them.
+ * One step: its title, its content, and the bar that moves on. Only the content slides, the bar stays under the
+ * pointer. `form`: the content is made of fields, sent by Enter from any of them.
  */
-export function Page({ title, lead, mark, form, next, skip, children }: { title: string; lead?: ReactNode; /** The first screen shows the logo in full, the others keep it in the corner. */ mark?: boolean; form?: boolean; next: Action; skip?: Action; children: ReactNode }) {
+export function StepPage({
+  title,
+  lead,
+  mark,
+  form,
+  next,
+  skip,
+  children,
+}: {
+  title: string;
+  lead?: ReactNode;
+  /** The first screen shows the logo in full, the others keep it in the corner. */
+  mark?: boolean;
+  form?: boolean;
+  next: Action;
+  skip?: Action;
+  children: ReactNode;
+}) {
   const t = useT('setup');
   const { back, dir } = use(Nav);
   const present = useIsPresent();
@@ -66,7 +86,7 @@ export function Page({ title, lead, mark, form, next, skip, children }: { title:
   useEffect(() => {
     if (!present) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.repeat || e.shiftKey || e.altKey) return;
+      if (e.key !== 'Enter' || e.defaultPrevented || isComposing(e) || e.repeat || e.shiftKey || e.altKey) return;
       const at = e.target instanceof Element ? e.target : document.body;
       if (at.closest('[role=dialog], [role=alertdialog]')) return;
       // Ctrl or Cmd + Enter also leaves a text of several lines.
@@ -82,14 +102,36 @@ export function Page({ title, lead, mark, form, next, skip, children }: { title:
     <>
       <div className="relative min-h-0 flex-1 overflow-x-clip overflow-y-auto">
         {!mark && <img src="/logo.svg" alt="" width={20} height={20} className="absolute top-5 left-5 size-5" />}
-        <motion.div ref={content} inert={!present} custom={dir} variants={SLIDE} initial="from" animate="here" exit="gone" className="@container mx-auto w-full max-w-[600px] px-5 pt-[9vh] pb-12 sm:pt-[13vh]">
+        <motion.div
+          ref={content}
+          inert={!present}
+          custom={dir}
+          variants={SLIDE}
+          initial="from"
+          animate="here"
+          exit="gone"
+          className="@container mx-auto w-full max-w-[600px] px-5 pt-[9vh] pb-12 sm:pt-[13vh]"
+        >
           {mark && <img src="/logo.svg" alt="" width={40} height={40} className="mb-5 size-10" />}
-          <h1 ref={heading} tabIndex={-1} className="text-[26px] leading-tight font-semibold tracking-[-0.015em] text-balance wrap-anywhere outline-none">{title}</h1>
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="text-[26px] leading-tight font-semibold tracking-[-0.015em] text-balance wrap-anywhere outline-none"
+          >
+            {title}
+          </h1>
           {lead && <div className="mt-2 text-[15px] text-pretty wrap-anywhere text-soft">{lead}</div>}
           <div className="mt-7">
             {form ? (
               // method="post": a form sent before the page is ready never puts a password in the address.
-              <form id="setup-page" method="post" noValidate onSubmit={(e) => (e.preventDefault(), !waiting && !next.disabled && next.run?.())}>{children}</form>
+              <form
+                id="setup-page"
+                method="post"
+                noValidate
+                onSubmit={(e) => (e.preventDefault(), !waiting && !next.disabled && next.run?.())}
+              >
+                {children}
+              </form>
             ) : (
               children
             )}
@@ -104,7 +146,18 @@ export function Page({ title, lead, mark, form, next, skip, children }: { title:
               {t('back')}
             </Button>
           )}
-          {skip && <Button variant="ghost" size="lg" loading={skip.loading} disabled={waiting || skip.disabled} onClick={skip.run} className="ml-auto">{skip.label}</Button>}
+          {skip && (
+            <Button
+              variant="ghost"
+              size="lg"
+              loading={skip.loading}
+              disabled={waiting || skip.disabled}
+              onClick={skip.run}
+              className="ml-auto"
+            >
+              {skip.label}
+            </Button>
+          )}
           <Button
             ref={go}
             variant={next.quiet ? 'secondary' : 'primary'}
@@ -113,7 +166,8 @@ export function Page({ title, lead, mark, form, next, skip, children }: { title:
             disabled={waiting || next.disabled}
             type={submits ? 'submit' : 'button'}
             form={submits}
-            // The bar stays under the pointer: the second half of a double click would press the button of the next step.
+            // The bar stays under the pointer: the second half of a double click would press the button of the next
+            // step.
             onClick={(e) => (e.detail > 1 ? e.preventDefault() : !submits && next.run?.())}
             className={cn('min-w-28', skip ? 'max-sm:w-full' : 'ml-auto')}
           >
@@ -127,7 +181,12 @@ export function Page({ title, lead, mark, form, next, skip, children }: { title:
 
 /** Says what is missing and what it changes, without stopping anyone. */
 export const Aside = ({ className, children }: { className?: string; children: ReactNode }) => (
-  <p role="status" className={cn('animate-fade rounded-md bg-wash px-3 py-2.5 text-sm text-pretty text-soft', className)}>{children}</p>
+  <p
+    role="status"
+    className={cn('animate-fade rounded-md bg-wash px-3 py-2.5 text-sm text-pretty text-soft', className)}
+  >
+    {children}
+  </p>
 );
 
 /** A line that opens on settings which already have a good value: `value` says which. */
@@ -137,10 +196,20 @@ export function Fold({ title, value, children }: { title: string; value: string;
   return (
     <div className="border-t border-line">
       <h2>
-        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center gap-3 py-2 text-left text-sm">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+          className="flex min-h-11 w-full items-center gap-3 py-2 text-left text-sm"
+        >
           <span className="min-w-0 flex-1 font-[550]">{title}</span>
           <span className="shrink-0 text-soft tabular-nums">{value}</span>
-          <CaretDownIcon size={12} weight="bold" className={cn('shrink-0 text-faint transition-transform duration-200 ease-out', open && 'rotate-180')} />
+          <CaretDownIcon
+            size={12}
+            weight="bold"
+            className={cn('shrink-0 text-icon transition-transform duration-200 ease-out', open && 'rotate-180')}
+          />
         </button>
       </h2>
       <AnimatePresence initial={false}>
@@ -150,7 +219,7 @@ export function Fold({ title, value, children }: { title: string; value: string;
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.22, ease: [0.22, 0.8, 0.24, 1] }}
+            transition={{ duration: 0.22, ease: EASE }}
             // 4 px on each side: the focus ring of the fields is not cut.
             className="-mx-1 overflow-clip px-1"
           >

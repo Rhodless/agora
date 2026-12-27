@@ -1,11 +1,37 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type Debate, type Message, MESSAGE_PAGE as PAGE } from '../types.ts';
-import { type Change, debateReaders, inConversation, inThread, joinPages, newerRun, passing, reading, withReaction } from './messages.ts';
+import {
+  type Change,
+  debateReaders,
+  inConversation,
+  inThread,
+  joinPages,
+  newerRun,
+  passing,
+  reading,
+  withReaction,
+} from './messages.ts';
 
 const msg = (n: number, over: Partial<Message> = {}): Message => ({
-  id: `m${n}`, problemId: 'p', threadId: null, authorKind: 'user', authorId: 'u', kind: 'text', status: 'done', text: `t${n}`, error: null, round: null,
-  debate: null, replyTo: null, reactions: [], thread: null, createdAt: n, editedAt: null, deleted: false, ...over,
+  id: `m${n}`,
+  problemId: 'p',
+  threadId: null,
+  authorKind: 'user',
+  authorId: 'u',
+  kind: 'text',
+  status: 'done',
+  text: `t${n}`,
+  error: null,
+  round: null,
+  debate: null,
+  replyTo: null,
+  reactions: [],
+  thread: null,
+  createdAt: n,
+  editedAt: null,
+  deleted: false,
+  ...over,
 });
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => msg(from + i));
 const got = (message: Message): Change => ({ type: 'message', message });
@@ -29,12 +55,21 @@ test('a new read keeps the older messages only if they join it', () => {
 
 test('what arrives during a read is replayed on its response', async () => {
   let answer = (_: Message[]) => {};
-  const read = reading(() => new Promise<Message[]>((r) => (answer = r)), (l, c) => inConversation(l, 'p', c));
+  const read = reading(
+    () => new Promise<Message[]>((r) => (answer = r)),
+    (l, c) => inConversation(l, 'p', c),
+  );
   passing(got(msg(2, { text: 'done' })));
   passing(got(msg(3)));
   passing({ type: 'message_removed', id: 'm1', problemId: 'p', threadId: null });
   answer([msg(1), msg(2, { status: 'streaming', text: 'do' })]);
-  assert.deepEqual((await read).map((m) => [m.id, m.status, m.text]), [['m2', 'done', 'done'], ['m3', 'done', 't3']]);
+  assert.deepEqual(
+    (await read).map((m) => [m.id, m.status, m.text]),
+    [
+      ['m2', 'done', 'done'],
+      ['m3', 'done', 't3'],
+    ],
+  );
 });
 
 test('a thread follows its root and its replies, not those of others', () => {
@@ -45,7 +80,10 @@ test('a thread follows its root and its replies, not those of others', () => {
 });
 
 test('an open thread says that its message was deleted', () => {
-  const t = inThread({ root: msg(1), replies: [] }, { type: 'message_removed', id: 'm1', problemId: 'p', threadId: null });
+  const t = inThread(
+    { root: msg(1), replies: [] },
+    { type: 'message_removed', id: 'm1', problemId: 'p', threadId: null },
+  );
   assert.deepEqual([t.root.deleted, t.root.text], [true, '']);
 });
 
@@ -65,13 +103,17 @@ test('a newer run leaves nothing to retry in the debate or the refusal before it
   assert.equal(newerRun(notice, [notice, answer]), 'm4');
   assert.equal(newerRun(notice, [notice, { ...answer, deleted: true }]), undefined);
   assert.equal(newerRun(card, [card, answer]), undefined);
-  assert.equal(newerRun(card, [card, msg(5, { ...card, id: 'm5', createdAt: 5 }), msg(6, { ...card, id: 'm6', createdAt: 6 })]), 'm6');
+  assert.equal(
+    newerRun(card, [card, msg(5, { ...card, id: 'm5', createdAt: 5 }), msg(6, { ...card, id: 'm6', createdAt: 6 })]),
+    'm6',
+  );
   // Two notices that nobody can retry have no request in common.
   assert.equal(newerRun(msg(2, { authorKind: 'system' }), [msg(3)]), undefined);
 });
 
 test('a debate says who will read what is written in its thread', () => {
-  const card = (n: number, debate: Partial<Debate>) => msg(n, { kind: 'debate', debate: { status: 'running', round: 1, rounds: 3, ...debate } as Debate });
+  const card = (n: number, debate: Partial<Debate>) =>
+    msg(n, { kind: 'debate', debate: { status: 'running', round: 1, rounds: 3, ...debate } as Debate });
   const readers = (debate: Partial<Debate>) => debateReaders({ root: card(1, debate), replies: [msg(2)] });
   assert.equal(readers({ round: 2 }), 'round');
   assert.equal(readers({ round: 3 }), 'consensus');
@@ -80,5 +122,8 @@ test('a debate says who will read what is written in its thread', () => {
   assert.equal(readers({ status: 'done', round: 3 }), 'nobody');
   assert.equal(debateReaders({ root: msg(1), replies: [msg(2)] }), undefined);
   // Started again in a thread: the last one counts.
-  assert.equal(debateReaders({ root: msg(1), replies: [card(2, { status: 'stopped' }), card(3, {}), msg(4)] }), 'round');
+  assert.equal(
+    debateReaders({ root: msg(1), replies: [card(2, { status: 'stopped' }), card(3, {}), msg(4)] }),
+    'round',
+  );
 });

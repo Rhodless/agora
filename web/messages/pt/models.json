@@ -46,8 +46,8 @@
     "ready": "Pronto, {count, plural, one {# modelo} other {# modelos}}",
     "readyBare": "Pronto",
     "limited": "Cota atingida",
-    "limitedUntil": "Cota atingida, volta em {at, date, ::MMMd} às {at, time, ::jmm}",
-    "limitedUntilToday": "Cota atingida, volta às {at, time, ::jmm}",
+    "limitedUntil": "Cota atingida, volta em {date} às {time}",
+    "limitedUntilToday": "Cota atingida, volta às {time}",
     "signedOut": "Login necessário",
     "keyRefused": "Chave recusada",
     "missing": "Não instalado",
@@ -60,8 +60,8 @@
     "hours": "{used, number, percent} usados da cota de {count, plural, one {# hora} other {# horas}}",
     "days": "{used, number, percent} usados da cota {count, plural, one {diária} other {de # dias}}",
     "weeks": "{used, number, percent} usados da cota {count, plural, one {semanal} other {de # semanas}}",
-    "resetsToday": "renova às {at, time, ::jmm}",
-    "resetsOn": "renova em {at, date, ::MMMd}"
+    "resetsToday": "renova às {time}",
+    "resetsOn": "renova em {date}"
   },
   "key": {
     "addTitle": "Adicionar chave",

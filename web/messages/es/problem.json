@@ -2,10 +2,30 @@
   "problems": "Problemas",
   "edit": "Editar",
   "authorOnly": "Solo el autor",
-  "view": { "label": "Disposición", "page": "Página", "split": "Página y chat", "chat": "Chat", "newMessages": "Mensajes nuevos", "chatWidth": "Ancho del chat" },
-  "save": { "saving": "Guardando…", "saved": "Guardado", "failed": "No se ha guardado. Reintentar", "conflict": "Sin guardar" },
-  "missing": { "title": "Este problema no existe", "text": "Puede que el enlace esté incompleto.", "action": "Ver problemas" },
-  "archived": { "mine": "Este problema está archivado. Restáuralo para modificarlo.", "others": "Este problema está archivado. Su autor o un administrador puede restaurarlo.", "restore": "Restaurar" },
+  "view": {
+    "label": "Disposición",
+    "page": "Página",
+    "split": "Página y chat",
+    "chat": "Chat",
+    "newMessages": "Mensajes nuevos",
+    "chatWidth": "Ancho del chat"
+  },
+  "save": {
+    "saving": "Guardando…",
+    "saved": "Guardado",
+    "failed": "No se ha guardado. Reintentar",
+    "conflict": "Sin guardar"
+  },
+  "missing": {
+    "title": "Este problema no existe",
+    "text": "Puede que el enlace esté incompleto.",
+    "action": "Ver problemas"
+  },
+  "archived": {
+    "mine": "Este problema está archivado. Restáuralo para modificarlo.",
+    "others": "Este problema está archivado. Su autor o un administrador puede restaurarlo.",
+    "restore": "Restaurar"
+  },
   "loadFailed": "No se ha podido cargar esta página",
   "loading": "Cargando problema",
   "menu": {
@@ -18,7 +38,13 @@
   },
   "title": "Título del problema",
   "icon": { "add": "Añadir icono", "change": "Cambiar icono" },
-  "properties": { "status": "Estado", "priority": "Prioridad", "owner": "Responsable", "tags": "Etiquetas", "createdBy": "Creado por" },
+  "properties": {
+    "status": "Estado",
+    "priority": "Prioridad",
+    "owner": "Responsable",
+    "tags": "Etiquetas",
+    "createdBy": "Creado por"
+  },
   "body": {
     "label": "Descripción del problema",
     "placeholder": "Describe el problema, su contexto y lo que impide resolverlo. Escribe / para ver los bloques.",

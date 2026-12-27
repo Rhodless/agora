@@ -15,7 +15,8 @@ export function highlight(text: string, query: string): { text: string; hit: boo
   }
   const marked = new Uint8Array(text.length);
   for (const w of words)
-    for (let i = folded.indexOf(w); i >= 0; i = folded.indexOf(w, i + w.length)) for (const { start, end } of at.slice(i, i + w.length)) marked.fill(1, start, end);
+    for (let i = folded.indexOf(w); i >= 0; i = folded.indexOf(w, i + w.length))
+      for (const { start, end } of at.slice(i, i + w.length)) marked.fill(1, start, end);
   const parts: { text: string; hit: boolean }[] = [];
   for (let i = 0; i < text.length; ) {
     let end = i + 1;

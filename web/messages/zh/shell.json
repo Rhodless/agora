@@ -41,7 +41,7 @@
   "error": "错误",
   "notFound": "找不到页面",
   "notFoundTitle": "此页面不存在",
-  "notFoundText": "链接可能不完整，或者页面已被归档。",
+  "notFoundText": "链接可能不完整。",
   "seeProblems": "查看问题",
   "palette": {
     "label": "搜索问题、方案或消息",

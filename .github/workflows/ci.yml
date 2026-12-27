@@ -32,6 +32,7 @@ jobs:
         with:
           bun-version: 1.4.0
       - run: bun install --frozen-lockfile
+      - run: bun run lint
       # First: it writes the route types that the type check reads.
       - run: bun run build
       - run: bun run type-check

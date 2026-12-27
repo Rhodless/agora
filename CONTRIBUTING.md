@@ -32,10 +32,12 @@ That server keeps its data in `data/dev`, apart from your own workspace. Delete 
 | --- | --- |
 | `just build` | One binary with the web app inside: `target/release/agora` |
 | `just test` | Every test |
+| `just fmt` | Formats everything, with rustfmt and [Biome](https://biomejs.dev) |
 | `just lint` | Everything CI checks without running the code |
 | `just types` | Rewrites `web/src/lib/types.gen.ts` from the Rust types |
 
-`just lint` also needs `cargo-deny` and `shellcheck`.
+`just lint` also needs `cargo-deny` and `shellcheck`. When Biome is wrong, one line above the code says why:
+`// biome-ignore lint/group/rule: the reason`. Rules turned off everywhere have theirs in `web/biome.jsonc`.
 
 ## Find your way
 

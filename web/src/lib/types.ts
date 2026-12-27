@@ -10,12 +10,25 @@ export const MAX_ROUNDS = 6;
 /** Messages in one page of a conversation. */
 export const MESSAGE_PAGE = 60;
 
-export const PROBLEM_STATUSES = ['open', 'debating', 'to_decide', 'decided', 'dropped'] as const satisfies ProblemStatus[];
+export const PROBLEM_STATUSES = [
+  'open',
+  'debating',
+  'to_decide',
+  'decided',
+  'dropped',
+] as const satisfies ProblemStatus[];
 export const PRIORITIES = ['urgent', 'high', 'medium', 'low'] as const satisfies Priority[];
 export const SOLUTION_STATUSES = ['proposed', 'compromise', 'chosen', 'rejected'] as const satisfies SolutionStatus[];
 export const VOTE_VALUES = ['approve', 'reserve', 'reject'] as const satisfies VoteValue[];
 
 /** Each language in its own words. */
 export const LOCALES: Record<Locale, string> = {
-  en: 'English', fr: 'Français', es: 'Español', de: 'Deutsch', it: 'Italiano', pt: 'Português', ja: '日本語', zh: '简体中文',
+  en: 'English',
+  fr: 'Français',
+  es: 'Español',
+  de: 'Deutsch',
+  it: 'Italiano',
+  pt: 'Português',
+  ja: '日本語',
+  zh: '简体中文',
 };

@@ -46,8 +46,8 @@
     "ready": "Bereit, {count, plural, one {# Modell} other {# Modelle}}",
     "readyBare": "Bereit",
     "limited": "Kontingent aufgebraucht",
-    "limitedUntil": "Kontingent aufgebraucht, wieder ab {at, date, ::MMMd}, {at, time, ::jmm}",
-    "limitedUntilToday": "Kontingent aufgebraucht, wieder ab {at, time, ::jmm}",
+    "limitedUntil": "Kontingent aufgebraucht, wieder ab {date}, {time}",
+    "limitedUntilToday": "Kontingent aufgebraucht, wieder ab {time}",
     "signedOut": "Abgemeldet",
     "keyRefused": "Schlüssel abgelehnt",
     "missing": "Nicht installiert",
@@ -60,8 +60,8 @@
     "hours": "{count, plural, one {Stundenkontingent} other {#-Stunden-Kontingent}}: {used, number, percent} verbraucht",
     "days": "{count, plural, one {Tageskontingent} other {#-Tage-Kontingent}}: {used, number, percent} verbraucht",
     "weeks": "{count, plural, one {Wochenkontingent} other {#-Wochen-Kontingent}}: {used, number, percent} verbraucht",
-    "resetsToday": "neu ab {at, time, ::jmm}",
-    "resetsOn": "neu ab {at, date, ::MMMd}"
+    "resetsToday": "neu ab {time}",
+    "resetsOn": "neu ab {date}"
   },
   "key": {
     "addTitle": "Schlüssel hinzufügen",

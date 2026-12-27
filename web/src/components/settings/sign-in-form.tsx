@@ -9,6 +9,7 @@ import { toast } from '@/components/ui/toast';
 import { useInstance, useMe, useSaveSignIn, useSignInSettings, useUsers } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { isComposing } from '@/lib/platform';
 import { MIN_PASSWORD, type SignIn, type User } from '@/lib/types';
 import { Choice, LoadError, PasswordInput } from './parts';
 import { domainOf, isEmail, isPublicDomain, readDomains, signInChange } from './rules';
@@ -21,15 +22,23 @@ export function SignInForm({ onSaved }: { onSaved?: () => void }) {
   const instance = useInstance();
   const all = [signIn, me, users];
   const error = all.find((q) => q.error && !q.data)?.error;
-  if (signIn.data && me.data && users.data) return <Form saved={signIn.data} me={me.data} users={users.data} onSaved={onSaved} />;
-  if (error) return <LoadError error={error} retry={() => all.forEach((q) => void q.refetch())} busy={all.some((q) => q.isFetching)} />;
+  if (signIn.data && me.data && users.data)
+    return <SignInFields saved={signIn.data} me={me.data} users={users.data} onSaved={onSaved} />;
+  if (error)
+    return (
+      <LoadError
+        error={error}
+        retry={() => all.forEach((q) => void q.refetch())}
+        busy={all.some((q) => q.isFetching)}
+      />
+    );
   return <SignInSkeleton team={instance.data?.signIn.mode === 'email'} />;
 }
 
 type Draft = Partial<Pick<SignIn, 'mode' | 'domains' | 'join'>>;
 type Errors = { domains?: string; email?: string; password?: string };
 
-function Form({ saved, me, users, onSaved }: { saved: SignIn; me: User; users: User[]; onSaved?: () => void }) {
+function SignInFields({ saved, me, users, onSaved }: { saved: SignIn; me: User; users: User[]; onSaved?: () => void }) {
   const t = useT('settings.signIn');
   const s = useT('settings');
   const c = useT('common');
@@ -94,21 +103,29 @@ function Form({ saved, me, users, onSaved }: { saved: SignIn; me: User; users: U
     e.preventDefault();
     const found = check();
     setErrors(found);
-    if (Object.keys(found).length) return requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus());
+    if (Object.keys(found).length)
+      return requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus());
     if (change === 'off') return setConfirm(true);
     send();
   };
 
   // Said before saving, in the order people would ask.
   const effects =
-    change === 'on' ? [newcomer ? t('onYouNew') : t('onYou', { email: owner.email ?? '' }), t('onOthers'), t('onKept')]
-    : change === 'off' ? [t('offOpen', { name: owner.name }), others.length > 0 && t('offOthers', { count: others.length }), t('offNetwork')]
-    : change === 'edit' ? [
-        // An empty list means any address, the opposite of a shorter one.
-        removed && (next.domains.length ? t('editRemoved') : t('editAnyAddress')),
-        next.join !== saved.join && (next.join === 'domain' ? t('editToDomain') : t('editToInvite')),
-      ]
-    : [];
+    change === 'on'
+      ? [newcomer ? t('onYouNew') : t('onYou', { email: owner.email ?? '' }), t('onOthers'), t('onKept')]
+      : change === 'off'
+        ? [
+            t('offOpen', { name: owner.name }),
+            others.length > 0 && t('offOthers', { count: others.length }),
+            t('offNetwork'),
+          ]
+        : change === 'edit'
+          ? [
+              // An empty list means any address, the opposite of a shorter one.
+              removed && (next.domains.length ? t('editRemoved') : t('editAnyAddress')),
+              next.join !== saved.join && (next.join === 'domain' ? t('editToDomain') : t('editToInvite')),
+            ]
+          : [];
   const shown = effects.filter((x) => x !== false);
 
   return (
@@ -124,7 +141,13 @@ function Form({ saved, me, users, onSaved }: { saved: SignIn; me: User; users: U
           label={t('modeNone')}
           hint={saved.mode === 'email' && !me.owner ? t('modeNoneOwner', { name: owner.name }) : t('modeNoneHint')}
         />
-        <Choice name="mode" checked={team} onChange={() => set({ mode: 'email' })} label={t('modeEmail')} hint={t('modeEmailHint')} />
+        <Choice
+          name="mode"
+          checked={team}
+          onChange={() => set({ mode: 'email' })}
+          label={t('modeEmail')}
+          hint={t('modeEmailHint')}
+        />
       </fieldset>
 
       {team && (
@@ -147,7 +170,12 @@ function Form({ saved, me, users, onSaved }: { saved: SignIn; me: User; users: U
                     setErrors({});
                   }}
                   // The owner's domain is almost always the team's.
-                  onBlur={() => isEmail(email.trim()) && !next.domains.length && !isPublicDomain(domainOf(email.trim())) && set({ domains: [domainOf(email.trim())] })}
+                  onBlur={() =>
+                    isEmail(email.trim()) &&
+                    !next.domains.length &&
+                    !isPublicDomain(domainOf(email.trim())) &&
+                    set({ domains: [domainOf(email.trim())] })
+                  }
                   className="@lg:max-w-80"
                 />
               </Field>
@@ -167,11 +195,23 @@ function Form({ saved, me, users, onSaved }: { saved: SignIn; me: User; users: U
             </div>
           )}
 
-          <DomainsField text={typed} onText={setTyped} value={next.domains} onChange={(domains) => set({ domains })} error={errors.domains} />
+          <DomainsField
+            text={typed}
+            onText={setTyped}
+            value={next.domains}
+            onChange={(domains) => set({ domains })}
+            error={errors.domains}
+          />
 
           <fieldset>
             <legend className="mb-1 text-sm font-[550]">{t('join')}</legend>
-            <Choice name="join" checked={next.join === 'invite'} onChange={() => set({ join: 'invite' })} label={t('joinInvite')} hint={t('joinInviteHint')} />
+            <Choice
+              name="join"
+              checked={next.join === 'invite'}
+              onChange={() => set({ join: 'invite' })}
+              label={t('joinInvite')}
+              hint={t('joinInviteHint')}
+            />
             <Choice
               name="join"
               checked={next.join === 'domain'}
@@ -189,16 +229,27 @@ function Form({ saved, me, users, onSaved }: { saved: SignIn; me: User; users: U
         <div role="status" className="animate-fade rounded-md bg-wash px-3.5 py-3">
           <p className="text-sm font-[550]">{t('effects')}</p>
           <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-soft">
-            {shown.map((x) => <li key={x}>{x}</li>)}
+            {shown.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
           </ul>
         </div>
       )}
 
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant={change === 'off' ? 'danger' : 'primary'} disabled={!change} loading={save.isPending && !confirm}>
+        <Button
+          type="submit"
+          variant={change === 'off' ? 'danger' : 'primary'}
+          disabled={!change}
+          loading={save.isPending && !confirm}
+        >
           {change === 'on' ? t('turnOn') : change === 'off' ? t('turnOff') : c('save')}
         </Button>
-        {change && <Button variant="ghost" disabled={save.isPending} onClick={cancel}>{c('cancel')}</Button>}
+        {change && (
+          <Button variant="ghost" disabled={save.isPending} onClick={cancel}>
+            {c('cancel')}
+          </Button>
+        )}
       </div>
 
       <ConfirmDialog
@@ -215,7 +266,19 @@ function Form({ saved, me, users, onSaved }: { saved: SignIn; me: User; users: U
 }
 
 /** Domains as removable tags. Enter, comma, space, paste or leaving the field adds what was typed. */
-function DomainsField({ text, onText, value, onChange, error }: { text: string; onText: (t: string) => void; value: string[]; onChange: (d: string[]) => void; error?: string }) {
+function DomainsField({
+  text,
+  onText,
+  value,
+  onChange,
+  error,
+}: {
+  text: string;
+  onText: (t: string) => void;
+  value: string[];
+  onChange: (d: string[]) => void;
+  error?: string;
+}) {
   const t = useT('settings.signIn');
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -234,17 +297,21 @@ function DomainsField({ text, onText, value, onChange, error }: { text: string; 
     onChange(value.filter((x) => x !== d));
     input.current?.focus();
   };
+  const last = value.at(-1);
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.nativeEvent.isComposing) return;
+    if (isComposing(e)) return;
     if (['Enter', ',', ';', ' '].includes(e.key) && text.trim()) {
       e.preventDefault();
       add(text);
-    } else if (e.key === 'Backspace' && !text && value.length) remove(value[value.length - 1]);
+    } else if (e.key === 'Backspace' && !text && last) remove(last);
   };
 
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-sm font-[550]">{t('domains')}</label>
+      <label htmlFor={id} className="mb-1 block text-sm font-[550]">
+        {t('domains')}
+      </label>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: for the mouse, the field is reached by itself from the keyboard. */}
       <div
         // A click beside the tags lands in the field.
         onMouseDown={(e) => {
@@ -258,9 +325,20 @@ function DomainsField({ text, onText, value, onChange, error }: { text: string; 
         )}
       >
         {value.map((d) => (
-          <span key={d} className="flex h-6 max-w-full animate-fade items-center rounded bg-tag-gray pl-1.5 text-[13px] text-tag-gray-ink pointer-coarse:h-8">
+          <span
+            key={d}
+            className="flex h-6 max-w-full animate-fade items-center rounded bg-tag-gray pl-1.5 text-[13px] text-tag-gray-ink pointer-coarse:h-8"
+          >
             <span className="truncate">{d}</span>
-            <button type="button" aria-label={t('domainRemove', { domain: d })} onClick={() => remove(d)} className={cn(HIT, 'inline-flex h-full w-6 shrink-0 items-center justify-center rounded-r text-tag-gray-ink transition-colors duration-100 hover:bg-line-strong')}>
+            <button
+              type="button"
+              aria-label={t('domainRemove', { domain: d })}
+              onClick={() => remove(d)}
+              className={cn(
+                HIT,
+                'inline-flex h-full w-6 shrink-0 items-center justify-center rounded-r text-tag-gray-ink transition-colors duration-100 hover:bg-line-strong',
+              )}
+            >
               <XIcon size={12} weight="bold" />
             </button>
           </span>
@@ -291,7 +369,13 @@ function DomainsField({ text, onText, value, onChange, error }: { text: string; 
           className="h-6 min-w-32 flex-1 bg-transparent px-1.5 text-sm outline-none placeholder:text-faint pointer-coarse:h-8 pointer-coarse:text-base"
         />
       </div>
-      <p id={`${id}-note`} role={said ? 'alert' : undefined} className={cn('mt-1 text-[13px]', said ? 'text-red' : 'text-soft')}>{said ?? t('domainsHint')}</p>
+      <p
+        id={`${id}-note`}
+        role={said ? 'alert' : undefined}
+        className={cn('mt-1 text-[13px]', said ? 'text-red' : 'text-soft')}
+      >
+        {said ?? t('domainsHint')}
+      </p>
     </div>
   );
 }

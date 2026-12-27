@@ -5,7 +5,7 @@ import { useInstance, useMe } from '@/lib/client/api';
 import { useT } from '@/lib/i18n';
 import type { SignIn } from '@/lib/types';
 import { MailForm } from './mail-form';
-import { PageHead, ReadOnlyNote, Row } from './parts';
+import { PageHead, ReadOnlyNote, SettingRow } from './parts';
 import { joinsByDomain } from './rules';
 import { SignInForm } from './sign-in-form';
 
@@ -46,9 +46,15 @@ function Summary({ signIn }: { signIn: SignIn }) {
   const domains = new Intl.ListFormat(locale).format(signIn.domains);
   return (
     <>
-      <Row label={t('domains')}><p className="text-sm text-soft wrap-anywhere">{domains || t('domainsAny')}</p></Row>
-      <Row label={t('join')} hint={open ? t('joinDomainHint') : t('joinInviteHint')}><p className="text-sm text-soft">{open ? t('joinDomain') : t('joinInvite')}</p></Row>
-      <Row label={t('proof')}><p className="text-sm text-soft">{signIn.emailCodes ? t('proofCode') : t('proofPassword')}</p></Row>
+      <SettingRow label={t('domains')}>
+        <p className="text-sm text-soft wrap-anywhere">{domains || t('domainsAny')}</p>
+      </SettingRow>
+      <SettingRow label={t('join')} hint={open ? t('joinDomainHint') : t('joinInviteHint')}>
+        <p className="text-sm text-soft">{open ? t('joinDomain') : t('joinInvite')}</p>
+      </SettingRow>
+      <SettingRow label={t('proof')}>
+        <p className="text-sm text-soft">{signIn.emailCodes ? t('proofCode') : t('proofPassword')}</p>
+      </SettingRow>
     </>
   );
 }

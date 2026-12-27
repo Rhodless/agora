@@ -2,10 +2,30 @@
   "problems": "Problèmes",
   "edit": "Modifier",
   "authorOnly": "Réservé à l’auteur",
-  "view": { "label": "Affichage", "page": "Page", "split": "Page et conversation", "chat": "Conversation", "newMessages": "Nouveaux messages", "chatWidth": "Largeur de la conversation" },
-  "save": { "saving": "Enregistrement…", "saved": "Enregistré", "failed": "Non enregistré, réessayer", "conflict": "Non enregistré" },
-  "missing": { "title": "Ce problème n’existe pas", "text": "Le lien est peut-être incomplet.", "action": "Voir les problèmes" },
-  "archived": { "mine": "Ce problème est archivé. Restaurez-le pour le modifier.", "others": "Ce problème est archivé. Son auteur ou un admin peut le restaurer.", "restore": "Restaurer" },
+  "view": {
+    "label": "Affichage",
+    "page": "Page",
+    "split": "Page et conversation",
+    "chat": "Conversation",
+    "newMessages": "Nouveaux messages",
+    "chatWidth": "Largeur de la conversation"
+  },
+  "save": {
+    "saving": "Enregistrement…",
+    "saved": "Enregistré",
+    "failed": "Non enregistré, réessayer",
+    "conflict": "Non enregistré"
+  },
+  "missing": {
+    "title": "Ce problème n’existe pas",
+    "text": "Le lien est peut-être incomplet.",
+    "action": "Voir les problèmes"
+  },
+  "archived": {
+    "mine": "Ce problème est archivé. Restaurez-le pour le modifier.",
+    "others": "Ce problème est archivé. Son auteur ou un admin peut le restaurer.",
+    "restore": "Restaurer"
+  },
   "loadFailed": "La page ne s’est pas chargée",
   "loading": "Chargement du problème",
   "menu": {
@@ -18,7 +38,13 @@
   },
   "title": "Titre du problème",
   "icon": { "add": "Ajouter une icône", "change": "Changer l’icône" },
-  "properties": { "status": "Statut", "priority": "Priorité", "owner": "Responsable", "tags": "Étiquettes", "createdBy": "Créé par" },
+  "properties": {
+    "status": "Statut",
+    "priority": "Priorité",
+    "owner": "Responsable",
+    "tags": "Étiquettes",
+    "createdBy": "Créé par"
+  },
   "body": {
     "label": "Description du problème",
     "placeholder": "Décrivez le problème, le contexte, ce qui bloque. Tapez / pour ajouter un bloc.",

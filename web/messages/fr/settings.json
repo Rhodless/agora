@@ -42,7 +42,17 @@
     "avatarZoom": "Zoom",
     "avatarSave": "Enregistrer la photo",
     "avatarSaved": "Photo enregistrée",
-    "colors": { "gray": "Gris", "brown": "Marron", "orange": "Orange", "yellow": "Jaune", "green": "Vert", "blue": "Bleu", "purple": "Violet", "pink": "Rose", "red": "Rouge" },
+    "colors": {
+      "gray": "Gris",
+      "brown": "Marron",
+      "orange": "Orange",
+      "yellow": "Jaune",
+      "green": "Vert",
+      "blue": "Bleu",
+      "purple": "Violet",
+      "pink": "Rose",
+      "red": "Rouge"
+    },
     "language": "Langue",
     "languageHint": "Ce choix ne vaut que pour vous. Les agents répondent dans la langue de chaque demande.",
     "languageInherit": "Celle de l’espace ({language})",
@@ -97,7 +107,11 @@
       "consensus": "« Donne-moi le consensus du dernier débat sur la recherche. »"
     },
     "cannot": "Il ne peut ni gérer les membres ni changer les réglages.",
-    "suggest": { "mac": "Claude Code sur mon Mac", "pc": "Claude Code sur mon PC", "computer": "Claude Code sur mon ordinateur" },
+    "suggest": {
+      "mac": "Claude Code sur mon Mac",
+      "pc": "Claude Code sur mon PC",
+      "computer": "Claude Code sur mon ordinateur"
+    },
     "toolToConnect": "Outil à connecter",
     "otherTool": "Autre outil",
     "codexConfigHint": "À la fin du fichier <code>~/.codex/config.toml</code>.",
@@ -108,7 +122,11 @@
       "codexKey": { "label": "Clé", "action": "Copier la clé", "done": "Clé copiée" },
       "address": { "label": "Adresse", "action": "Copier l’adresse", "done": "Adresse copiée" },
       "header": { "label": "En-tête", "action": "Copier l’en-tête", "done": "En-tête copié" },
-      "json": { "label": "Configuration JSON", "action": "Copier la configuration JSON", "done": "Configuration JSON copiée" }
+      "json": {
+        "label": "Configuration JSON",
+        "action": "Copier la configuration JSON",
+        "done": "Configuration JSON copiée"
+      }
     },
     "keepSecret": "La clé agit en votre nom : ne la transmettez à personne.",
     "ifLost": "Si vous la perdez, supprimez cet outil et connectez-le à nouveau."

@@ -1,17 +1,43 @@
 'use client';
 
-import { ArrowDownIcon, ArrowUpIcon, CaretDownIcon, DotsSixVerticalIcon, DotsThreeIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CaretDownIcon,
+  DotsSixVerticalIcon,
+  DotsThreeIcon,
+  PencilSimpleIcon,
+  PlusIcon,
+  TrashIcon,
+} from '@phosphor-icons/react';
 import { AnimatePresence, motion, Reorder, useDragControls } from 'motion/react';
 import { type FormEvent, useId, useState } from 'react';
-import { AutoField, LoadError, PageHead, ReadOnlyNote, Row, SaveMark, useSave } from '@/components/settings/parts';
+import {
+  AutoField,
+  LoadError,
+  PageHead,
+  ReadOnlyNote,
+  SaveMark,
+  SettingRow,
+  useSave,
+} from '@/components/settings/parts';
 import { proposeAgents } from '@/components/setup/steps';
 import { Button, Field, IconButton, Input, Switch, Textarea } from '@/components/ui/controls';
 import { ActorAvatar, Empty, Skeleton, VendorMark } from '@/components/ui/display';
 import { ConfirmDialog, Dialog, Menu, MenuItem, MenuSeparator, Tip } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
-import { useAgents, useCreateAgent, useDeleteAgent, useMe, useMoveAgent, usePatchAgent, useProviders } from '@/lib/client/api';
+import {
+  useAgents,
+  useCreateAgent,
+  useDeleteAgent,
+  useMe,
+  useMoveAgent,
+  usePatchAgent,
+  useProviders,
+} from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { noteText, useLabels, useT } from '@/lib/i18n';
+import { EASE } from '@/lib/motion';
 import { Link, navigate } from '@/lib/router';
 import type { Agent, AgentPatch, Provider } from '@/lib/types';
 import { useRowFocus } from './focus';
@@ -23,8 +49,8 @@ const TIMEOUTS = [60, 120, 180, 300, 600, 900];
 const IDEAS = ['simple', 'risks', 'customer', 'numbers', 'opposite'] as const;
 const NAME_MAX = 40;
 const ROLE_MAX = 4000;
-const EASE = [0.22, 0.8, 0.24, 1] as const;
-const FIELDS = 'mt-3 grid gap-3 @lg:grid-cols-[minmax(0,1fr)_minmax(0,220px)] @lg:items-end @lg:pl-11 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,220px)_auto]';
+const FIELDS =
+  'mt-3 grid gap-3 @lg:grid-cols-[minmax(0,1fr)_minmax(0,220px)] @lg:items-end @lg:pl-11 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,220px)_auto]';
 
 /** Who can speak: any number of agents, each with a model, a reasoning level and a role. */
 export function AgentsPanel({ compact }: { compact?: boolean }) {
@@ -45,7 +71,10 @@ export function AgentsPanel({ compact }: { compact?: boolean }) {
   const box = useRowFocus(saved.map((a) => a.id));
   const usable = (providers.data ?? []).filter((p) => p.state !== 'missing');
 
-  const move = (from: number, to: number) => place.mutate({ id: ids[from], order: moved(ids, from, to) });
+  const move = (from: number, to: number) => {
+    const id = ids[from];
+    if (id) place.mutate({ id, order: moved(ids, from, to) });
+  };
   const drop = (id: string) => {
     if (!dragged) return;
     // The order drawn stays until the saved one is the same.
@@ -63,7 +92,11 @@ export function AgentsPanel({ compact }: { compact?: boolean }) {
 
   return (
     <div ref={box}>
-      {!compact && <PageHead title={t('title')} action={list.length > 0 && add}>{t('intro')}</PageHead>}
+      {!compact && (
+        <PageHead title={t('title')} action={list.length > 0 && add}>
+          {t('intro')}
+        </PageHead>
+      )}
       {me.data && !admin && <ReadOnlyNote />}
       {providers.error && !providers.data && (
         <p className="mb-4 flex flex-wrap items-center gap-3 text-sm text-red">
@@ -72,7 +105,11 @@ export function AgentsPanel({ compact }: { compact?: boolean }) {
         </p>
       )}
       {!ready && error ? (
-        <LoadError error={error} retry={() => void Promise.all([agents.refetch(), me.refetch()])} busy={agents.isFetching || me.isFetching} />
+        <LoadError
+          error={error}
+          retry={() => void Promise.all([agents.refetch(), me.refetch()])}
+          busy={agents.isFetching || me.isFetching}
+        />
       ) : !ready || (!list.length && providers.isPending) ? (
         <AgentsSkeleton />
       ) : list.length ? (
@@ -93,13 +130,26 @@ export function AgentsPanel({ compact }: { compact?: boolean }) {
             ))}
           </Reorder.Group>
           {!compact && list.length > 1 && <p className="mt-4 max-w-[62ch] text-[13px] text-soft">{t('orderHint')}</p>}
-          {!compact && list.filter((a) => a.available).length < 2 && <p className="mt-2 max-w-[62ch] text-[13px] text-soft">{t('needTwo')}</p>}
+          {!compact && list.filter((a) => a.available).length < 2 && (
+            <p className="mt-2 max-w-[62ch] text-[13px] text-soft">{t('needTwo')}</p>
+          )}
           {compact && add && <div className="mt-4">{add}</div>}
         </>
       ) : usable.length || !admin ? (
         <NoAgent admin={admin} providers={usable} onAdd={() => setAdding(true)} />
       ) : (
-        !compact && <Empty title={t('noProviderTitle')} action={<Button variant="primary" onClick={() => navigate('/settings/models')}>{t('goProviders')}</Button>}>{t('noProviderText')}</Empty>
+        !compact && (
+          <Empty
+            title={t('noProviderTitle')}
+            action={
+              <Button variant="primary" onClick={() => navigate('/settings/models')}>
+                {t('goProviders')}
+              </Button>
+            }
+          >
+            {t('noProviderText')}
+          </Empty>
+        )
       )}
       <AddAgent open={adding} onClose={() => setAdding(false)} providers={usable} taken={list.map((a) => a.name)} />
     </div>
@@ -107,7 +157,11 @@ export function AgentsPanel({ compact }: { compact?: boolean }) {
 }
 
 function RetryButton({ loading, onClick }: { loading: boolean; onClick: () => void }) {
-  return <Button size="sm" loading={loading} onClick={onClick}>{useT('common')('retry')}</Button>;
+  return (
+    <Button size="sm" loading={loading} onClick={onClick}>
+      {useT('common')('retry')}
+    </Button>
+  );
 }
 
 /** Nobody yet: one click gives an agent to each provider that answers. */
@@ -136,8 +190,14 @@ function NoAgent({ admin, providers, onAdd }: { admin: boolean; providers: Provi
       action={
         admin && (
           <div className="flex flex-wrap justify-center gap-2">
-            {up.length > 1 && <Button variant="primary" loading={busy} onClick={() => void addEach()}>{t('addEach', { count: up.length })}</Button>}
-            <Button data-add variant={up.length > 1 ? 'secondary' : 'primary'} disabled={busy} onClick={onAdd}>{t('add')}</Button>
+            {up.length > 1 && (
+              <Button variant="primary" loading={busy} onClick={() => void addEach()}>
+                {t('addEach', { count: up.length })}
+              </Button>
+            )}
+            <Button data-add variant={up.length > 1 ? 'secondary' : 'primary'} disabled={busy} onClick={onAdd}>
+              {t('add')}
+            </Button>
           </div>
         )
       }
@@ -153,7 +213,16 @@ function useAgentField(agent: Agent) {
   return { state, save: (v: AgentPatch) => run(() => patch.mutateAsync({ id: agent.id, ...v })) };
 }
 
-function AgentRow({ agent, others, providers, admin, compact, onDrop, onUp, onDown }: {
+function AgentRow({
+  agent,
+  others,
+  providers,
+  admin,
+  compact,
+  onDrop,
+  onUp,
+  onDown,
+}: {
   agent: Agent;
   others: Agent[];
   /** Missing while they load. */
@@ -188,7 +257,12 @@ function AgentRow({ agent, others, providers, admin, compact, onDrop, onUp, onDo
     setNote('');
     const lost = !!agent.effort && !effortsOf(provider, model).includes(agent.effort);
     if ((await save(lost ? { model, effort: null } : { model })) && lost)
-      setNote(t('effortReset', { model: modelOf(provider, model)?.name ?? names.model(provider, model), effort: effortName(agent.effort!) }));
+      setNote(
+        t('effortReset', {
+          model: modelOf(provider, model)?.name ?? names.model(provider, model),
+          effort: effortName(agent.effort!),
+        }),
+      );
   };
 
   return (
@@ -216,18 +290,44 @@ function AgentRow({ agent, others, providers, admin, compact, onDrop, onUp, onDo
       <div className="flex items-center gap-3">
         <ActorAvatar kind="agent" id={agent.id} size={32} />
         <div className="min-w-0 flex-1">
-          <h2 className="flex items-center gap-2 text-sm font-[550]"><span className="min-w-0 truncate">{agent.name}</span><SaveMark state={state} /></h2>
+          <h2 className="flex items-center gap-2 text-sm font-[550]">
+            <span className="min-w-0 truncate">{agent.name}</span>
+            <SaveMark state={state} />
+          </h2>
           <AgentState agent={agent} provider={provider} ready={ready} fixable={admin && !compact} />
         </div>
         {admin ? (
           <>
-            <Switch label={t('toggle', { name: agent.name })} checked={agent.enabled} onCheckedChange={(enabled) => void save({ enabled })} />
-            <Menu align="end" trigger={<IconButton data-menu label={t('menu', { name: agent.name })}><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
-              {onUp && <MenuItem icon={<ArrowUpIcon size={14} weight="bold" />} onSelect={onUp}>{t('moveUp')}</MenuItem>}
-              {onDown && <MenuItem icon={<ArrowDownIcon size={14} weight="bold" />} onSelect={onDown}>{t('moveDown')}</MenuItem>}
-              <MenuItem icon={<PencilSimpleIcon size={14} weight="fill" />} onSelect={rename}>{t('rename')}</MenuItem>
+            <Switch
+              label={t('toggle', { name: agent.name })}
+              checked={agent.enabled}
+              onCheckedChange={(enabled) => void save({ enabled })}
+            />
+            <Menu
+              align="end"
+              trigger={
+                <IconButton data-menu label={t('menu', { name: agent.name })}>
+                  <DotsThreeIcon size={18} weight="bold" />
+                </IconButton>
+              }
+            >
+              {onUp && (
+                <MenuItem icon={<ArrowUpIcon size={14} weight="bold" />} onSelect={onUp}>
+                  {t('moveUp')}
+                </MenuItem>
+              )}
+              {onDown && (
+                <MenuItem icon={<ArrowDownIcon size={14} weight="bold" />} onSelect={onDown}>
+                  {t('moveDown')}
+                </MenuItem>
+              )}
+              <MenuItem icon={<PencilSimpleIcon size={14} weight="fill" />} onSelect={rename}>
+                {t('rename')}
+              </MenuItem>
               <MenuSeparator />
-              <MenuItem danger icon={<TrashIcon size={14} weight="fill" />} onSelect={() => setDeleting(true)}>{t('delete')}</MenuItem>
+              <MenuItem danger icon={<TrashIcon size={14} weight="fill" />} onSelect={() => setDeleting(true)}>
+                {t('delete')}
+              </MenuItem>
             </Menu>
           </>
         ) : (
@@ -237,24 +337,49 @@ function AgentRow({ agent, others, providers, admin, compact, onDrop, onUp, onDo
       <div className={FIELDS}>
         <Labelled label={t('model')}>
           {admin ? (
-            <ModelPicker label={t('modelOf', { name: agent.name })} provider={provider} value={agent.model} ready={ready} onPick={(id) => void pickModel(id)} />
+            <ModelPicker
+              label={t('modelOf', { name: agent.name })}
+              provider={provider}
+              value={agent.model}
+              ready={ready}
+              onPick={(id) => void pickModel(id)}
+            />
           ) : (
             <Value ready={ready}>{names.model(provider, agent.model)}</Value>
           )}
         </Labelled>
         <Labelled label={t('effort')}>
           {admin ? (
-            <EffortPicker label={t('effortOf', { name: agent.name })} provider={provider} model={agent.model} value={agent.effort} ready={ready} onPick={(effort) => (setNote(''), void save({ effort }))} />
+            <EffortPicker
+              label={t('effortOf', { name: agent.name })}
+              provider={provider}
+              model={agent.model}
+              value={agent.effort}
+              ready={ready}
+              onPick={(effort) => (setNote(''), void save({ effort }))}
+            />
           ) : (
             <Value ready={ready}>{names.effort(provider, agent.model, agent.effort)}</Value>
           )}
         </Labelled>
-        <Button variant="ghost" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)} className="-ml-2 justify-self-start px-2 font-[400] text-soft @2xl:ml-0 pointer-coarse:h-10">
+        <Button
+          variant="ghost"
+          aria-expanded={open}
+          aria-controls={panel}
+          onClick={() => setOpen(!open)}
+          className="-ml-2 justify-self-start px-2 font-[400] text-soft @2xl:ml-0 pointer-coarse:h-10"
+        >
           {t('details')}
-          <CaretDownIcon size={12} weight="bold" className={cn('text-faint transition-transform duration-200 ease-out', open && 'rotate-180')} />
+          <CaretDownIcon
+            size={12}
+            weight="bold"
+            className={cn('text-faint transition-transform duration-200 ease-out', open && 'rotate-180')}
+          />
         </Button>
       </div>
-      <p role="status" className={cn('text-[13px] text-soft @lg:pl-11', note && 'mt-2')}>{note}</p>
+      <p role="status" className={cn('text-[13px] text-soft @lg:pl-11', note && 'mt-2')}>
+        {note}
+      </p>
       <AnimatePresence initial={false}>
         {open && (
           <motion.div
@@ -279,14 +404,29 @@ function AgentRow({ agent, others, providers, admin, compact, onDrop, onUp, onDo
         description={t('deleteText')}
         action={t('delete')}
         loading={remove.isPending}
-        onConfirm={() => remove.mutate(agent.id, { onSuccess: () => toast.ok(t('deleted', { name: agent.name })), onSettled: () => setDeleting(false) })}
+        onConfirm={() =>
+          remove.mutate(agent.id, {
+            onSuccess: () => toast.ok(t('deleted', { name: agent.name })),
+            onSettled: () => setDeleting(false),
+          })
+        }
       />
     </Reorder.Item>
   );
 }
 
 /** Which provider answers for it, and whether it does. */
-function AgentState({ agent, provider, ready, fixable }: { agent: Agent; provider: Provider | undefined; ready: boolean; fixable: boolean }) {
+function AgentState({
+  agent,
+  provider,
+  ready,
+  fixable,
+}: {
+  agent: Agent;
+  provider: Provider | undefined;
+  ready: boolean;
+  fixable: boolean;
+}) {
   const t = useT('models.agents');
   if (!ready) return <Skeleton className="my-[3px] h-3.5 w-44" />;
   // The provider answers, yet this agent cannot: its own reason, such as a model that was withdrawn.
@@ -295,8 +435,16 @@ function AgentState({ agent, provider, ready, fixable }: { agent: Agent; provide
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 text-[13px] text-soft">
       {provider && <span className="min-w-0 truncate">{provider.label}</span>}
-      {own ? <span className="min-w-0 text-red">{noteText(agent.unavailable!)}</span> : provider && <StateLine provider={provider} brief />}
-      {broken && fixable && <Link href="/settings/models" className={LINK}>{t('fix')}</Link>}
+      {own ? (
+        <span className="min-w-0 text-red">{noteText(agent.unavailable!)}</span>
+      ) : (
+        provider && <StateLine provider={provider} brief />
+      )}
+      {broken && fixable && (
+        <Link href="/settings/models" className={LINK}>
+          {t('fix')}
+        </Link>
+      )}
     </div>
   );
 }
@@ -306,7 +454,19 @@ function useDuration() {
   return (s: number) => (s % 60 ? t('seconds', { count: s }) : t('minutes', { count: s / 60 }));
 }
 
-function AgentDetails({ id, agent, others, providers, admin }: { id: string; agent: Agent; others: Agent[]; providers: Provider[]; admin: boolean }) {
+function AgentDetails({
+  id,
+  agent,
+  others,
+  providers,
+  admin,
+}: {
+  id: string;
+  agent: Agent;
+  others: Agent[];
+  providers: Provider[];
+  admin: boolean;
+}) {
   const t = useT('models.agents');
   const duration = useDuration();
   const name = useAgentField(agent);
@@ -319,14 +479,18 @@ function AgentDetails({ id, agent, others, providers, admin }: { id: string; age
   if (!admin) {
     return (
       <>
-        <Row label={t('timeout')}><p className="text-sm text-soft">{duration(agent.timeoutS)}</p></Row>
-        <Row label={t('role')} stack><p className="text-sm whitespace-pre-wrap text-soft">{agent.instructions || t('noRole')}</p></Row>
+        <SettingRow label={t('timeout')}>
+          <p className="text-sm text-soft">{duration(agent.timeoutS)}</p>
+        </SettingRow>
+        <SettingRow label={t('role')} stack>
+          <p className="text-sm whitespace-pre-wrap text-soft">{agent.instructions || t('noRole')}</p>
+        </SettingRow>
       </>
     );
   }
   return (
     <>
-      <Row label={t('provider')} hint={t('providerHint')} mark={<SaveMark state={via.state} />}>
+      <SettingRow label={t('provider')} hint={t('providerHint')} mark={<SaveMark state={via.state} />}>
         <ProviderPicker
           label={t('providerOf', { name: agent.name })}
           providers={providers.filter((p) => p.state !== 'missing' || p === provider)}
@@ -334,18 +498,42 @@ function AgentDetails({ id, agent, others, providers, admin }: { id: string; age
           className="@lg:w-56"
           onPick={(p) => void via.save({ providerId: p.id, model: null, effort: null })}
         />
-      </Row>
-      <Row label={t('role')} hint={t('roleHint')} mark={<SaveMark state={role.state} />} stack>
-        <AutoField multiline aria-label={t('roleOf', { name: agent.name })} placeholder={t('rolePlaceholder')} maxLength={ROLE_MAX} value={agent.instructions} onSave={(instructions) => role.save({ instructions })} />
+      </SettingRow>
+      <SettingRow label={t('role')} hint={t('roleHint')} mark={<SaveMark state={role.state} />} stack>
+        <AutoField
+          multiline
+          aria-label={t('roleOf', { name: agent.name })}
+          placeholder={t('rolePlaceholder')}
+          maxLength={ROLE_MAX}
+          value={agent.instructions}
+          onSave={(instructions) => role.save({ instructions })}
+        />
         <Ideas value={agent.instructions} onPick={(instructions) => void role.save({ instructions })} />
-      </Row>
-      <Row label={t('timeout')} hint={t('timeoutHint')} mark={<SaveMark state={timeout.state} />}>
-        <Menu align="end" trigger={<Select label={t('timeoutOf', { name: agent.name })} value={duration(agent.timeoutS)} className="@lg:w-40" />}>
-          {times.map((s) => <MenuItem key={s} checked={s === agent.timeoutS} onSelect={() => s !== agent.timeoutS && void timeout.save({ timeoutS: s })}>{duration(s)}</MenuItem>)}
+      </SettingRow>
+      <SettingRow label={t('timeout')} hint={t('timeoutHint')} mark={<SaveMark state={timeout.state} />}>
+        <Menu
+          align="end"
+          trigger={
+            <Select
+              label={t('timeoutOf', { name: agent.name })}
+              value={duration(agent.timeoutS)}
+              className="@lg:w-40"
+            />
+          }
+        >
+          {times.map((s) => (
+            <MenuItem
+              key={s}
+              checked={s === agent.timeoutS}
+              onSelect={() => s !== agent.timeoutS && void timeout.save({ timeoutS: s })}
+            >
+              {duration(s)}
+            </MenuItem>
+          ))}
         </Menu>
-      </Row>
+      </SettingRow>
       <div id={`${id}-name`}>
-        <Row label={t('name')} hint={t('nameHint')} mark={<SaveMark state={name.state} />}>
+        <SettingRow label={t('name')} hint={t('nameHint')} mark={<SaveMark state={name.state} />}>
           <AutoField
             required
             aria-label={t('name')}
@@ -353,25 +541,65 @@ function AgentDetails({ id, agent, others, providers, admin }: { id: string; age
             autoComplete="off"
             value={agent.name}
             // Two agents with one name cannot be told apart in a mention: the second takes a number.
-            onSave={(v) => name.save({ name: freeName(others.filter((a) => a.id !== agent.id).map((a) => a.name), v) })}
+            onSave={(v) =>
+              name.save({
+                name: freeName(
+                  others.filter((a) => a.id !== agent.id).map((a) => a.name),
+                  v,
+                ),
+              })
+            }
             className="@lg:w-56"
           />
-        </Row>
+        </SettingRow>
       </div>
     </>
   );
 }
 
-function ProviderPicker({ label, providers, value, onPick, className }: { label: string; providers: Provider[]; value: Provider | undefined; onPick: (p: Provider) => void; className?: string }) {
+function ProviderPicker({
+  label,
+  providers,
+  value,
+  onPick,
+  className,
+}: {
+  label: string;
+  providers: Provider[];
+  value: Provider | undefined;
+  onPick: (p: Provider) => void;
+  className?: string;
+}) {
   const originOf = useOrigin();
   return (
     <Menu
       className="w-(--radix-dropdown-menu-trigger-width) min-w-72"
-      trigger={<Select label={label} value={value?.label ?? ''} icon={value && <VendorMark vendor={value.vendor} size={16} />} className={className} />}
+      trigger={
+        <Select
+          label={label}
+          value={value?.label ?? ''}
+          icon={value && <VendorMark vendor={value.vendor} size={16} />}
+          className={className}
+        />
+      }
     >
       {providers.map((p) => (
-        <MenuItem key={p.id} icon={<VendorMark vendor={p.vendor} size={16} />} checked={p.id === value?.id} onSelect={() => p.id !== value?.id && onPick(p)}>
-          <span className="block truncate">{p.label}{originOf(p).slice(0, 1).map((x) => <span key={x} className="ml-2 text-[13px] text-soft">{x}</span>)}</span>
+        <MenuItem
+          key={p.id}
+          icon={<VendorMark vendor={p.vendor} size={16} />}
+          checked={p.id === value?.id}
+          onSelect={() => p.id !== value?.id && onPick(p)}
+        >
+          <span className="block truncate">
+            {p.label}
+            {originOf(p)
+              .slice(0, 1)
+              .map((x) => (
+                <span key={x} className="ml-2 text-[13px] text-soft">
+                  {x}
+                </span>
+              ))}
+          </span>
           <StateLine provider={p} />
         </MenuItem>
       ))}
@@ -379,7 +607,10 @@ function ProviderPicker({ label, providers, value, onPick, className }: { label:
   );
 }
 
-/** Ready-made roles, to start from: each one fills the field, which stays editable. They leave once someone writes their own. */
+/**
+ * Ready-made roles, to start from: each one fills the field, which stays editable. They leave once someone writes their
+ * own.
+ */
 function Ideas({ value, onPick }: { value: string; onPick: (text: string) => void }) {
   const t = useT('models');
   const chosen = value.trim();
@@ -389,7 +620,20 @@ function Ideas({ value, onPick }: { value: string; onPick: (text: string) => voi
       {IDEAS.map((i) => {
         const text = t(`ideas.${i}`);
         const on = text === chosen;
-        return <Button key={i} size="sm" aria-pressed={on} className={cn('h-auto min-h-7 max-w-full py-1 text-left font-[400] whitespace-normal', on && 'bg-blue-wash text-blue-ink shadow-[inset_0_0_0_1px_var(--color-blue)] hover:bg-blue-wash')} onClick={() => onPick(on ? '' : text)}>{text}</Button>;
+        return (
+          <Button
+            key={i}
+            size="sm"
+            aria-pressed={on}
+            className={cn(
+              'h-auto min-h-7 max-w-full py-1 text-left font-[400] whitespace-normal',
+              on && 'bg-blue-wash text-blue-ink shadow-[inset_0_0_0_1px_var(--color-blue)] hover:bg-blue-wash',
+            )}
+            onClick={() => onPick(on ? '' : text)}
+          >
+            {text}
+          </Button>
+        );
       })}
     </div>
   );
@@ -414,12 +658,14 @@ function AddAgentForm({ open, onClose, providers, taken }: AddProps) {
   const [effort, setEffort] = useState<string | null>(null);
   const [typed, setTyped] = useState<string | null>(null);
   const [instructions, setInstructions] = useState('');
-  const provider = providers.find((p) => p.id === providerId) ?? providers.find((p) => p.state === 'ok') ?? providers[0];
+  const provider =
+    providers.find((p) => p.id === providerId) ?? providers.find((p) => p.state === 'ok') ?? providers[0];
   const incomplete = needsModel(provider) && !model;
   const chosen = model ? (modelOf(provider, model)?.name ?? model) : '';
   // Follows the choices until someone writes a name.
-  const usual = provider ? proposeAgents([{ ...provider, state: 'ok' }])[0].name : '';
-  const name = typed ?? freeName(taken, ...(chosen ? [chosen] : [usual, modelOf(provider, null)?.name ?? ''])).slice(0, NAME_MAX);
+  const usual = provider ? (proposeAgents([{ ...provider, state: 'ok' }])[0]?.name ?? '') : '';
+  const name =
+    typed ?? freeName(taken, ...(chosen ? [chosen] : [usual, modelOf(provider, null)?.name ?? ''])).slice(0, NAME_MAX);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -427,7 +673,13 @@ function AddAgentForm({ open, onClose, providers, taken }: AddProps) {
     if (!provider || incomplete || !name.trim() || create.isPending) return;
     const final = freeName(taken, name.trim());
     try {
-      await create.mutateAsync({ name: final, providerId: provider.id, model, effort, instructions: instructions.trim() });
+      await create.mutateAsync({
+        name: final,
+        providerId: provider.id,
+        model,
+        effort,
+        instructions: instructions.trim(),
+      });
     } catch {
       return; // Said by a toast; what was typed stays.
     }
@@ -442,8 +694,18 @@ function AddAgentForm({ open, onClose, providers, taken }: AddProps) {
       title={t('add')}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>{c('cancel')}</Button>
-          <Button type="submit" form={id} variant="primary" disabled={!provider || incomplete || !name.trim()} loading={create.isPending}>{t('add')}</Button>
+          <Button variant="ghost" onClick={onClose}>
+            {c('cancel')}
+          </Button>
+          <Button
+            type="submit"
+            form={id}
+            variant="primary"
+            disabled={!provider || incomplete || !name.trim()}
+            loading={create.isPending}
+          >
+            {t('add')}
+          </Button>
         </>
       }
     >
@@ -477,11 +739,22 @@ function AddAgentForm({ open, onClose, providers, taken }: AddProps) {
           </Labelled>
         </div>
         <Field label={t('name')} hint={t('nameHint')}>
-          <Input value={name} onChange={(e) => setTyped(e.target.value)} onBlur={() => !typed?.trim() && setTyped(null)} maxLength={NAME_MAX} autoComplete="off" />
+          <Input
+            value={name}
+            onChange={(e) => setTyped(e.target.value)}
+            onBlur={() => !typed?.trim() && setTyped(null)}
+            maxLength={NAME_MAX}
+            autoComplete="off"
+          />
         </Field>
         <div>
           <Field label={t('role')} hint={t('roleOptional')}>
-            <Textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder={t('rolePlaceholder')} maxLength={ROLE_MAX} />
+            <Textarea
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+              placeholder={t('rolePlaceholder')}
+              maxLength={ROLE_MAX}
+            />
           </Field>
           <Ideas value={instructions} onPick={setInstructions} />
         </div>

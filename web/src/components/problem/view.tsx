@@ -1,8 +1,18 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
 import { ArchiveIcon, DotsThreeIcon, LinkIcon, PlusIcon, StarIcon } from '@phosphor-icons/react';
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { ReadOnly } from '@/components/chat/bits';
 import { Chat } from '@/components/chat/chat';
 import { ProblemIcon } from '@/components/problems/pickers';
@@ -15,16 +25,28 @@ import { Button, IconButton } from '@/components/ui/controls';
 import { Empty } from '@/components/ui/display';
 import { Menu, MenuItem, MenuSeparator } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
-import { ApiError, markRead, useFavorite, useMarkNotifications, useMe, useNotifications, useProblem, useProblems, useRestoreProblem, useSendMessage } from '@/lib/client/api';
+import {
+  ApiError,
+  markRead,
+  useFavorite,
+  useMarkNotifications,
+  useMe,
+  useNotifications,
+  useProblem,
+  useProblems,
+  useRestoreProblem,
+  useSendMessage,
+} from '@/lib/client/api';
 import { useMedia } from '@/lib/client/use-media';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { EASE } from '@/lib/motion';
 import { navigate, useKeptScroll, useSearchParams } from '@/lib/router';
 import { local } from '@/lib/storage';
 import { ALL_AGENTS, type Notification, type ProblemSummary } from '@/lib/types';
-import type { BodyHandle, SaveState } from './body';
+import type { PageEditorHandle, SaveState } from './body';
 import { ProblemDocument, useSummoned } from './document';
-import { LAYOUT_KEY, slide, type View, viewOf, VIEWS } from './layout';
+import { LAYOUT_KEY, slide, VIEWS, type View, viewOf } from './layout';
 import { ProblemSkeleton } from './skeleton';
 
 const WIDTH_KEY = 'chat-width';
@@ -54,13 +76,14 @@ export function ProblemView({ id }: { id: string }) {
   const tabVisible = useTabVisible();
   const { data: problem, error, refetch, isFetching } = useProblem(id);
   // The list already holds the title and the properties: they show at once, and nothing moves when the page arrives.
-  const listed = useProblems().data?.find((p) => p.id === id);
+  const { data: all } = useProblems();
+  const listed = all?.find((p) => p.id === id);
   const known = problem ?? listed;
   const unread = !!listed?.unread;
   const { why } = useSummoned();
   const send = useSendMessage(id);
   const scroll = useKeptScroll<HTMLDivElement>(problem ? `page:${id}` : null);
-  const body = useRef<BodyHandle>(null);
+  const body = useRef<PageEditorHandle>(null);
   const [saveState, setSaveState] = useState<SaveState | null>(null);
   const [asking, setAsking] = useState(false);
 
@@ -90,7 +113,10 @@ export function ProblemView({ id }: { id: string }) {
   const showThread = (next: string | null) => {
     if (!wide && thread && !next && history.state?.step) return history.back();
     // Closing a thread opened by a link stays on the chat.
-    setParams({ thread: next, message: null, ...((!wide || !next) && { view: wide ? view : 'chat' }) }, !wide && !!next && !thread);
+    setParams(
+      { thread: next, message: null, ...((!wide || !next) && { view: wide ? view : 'chat' }) },
+      !wide && !!next && !thread,
+    );
   };
 
   const ask = async (text: string) => {
@@ -118,11 +144,19 @@ export function ProblemView({ id }: { id: string }) {
     markRead(qc, id);
   }, [chatVisible, unread, qc, id]);
 
-  // The page on screen reads "assigned this problem to you"; a thread on screen reads its own. Including those that arrive in the meantime.
+  // The page on screen reads "assigned this problem to you"; a thread on screen reads its own. Including those that
+  // arrive in the meantime.
   const { data: notes } = useNotifications();
   const { mutate: readNotes } = useMarkNotifications();
-  const onScreen = (n: Notification) => (n.kind === 'assigned' ? n.problemId === id : chatVisible && !!thread && n.threadId === thread);
-  const seen = loaded && tabVisible ? notes?.filter((n) => !n.readAt && onScreen(n)).map((n) => n.id).join() : '';
+  const onScreen = (n: Notification) =>
+    n.kind === 'assigned' ? n.problemId === id : chatVisible && !!thread && n.threadId === thread;
+  const seen =
+    loaded && tabVisible
+      ? notes
+          ?.filter((n) => !n.readAt && onScreen(n))
+          .map((n) => n.id)
+          .join()
+      : '';
   useEffect(() => {
     if (seen) readNotes({ ids: seen.split(',') });
   }, [seen, readNotes]);
@@ -131,14 +165,29 @@ export function ProblemView({ id }: { id: string }) {
   if (missing || (error && !problem)) {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <TopBar crumbs={[{ label: t('problems'), href: listHref() }, { label: missing ? t('missing.title') : t('loadFailed') }]} />
+        <TopBar
+          crumbs={[
+            { label: t('problems'), href: listHref() },
+            { label: missing ? t('missing.title') : t('loadFailed') },
+          ]}
+        />
         <div className="flex flex-1 items-center justify-center pb-24">
           {missing ? (
-            <Empty title={t('missing.title')} action={<Button onClick={() => navigate('/')}>{t('missing.action')}</Button>}>
+            <Empty
+              title={t('missing.title')}
+              action={<Button onClick={() => navigate('/')}>{t('missing.action')}</Button>}
+            >
               {t('missing.text')}
             </Empty>
           ) : (
-            <Empty title={t('loadFailed')} action={<Button loading={isFetching} onClick={() => refetch()}>{c('retry')}</Button>}>
+            <Empty
+              title={t('loadFailed')}
+              action={
+                <Button loading={isFetching} onClick={() => refetch()}>
+                  {c('retry')}
+                </Button>
+              }
+            >
               {error.message}
             </Empty>
           )}
@@ -158,7 +207,7 @@ export function ProblemView({ id }: { id: string }) {
         {problem && <SaveNote state={saveState} onRetry={() => void body.current?.flush()} />}
         {wide && <ViewSwitch view={view} dot={unread && view === 'page'} onChange={choose} />}
         {/* The room of its buttons is kept: the view switch does not move when they arrive. */}
-        {known ? <Actions problem={known} /> : <div className="w-[92px] max-sm:w-[60px]" />}
+        {known ? <PageActions problem={known} /> : <div className="w-[92px] max-sm:w-[60px]" />}
       </TopBar>
       {problem?.archivedAt && <ArchivedBar problem={problem} />}
       {!wide && <ViewSwitch tabs view={view} dot={unread && view === 'page'} onChange={choose} />}
@@ -167,11 +216,23 @@ export function ProblemView({ id }: { id: string }) {
         wide={wide}
         page={
           <div ref={scroll} className="h-full overflow-x-hidden overflow-y-auto">
-            {known ? <ProblemDocument known={known} problem={problem} body={body} asking={asking} onAsk={ask} onState={setSaveState} /> : <ProblemSkeleton />}
+            {known ? (
+              <ProblemDocument
+                known={known}
+                problem={problem}
+                body={body}
+                asking={asking}
+                onAsk={ask}
+                onState={setSaveState}
+              />
+            ) : (
+              <ProblemSkeleton />
+            )}
           </div>
         }
         chat={
-          <ReadOnly value={!!known?.archivedAt}>
+          // Not in the list, it is probably archived: no message field until the page says otherwise.
+          <ReadOnly value={known ? !!known.archivedAt : !!all}>
             <Chat
               problemId={id}
               threadId={thread}
@@ -194,9 +255,23 @@ function ArchivedBar({ problem: p }: { problem: ProblemSummary }) {
   const restore = useRestoreProblem();
   const allowed = me?.role === 'admin' || p.createdBy === me?.id;
   return (
-    <div role="status" className="flex min-h-10 shrink-0 animate-fade flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-line bg-wash px-3 py-1.5">
-      <p className="flex items-center gap-2"><ArchiveIcon size={16} weight="fill" className="shrink-0 text-soft" /> {t(allowed ? 'archived.mine' : 'archived.others')}</p>
-      {allowed && <Button size="sm" loading={restore.isPending} onClick={() => restore.mutate(p.id, { onSuccess: () => toast.ok(shell('restored')) })}>{t('archived.restore')}</Button>}
+    <div
+      role="status"
+      className="flex min-h-10 shrink-0 animate-fade flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-line bg-wash px-3 py-1.5"
+    >
+      <p className="flex items-center gap-2">
+        <ArchiveIcon size={16} weight="fill" className="shrink-0 text-soft" />{' '}
+        {t(allowed ? 'archived.mine' : 'archived.others')}
+      </p>
+      {allowed && (
+        <Button
+          size="sm"
+          loading={restore.isPending}
+          onClick={() => restore.mutate(p.id, { onSuccess: () => toast.ok(shell('restored')) })}
+        >
+          {t('archived.restore')}
+        </Button>
+      )}
     </div>
   );
 }
@@ -205,19 +280,48 @@ function SaveNote({ state, onRetry }: { state: SaveState | null; onRetry: () => 
   const t = useT('problem');
   if (state === 'failed')
     return (
-      <button type="button" onClick={onRetry} className="h-7 shrink-0 rounded-md px-1.5 text-[13px] text-red hover:bg-red-wash pointer-coarse:h-10">
+      <button
+        type="button"
+        onClick={onRetry}
+        className="h-7 shrink-0 rounded-md px-1.5 text-[13px] text-red hover:bg-red-wash pointer-coarse:h-10"
+      >
         {t('save.failed')}
       </button>
     );
-  if (state === 'conflict' || state === 'refused') return <span className="shrink-0 px-1.5 text-[13px] text-red">{t('save.conflict')}</span>;
-  return state && <span className="shrink-0 px-1.5 text-[13px] text-faint max-sm:hidden">{state === 'saving' ? t('save.saving') : t('save.saved')}</span>;
+  if (state === 'conflict' || state === 'refused')
+    return <span className="shrink-0 px-1.5 text-[13px] text-red">{t('save.conflict')}</span>;
+  return (
+    state && (
+      <span className="shrink-0 px-1.5 text-[13px] text-faint max-sm:hidden">
+        {state === 'saving' ? t('save.saving') : t('save.saved')}
+      </span>
+    )
+  );
 }
 
 /** Three views on a large screen, two tabs below 1100 px. */
-function ViewSwitch({ view, tabs, dot, onChange }: { view: View; tabs?: boolean; dot: boolean; onChange: (v: View) => void }) {
+function ViewSwitch({
+  view,
+  tabs,
+  dot,
+  onChange,
+}: {
+  view: View;
+  tabs?: boolean;
+  dot: boolean;
+  onChange: (v: View) => void;
+}) {
   const t = useT('problem');
   return (
-    <div role="group" aria-label={t('view.label')} className={tabs ? 'flex h-10 shrink-0 border-b border-line px-2' : 'mx-1 flex h-7 shrink-0 items-center rounded-md bg-hover p-0.5'}>
+    <div
+      role="group"
+      aria-label={t('view.label')}
+      className={
+        tabs
+          ? 'flex h-10 shrink-0 border-b border-line px-2'
+          : 'mx-1 flex h-7 shrink-0 items-center rounded-md bg-hover p-0.5'
+      }
+    >
       {VIEWS.filter((v) => !tabs || v !== 'split').map((v) => {
         const on = v === view;
         return (
@@ -228,14 +332,18 @@ function ViewSwitch({ view, tabs, dot, onChange }: { view: View; tabs?: boolean;
             onClick={() => onChange(v)}
             className={cn(
               'relative inline-flex items-center justify-center gap-1.5 font-[550] transition-colors duration-150',
-              tabs ? 'flex-1 text-sm' : 'h-6 rounded px-2 text-[13px] pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2',
+              tabs
+                ? 'flex-1 text-sm'
+                : 'h-6 rounded px-2 text-[13px] pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2',
               on ? 'text-ink' : 'text-soft hover:text-ink',
               on && !tabs && 'bg-paper shadow-[0_0_0_1px_var(--color-line-strong)]',
               on && tabs && 'after:absolute after:inset-x-4 after:-bottom-px after:h-0.5 after:bg-ink',
             )}
           >
             {t(`view.${v}`)}
-            {dot && v === 'chat' && <span role="img" aria-label={t('view.newMessages')} className="size-2 rounded-full bg-blue" />}
+            {dot && v === 'chat' && (
+              <span role="img" aria-label={t('view.newMessages')} className="size-2 rounded-full bg-blue" />
+            )}
           </button>
         );
       })}
@@ -243,7 +351,7 @@ function ViewSwitch({ view, tabs, dot, onChange }: { view: View; tabs?: boolean;
   );
 }
 
-function Actions({ problem: p }: { problem: ProblemSummary }) {
+function PageActions({ problem: p }: { problem: ProblemSummary }) {
   const t = useT('problem');
   const favorite = useFavorite();
   const { create } = useNewProblem();
@@ -254,17 +362,47 @@ function Actions({ problem: p }: { problem: ProblemSummary }) {
 
   return (
     <>
-      {!p.archivedAt && <IconButton label={p.favorite ? t('menu.unfavorite') : t('menu.favorite')} onClick={() => favorite.mutate({ id: p.id, on: !p.favorite })}>
-        <StarIcon size={18} weight={p.favorite ? 'fill' : 'bold'} className={p.favorite ? 'text-[#e0a526]' : undefined} />
-      </IconButton>}
+      {!p.archivedAt && (
+        <IconButton
+          label={p.favorite ? t('menu.unfavorite') : t('menu.favorite')}
+          onClick={() => favorite.mutate({ id: p.id, on: !p.favorite })}
+        >
+          <StarIcon
+            size={18}
+            weight={p.favorite ? 'fill' : 'bold'}
+            className={p.favorite ? 'text-[#e0a526]' : undefined}
+          />
+        </IconButton>
+      )}
       <IconButton label={t('menu.copyLink')} className="max-sm:hidden" onClick={() => void copy()}>
         <LinkIcon size={18} weight="bold" />
       </IconButton>
-      <Menu align="end" trigger={<IconButton label={t('menu.more')}><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
-        <MenuItem icon={<LinkIcon size={16} weight="bold" />} onSelect={() => void copy()}>{t('menu.copyLink')}</MenuItem>
-        <MenuItem icon={<PlusIcon size={16} weight="bold" />} onSelect={() => create()}>{t('menu.new')}</MenuItem>
+      <Menu
+        align="end"
+        trigger={
+          <IconButton label={t('menu.more')}>
+            <DotsThreeIcon size={18} weight="bold" />
+          </IconButton>
+        }
+      >
+        <MenuItem icon={<LinkIcon size={16} weight="bold" />} onSelect={() => void copy()}>
+          {t('menu.copyLink')}
+        </MenuItem>
+        <MenuItem icon={<PlusIcon size={16} weight="bold" />} onSelect={() => create()}>
+          {t('menu.new')}
+        </MenuItem>
         {!p.archivedAt && <MenuSeparator />}
-        {!p.archivedAt && <MenuItem danger={canArchive} disabled={!canArchive} hint={canArchive ? undefined : t('authorOnly')} icon={<ArchiveIcon size={16} weight="fill" />} onSelect={() => setConfirming(true)}>{t('menu.archive')}</MenuItem>}
+        {!p.archivedAt && (
+          <MenuItem
+            danger={canArchive}
+            disabled={!canArchive}
+            hint={canArchive ? undefined : t('authorOnly')}
+            icon={<ArchiveIcon size={16} weight="fill" />}
+            onSelect={() => setConfirming(true)}
+          >
+            {t('menu.archive')}
+          </MenuItem>
+        )}
       </Menu>
       <ArchiveDialog problem={p} open={confirming} onOpenChange={setConfirming} />
     </>
@@ -272,7 +410,7 @@ function Actions({ problem: p }: { problem: ProblemSummary }) {
 }
 
 const SLIDE = 'transition-[transform,visibility] duration-[240ms] ease-out';
-const MOVE = { duration: 240, easing: 'cubic-bezier(0.22, 0.8, 0.24, 1)' };
+const MOVE = { duration: 240, easing: `cubic-bezier(${EASE})` };
 
 /** Page and chat stay mounted in every view: the chat slides over the page, drafts survive. */
 function Panes({ view, wide, page, chat }: { view: View; wide: boolean; page: ReactNode; chat: ReactNode }) {
@@ -286,14 +424,16 @@ function Panes({ view, wide, page, chat }: { view: View; wide: boolean; page: Re
   if (view !== to) setMove({ from: to, to: view });
   const pageNarrow = wide && (view === 'split' || (view === 'chat' && from === 'split'));
   const chatNarrow = wide && (view === 'split' || (view === 'page' && from !== 'chat'));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of view moves anything, not a new width.
   useLayoutEffect(() => {
     if (!wide || from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const full = box.current!.offsetWidth;
     const start = slide(from, to, full, fit(width));
-    if (start.page) pageSide.current!.animate([{ transform: `translateX(${start.page}px)` }, { transform: 'none' }], MOVE);
-    if (start.chat) chatSide.current!.animate([{ transform: `translateX(${start.chat}px)` }, { transform: 'none' }], MOVE);
+    if (start.page)
+      pageSide.current!.animate([{ transform: `translateX(${start.page}px)` }, { transform: 'none' }], MOVE);
+    if (start.chat)
+      chatSide.current!.animate([{ transform: `translateX(${start.chat}px)` }, { transform: 'none' }], MOVE);
     if (from === 'chat' && to === 'split') chatSide.current!.animate([{ opacity: 0 }, { opacity: 1 }], MOVE);
-    // Only a change of view moves anything, not a new width.
   }, [from, to]);
   // Before the first paint, so that nobody sees the column change width.
   useLayoutEffect(() => {
@@ -341,12 +481,22 @@ function Panes({ view, wide, page, chat }: { view: View; wide: boolean; page: Re
   };
 
   return (
-    <div ref={box} style={{ '--chat': `${width}px` } as CSSProperties} className={cn('relative min-h-0 flex-1 overflow-clip border-line data-[dragging]:cursor-col-resize data-[dragging]:select-none', wide && 'border-t')}>
+    <div
+      ref={box}
+      style={{ '--chat': `${width}px` } as CSSProperties}
+      className={cn(
+        'relative min-h-0 flex-1 overflow-clip border-line data-[dragging]:cursor-col-resize data-[dragging]:select-none',
+        wide && 'border-t',
+      )}
+    >
       <section
         ref={pageSide}
         aria-label={t('view.page')}
         inert={view === 'chat'}
-        style={{ width: pageNarrow ? `calc(100% - ${CHAT_WIDTH})` : '100%', visibility: view === 'chat' ? 'hidden' : 'visible' }}
+        style={{
+          width: pageNarrow ? `calc(100% - ${CHAT_WIDTH})` : '100%',
+          visibility: view === 'chat' ? 'hidden' : 'visible',
+        }}
         className={cn('absolute inset-y-0 left-0', SLIDE)}
       >
         {page}
@@ -360,7 +510,11 @@ function Panes({ view, wide, page, chat }: { view: View; wide: boolean; page: Re
           transform: view === 'page' ? 'translateX(100%)' : 'none',
           visibility: view === 'page' ? 'hidden' : 'visible',
         }}
-        className={cn('absolute inset-y-0 right-0 border-l bg-paper', wide && view !== 'chat' ? 'border-line' : 'border-transparent', SLIDE)}
+        className={cn(
+          'absolute inset-y-0 right-0 border-l bg-paper',
+          wide && view !== 'chat' ? 'border-line' : 'border-transparent',
+          SLIDE,
+        )}
       >
         {wide && view === 'split' && (
           <div

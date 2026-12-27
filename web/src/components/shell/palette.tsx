@@ -1,7 +1,15 @@
 'use client';
 
 import {
-  ArrowElbowDownLeftIcon, GearSixIcon, LightbulbIcon, ListChecksIcon, MagnifyingGlassIcon, PlusIcon, SparkleIcon, TrayIcon, UsersIcon,
+  ArrowElbowDownLeftIcon,
+  GearSixIcon,
+  LightbulbIcon,
+  ListChecksIcon,
+  MagnifyingGlassIcon,
+  PlusIcon,
+  SparkleIcon,
+  TrayIcon,
+  UsersIcon,
 } from '@phosphor-icons/react';
 import { Dialog } from 'radix-ui';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -14,6 +22,7 @@ import { cn } from '@/lib/cn';
 import { fold } from '@/lib/fold';
 import { useDates, useLabels, useT } from '@/lib/i18n';
 import { SOLUTION_COLOR, STATUS_COLOR } from '@/lib/labels';
+import { isComposing } from '@/lib/platform';
 import { navigate } from '@/lib/router';
 import { highlight } from './highlight';
 import { messageHref } from './links';
@@ -30,7 +39,8 @@ export function Palette() {
     const show = () => setOpen(true);
     const onKey = (e: globalThis.KeyboardEvent) => {
       // An editor can keep ⌘K for a link: it cancels the event and the palette stays closed.
-      if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return;
+      if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k')
+        return;
       e.preventDefault();
       // Another window is waiting for an answer: opened over it, the palette would leave it behind on the next page.
       setOpen((o) => !o && !document.querySelector('[role=dialog][data-state=open],[role=alertdialog]'));
@@ -103,13 +113,31 @@ function Results({ close }: { close: () => void }) {
   const waiting = searching && !data && !search.isError;
 
   const actions: Item[] = [
-    { id: 'create', icon: <PlusIcon size={16} weight="bold" />, title: t('newProblem'), aside: <Kbd>C</Kbd>, run: () => create() },
+    {
+      id: 'create',
+      icon: <PlusIcon size={16} weight="bold" />,
+      title: t('newProblem'),
+      aside: <Kbd>C</Kbd>,
+      run: () => create(),
+    },
     { id: 'problems', icon: <ListChecksIcon size={18} weight="fill" />, title: t('problems'), run: go('/') },
     { id: 'inbox', icon: <TrayIcon size={18} weight="fill" />, title: t('inbox'), run: go('/inbox') },
     { id: 'settings', icon: <GearSixIcon size={18} weight="fill" />, title: t('settings'), run: go('/settings') },
-    { id: 'agents', icon: <SparkleIcon size={18} weight="fill" />, title: t('palette.agents'), run: go('/settings/agents') },
+    {
+      id: 'agents',
+      icon: <SparkleIcon size={18} weight="fill" />,
+      title: t('palette.agents'),
+      run: go('/settings/agents'),
+    },
     ...(me?.role === 'admin' && instance?.signIn.mode === 'email'
-      ? [{ id: 'members', icon: <UsersIcon size={18} weight="fill" />, title: t('palette.members'), run: go('/settings/members') }]
+      ? [
+          {
+            id: 'members',
+            icon: <UsersIcon size={18} weight="fill" />,
+            title: t('palette.members'),
+            run: go('/settings/members'),
+          },
+        ]
       : []),
   ];
 
@@ -122,7 +150,11 @@ function Results({ close }: { close: () => void }) {
             icon: <ProblemIcon icon={p.icon} size={15} />,
             title: p.title || untitled,
             detail: p.excerpt,
-            aside: <Pill dot color={STATUS_COLOR[p.status]}>{labels.status(p.status)}</Pill>,
+            aside: (
+              <Pill dot color={STATUS_COLOR[p.status]}>
+                {labels.status(p.status)}
+              </Pill>
+            ),
             run: go(`/p/${p.id}`),
           })),
         },
@@ -196,7 +228,8 @@ function Results({ close }: { close: () => void }) {
     close();
     item.run();
   };
-  // Enter typed before the response: the first result opens as soon as it arrives. Without one, nothing is created on the person's behalf.
+  // Enter typed before the response: the first result opens as soon as it arrives. Without one, nothing is created on
+  // the person's behalf.
   const queued = useRef(false);
   useEffect(() => {
     if (!queued.current || stale) return;
@@ -204,7 +237,7 @@ function Results({ close }: { close: () => void }) {
     if (data && current && current.id !== CREATE) run(current);
   });
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.nativeEvent.isComposing) return;
+    if (isComposing(e)) return;
     queued.current = e.key === 'Enter' && stale;
     if (e.key === 'ArrowDown') move(index + 1);
     else if (e.key === 'ArrowUp') move(index - 1);
@@ -240,14 +273,24 @@ function Results({ close }: { close: () => void }) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-        {none && <p role="status" className="px-2.5 pt-2 pb-3 text-sm wrap-anywhere text-soft">{t('palette.none', { query })}</p>}
-        {searching && search.isError && <p role="alert" className="px-2.5 pt-2 pb-3 text-sm text-red">{search.error.message}</p>}
+        {none && (
+          <p role="status" className="px-2.5 pt-2 pb-3 text-sm wrap-anywhere text-soft">
+            {t('palette.none', { query })}
+          </p>
+        )}
+        {searching && search.isError && (
+          <p role="alert" className="px-2.5 pt-2 pb-3 text-sm text-red">
+            {search.error.message}
+          </p>
+        )}
         {(waiting || (!searching && problems.isPending)) && (
           <div role="status" aria-label={words('loading')}>
             {[58, 72, 44, 64].map((w) => (
               <div key={w} className="flex h-10 items-center gap-2.5 px-2.5">
                 <Skeleton className="size-[18px] shrink-0" />
-                <div style={{ width: `${w}%` }}><Skeleton className="h-3.5" /></div>
+                <div style={{ width: `${w}%` }}>
+                  <Skeleton className="h-3.5" />
+                </div>
               </div>
             ))}
           </div>
@@ -255,7 +298,9 @@ function Results({ close }: { close: () => void }) {
         <div role="listbox" id={listId} aria-label={t('palette.results')}>
           {groups.map((g) => (
             <div key={g.label} role="group" aria-labelledby={`${listId}-${g.label}`} className="pb-1.5">
-              <p id={`${listId}-${g.label}`} className="px-2.5 pt-1.5 pb-1 text-xs font-[550] text-faint">{g.label}</p>
+              <p id={`${listId}-${g.label}`} className="px-2.5 pt-1.5 pb-1 text-xs font-[550] text-faint">
+                {g.label}
+              </p>
               {g.items.map((item) => {
                 const on = item === current;
                 return (
@@ -270,11 +315,21 @@ function Results({ close }: { close: () => void }) {
                   >
                     <span className="flex w-[18px] shrink-0 justify-center text-soft">{item.icon}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm">{item.plain ? item.title : <Marked text={item.title} query={searching ? query : ''} />}</span>
-                      {item.detail && <span className="block truncate text-xs text-soft"><Marked text={item.detail} query={query} /></span>}
+                      <span className="block truncate text-sm">
+                        {item.plain ? item.title : <Marked text={item.title} query={searching ? query : ''} />}
+                      </span>
+                      {item.detail && (
+                        <span className="block truncate text-xs text-soft">
+                          <Marked text={item.detail} query={query} />
+                        </span>
+                      )}
                     </span>
                     {item.aside && <span className="flex shrink-0 items-center max-sm:hidden">{item.aside}</span>}
-                    <ArrowElbowDownLeftIcon size={14} weight="bold" className={cn('shrink-0 text-soft max-sm:hidden', !on && 'invisible')} />
+                    <ArrowElbowDownLeftIcon
+                      size={14}
+                      weight="bold"
+                      className={cn('shrink-0 text-soft max-sm:hidden', !on && 'invisible')}
+                    />
                   </div>
                 );
               })}
@@ -284,9 +339,16 @@ function Results({ close }: { close: () => void }) {
       </div>
 
       <footer className="flex h-9 shrink-0 items-center gap-4 border-t border-line px-4 text-xs text-soft max-md:hidden">
-        <span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> {t('palette.browse')}</span>
-        <span className="flex items-center gap-1"><Kbd>↵</Kbd> {t('palette.open')}</span>
-        <span className="flex items-center gap-1"><Kbd>{t('palette.escape')}</Kbd> {t('palette.close')}</span>
+        <span className="flex items-center gap-1">
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd> {t('palette.browse')}
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd>↵</Kbd> {t('palette.open')}
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd>{t('palette.escape')}</Kbd> {t('palette.close')}
+        </span>
       </footer>
     </>
   );
@@ -294,5 +356,11 @@ function Results({ close }: { close: () => void }) {
 
 const Marked = ({ text, query }: { text: string; query: string }) =>
   highlight(text, query).map((part, i) =>
-    part.hit ? <mark key={i} className="rounded-xs bg-tag-yellow text-ink">{part.text}</mark> : part.text,
+    part.hit ? (
+      <mark key={i} className="rounded-xs bg-tag-yellow text-ink">
+        {part.text}
+      </mark>
+    ) : (
+      part.text
+    ),
   );

@@ -1,18 +1,38 @@
 import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import { type TestContext, test } from 'node:test';
 import type { BodyUpdate } from '../../lib/types.ts';
 import { same } from './edits.ts';
 import { createSaver, type Draft } from './save.ts';
 
-const page = (...lines: string[]) => ({ type: 'doc', content: lines.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) });
+const page = (...lines: string[]) => ({
+  type: 'doc',
+  content: lines.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })),
+});
 /** What the real server does: the keys come back in another order. */
 const sorted = (v: unknown): unknown =>
-  Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v;
+  Array.isArray(v)
+    ? v.map(sorted)
+    : v && typeof v === 'object'
+      ? Object.fromEntries(
+          Object.entries(v)
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([k, x]) => [k, sorted(x)]),
+        )
+      : v;
 
 function bench(t: TestContext, draft: Draft | null = null) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const server = { body: page('one', 'two') as unknown, bodyVersion: 1 };
-  const b = { server, screen: (draft?.body ?? server.body) as unknown, draft, states: [] as string[], why: undefined as string | undefined, before: async () => {}, after: async () => {}, puts: 0 };
+  const b = {
+    server,
+    screen: (draft?.body ?? server.body) as unknown,
+    draft,
+    states: [] as string[],
+    why: undefined as string | undefined,
+    before: async () => {},
+    after: async () => {},
+    puts: 0,
+  };
   const saver = createSaver({ ...server }, draft, {
     read: () => ({ body: b.screen, bodyText: '' }),
     show: (body) => void (b.screen = body),
@@ -29,12 +49,19 @@ function bench(t: TestContext, draft: Draft | null = null) {
     onState: (s, why) => void (b.states.push(s), (b.why = why)),
   });
   const type = (...lines: string[]) => void ((b.screen = page(...lines)), saver.edited());
-  const settle = async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); };
+  const settle = async () => {
+    for (let i = 0; i < 40; i++) await Promise.resolve();
+  };
   const wait = async (ms: number) => void (t.mock.timers.tick(ms), await settle());
-  const other = (...lines: string[]) => void Object.assign(server, { body: sorted(page(...lines)), bodyVersion: server.bodyVersion + 1 });
+  const other = (...lines: string[]) =>
+    void Object.assign(server, { body: sorted(page(...lines)), bodyVersion: server.bodyVersion + 1 });
   return Object.assign(b, { saver, type, wait, settle, other, last: () => b.states.at(-1) });
 }
-const fail = (status: number, message = '') => async () => { throw Object.assign(new Error(message), { status }); };
+const fail =
+  (status: number, message = '') =>
+  async () => {
+    throw Object.assign(new Error(message), { status });
+  };
 const equal = (a: unknown, b: unknown) => assert.ok(same(a, b), `${JSON.stringify(a)}\n${JSON.stringify(b)}`);
 
 test('what is typed during a save is saved after it', async (t) => {

@@ -51,7 +51,12 @@
     "title": { "name": "Titolo", "natural": "Dalla A alla Z", "reverse": "Dalla Z alla A" },
     "status": { "name": "Stato", "natural": "Prima gli aperti", "reverse": "Prima i chiusi" }
   },
-  "search": { "open": "Cerca", "label": "Cerca nei problemi", "placeholder": "Titolo o tag", "clear": "Cancella ricerca" },
+  "search": {
+    "open": "Cerca",
+    "label": "Cerca nei problemi",
+    "placeholder": "Titolo o tag",
+    "clear": "Cancella ricerca"
+  },
   "owner": { "search": "Cerca una persona" },
   "tags": {
     "none": "Nessuno",

@@ -16,10 +16,27 @@ export const TAG_CLASS: Record<TagColor, string> = {
   red: 'bg-tag-red text-tag-red-ink',
 };
 
-// Words are in messages/<locale>/common.json (`status.*`, `priority.*`, `solution.*`, `vote.*`): see useLabels in i18n.tsx.
-export const STATUS_COLOR: Record<ProblemStatus, TagColor> = { open: 'gray', debating: 'blue', to_decide: 'yellow', decided: 'green', dropped: 'brown' };
-export const PRIORITY_COLOR: Record<Priority, TagColor> = { urgent: 'red', high: 'orange', medium: 'yellow', low: 'gray' };
-export const SOLUTION_COLOR: Record<SolutionStatus, TagColor> = { proposed: 'gray', compromise: 'yellow', chosen: 'green', rejected: 'red' };
+// Words are in messages/<locale>/common.json (`status.*`, `priority.*`, `solution.*`, `vote.*`): see useLabels in
+// i18n.tsx.
+export const STATUS_COLOR: Record<ProblemStatus, TagColor> = {
+  open: 'gray',
+  debating: 'blue',
+  to_decide: 'yellow',
+  decided: 'green',
+  dropped: 'brown',
+};
+export const PRIORITY_COLOR: Record<Priority, TagColor> = {
+  urgent: 'red',
+  high: 'orange',
+  medium: 'yellow',
+  low: 'gray',
+};
+export const SOLUTION_COLOR: Record<SolutionStatus, TagColor> = {
+  proposed: 'gray',
+  compromise: 'yellow',
+  chosen: 'green',
+  rejected: 'red',
+};
 export const VOTE_COLOR: Record<VoteValue, TagColor> = { approve: 'green', reserve: 'yellow', reject: 'red' };
 
 /** Stable color of a free tag, derived from its text. */

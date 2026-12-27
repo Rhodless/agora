@@ -1,6 +1,14 @@
 'use client';
 
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
 import { Button } from '@/components/ui/controls';
 import { ActorAvatar } from '@/components/ui/display';
 import { Dialog, focusLost } from '@/components/ui/overlay';
@@ -9,7 +17,7 @@ import { useDeleteAvatar, useSetAvatar } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { noteText, useT } from '@/lib/i18n';
 import type { User } from '@/lib/types';
-import { centered, type Crop, drag, MAX_ZOOM, move, type Point, type Size, zoomOf, zoomTo } from './crop';
+import { type Crop, centered, drag, MAX_ZOOM, move, type Point, type Size, zoomOf, zoomTo } from './crop';
 
 /** Side of what is sent: the largest tile is 64 px, on a screen that has three pixels for one. */
 const SIDE = 256;
@@ -25,7 +33,10 @@ async function read(file: File): Promise<Picture | null> {
   const url = URL.createObjectURL(file);
   const image = new Image();
   image.src = url;
-  const readable = await image.decode().then(() => image.naturalWidth > 0, () => false);
+  const readable = await image.decode().then(
+    () => image.naturalWidth > 0,
+    () => false,
+  );
   if (readable) return { url, image, width: image.naturalWidth, height: image.naturalHeight };
   URL.revokeObjectURL(url);
   return null;
@@ -53,6 +64,7 @@ export function AvatarField({ me, children }: { me: User; children: ReactNode })
   const t = useT('settings.account');
   const input = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const refusal = useRef<() => void>(undefined);
   const [picture, setPicture] = useState<Picture | null>(null);
   const [open, setOpen] = useState(false);
   const [reading, setReading] = useState(false);
@@ -63,7 +75,11 @@ export function AvatarField({ me, children }: { me: User; children: ReactNode })
     setReading(true);
     const next = await read(file);
     setReading(false);
-    if (!next) return toast.error(noteText({ code: 'picture_unsupported', params: {} }));
+    refusal.current?.();
+    if (!next) {
+      refusal.current = toast.error(noteText({ code: 'picture_unsupported', params: {} }));
+      return;
+    }
     // A dropped or pasted file comes from nowhere, and Safari does not focus a button that is clicked: the dialog gives
     // the focus back to where it was.
     if (focusLost()) button.current?.focus({ preventScroll: true });
@@ -75,7 +91,11 @@ export function AvatarField({ me, children }: { me: User; children: ReactNode })
   // On the whole page: a file dropped beside the tile would otherwise replace the app in this tab.
   const receive = useEffectEvent((e: Event, data: DataTransfer | null) => {
     const file = data?.files[0];
-    const typing = e.type === 'paste' && e.target instanceof Element && e.target.closest('input, textarea') && data?.types.includes('text/plain');
+    const typing =
+      e.type === 'paste' &&
+      e.target instanceof Element &&
+      e.target.closest('input, textarea') &&
+      data?.types.includes('text/plain');
     if (!file || typing) return;
     e.preventDefault();
     // Another window is in front, such as the one for the password.
@@ -104,10 +124,17 @@ export function AvatarField({ me, children }: { me: User; children: ReactNode })
 
   return (
     <div className="flex items-center gap-4">
-      <ActorAvatar kind="user" id={me.id} size={64} className={cn('transition-colors duration-150', over && 'outline-2 outline-offset-2 outline-blue')} />
+      <ActorAvatar
+        kind="user"
+        id={me.id}
+        size={64}
+        className={cn('transition-colors duration-150', over && 'outline-2 outline-offset-2 outline-blue')}
+      />
       <div className="min-w-0 space-y-2">
         <div className="flex flex-wrap gap-2">
-          <Button ref={button} loading={reading} onClick={() => input.current?.click()}>{me.avatar ? t('avatarReplace') : t('avatarUpload')}</Button>
+          <Button ref={button} loading={reading} onClick={() => input.current?.click()}>
+            {me.avatar ? t('avatarReplace') : t('avatarUpload')}
+          </Button>
           {me.avatar && (
             <Button
               loading={remove.isPending}
@@ -138,7 +165,13 @@ export function AvatarField({ me, children }: { me: User; children: ReactNode })
           if (file) void take(file);
         }}
       />
-      <Dialog open={open} onOpenChange={setOpen} title={t('avatarFrame')} description={t('avatarFrameHint')} className="max-w-[400px]">
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title={t('avatarFrame')}
+        description={t('avatarFrameHint')}
+        className="max-w-[400px]"
+      >
         {picture && <Framing key={picture.url} picture={picture} onDone={() => setOpen(false)} />}
       </Dialog>
     </div>
@@ -146,7 +179,12 @@ export function AvatarField({ me, children }: { me: User; children: ReactNode })
 }
 
 const STEP = 0.05;
-const KEYS: Record<string, [number, number]> = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] };
+const KEYS: Record<string, [number, number]> = {
+  ArrowLeft: [-STEP, 0],
+  ArrowRight: [STEP, 0],
+  ArrowUp: [0, -STEP],
+  ArrowDown: [0, STEP],
+};
 
 function Framing({ picture, onDone }: { picture: Picture; onDone: () => void }) {
   const t = useT('settings.account');
@@ -214,6 +252,7 @@ function Framing({ picture, onDone }: { picture: Picture; onDone: () => void }) 
         ref={stage}
         role="application"
         aria-label={t('avatarFrameLabel')}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the arrows move the picture.
         tabIndex={0}
         onKeyDown={onKeyDown}
         onPointerDown={(e) => {
@@ -227,7 +266,18 @@ function Framing({ picture, onDone }: { picture: Picture; onDone: () => void }) 
       >
         {/* White, as `cut` paints under a picture with holes. */}
         <div ref={frame} className="relative size-60 bg-paper">
-          <img src={picture.url} alt="" draggable={false} className="absolute max-w-none" style={{ width: size(picture.width), height: size(picture.height), left: size(-crop.x), top: size(-crop.y) }} />
+          <img
+            src={picture.url}
+            alt=""
+            draggable={false}
+            className="absolute max-w-none"
+            style={{
+              width: size(picture.width),
+              height: size(picture.height),
+              left: size(-crop.x),
+              top: size(-crop.y),
+            }}
+          />
           {/* The corners of the tile, and what stays out of it under one veil. */}
           <div className="absolute inset-0 rounded-[20%] shadow-[0_0_0_2px_var(--color-paper),0_0_0_400px_#f4f4f2cc]" />
         </div>
@@ -251,7 +301,9 @@ function Framing({ picture, onDone }: { picture: Picture; onDone: () => void }) 
       </label>
       <div className="flex justify-end gap-2 pt-1">
         <Button onClick={onDone}>{c('cancel')}</Button>
-        <Button type="submit" variant="primary" loading={send.isPending}>{t('avatarSave')}</Button>
+        <Button type="submit" variant="primary" loading={send.isPending}>
+          {t('avatarSave')}
+        </Button>
       </div>
     </form>
   );

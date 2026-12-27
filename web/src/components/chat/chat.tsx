@@ -10,10 +10,10 @@ import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { Link } from '@/lib/router';
 import { local } from '@/lib/storage';
-import { ALL_AGENTS, type Message, MESSAGE_PAGE } from '@/lib/types';
+import { ALL_AGENTS, MESSAGE_PAGE, type Message } from '@/lib/types';
 import { MessagesSkeleton, ReadOnly } from './bits';
 import { Rows, Scroller } from './message-list';
-import { Footer, ThreadPanel } from './thread-panel';
+import { ChatFooter, ThreadPanel } from './thread-panel';
 
 // Caret at the end of a text being written, including at the end of a list.
 const CARET = `.writing .prose > :not(ul, ol, pre, table):last-child::after, .writing .prose > :is(ul, ol):last-child > li:last-child::after {
@@ -25,8 +25,18 @@ const CARET = `.writing .prose > :not(ul, ol, pre, table):last-child::after, .wr
 const SIDE_BY_SIDE = 860;
 
 export function Chat({
-  problemId, threadId, onThread, layout, focusMessageId = null,
-}: { problemId: string; threadId: string | null; onThread: (id: string | null) => void; layout: 'panel' | 'full'; focusMessageId?: string | null }) {
+  problemId,
+  threadId,
+  onThread,
+  layout,
+  focusMessageId = null,
+}: {
+  problemId: string;
+  threadId: string | null;
+  onThread: (id: string | null) => void;
+  layout: 'panel' | 'full';
+  focusMessageId?: string | null;
+}) {
   const t = useT('chat');
   const box = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
@@ -42,11 +52,14 @@ export function Chat({
 
   // A link to a reply aims at two places: the reply in its thread, and the root of the thread in the conversation.
   // Once the message is reached, its id leaves the address: the same link then works a second time.
-  const [target, setTarget] = useState<{ main: { id: string }; thread: string | null; message: { id: string } } | null>(null);
+  const [target, setTarget] = useState<{ main: { id: string }; thread: string | null; message: { id: string } } | null>(
+    null,
+  );
   const [asked, setAsked] = useState<string | null>(null);
   if (focusMessageId !== asked) {
     setAsked(focusMessageId);
-    if (focusMessageId) setTarget({ main: { id: threadId ?? focusMessageId }, thread: threadId, message: { id: focusMessageId } });
+    if (focusMessageId)
+      setTarget({ main: { id: threadId ?? focusMessageId }, thread: threadId, message: { id: focusMessageId } });
   }
   const search = focusMessageId
     ? {
@@ -76,7 +89,8 @@ export function Chat({
   if (threadId && threadId !== shown) setShown(threadId);
   const wasOpen = useRef(!!threadId);
   useEffect(() => {
-    if (wasOpen.current && !threadId && opener.current instanceof HTMLElement) opener.current.focus({ preventScroll: true });
+    if (wasOpen.current && !threadId && opener.current instanceof HTMLElement)
+      opener.current.focus({ preventScroll: true });
     wasOpen.current = !!threadId;
   }, [threadId]);
 
@@ -84,21 +98,38 @@ export function Chat({
     if (!threadId) return;
     // An open menu or dialog takes Escape (preventDefault): the thread only closes after it.
     // In the page view, the chat is mounted but inert: Escape is not for it.
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !box.current?.closest('[inert]') && go(null);
+    const onKey = (e: KeyboardEvent) =>
+      e.key === 'Escape' && !e.defaultPrevented && !box.current?.closest('[inert]') && go(null);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [threadId, go]);
 
   return (
     <div ref={box} className="relative flex h-full min-h-0 w-full overflow-clip bg-paper">
-      <style href="agora-caret" precedence="medium">{CARET}</style>
+      <style href="agora-caret" precedence="medium">
+        {CARET}
+      </style>
       <div className="@container h-full min-w-0 flex-1" inert={overlay && !!threadId}>
-        <Conversation key={problemId} problemId={problemId} layout={layout} focus={target && target.main} {...(!target?.thread && search)} onThread={go} />
+        <Conversation
+          key={problemId}
+          problemId={problemId}
+          layout={layout}
+          focus={target?.main ?? null}
+          {...(!target?.thread && search)}
+          onThread={go}
+        />
       </div>
-      <div className={cn('h-full shrink-0 transition-[width] duration-[240ms] ease-out', !overlay && threadId ? 'w-[420px]' : 'w-0')}>
+      <div
+        className={cn(
+          'h-full shrink-0 transition-[width] duration-[240ms] ease-out',
+          !overlay && threadId ? 'w-[420px]' : 'w-0',
+        )}
+      >
         <aside
           inert={!threadId}
-          onTransitionEnd={(e) => e.target === e.currentTarget && e.propertyName === 'visibility' && !threadId && setShown(null)}
+          onTransitionEnd={(e) =>
+            e.target === e.currentTarget && e.propertyName === 'visibility' && !threadId && setShown(null)
+          }
           className={cn(
             '@container h-full bg-paper transition-[translate,visibility] ease-out',
             overlay ? 'absolute inset-0 z-20' : 'w-[420px] border-l border-line',
@@ -106,7 +137,17 @@ export function Chat({
             overlay && !threadId && 'translate-x-full',
           )}
         >
-          {shown && <ThreadPanel key={shown} problemId={problemId} rootId={shown} overlay={overlay} focus={target && target.thread === shown ? target.message : null} {...search} onThread={go} />}
+          {shown && (
+            <ThreadPanel
+              key={shown}
+              problemId={problemId}
+              rootId={shown}
+              overlay={overlay}
+              focus={target && target.thread === shown ? target.message : null}
+              {...search}
+              onThread={go}
+            />
+          )}
         </aside>
       </div>
     </div>
@@ -115,7 +156,21 @@ export function Chat({
 
 /* ---------- Main conversation ---------- */
 
-function Conversation({ problemId, layout, focus, onFound, onLost, onThread }: { problemId: string; layout: 'panel' | 'full'; focus: { id: string } | null; onFound?: () => void; onLost?: () => void; onThread: (id: string | null) => void }) {
+function Conversation({
+  problemId,
+  layout,
+  focus,
+  onFound,
+  onLost,
+  onThread,
+}: {
+  problemId: string;
+  layout: 'panel' | 'full';
+  focus: { id: string } | null;
+  onFound?: () => void;
+  onLost?: () => void;
+  onThread: (id: string | null) => void;
+}) {
   const t = useT('chat');
   const common = useT('common');
   const qc = useQueryClient();
@@ -145,7 +200,7 @@ function Conversation({ problemId, layout, focus, onFound, onLost, onThread }: {
   // Kept once and for all: a deleted message would bring the list back under a full page.
   const [paged, setPaged] = useState(false);
   if (!paged && messages && messages.length >= MESSAGE_PAGE) setPaged(true);
-  const more = paged && !!messages?.length && messages[0].id !== oldest;
+  const more = paged && !!messages?.length && messages[0]?.id !== oldest;
 
   useEffect(() => {
     if (focus && messages && !isFetching && !more && !messages.some((m) => m.id === focus.id)) onLost?.();
@@ -154,14 +209,23 @@ function Conversation({ problemId, layout, focus, onFound, onLost, onThread }: {
   return (
     <section ref={box} aria-label={t('conversation')} className="flex h-full min-h-0 flex-col">
       {messages?.length ? (
-        <Scroller messages={messages} focus={focus} onFound={onFound} more={more} onOlder={() => void (olderFailed || older())} className={cn('flex min-h-full flex-col justify-end pt-5 pb-2', width)}>
+        <Scroller
+          messages={messages}
+          focus={focus}
+          onFound={onFound}
+          more={more}
+          onOlder={() => void (olderFailed || older())}
+          className={cn('flex min-h-full flex-col justify-end pt-5 pb-2', width)}
+        >
           {(flash) => (
             <>
               {more &&
                 (olderFailed ? (
                   <p className="flex min-h-12 items-center justify-center gap-2 px-4 text-sm text-soft">
                     {t('olderFailed')}
-                    <Button size="sm" onClick={() => void older()}>{common('retry')}</Button>
+                    <Button size="sm" onClick={() => void older()}>
+                      {common('retry')}
+                    </Button>
                   </p>
                 ) : (
                   <div role="status" aria-label={t('loadingOlder')} className="flex h-12 items-center gap-2.5 px-4">
@@ -178,16 +242,25 @@ function Conversation({ problemId, layout, focus, onFound, onLost, onThread }: {
           {messages ? (
             <Starters problemId={problemId} />
           ) : error ? (
-            <Empty title={t('openFailed')} action={<Button variant="primary" loading={isFetching} onClick={() => void refetch()}>{common('retry')}</Button>}>
+            <Empty
+              title={t('openFailed')}
+              action={
+                <Button variant="primary" loading={isFetching} onClick={() => void refetch()}>
+                  {common('retry')}
+                </Button>
+              }
+            >
               {error.message}
             </Empty>
           ) : (
-            <div className="flex h-full flex-col justify-end overflow-hidden"><MessagesSkeleton rows={6} /></div>
+            <div className="flex h-full flex-col justify-end overflow-hidden">
+              <MessagesSkeleton rows={6} />
+            </div>
           )}
         </div>
       )}
       <div className={cn('shrink-0', width)}>
-        <Footer problemId={problemId} threadId={null} placeholder={t('write')} autoFocus={layout === 'full'} />
+        <ChatFooter problemId={problemId} threadId={null} placeholder={t('write')} autoFocus={layout === 'full'} />
       </div>
     </section>
   );
@@ -196,7 +269,8 @@ function Conversation({ problemId, layout, focus, onFound, onLost, onThread }: {
 /**
  * What arrived while the conversation was not on screen: page closed, view without chat, or another tab.
  * A message received before one's eyes is not "new".
- * ponytail: this mark lives in the browser and does not follow from one computer to the next. Have the API return it if that is missed.
+ * ponytail: this mark lives in the browser and does not follow from one computer to the next. Have the API return it if
+ * that is missed.
  */
 function useNews(problemId: string, messages: Message[] | undefined, box: RefObject<HTMLElement | null>) {
   const [news, setNews] = useState<{ from: number; to: number } | null>(null);
@@ -240,13 +314,23 @@ function Starters({ problemId }: { problemId: string }) {
   const title = problem?.title.trim() ?? '';
   const [first, second = first] = ready;
 
-  const starters = first && [
-    { label: t('start.opinion', { name: first.name }), text: t('start.opinionText', { mention: `<@${first.id}>`, title }) },
-    ready.length > 1
-      ? { label: t('start.debate'), text: t('start.debateText', { mention: `<@${ALL_AGENTS}>`, title }) }
-      : { label: t('start.compare', { name: first.name }), text: t('start.compareText', { mention: `<@${first.id}>`, title }) },
-    { label: t('start.blindSpots', { name: second.name }), text: t('start.blindSpotsText', { mention: `<@${second.id}>`, title }) },
-  ];
+  const starters = first &&
+    second && [
+      {
+        label: t('start.opinion', { name: first.name }),
+        text: t('start.opinionText', { mention: `<@${first.id}>`, title }),
+      },
+      ready.length > 1
+        ? { label: t('start.debate'), text: t('start.debateText', { mention: `<@${ALL_AGENTS}>`, title }) }
+        : {
+            label: t('start.compare', { name: first.name }),
+            text: t('start.compareText', { mention: `<@${first.id}>`, title }),
+          },
+      {
+        label: t('start.blindSpots', { name: second.name }),
+        text: t('start.blindSpotsText', { mention: `<@${second.id}>`, title }),
+      },
+    ];
 
   if (readOnly) return <Empty title={t('noMessages')} />;
   return (
@@ -254,11 +338,19 @@ function Starters({ problemId }: { problemId: string }) {
       <p className="text-[17px] font-semibold">{t('start.title')}</p>
       <p className="mt-1 max-w-prose text-sm text-soft">{t('start.intro')}</p>
       {!agents || !problem ? (
-        <div className="mt-4 space-y-2"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
+        <div className="mt-4 space-y-2">
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
+        </div>
       ) : !starters ? (
         <p className="mt-4 text-sm text-soft">
           {t.rich(on.length ? 'start.noneReady' : 'start.noAgent', {
-            link: (words) => <Link href="/settings/agents" className="font-[550] text-blue-ink underline underline-offset-2">{words}</Link>,
+            link: (words) => (
+              <Link href="/settings/agents" className="font-[550] text-blue-ink underline underline-offset-2">
+                {words}
+              </Link>
+            ),
           })}
         </p>
       ) : (

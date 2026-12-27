@@ -42,7 +42,17 @@
     "avatarZoom": "Zoom",
     "avatarSave": "Save picture",
     "avatarSaved": "Picture saved",
-    "colors": { "gray": "Gray", "brown": "Brown", "orange": "Orange", "yellow": "Yellow", "green": "Green", "blue": "Blue", "purple": "Purple", "pink": "Pink", "red": "Red" },
+    "colors": {
+      "gray": "Gray",
+      "brown": "Brown",
+      "orange": "Orange",
+      "yellow": "Yellow",
+      "green": "Green",
+      "blue": "Blue",
+      "purple": "Purple",
+      "pink": "Pink",
+      "red": "Red"
+    },
     "language": "Language",
     "languageHint": "For you only. Agents answer in the language of each request.",
     "languageInherit": "Same as the workspace ({language})",
@@ -97,7 +107,11 @@
       "consensus": "“Give me the consensus of the last debate on search.”"
     },
     "cannot": "It cannot manage members or change settings.",
-    "suggest": { "mac": "Claude Code on my Mac", "pc": "Claude Code on my PC", "computer": "Claude Code on my computer" },
+    "suggest": {
+      "mac": "Claude Code on my Mac",
+      "pc": "Claude Code on my PC",
+      "computer": "Claude Code on my computer"
+    },
     "toolToConnect": "Tool to connect",
     "otherTool": "Other tool",
     "codexConfigHint": "Add this at the end of <code>~/.codex/config.toml</code>.",

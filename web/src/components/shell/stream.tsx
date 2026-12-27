@@ -1,7 +1,7 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
 import { WifiSlashIcon } from '@phosphor-icons/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import { createContext, type ReactNode, use, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { toast } from '@/components/ui/toast';
@@ -21,7 +21,11 @@ const place = (problemId: string, threadId: string | null) => `${problemId}/${th
 function setTyping(key: string, userId: string, on: boolean) {
   const id = `${key}/${userId}`;
   window.clearTimeout(expiry.get(id));
-  if (on) expiry.set(id, window.setTimeout(() => setTyping(key, userId, false), 5000));
+  if (on)
+    expiry.set(
+      id,
+      window.setTimeout(() => setTyping(key, userId, false), 5000),
+    );
   else expiry.delete(id);
   const list = typing[key] ?? NONE;
   if (list.includes(userId) === on) return;
@@ -50,7 +54,7 @@ export function sendTyping(problemId: string, threadId: string | null) {
 
 let down = false;
 /** With the server away, another page would only show errors: stay here and say so. */
-export function canNavigate(): boolean {
+function canNavigate(): boolean {
   if (down) toast.error(noteText({ code: 'unreachable', params: {} }));
   return !down;
 }
@@ -112,7 +116,8 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         if (e.userId !== me()) setTyping(place(e.problemId, e.threadId), e.userId, true);
         return;
       }
-      if (e.type === 'message' && e.message.authorKind === 'user') setTyping(place(e.message.problemId, e.message.threadId), e.message.authorId, false);
+      if (e.type === 'message' && e.message.authorKind === 'user')
+        setTyping(place(e.message.problemId, e.message.threadId), e.message.authorId, false);
       applyEvent(qc, e, me());
     };
 
@@ -123,8 +128,8 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         window.clearTimeout(lost);
         lost = 0;
         setOffline(false);
-        // What happened while disconnected is not replayed: read everything again. The first time, what was read just before
-        // the connection is only marked: it is read again when a view opens on it.
+        // What happened while disconnected is not replayed: read everything again. The first time, what was read just
+        // before the connection is only marked: it is read again when a view opens on it.
         void qc.invalidateQueries({ refetchType: dropped ? 'active' : 'none' });
         dropped = false;
       };
@@ -133,7 +138,8 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         dropped = true;
         lost ||= window.setTimeout(() => setOffline(true), 4000);
         if (live.readyState !== EventSource.CLOSED) return;
-        // Refused by the server: the browser gives up. Reading the account sends to the sign-in page if the session ended.
+        // Refused by the server: the browser gives up. Reading the account sends to the sign-in page if the session
+        // ended.
         void qc.invalidateQueries({ queryKey: keys.me });
         window.clearTimeout(retry);
         retry = window.setTimeout(connect, 3000);
@@ -189,7 +195,12 @@ export function OfflineBar() {
     <div role="status" className="shrink-0">
       <AnimatePresence initial={false}>
         {offline && (
-          <motion.div initial={{ height: 0 }} animate={{ height: 32 }} exit={{ height: 0 }} className="overflow-hidden bg-tag-yellow text-[13px] font-[550] text-tag-yellow-ink">
+          <motion.div
+            initial={{ height: 0 }}
+            animate={{ height: 32 }}
+            exit={{ height: 0 }}
+            className="overflow-hidden bg-tag-yellow text-[13px] font-[550] text-tag-yellow-ink"
+          >
             <p className="flex h-8 items-center justify-center gap-2 px-3">
               <WifiSlashIcon size={14} weight="bold" className="shrink-0" />
               <span className="truncate">{t('offline')}</span>
@@ -201,7 +212,10 @@ export function OfflineBar() {
   );
 }
 
-/** Puts "(3)" before the title of the tab, whichever page wrote it, and reads the title of a new page aloud, as a browser does. */
+/**
+ * Puts "(3)" before the title of the tab, whichever page wrote it, and reads the title of a new page aloud, as a
+ * browser does.
+ */
 function TabTitle() {
   const { data } = useNotifications();
   const unread = data?.filter((n) => !n.readAt).length ?? 0;
@@ -225,5 +239,9 @@ function TabTitle() {
     watch.observe(document.head, { childList: true, subtree: true, characterData: true });
     return () => watch.disconnect();
   }, [unread]);
-  return <p role="status" className="sr-only">{arrived}</p>;
+  return (
+    <p role="status" className="sr-only">
+      {arrived}
+    </p>
+  );
 }

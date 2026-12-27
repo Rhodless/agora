@@ -42,7 +42,17 @@
     "avatarZoom": "Zoom",
     "avatarSave": "Salva foto",
     "avatarSaved": "Foto salvata",
-    "colors": { "gray": "Grigio", "brown": "Marrone", "orange": "Arancione", "yellow": "Giallo", "green": "Verde", "blue": "Blu", "purple": "Viola", "pink": "Rosa", "red": "Rosso" },
+    "colors": {
+      "gray": "Grigio",
+      "brown": "Marrone",
+      "orange": "Arancione",
+      "yellow": "Giallo",
+      "green": "Verde",
+      "blue": "Blu",
+      "purple": "Viola",
+      "pink": "Rosa",
+      "red": "Rosso"
+    },
     "language": "Lingua",
     "languageHint": "Solo per te. Gli agenti rispondono nella lingua di ogni richiesta.",
     "languageInherit": "Come lo spazio di lavoro ({language})",
@@ -97,13 +107,21 @@
       "consensus": "“Dimmi a quale consenso è arrivato l’ultimo dibattito sulla ricerca.”"
     },
     "cannot": "Non può gestire i membri né modificare le impostazioni.",
-    "suggest": { "mac": "Claude Code sul mio Mac", "pc": "Claude Code sul mio PC", "computer": "Claude Code sul mio computer" },
+    "suggest": {
+      "mac": "Claude Code sul mio Mac",
+      "pc": "Claude Code sul mio PC",
+      "computer": "Claude Code sul mio computer"
+    },
     "toolToConnect": "Strumento da collegare",
     "otherTool": "Altro strumento",
     "codexConfigHint": "Aggiungi questo testo alla fine di <code>~/.codex/config.toml</code>.",
     "codexKeyHint": "Esegui questo comando nel terminale in cui usi Codex. Per non doverlo ripetere, aggiungi la riga a <code>~/.zshrc</code> o <code>~/.bashrc</code>.",
     "copy": {
-      "command": { "label": "Incolla questo comando nel terminale", "action": "Copia comando", "done": "Comando copiato" },
+      "command": {
+        "label": "Incolla questo comando nel terminale",
+        "action": "Copia comando",
+        "done": "Comando copiato"
+      },
       "codexConfig": { "label": "Impostazioni", "action": "Copia impostazioni", "done": "Impostazioni copiate" },
       "codexKey": { "label": "Chiave", "action": "Copia chiave", "done": "Chiave copiata" },
       "address": { "label": "Indirizzo", "action": "Copia indirizzo", "done": "Indirizzo copiato" },

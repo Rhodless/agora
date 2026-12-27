@@ -17,8 +17,8 @@ export type Edit = (id: string, patch: ProblemPatch) => void;
 const NONE: ReadonlyMap<string, ProblemSummary> = new Map();
 
 /**
- * Edits a problem from a list. With `hold`, keeps aside how it was before: its row stays under the pointer, where the next
- * property can be changed too, instead of leaving for the place its new values give it. `release` lets it go.
+ * Edits a problem from a list. With `hold`, keeps aside how it was before: its row stays under the pointer, where the
+ * next property can be changed too, instead of leaving for the place its new values give it. `release` lets it go.
  */
 export function useEdit(hold: boolean) {
   const qc = useQueryClient();
@@ -54,7 +54,10 @@ export function NewLine({ status, label, className }: { status?: ProblemStatus; 
       aria-busy={pending || undefined}
       disabled={pending}
       onClick={() => create({ status })}
-      className={cn('flex h-9 items-center gap-2 rounded-md px-2 text-left text-sm text-soft transition-colors duration-100 hover:bg-hover hover:text-ink active:bg-active pointer-coarse:min-h-10', className)}
+      className={cn(
+        'flex h-9 items-center gap-2 rounded-md px-2 text-left text-sm text-soft transition-colors duration-100 hover:bg-hover hover:text-ink active:bg-active pointer-coarse:min-h-10',
+        className,
+      )}
     >
       {pending ? <Spinner size={14} /> : <PlusIcon size={14} weight="bold" />}
       {label ?? t('newProblem')}
@@ -68,10 +71,14 @@ export function Signal({ p }: { p: ProblemSummary }) {
   if (p.busy)
     return (
       <Tip label={t('agentBusy')}>
-        <span role="img" aria-label={t('agentBusy')} className="relative z-10 inline-flex shrink-0 text-blue"><Spinner size={14} /></span>
+        <span role="img" aria-label={t('agentBusy')} className="relative z-10 inline-flex shrink-0 text-blue">
+          <Spinner size={14} />
+        </span>
       </Tip>
     );
-  return p.unread ? <span role="img" aria-label={t('unread')} className="size-2 shrink-0 rounded-full bg-blue" /> : null;
+  return p.unread ? (
+    <span role="img" aria-label={t('unread')} className="size-2 shrink-0 rounded-full bg-blue" />
+  ) : null;
 }
 
 export const titleOf = (p: ProblemSummary) => p.title || common('untitled');

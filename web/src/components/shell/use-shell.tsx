@@ -1,6 +1,15 @@
 'use client';
 
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+} from 'react';
 import { useMedia } from '@/lib/client/use-media';
 import { usePath } from '@/lib/router';
 import { local } from '@/lib/storage';
@@ -35,7 +44,8 @@ const isBusy = (el: EventTarget | null) =>
   !!document.querySelector('[role=dialog],[role=alertdialog],[role=menu]');
 
 /** Message field of the conversation on screen. That of an open thread comes last. */
-const messageField = () => [...document.querySelectorAll<HTMLElement>('[data-composer]:not([inert] *) [contenteditable]')].at(-1);
+const messageField = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-composer]:not([inert] *) [contenteditable]')].at(-1);
 
 export function ShellProvider({ children }: { children: ReactNode }) {
   const [prefs, set] = useState(() => readPrefs(local.read('shell', null)));
@@ -67,7 +77,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       e.preventDefault();
       toggle();
     } else if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && !isBusy(e.target)) {
-      // With a conversation on screen, typing writes in it, as in Slack: once the field has the focus, the letter lands there.
+      // With a conversation on screen, typing writes in it, as in Slack: once the field has the focus, the letter lands
+      // there.
       const field = messageField();
       if (field) field.focus({ preventScroll: true });
       else if (e.key.toLowerCase() === 'c' && !e.shiftKey) {
@@ -84,6 +95,9 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const value = useMemo(() => ({ prefs, setPrefs, mobile, drawer, setDrawer, peek, setPeek, toggle }), [prefs, setPrefs, mobile, drawer, peek, toggle]);
+  const value = useMemo(
+    () => ({ prefs, setPrefs, mobile, drawer, setDrawer, peek, setPeek, toggle }),
+    [prefs, setPrefs, mobile, drawer, peek, toggle],
+  );
   return <Ctx value={value}>{children}</Ctx>;
 }

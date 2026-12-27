@@ -1,8 +1,9 @@
 'use client';
 
 import { FileTextIcon, XIcon } from '@phosphor-icons/react';
-import { type ComponentProps, type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, type KeyboardEvent, type ReactNode, useId, useMemo, useState } from 'react';
 import { useFormatter, useLocale } from 'use-intl';
+import { useShown } from '@/components/ui/active-option';
 import { Button } from '@/components/ui/controls';
 import { ActorAvatar, Pill } from '@/components/ui/display';
 import { Menu, MenuItem, Popover } from '@/components/ui/overlay';
@@ -12,20 +13,33 @@ import { cn } from '@/lib/cn';
 import { fold } from '@/lib/fold';
 import { useLabels, useT } from '@/lib/i18n';
 import { PRIORITY_COLOR, STATUS_COLOR, tagColor } from '@/lib/labels';
+import { isComposing } from '@/lib/platform';
 import { PRIORITIES, PROBLEM_STATUSES, type Priority, type ProblemStatus } from '@/lib/types';
-import { Combo, isComposing } from './combo';
+import { Combo } from './combo';
 import { type EmojiGroup, useEmojis } from './emojis';
 
 /* ---------- Values ---------- */
 
-export const StatusPill = ({ value }: { value: ProblemStatus }) => <Pill dot color={STATUS_COLOR[value]}>{useLabels().status(value)}</Pill>;
-export const PriorityPill = ({ value }: { value: Priority }) => <Pill color={PRIORITY_COLOR[value]}>{useLabels().priority(value)}</Pill>;
-export const TagPill = ({ value, className }: { value: string; className?: string }) => <Pill color={tagColor(value)} className={className}>{value}</Pill>;
+export const StatusPill = ({ value }: { value: ProblemStatus }) => (
+  <Pill dot color={STATUS_COLOR[value]}>
+    {useLabels().status(value)}
+  </Pill>
+);
+export const PriorityPill = ({ value }: { value: Priority }) => (
+  <Pill color={PRIORITY_COLOR[value]}>{useLabels().priority(value)}</Pill>
+);
+export const TagPill = ({ value, className }: { value: string; className?: string }) => (
+  <Pill color={tagColor(value)} className={className}>
+    {value}
+  </Pill>
+);
 
 /** Tags on one line: the first two, shortened if needed, then the number of others. */
 export const TagList = ({ tags }: { tags: string[] }) => (
   <>
-    {tags.slice(0, 2).map((t) => <TagPill key={t} value={t} className="min-w-0 shrink" />)}
+    {tags.slice(0, 2).map((t) => (
+      <TagPill key={t} value={t} className="min-w-0 shrink" />
+    ))}
     {tags.length > 2 && <span className="shrink-0 pl-0.5 text-xs text-soft">+{tags.length - 2}</span>}
   </>
 );
@@ -44,7 +58,11 @@ export function Owner({ id, size = 18 }: { id: string | null; size?: number }) {
 
 /** Emoji of the page, or a document icon when it has none. */
 export const ProblemIcon = ({ icon, size = 16 }: { icon: string; size?: number }) => (
-  <span aria-hidden style={{ width: size * 1.2, height: size * 1.2, fontSize: size }} className="inline-flex shrink-0 items-center justify-center leading-none">
+  <span
+    aria-hidden
+    style={{ width: size * 1.2, height: size * 1.2, fontSize: size }}
+    className="inline-flex shrink-0 items-center justify-center leading-none"
+  >
     {icon || <FileTextIcon size={Math.round(size * 0.55) * 2} weight="fill" className="text-icon" />}
   </span>
 );
@@ -54,7 +72,10 @@ export function useProperty() {
   const t = useT('problems');
   const format = useFormatter();
   return (column: 'status' | 'priority' | 'owner' | 'tags', value: string | string[]) =>
-    t('property', { name: t(`columns.${column}`), value: typeof value === 'string' ? value : value.length ? format.list(value, { type: 'unit' }) : t('tags.none') });
+    t('property', {
+      name: t(`columns.${column}`),
+      value: typeof value === 'string' ? value : value.length ? format.list(value, { type: 'unit' }) : t('tags.none'),
+    });
 }
 
 /** Clickable value, like a Notion property: flat fill on hover, stays marked while its menu is open. */
@@ -71,25 +92,61 @@ export const ValueButton = ({ className, ...p }: ComponentProps<'button'>) => (
 
 /* ---------- Status, priority ---------- */
 
-export function StatusPicker({ value, onChange, children }: { value: ProblemStatus; onChange: (v: ProblemStatus) => void; children?: ReactNode }) {
+export function StatusPicker({
+  value,
+  onChange,
+  children,
+}: {
+  value: ProblemStatus;
+  onChange: (v: ProblemStatus) => void;
+  children?: ReactNode;
+}) {
   const property = useProperty();
   const labels = useLabels();
   return (
-    <Menu trigger={children ?? <ValueButton aria-label={property('status', labels.status(value))}><StatusPill value={value} /></ValueButton>}>
+    <Menu
+      trigger={
+        children ?? (
+          <ValueButton aria-label={property('status', labels.status(value))}>
+            <StatusPill value={value} />
+          </ValueButton>
+        )
+      }
+    >
       {PROBLEM_STATUSES.map((s) => (
-        <MenuItem key={s} checked={s === value} onSelect={() => s !== value && onChange(s)}><StatusPill value={s} /></MenuItem>
+        <MenuItem key={s} checked={s === value} onSelect={() => s !== value && onChange(s)}>
+          <StatusPill value={s} />
+        </MenuItem>
       ))}
     </Menu>
   );
 }
 
-export function PriorityPicker({ value, onChange, children }: { value: Priority; onChange: (v: Priority) => void; children?: ReactNode }) {
+export function PriorityPicker({
+  value,
+  onChange,
+  children,
+}: {
+  value: Priority;
+  onChange: (v: Priority) => void;
+  children?: ReactNode;
+}) {
   const property = useProperty();
   const labels = useLabels();
   return (
-    <Menu trigger={children ?? <ValueButton aria-label={property('priority', labels.priority(value))}><PriorityPill value={value} /></ValueButton>}>
+    <Menu
+      trigger={
+        children ?? (
+          <ValueButton aria-label={property('priority', labels.priority(value))}>
+            <PriorityPill value={value} />
+          </ValueButton>
+        )
+      }
+    >
       {PRIORITIES.map((s) => (
-        <MenuItem key={s} checked={s === value} onSelect={() => s !== value && onChange(s)}><PriorityPill value={s} /></MenuItem>
+        <MenuItem key={s} checked={s === value} onSelect={() => s !== value && onChange(s)}>
+          <PriorityPill value={s} />
+        </MenuItem>
       ))}
     </Menu>
   );
@@ -97,7 +154,15 @@ export function PriorityPicker({ value, onChange, children }: { value: Priority;
 
 /* ---------- Owner ---------- */
 
-export function OwnerPicker({ value, onChange, children }: { value: string | null; onChange: (v: string | null) => void; children?: ReactNode }) {
+export function OwnerPicker({
+  value,
+  onChange,
+  children,
+}: {
+  value: string | null;
+  onChange: (v: string | null) => void;
+  children?: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const { users, name } = useDirectory();
   const t = useT('problems');
@@ -108,14 +173,25 @@ export function OwnerPicker({ value, onChange, children }: { value: string | nul
       open={open}
       onOpenChange={setOpen}
       className="w-60"
-      trigger={children ?? <ValueButton aria-label={property('owner', value ? name(value) : nobody)}><Owner id={value} /></ValueButton>}
+      trigger={
+        children ?? (
+          <ValueButton aria-label={property('owner', value ? name(value) : nobody)}>
+            <Owner id={value} />
+          </ValueButton>
+        )
+      }
     >
       <Combo
         placeholder={t('owner.search')}
         options={[
           ...users
             .filter((u) => u.status === 'active' || u.id === value)
-            .map((u) => ({ id: u.id, label: u.name || u.email || name(u.id), node: <Owner id={u.id} />, checked: u.id === value })),
+            .map((u) => ({
+              id: u.id,
+              label: u.name || u.email || name(u.id),
+              node: <Owner id={u.id} />,
+              checked: u.id === value,
+            })),
           { id: '', label: nobody, node: <Owner id={null} />, checked: !value },
         ]}
         onPick={(id) => {
@@ -135,14 +211,18 @@ const MAX_TAGS = 12;
 export function useAllTags() {
   const { data } = useProblems();
   const locale = useLocale();
-  return useMemo(() => [...new Set((data ?? []).flatMap((p) => p.tags))].sort((a, b) => a.localeCompare(b, locale)), [data, locale]);
+  return useMemo(
+    () => [...new Set((data ?? []).flatMap((p) => p.tags))].sort((a, b) => a.localeCompare(b, locale)),
+    [data, locale],
+  );
 }
 
 function TagsCombo({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   const t = useT('problems');
   const known = useAllTags();
   const all = [...known, ...value.filter((x) => !known.includes(x))];
-  const add = (tag: string) => (value.length < MAX_TAGS ? onChange([...value, tag]) : toast.error(t('tags.max', { max: MAX_TAGS })));
+  const add = (tag: string) =>
+    value.length < MAX_TAGS ? onChange([...value, tag]) : toast.error(t('tags.max', { max: MAX_TAGS }));
   return (
     <Combo
       placeholder={t('tags.search')}
@@ -154,7 +234,13 @@ function TagsCombo({ value, onChange }: { value: string[]; onChange: (v: string[
         <span key={tag} className="flex max-w-full items-center">
           <TagPill value={tag} />
           {/* Out of the tab order: the field keeps focus, Backspace removes the last one from the keyboard. */}
-          <button type="button" tabIndex={-1} aria-label={t('tags.remove', { tag })} onClick={() => onChange(value.filter((x) => x !== tag))} className="inline-flex size-5 shrink-0 items-center justify-center rounded text-soft hover:bg-hover hover:text-ink pointer-coarse:size-8">
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={t('tags.remove', { tag })}
+            onClick={() => onChange(value.filter((x) => x !== tag))}
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded text-soft hover:bg-hover hover:text-ink pointer-coarse:size-8"
+          >
             <XIcon size={12} weight="bold" />
           </button>
         </span>
@@ -164,7 +250,15 @@ function TagsCombo({ value, onChange }: { value: string[]; onChange: (v: string[
 }
 
 /** Stays open after a choice: each one is saved at once. */
-export function TagsPicker({ value, onChange, children }: { value: string[]; onChange: (v: string[]) => void; children?: ReactNode }) {
+export function TagsPicker({
+  value,
+  onChange,
+  children,
+}: {
+  value: string[];
+  onChange: (v: string[]) => void;
+  children?: ReactNode;
+}) {
   const t = useT('problems');
   const property = useProperty();
   return (
@@ -173,7 +267,11 @@ export function TagsPicker({ value, onChange, children }: { value: string[]; onC
       trigger={
         children ?? (
           <ValueButton aria-label={property('tags', value)} className="flex-wrap py-1">
-            {value.length ? value.map((x) => <TagPill key={x} value={x} />) : <span className="text-faint">{t('tags.none')}</span>}
+            {value.length ? (
+              value.map((x) => <TagPill key={x} value={x} />)
+            ) : (
+              <span className="text-faint">{t('tags.none')}</span>
+            )}
           </ValueButton>
         )
       }
@@ -188,24 +286,45 @@ export function TagsPicker({ value, onChange, children }: { value: string[]; onC
 const COLS = 8;
 
 /** Searchable emoji grid, to put in a 312 px `Popover`. Focus stays in the field, arrows move the selection. */
-export function EmojiGrid({ value = '', onPick, groups: all, label }: { value?: string; onPick: (v: string) => void; groups: EmojiGroup[]; label: string }) {
+export function EmojiGrid({
+  value = '',
+  onPick,
+  groups: all,
+  label,
+}: {
+  value?: string;
+  onPick: (v: string) => void;
+  groups: EmojiGroup[];
+  label: string;
+}) {
   const t = useT('problems');
   const id = useId();
   const [q, setQ] = useState('');
   const [[row, col], setAt] = useState([0, 0]);
-  const grid = useRef<HTMLDivElement>(null);
 
   const words = fold(q).split(/\s+/).filter(Boolean);
-  const groups = all.filter((g) => !g.shortcut || !words.length).map((g) => ({ group: g.group, items: g.items.filter((e) => words.every((w) => fold(`${g.group} ${e.words}`).includes(w))) })).filter((g) => g.items.length);
+  const groups = all
+    .filter((g) => !g.shortcut || !words.length)
+    .map((g) => ({
+      group: g.group,
+      items: g.items.filter((e) => words.every((w) => fold(`${g.group} ${e.words}`).includes(w))),
+    }))
+    .filter((g) => g.items.length);
   // A row never mixes two groups: arrows follow what people see.
-  const rows = groups.flatMap((g) => Array.from({ length: Math.ceil(g.items.length / COLS) }, (_, i) => ({ group: i ? '' : g.group, items: g.items.slice(i * COLS, (i + 1) * COLS) })));
-  const c = Math.min(col, (rows[row]?.items.length ?? 1) - 1);
+  const rows = groups.flatMap((g) =>
+    Array.from({ length: Math.ceil(g.items.length / COLS) }, (_, i) => ({
+      group: i ? '' : g.group,
+      items: g.items.slice(i * COLS, (i + 1) * COLS),
+    })),
+  );
+  const cells = rows[row]?.items ?? [];
+  const c = Math.min(col, Math.max(0, cells.length - 1));
 
-  useEffect(() => void grid.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }), [row, c]);
+  useShown(`${id}-${row}-${c}`);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (isComposing(e) || !rows.length) return;
-    const last = rows[row].items.length - 1;
+    const last = cells.length - 1;
     const to = {
       ArrowDown: [Math.min(row + 1, rows.length - 1), c],
       ArrowUp: [Math.max(row - 1, 0), c],
@@ -217,7 +336,7 @@ export function EmojiGrid({ value = '', onPick, groups: all, label }: { value?: 
       setAt(to as [number, number]);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      onPick(rows[row].items[c].char);
+      if (cells[c]) onPick(cells[c].char);
     }
   };
 
@@ -236,9 +355,13 @@ export function EmojiGrid({ value = '', onPick, groups: all, label }: { value?: 
           onKeyDown={onKeyDown}
           className="h-7 min-w-0 flex-1 bg-transparent text-sm placeholder:text-faint pointer-coarse:h-9 pointer-coarse:text-base"
         />
-        {value && <Button size="sm" variant="ghost" onClick={() => onPick('')}>{t('icon.remove')}</Button>}
+        {value && (
+          <Button size="sm" variant="ghost" onClick={() => onPick('')}>
+            {t('icon.remove')}
+          </Button>
+        )}
       </div>
-      <div ref={grid} id={id} role="grid" aria-label={label} className="h-64 min-h-0 overflow-y-auto pb-1">
+      <div id={id} role="grid" aria-label={label} className="h-64 min-h-0 overflow-y-auto pb-1">
         {rows.map((r, i) => (
           <div key={i} role="presentation">
             {r.group && <p className="px-1.5 pt-2.5 pb-1 text-xs font-[550] text-faint">{r.group}</p>}
@@ -254,7 +377,10 @@ export function EmojiGrid({ value = '', onPick, groups: all, label }: { value?: 
                   onMouseMove={() => (i !== row || j !== c) && setAt([i, j])}
                   onMouseDown={(ev) => ev.preventDefault()}
                   onClick={() => onPick(e.char)}
-                  className={cn('flex h-9 cursor-pointer items-center justify-center rounded-md text-[22px] leading-none select-none aria-selected:bg-hover pointer-coarse:h-10', e.char === value && 'bg-blue-wash aria-selected:bg-blue-wash')}
+                  className={cn(
+                    'flex h-9 cursor-pointer items-center justify-center rounded-md text-[22px] leading-none select-none aria-selected:bg-hover pointer-coarse:h-10',
+                    e.char === value && 'bg-blue-wash aria-selected:bg-blue-wash',
+                  )}
                 >
                   {e.char}
                 </div>
@@ -268,7 +394,15 @@ export function EmojiGrid({ value = '', onPick, groups: all, label }: { value?: 
   );
 }
 
-export function IconPicker({ value, onChange, children }: { value: string; onChange: (v: string) => void; children: ReactNode }) {
+export function IconPicker({
+  value,
+  onChange,
+  children,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen} trigger={children} className="w-[312px]">
@@ -284,4 +418,6 @@ export function IconPicker({ value, onChange, children }: { value: string; onCha
 }
 
 /** Apart from the picker: a table has one per row, and only the open one needs the emojis. */
-const IconGrid = (p: { value: string; onPick: (v: string) => void }) => <EmojiGrid groups={useEmojis()} label={useT('problems')('icon.search')} {...p} />;
+const IconGrid = (p: { value: string; onPick: (v: string) => void }) => (
+  <EmojiGrid groups={useEmojis()} label={useT('problems')('icon.search')} {...p} />
+);

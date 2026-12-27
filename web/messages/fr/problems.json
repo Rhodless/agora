@@ -39,7 +39,11 @@
   "filters": {
     "status": { "name": "Statut", "search": "Chercher un statut", "remove": "Retirer le filtre par statut" },
     "priority": { "name": "Priorité", "search": "Chercher une priorité", "remove": "Retirer le filtre par priorité" },
-    "owner": { "name": "Responsable", "search": "Chercher une personne", "remove": "Retirer le filtre par responsable" },
+    "owner": {
+      "name": "Responsable",
+      "search": "Chercher une personne",
+      "remove": "Retirer le filtre par responsable"
+    },
     "tag": { "name": "Étiquette", "search": "Chercher une étiquette", "remove": "Retirer le filtre par étiquette" }
   },
   "sort": "Trier",
@@ -51,7 +55,12 @@
     "title": { "name": "Titre", "natural": "De A à Z", "reverse": "De Z à A" },
     "status": { "name": "Statut", "natural": "Les ouverts d’abord", "reverse": "Les terminés d’abord" }
   },
-  "search": { "open": "Rechercher", "label": "Rechercher dans les problèmes", "placeholder": "Titre ou étiquette", "clear": "Effacer la recherche" },
+  "search": {
+    "open": "Rechercher",
+    "label": "Rechercher dans les problèmes",
+    "placeholder": "Titre ou étiquette",
+    "clear": "Effacer la recherche"
+  },
   "owner": { "search": "Chercher une personne" },
   "tags": {
     "none": "Aucune",

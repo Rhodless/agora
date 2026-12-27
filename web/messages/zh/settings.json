@@ -42,7 +42,17 @@
     "avatarZoom": "缩放",
     "avatarSave": "保存图片",
     "avatarSaved": "图片已保存",
-    "colors": { "gray": "灰色", "brown": "棕色", "orange": "橙色", "yellow": "黄色", "green": "绿色", "blue": "蓝色", "purple": "紫色", "pink": "粉色", "red": "红色" },
+    "colors": {
+      "gray": "灰色",
+      "brown": "棕色",
+      "orange": "橙色",
+      "yellow": "黄色",
+      "green": "绿色",
+      "blue": "蓝色",
+      "purple": "紫色",
+      "pink": "粉色",
+      "red": "红色"
+    },
     "language": "语言",
     "languageHint": "仅对您生效。智能体使用每个请求的语言回答。",
     "languageInherit": "与工作区相同（{language}）",
@@ -97,7 +107,11 @@
       "consensus": "“告诉我上一场关于搜索的辩论达成了什么共识。”"
     },
     "cannot": "工具不能管理成员，也不能更改设置。",
-    "suggest": { "mac": "我 Mac 上的 Claude Code", "pc": "我 PC 上的 Claude Code", "computer": "我电脑上的 Claude Code" },
+    "suggest": {
+      "mac": "我 Mac 上的 Claude Code",
+      "pc": "我 PC 上的 Claude Code",
+      "computer": "我电脑上的 Claude Code"
+    },
     "toolToConnect": "要连接的工具",
     "otherTool": "其他工具",
     "codexConfigHint": "将以下内容添加到 <code>~/.codex/config.toml</code> 末尾。",

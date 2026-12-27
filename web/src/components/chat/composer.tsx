@@ -1,7 +1,16 @@
 'use client';
 
 import {
-  AtIcon, CodeBlockIcon, CodeIcon, LinkSimpleIcon, ListBulletsIcon, ListNumbersIcon, PaperPlaneRightIcon, SmileyStickerIcon, TextBIcon, TextItalicIcon,
+  AtIcon,
+  CodeBlockIcon,
+  CodeIcon,
+  LinkSimpleIcon,
+  ListBulletsIcon,
+  ListNumbersIcon,
+  PaperPlaneRightIcon,
+  SmileyStickerIcon,
+  TextBIcon,
+  TextItalicIcon,
 } from '@phosphor-icons/react';
 import { Mention } from '@tiptap/extension-mention';
 import { Placeholder } from '@tiptap/extensions';
@@ -24,10 +33,10 @@ import { toHref } from '@/lib/href';
 import { noteText, useT } from '@/lib/i18n';
 import { mentionedAgents, mentionIds } from '@/lib/mentions';
 import { EASE } from '@/lib/motion';
-import { MOD } from '@/lib/platform';
+import { isComposing, MOD } from '@/lib/platform';
 import { Link } from '@/lib/router';
 import { session } from '@/lib/storage';
-import { ALL_AGENTS, type Agent, type Message } from '@/lib/types';
+import { type Agent, ALL_AGENTS, type Message } from '@/lib/types';
 import { EmojiPicker } from './emoji-picker';
 import { MentionList, type MentionListHandle } from './mention-list';
 import { fromMarkdown, toMarkdown } from './serialize';
@@ -40,13 +49,17 @@ interface ComposerProps {
   readers?: ReturnType<typeof debateReaders>;
   autoFocus?: boolean;
   onSent?: () => void;
-  /** Escape in the field, with the mention list closed. ProseMirror keeps this key for itself: the page does not see it. */
+  /**
+   * Escape in the field, with the mention list closed. ProseMirror keeps this key for itself: the page does not see it.
+   */
   onEscape?: () => void;
   edit?: { message: Message; onDone: () => void };
 }
 
 /** One field per place: going to another problem or thread mounts the component again and finds its draft. */
-export const Composer = (p: ComposerProps) => <Field key={p.edit?.message.id ?? `${p.problemId}:${p.threadId}`} {...p} />;
+export const Composer = (p: ComposerProps) => (
+  <ComposerField key={p.edit?.message.id ?? `${p.problemId}:${p.threadId}`} {...p} />
+);
 
 /* ---------- Draft ---------- */
 
@@ -58,23 +71,42 @@ const writeDraft = (key: string, doc: JSONContent) => session.write(key, toMarkd
 
 const MENTION_KEY = new PluginKey('mention');
 
-/** Right after a word, "@" belongs to an address. Chinese and Japanese put no space between words, so there it still opens the list. */
+/**
+ * Right after a word, "@" belongs to an address. Chinese and Japanese put no space between words, so there it still
+ * opens the list.
+ */
 const GLUED = /(?![\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}])[\p{L}\p{N}_.+-]$/u;
 
 /** Pastes plain text, one line per paragraph. A copy from one of Agora's fields keeps its mentions. */
 function pastePlain(view: EditorView, e: ClipboardEvent) {
   const text = e.clipboardData?.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
   const { selection, schema, storedMarks, tr } = view.state;
-  if (!text || e.clipboardData!.getData('text/html').includes('data-pm-slice') || selection.$from.parent.type.spec.code) return false;
+  const { paragraph } = schema.nodes;
+  if (
+    !text ||
+    !paragraph ||
+    e.clipboardData!.getData('text/html').includes('data-pm-slice') ||
+    selection.$from.parent.type.spec.code
+  )
+    return false;
   // An address pasted over selected text: the Link extension makes it a link.
   if (!selection.empty && /^https?:\/\/\S+$/.test(text)) return false;
   const marks = storedMarks ?? selection.$from.marks();
-  const lines = text.split('\n').map((l) => schema.nodes.paragraph.create(null, l ? schema.text(l, marks) : null));
+  const lines = text.split('\n').map((l) => paragraph.create(null, l ? schema.text(l, marks) : null));
   view.dispatch(tr.replaceSelection(new Slice(Fragment.from(lines), 1, 1)).scrollIntoView());
   return true;
 }
 
-function Field({ problemId, threadId, placeholder, readers, autoFocus, onSent, onEscape, edit }: ComposerProps) {
+function ComposerField({
+  problemId,
+  threadId,
+  placeholder,
+  readers,
+  autoFocus,
+  onSent,
+  onEscape,
+  edit,
+}: ComposerProps) {
   const t = useT('composer');
   const common = useT('common');
   const { name } = useDirectory();
@@ -84,21 +116,42 @@ function Field({ problemId, threadId, placeholder, readers, autoFocus, onSent, o
   const draft = draftKey(problemId, threadId);
   const [content] = useState(() => (edit ? fromMarkdown(edit.message.text, name) : readDraft(draft)));
 
-  const [mention, setMention] = useState<{ query: string; command: (item: { id: string; label: string }) => void } | null>(null);
+  const [mention, setMention] = useState<{
+    query: string;
+    command: (item: { id: string; label: string }) => void;
+  } | null>(null);
   const list = useRef<MentionListHandle>(null);
 
   // Extensions are created once: they read the values of the last render here.
-  const live = useRef({ placeholder, me: me?.id, submit: () => {}, cancel: edit?.onDone ?? onEscape, mentioning: false });
+  const live = useRef({
+    placeholder,
+    me: me?.id,
+    submit: () => {},
+    cancel: edit?.onDone ?? onEscape,
+    mentioning: false,
+  });
 
   const [extensions] = useState(() => [
     StarterKit.configure({
-      heading: false, blockquote: false, horizontalRule: false, strike: false, underline: false, hardBreak: false, trailingNode: false, dropcursor: false, gapcursor: false,
+      heading: false,
+      blockquote: false,
+      horizontalRule: false,
+      strike: false,
+      underline: false,
+      hardBreak: false,
+      trailingNode: false,
+      dropcursor: false,
+      gapcursor: false,
       link: { openOnClick: false, defaultProtocol: 'https', shouldAutoLink: (url) => /^https?:\/\//i.test(url) },
     }),
     Placeholder.configure({ placeholder: () => live.current.placeholder }),
     Mention.configure({
       deleteTriggerWithBackspace: true,
-      renderHTML: ({ options, node }) => ['span', { ...options.HTMLAttributes, class: cn('mention', node.attrs.id === live.current.me && 'mention-me') }, `@${node.attrs.label ?? node.attrs.id}`],
+      renderHTML: ({ options, node }) => [
+        'span',
+        { ...options.HTMLAttributes, class: cn('mention', node.attrs.id === live.current.me && 'mention-me') },
+        `@${node.attrs.label ?? node.attrs.id}`,
+      ],
       suggestion: {
         pluginKey: MENTION_KEY,
         allowSpaces: true,
@@ -108,7 +161,12 @@ function Field({ problemId, threadId, placeholder, readers, autoFocus, onSent, o
         shouldShow: ({ query }) => list.current?.finds(query) ?? true,
         allow: ({ state, range }) => {
           const { parent, parentOffset } = state.doc.resolve(range.from);
-          return !GLUED.test(parent.textBetween(Math.max(0, parentOffset - 1), parentOffset)) && !parent.type.spec.code && !state.doc.rangeHasMark(range.from, range.to, state.schema.marks.code);
+          const { code } = state.schema.marks;
+          return (
+            !GLUED.test(parent.textBetween(Math.max(0, parentOffset - 1), parentOffset)) &&
+            !parent.type.spec.code &&
+            !(code && state.doc.rangeHasMark(range.from, range.to, code))
+          );
         },
         render: () => ({
           onStart: (s) => setMention({ query: s.query, command: s.command }),
@@ -120,7 +178,12 @@ function Field({ problemId, threadId, placeholder, readers, autoFocus, onSent, o
   ]);
 
   const [editorProps] = useState(() => ({
-    attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': placeholder, class: 'px-3 pt-2.5 pb-1.5 outline-none' },
+    attributes: {
+      role: 'textbox',
+      'aria-multiline': 'true',
+      'aria-label': placeholder,
+      class: 'px-3 pt-2.5 pb-1.5 outline-none',
+    },
     handlePaste: pastePlain,
     handleKeyDown: (_: EditorView, e: KeyboardEvent) => onKey(e),
   }));
@@ -156,7 +219,10 @@ function Field({ problemId, threadId, placeholder, readers, autoFocus, onSent, o
     send.mutateAsync({ text }).catch(() => {
       // The text comes back, before anything typed since, even after moving to another page.
       const now = editor.isDestroyed ? readDraft(draft) : editor.getJSON();
-      const back = { type: 'doc', content: [...(doc.content ?? []), ...(now && toMarkdown(now) ? (now.content ?? []) : [])] };
+      const back = {
+        type: 'doc',
+        content: [...(doc.content ?? []), ...(now && toMarkdown(now) ? (now.content ?? []) : [])],
+      };
       if (editor.isDestroyed) writeDraft(draft, back);
       else editor.commands.setContent(back, { emitUpdate: true });
     });
@@ -171,12 +237,12 @@ function Field({ problemId, threadId, placeholder, readers, autoFocus, onSent, o
   function onKey(e: KeyboardEvent): boolean {
     const ed = instance.current;
     // A composition (dead key, Asian keyboard) confirms its text with Enter: this is not a send.
-    if (!ed || e.isComposing || e.keyCode === 229) return false;
+    if (!ed || isComposing(e)) return false;
     const mod = e.metaKey || e.ctrlKey;
     if (!mod && !e.shiftKey && list.current?.onKey(e.key)) return true;
-    if (e.key === 'Escape' && live.current.cancel && !live.current.mentioning) return live.current.cancel(), true;
+    if (e.key === 'Escape' && live.current.cancel && !live.current.mentioning) return (live.current.cancel(), true);
     if (e.key !== 'Enter') return false;
-    if (mod) return live.current.submit(), true;
+    if (mod) return (live.current.submit(), true);
     // "```" then Enter opens a code block.
     if (/^(```|~~~)[a-z]*$/.test(ed.state.selection.$from.parent.textContent)) return false;
     // Without a handy Shift, a touch screen keeps Enter for the next line and sends with the button.
@@ -214,7 +280,11 @@ function Field({ problemId, threadId, placeholder, readers, autoFocus, onSent, o
     if (!editor) return;
     // Focus at once: the closing menu then does not give it back to its button.
     editor.view.focus();
-    editor.chain().focus().command(({ tr }) => !!tr.insertText(text)).run();
+    editor
+      .chain()
+      .focus()
+      .command(({ tr }) => !!tr.insertText(text))
+      .run();
   };
   const openMentions = () => {
     if (!editor || mention) return void editor?.commands.focus();
@@ -245,17 +315,68 @@ function Field({ problemId, threadId, placeholder, readers, autoFocus, onSent, o
             // Narrower when the ten do not fit on the line: on a phone, where each has 40 px, or in a window zoomed in.
             className="flex items-center gap-0.5 px-1.5 pb-1.5 *:min-w-0 *:shrink pointer-coarse:gap-0 pointer-coarse:*:size-10!"
           >
-            <IconButton label={t('bold')} keys={`${MOD}B`} side="top" active={!!state?.bold} onClick={() => editor?.chain().focus().toggleBold().run()}><TextBIcon size={16} weight="bold" /></IconButton>
-            <IconButton label={t('italic')} keys={`${MOD}I`} side="top" active={!!state?.italic} onClick={() => editor?.chain().focus().toggleItalic().run()}><TextItalicIcon size={16} weight="bold" /></IconButton>
+            <IconButton
+              label={t('bold')}
+              keys={`${MOD}B`}
+              side="top"
+              active={!!state?.bold}
+              onClick={() => editor?.chain().focus().toggleBold().run()}
+            >
+              <TextBIcon size={16} weight="bold" />
+            </IconButton>
+            <IconButton
+              label={t('italic')}
+              keys={`${MOD}I`}
+              side="top"
+              active={!!state?.italic}
+              onClick={() => editor?.chain().focus().toggleItalic().run()}
+            >
+              <TextItalicIcon size={16} weight="bold" />
+            </IconButton>
             <LinkButton editor={editor} active={!!state?.link} />
-            <IconButton label={t('bullets')} keys={`${MOD}⇧8`} side="top" active={!!state?.bullets} onClick={() => editor?.chain().focus().toggleBulletList().run()}><ListBulletsIcon size={16} weight="bold" /></IconButton>
-            <IconButton label={t('numbers')} keys={`${MOD}⇧7`} side="top" active={!!state?.numbers} onClick={() => editor?.chain().focus().toggleOrderedList().run()}><ListNumbersIcon size={16} weight="bold" /></IconButton>
-            <IconButton label={t('code')} keys={`${MOD}E`} side="top" active={!!state?.code} onClick={() => editor?.chain().focus().toggleCode().run()}><CodeIcon size={16} weight="bold" /></IconButton>
-            <IconButton label={t('codeBlock')} side="top" active={!!state?.block} onClick={() => editor?.chain().focus().toggleCodeBlock().run()}><CodeBlockIcon size={16} weight="fill" /></IconButton>
+            <IconButton
+              label={t('bullets')}
+              keys={`${MOD}⇧8`}
+              side="top"
+              active={!!state?.bullets}
+              onClick={() => editor?.chain().focus().toggleBulletList().run()}
+            >
+              <ListBulletsIcon size={16} weight="bold" />
+            </IconButton>
+            <IconButton
+              label={t('numbers')}
+              keys={`${MOD}⇧7`}
+              side="top"
+              active={!!state?.numbers}
+              onClick={() => editor?.chain().focus().toggleOrderedList().run()}
+            >
+              <ListNumbersIcon size={16} weight="bold" />
+            </IconButton>
+            <IconButton
+              label={t('code')}
+              keys={`${MOD}E`}
+              side="top"
+              active={!!state?.code}
+              onClick={() => editor?.chain().focus().toggleCode().run()}
+            >
+              <CodeIcon size={16} weight="bold" />
+            </IconButton>
+            <IconButton
+              label={t('codeBlock')}
+              side="top"
+              active={!!state?.block}
+              onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
+            >
+              <CodeBlockIcon size={16} weight="fill" />
+            </IconButton>
             <EmojiPicker onPick={insert}>
-              <IconButton label={t('emoji')} side="top"><SmileyStickerIcon size={16} weight="fill" /></IconButton>
+              <IconButton label={t('emoji')} side="top">
+                <SmileyStickerIcon size={16} weight="fill" />
+              </IconButton>
             </EmojiPicker>
-            <IconButton label={t('mention')} side="top" onClick={openMentions}><AtIcon size={16} weight="bold" /></IconButton>
+            <IconButton label={t('mention')} side="top" onClick={openMentions}>
+              <AtIcon size={16} weight="bold" />
+            </IconButton>
             {!edit && (
               <IconButton
                 label={t(filled ? 'send' : 'sendEmpty')}
@@ -263,7 +384,12 @@ function Field({ problemId, threadId, placeholder, readers, autoFocus, onSent, o
                 side="top"
                 aria-disabled={!filled}
                 onClick={submit}
-                className={cn('ml-auto shrink-0!', filled ? 'bg-blue text-white hover:bg-blue-hover hover:text-white active:bg-blue-hover' : 'text-faint')}
+                className={cn(
+                  'ml-auto shrink-0!',
+                  filled
+                    ? 'bg-blue text-white hover:bg-blue-hover hover:text-white active:bg-blue-hover'
+                    : 'text-faint',
+                )}
               >
                 <PaperPlaneRightIcon size={16} weight="fill" />
               </IconButton>
@@ -274,8 +400,12 @@ function Field({ problemId, threadId, placeholder, readers, autoFocus, onSent, o
       {edit ? (
         <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2">
           {editor && !filled && <span className="mr-auto text-[13px] text-soft">{t('emptyEdit')}</span>}
-          <Button size="sm" onClick={edit.onDone}>{common('cancel')}</Button>
-          <Button size="sm" variant="primary" loading={save.isPending} disabled={!filled} onClick={submit}>{common('save')}</Button>
+          <Button size="sm" onClick={edit.onDone}>
+            {common('cancel')}
+          </Button>
+          <Button size="sm" variant="primary" loading={save.isPending} disabled={!filled} onClick={submit}>
+            {common('save')}
+          </Button>
         </div>
       ) : (
         <Hint mentions={state?.mentions ?? ''} inThread={!!threadId} readers={filled ? readers : undefined} />
@@ -286,14 +416,29 @@ function Field({ problemId, threadId, placeholder, readers, autoFocus, onSent, o
 
 /* ---------- Line under the field ---------- */
 
-/** Says what sending will start when the draft mentions agents, and who would not take part. In a debate, says who reads a message that mentions none. */
-function Hint({ mentions, inThread, readers }: { mentions: string; inThread: boolean; readers: ComposerProps['readers'] }) {
+/**
+ * Says what sending will start when the draft mentions agents, and who would not take part. In a debate, says who reads
+ * a message that mentions none.
+ */
+function Hint({
+  mentions,
+  inThread,
+  readers,
+}: {
+  mentions: string;
+  inThread: boolean;
+  readers: ComposerProps['readers'];
+}) {
   const t = useT('composer');
   const format = useFormatter();
   const { isSuccess } = useAgents();
   const { agents } = useDirectory();
   const { data: settings } = useSettings();
-  const names = (list: Agent[]) => format.list(list.map((a) => a.name), { type: 'conjunction' });
+  const names = (list: Agent[]) =>
+    format.list(
+      list.map((a) => a.name),
+      { type: 'conjunction' },
+    );
 
   const ids = mentionIds(mentions);
   const all = ids.includes(ALL_AGENTS);
@@ -304,19 +449,33 @@ function Hint({ mentions, inThread, readers }: { mentions: string; inThread: boo
   const leftOut = all && !nobody ? agents.filter((a) => a.enabled && !called.includes(a)) : [];
   const off = agents.filter((a) => !a.enabled && ids.includes(a.id));
 
-  const lines = !isSuccess ? [] : [
-    nobody && t.rich('hint.nobody', { link: (text) => <Link href="/settings/models" className="text-blue-ink underline underline-offset-2">{text}</Link> }),
-    called.length === 1 && !unavailable.length && t('hint.answer', { name: called[0].name }),
-    called.length > 1 && t(inThread ? 'hint.debateInThread' : 'hint.debateHere', { rounds: settings?.debateRounds ?? 0, names: names(called) }),
-    missing('unavailable', unavailable),
-    missing('leftOut', leftOut),
-    off.length > 0 && t('hint.off', { count: off.length, names: names(off) }),
-  ].filter(Boolean);
+  const lines = !isSuccess
+    ? []
+    : [
+        nobody &&
+          t.rich('hint.nobody', {
+            link: (text) => (
+              <Link href="/settings/models" className="text-blue-ink underline underline-offset-2">
+                {text}
+              </Link>
+            ),
+          }),
+        called.length === 1 && !unavailable.length && t('hint.answer', { name: names(called) }),
+        called.length > 1 &&
+          t(inThread ? 'hint.debateInThread' : 'hint.debateHere', {
+            rounds: settings?.debateRounds ?? 0,
+            names: names(called),
+          }),
+        missing('unavailable', unavailable),
+        missing('leftOut', leftOut),
+        off.length > 0 && t('hint.off', { count: off.length, names: names(off) }),
+      ].filter(Boolean);
   if (!lines.length && readers) lines.push(t(`hint.read.${readers}`));
 
   /** Alone, an agent comes with its reason. The mention list gives the others. */
   function missing(key: 'unavailable' | 'leftOut', list: Agent[]) {
-    if (list.length === 1 && list[0].unavailable) return t(`hint.${key}`, { name: list[0].name, reason: noteText(list[0].unavailable) });
+    const why = list.length === 1 && list[0]?.unavailable;
+    if (why) return t(`hint.${key}`, { name: names(list), reason: noteText(why) });
     return list.length > 0 && t(`hint.${key}Many`, { count: list.length, names: names(list) });
   }
 
@@ -324,9 +483,17 @@ function Hint({ mentions, inThread, readers }: { mentions: string; inThread: boo
     <div aria-live="polite">
       <AnimatePresence initial={false}>
         {lines.length > 0 && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18, ease: EASE }} className="overflow-hidden">
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18, ease: EASE }}
+            className="overflow-hidden"
+          >
             <div className="px-1 pt-1.5 text-[13px] leading-[18px] text-soft">
-              {lines.map((line, i) => <p key={i}>{line}</p>)}
+              {lines.map((line, i) => (
+                <p key={i}>{line}</p>
+              ))}
             </div>
           </motion.div>
         )}
@@ -356,13 +523,28 @@ function LinkButton({ editor, active }: { editor: Editor | null; active: boolean
     if (!editor) return;
     const typed = href.trim();
     const url = toHref(typed);
-    if (/\s/.test(typed) || !/^(https?:\/\/|mailto:|\/)/i.test(url) || !URL.canParse(url, location.origin)) return setError(true);
+    if (/\s/.test(typed) || !/^(https?:\/\/|mailto:|\/)/i.test(url) || !URL.canParse(url, location.origin))
+      return setError(true);
     editor.view.focus();
     if (editor.state.selection.empty && !active) {
-      editor.chain().focus().insertContent([{ type: 'text', text: typed, marks: [{ type: 'link', attrs: { href: url } }] }, { type: 'text', text: ' ' }]).run();
+      editor
+        .chain()
+        .focus()
+        .insertContent([
+          { type: 'text', text: typed, marks: [{ type: 'link', attrs: { href: url } }] },
+          { type: 'text', text: ' ' },
+        ])
+        .run();
     } else {
       // The caret leaves the link: the text that follows is not part of it.
-      editor.chain().focus().extendMarkRange('link').setLink({ href: url }).command(({ tr, commands }) => commands.setTextSelection(tr.selection.to)).unsetMark('link').run();
+      editor
+        .chain()
+        .focus()
+        .extendMarkRange('link')
+        .setLink({ href: url })
+        .command(({ tr, commands }) => commands.setTextSelection(tr.selection.to))
+        .unsetMark('link')
+        .run();
     }
     setOpen(false);
   };
@@ -379,14 +561,36 @@ function LinkButton({ editor, active }: { editor: Editor | null; active: boolean
       onOpenChange={onOpenChange}
       side="top"
       className="w-72 p-2"
-      trigger={<IconButton label={t('link')} side="top" active={active}><LinkSimpleIcon size={16} weight="bold" /></IconButton>}
+      trigger={
+        <IconButton label={t('link')} side="top" active={active}>
+          <LinkSimpleIcon size={16} weight="bold" />
+        </IconButton>
+      }
     >
       <form onSubmit={apply}>
-        <Input aria-label={t('linkAddress')} placeholder={t('linkPlaceholder')} inputMode="url" autoComplete="off" value={href} aria-invalid={error} onChange={(e) => (setHref(e.target.value), setError(false))} />
-        {error && <p role="alert" className="mt-1 text-[13px] text-red">{t('linkInvalid')}</p>}
+        <Input
+          aria-label={t('linkAddress')}
+          placeholder={t('linkPlaceholder')}
+          inputMode="url"
+          autoComplete="off"
+          value={href}
+          aria-invalid={error}
+          onChange={(e) => (setHref(e.target.value), setError(false))}
+        />
+        {error && (
+          <p role="alert" className="mt-1 text-[13px] text-red">
+            {t('linkInvalid')}
+          </p>
+        )}
         <div className="mt-2 flex flex-wrap justify-end gap-2">
-          {active && <Button size="sm" onClick={remove}>{t('removeLink')}</Button>}
-          <Button size="sm" variant="primary" type="submit">{t(active ? 'changeLink' : 'addLink')}</Button>
+          {active && (
+            <Button size="sm" onClick={remove}>
+              {t('removeLink')}
+            </Button>
+          )}
+          <Button size="sm" variant="primary" type="submit">
+            {t(active ? 'changeLink' : 'addLink')}
+          </Button>
         </div>
       </form>
     </Popover>

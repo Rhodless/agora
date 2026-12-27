@@ -42,7 +42,17 @@
     "avatarZoom": "Zoom",
     "avatarSave": "Guardar foto",
     "avatarSaved": "Foto guardada",
-    "colors": { "gray": "Gris", "brown": "Marrón", "orange": "Naranja", "yellow": "Amarillo", "green": "Verde", "blue": "Azul", "purple": "Morado", "pink": "Rosa", "red": "Rojo" },
+    "colors": {
+      "gray": "Gris",
+      "brown": "Marrón",
+      "orange": "Naranja",
+      "yellow": "Amarillo",
+      "green": "Verde",
+      "blue": "Azul",
+      "purple": "Morado",
+      "pink": "Rosa",
+      "red": "Rojo"
+    },
     "language": "Idioma",
     "languageHint": "Solo para ti. Los agentes responden en el idioma de cada petición.",
     "languageInherit": "El del espacio de trabajo ({language})",
@@ -97,7 +107,11 @@
       "consensus": "“Dame el consenso del último debate sobre la búsqueda.”"
     },
     "cannot": "No puede gestionar miembros ni cambiar la configuración.",
-    "suggest": { "mac": "Claude Code en mi Mac", "pc": "Claude Code en mi PC", "computer": "Claude Code en mi máquina" },
+    "suggest": {
+      "mac": "Claude Code en mi Mac",
+      "pc": "Claude Code en mi PC",
+      "computer": "Claude Code en mi máquina"
+    },
     "toolToConnect": "Herramienta que quieres conectar",
     "otherTool": "Otra herramienta",
     "codexConfigHint": "Añade esto al final de <code>~/.codex/config.toml</code>.",
@@ -108,7 +122,11 @@
       "codexKey": { "label": "Clave", "action": "Copiar clave", "done": "Clave copiada" },
       "address": { "label": "Dirección", "action": "Copiar dirección", "done": "Dirección copiada" },
       "header": { "label": "Encabezado", "action": "Copiar encabezado", "done": "Encabezado copiado" },
-      "json": { "label": "Configuración JSON", "action": "Copiar configuración JSON", "done": "Configuración JSON copiada" }
+      "json": {
+        "label": "Configuración JSON",
+        "action": "Copiar configuración JSON",
+        "done": "Configuración JSON copiada"
+      }
     },
     "keepSecret": "La clave actúa en tu nombre: no se la des a nadie.",
     "ifLost": "Si la pierdes, elimina esta herramienta y vuelve a conectarla."

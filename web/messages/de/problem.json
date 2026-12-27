@@ -2,10 +2,30 @@
   "problems": "Probleme",
   "edit": "Bearbeiten",
   "authorOnly": "Nur Autor",
-  "view": { "label": "Layout", "page": "Seite", "split": "Seite und Chat", "chat": "Chat", "newMessages": "Neue Nachrichten", "chatWidth": "Breite des Chats" },
-  "save": { "saving": "Wird gespeichert…", "saved": "Gespeichert", "failed": "Nicht gespeichert. Erneut versuchen", "conflict": "Nicht gespeichert" },
-  "missing": { "title": "Dieses Problem gibt es nicht", "text": "Der Link ist möglicherweise unvollständig.", "action": "Probleme anzeigen" },
-  "archived": { "mine": "Dieses Problem ist archiviert. Stellen Sie es wieder her, um es zu ändern.", "others": "Dieses Problem ist archiviert. Der Autor oder ein Admin kann es wiederherstellen.", "restore": "Wiederherstellen" },
+  "view": {
+    "label": "Layout",
+    "page": "Seite",
+    "split": "Seite und Chat",
+    "chat": "Chat",
+    "newMessages": "Neue Nachrichten",
+    "chatWidth": "Breite des Chats"
+  },
+  "save": {
+    "saving": "Wird gespeichert…",
+    "saved": "Gespeichert",
+    "failed": "Nicht gespeichert. Erneut versuchen",
+    "conflict": "Nicht gespeichert"
+  },
+  "missing": {
+    "title": "Dieses Problem gibt es nicht",
+    "text": "Der Link ist möglicherweise unvollständig.",
+    "action": "Probleme anzeigen"
+  },
+  "archived": {
+    "mine": "Dieses Problem ist archiviert. Stellen Sie es wieder her, um es zu ändern.",
+    "others": "Dieses Problem ist archiviert. Der Autor oder ein Admin kann es wiederherstellen.",
+    "restore": "Wiederherstellen"
+  },
   "loadFailed": "Diese Seite konnte nicht geladen werden",
   "loading": "Problem wird geladen",
   "menu": {
@@ -18,7 +38,13 @@
   },
   "title": "Titel des Problems",
   "icon": { "add": "Symbol hinzufügen", "change": "Symbol ändern" },
-  "properties": { "status": "Status", "priority": "Priorität", "owner": "Zuständig", "tags": "Labels", "createdBy": "Erstellt von" },
+  "properties": {
+    "status": "Status",
+    "priority": "Priorität",
+    "owner": "Zuständig",
+    "tags": "Labels",
+    "createdBy": "Erstellt von"
+  },
   "body": {
     "label": "Beschreibung des Problems",
     "placeholder": "Beschreiben Sie das Problem, seinen Kontext und was einer Lösung im Weg steht. Mit / fügen Sie Blöcke ein.",
@@ -97,7 +123,13 @@
     "deleteText": "„{title}“ und die zugehörigen Stimmen werden für alle gelöscht.",
     "deleted": "Lösung gelöscht"
   },
-  "fields": { "title": "Titel", "summary": "Zusammenfassung", "pros": "Vorteile", "cons": "Nachteile", "compromise": "Kompromiss" },
+  "fields": {
+    "title": "Titel",
+    "summary": "Zusammenfassung",
+    "pros": "Vorteile",
+    "cons": "Nachteile",
+    "compromise": "Kompromiss"
+  },
   "form": {
     "title": "Was Sie vorschlagen",
     "summary": "Wie es funktioniert, was es kostet, wie lange es dauert. Markdown ist möglich.",

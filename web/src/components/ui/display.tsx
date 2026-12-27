@@ -9,12 +9,29 @@ import { type ActorKind, ALL_AGENTS, type Locale, type Vendor } from '@/lib/type
 
 /** Mark of a maker of models, from public/agents. */
 export const VendorMark = ({ vendor, size = 16, className }: { vendor: Vendor; size?: number; className?: string }) => (
-  <img src={`/agents/${vendor}.svg`} alt="" width={size} height={size} className={cn('shrink-0 object-contain', className)} style={{ width: size, height: size }} />
+  <img
+    src={`/agents/${vendor}.svg`}
+    alt=""
+    width={size}
+    height={size}
+    className={cn('shrink-0 object-contain', className)}
+    style={{ width: size, height: size }}
+  />
 );
 
 /** Official mark of the Model Context Protocol, drawn like an icon: takes the colour of the text. */
 export const McpIcon = ({ size = 16, className }: { size?: number; className?: string }) => (
-  <svg aria-hidden width={size} height={size} viewBox="14 7 152 166" fill="none" stroke="currentColor" strokeWidth={15} strokeLinecap="round" className={className}>
+  <svg
+    aria-hidden
+    width={size}
+    height={size}
+    viewBox="14 7 152 166"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={15}
+    strokeLinecap="round"
+    className={className}
+  >
     <path d="m23.6 85.3 62.6-62.6c8.6-8.7 22.7-8.7 31.3 0 8.6 8.6 8.6 22.6 0 31.3l-47.3 47.2" />
     <path d="M70.9 100.6 117.5 54c8.6-8.7 22.7-8.7 31.3 0l.3.3c8.7 8.6 8.7 22.6 0 31.3l-56.6 56.6c-2.9 2.9-2.9 7.6 0 10.4l11.6 11.7" />
     <path d="M101.9 38.3 55.6 84.6c-8.7 8.6-8.7 22.7 0 31.3 8.6 8.6 22.6 8.6 31.3 0l46.3-46.3" />
@@ -23,13 +40,23 @@ export const McpIcon = ({ size = 16, className }: { size?: number; className?: s
 
 /** Round flag beside the name of a language, from public/flags. The ring keeps white flags visible on white. */
 export const Flag = ({ locale, size = 16 }: { locale: Locale; size?: number }) => (
-  <img src={`/flags/${locale}.svg`} alt="" width={size} height={size} className="shrink-0 rounded-full shadow-[0_0_0_1px_var(--color-line-strong)]" style={{ width: size, height: size }} />
+  <img
+    src={`/flags/${locale}.svg`}
+    alt=""
+    width={size}
+    height={size}
+    className="shrink-0 rounded-full shadow-[0_0_0_1px_var(--color-line-strong)]"
+    style={{ width: size, height: size }}
+  />
 );
 
 /** Addresses this tab has drawn: another tile shows the picture at once, without the initial before it. */
 const drawn = new Set<string>();
 
-/** A picture over the initial, which stays while it loads and comes back if it fails. A new one replaces the old one once loaded. */
+/**
+ * A picture over the initial, which stays while it loads and comes back if it fails. A new one replaces the old one
+ * once loaded.
+ */
 function Picture({ src, children }: { src: string; children: ReactNode }) {
   const [ready, setReady] = useState(drawn.has(src));
   return (
@@ -52,7 +79,17 @@ function Picture({ src, children }: { src: string; children: ReactNode }) {
 }
 
 /** Square tile of an author: picture or initial of a person, mark of an agent's vendor, group for a debate. */
-export function ActorAvatar({ kind, id, size = 20, className }: { kind: ActorKind; id: string; size?: number; className?: string }) {
+export function ActorAvatar({
+  kind,
+  id,
+  size = 20,
+  className,
+}: {
+  kind: ActorKind;
+  id: string;
+  size?: number;
+  className?: string;
+}) {
   const { user, agent } = useDirectory();
   const box = { width: size, height: size, borderRadius: Math.max(4, Math.round(size / 5)) };
   const base = cn('inline-flex shrink-0 items-center justify-center', className);
@@ -78,22 +115,51 @@ export function ActorAvatar({ kind, id, size = 20, className }: { kind: ActorKin
     <span
       aria-hidden
       style={{ ...box, fontSize: Math.max(9, size * 0.46) }}
-      className={cn(base, 'relative leading-none font-semibold select-none', TAG_CLASS[(u?.color as TagColor) ?? 'gray'] ?? TAG_CLASS.gray)}
+      className={cn(
+        base,
+        'relative leading-none font-semibold select-none',
+        TAG_CLASS[(u?.color as TagColor) ?? 'gray'] ?? TAG_CLASS.gray,
+      )}
     >
-      {u?.avatar ? <Picture key={id} src={u.avatar}>{initial}</Picture> : initial}
+      {u?.avatar ? (
+        <Picture key={id} src={u.avatar}>
+          {initial}
+        </Picture>
+      ) : (
+        initial
+      )}
     </span>
   );
 }
 
 /** Notion tag. With `dot` for a status, without for a free tag. */
-export const Pill = ({ color, dot, className, children }: { color: TagColor; dot?: boolean; className?: string; children: ReactNode }) => (
-  <span className={cn('inline-flex h-5 max-w-full shrink-0 items-center gap-1.5 text-[13px] leading-none whitespace-nowrap', dot ? 'rounded-full px-2' : 'rounded px-1.5', TAG_CLASS[color], className)}>
+export const Pill = ({
+  color,
+  dot,
+  className,
+  children,
+}: {
+  color: TagColor;
+  dot?: boolean;
+  className?: string;
+  children: ReactNode;
+}) => (
+  <span
+    className={cn(
+      'inline-flex h-5 max-w-full shrink-0 items-center gap-1.5 text-[13px] leading-none whitespace-nowrap',
+      dot ? 'rounded-full px-2' : 'rounded px-1.5',
+      TAG_CLASS[color],
+      className,
+    )}
+  >
     {dot && <span className="size-2 shrink-0 rounded-full bg-current" />}
     <span className="truncate py-0.5">{children}</span>
   </span>
 );
 
-export const Skeleton = ({ className }: { className?: string }) => <span aria-hidden className={cn('skeleton block h-4', className)} />;
+export const Skeleton = ({ className }: { className?: string }) => (
+  <span aria-hidden className={cn('skeleton block h-4', className)} />
+);
 
 /** Empty state: what is missing and the action to start. */
 export const Empty = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => (

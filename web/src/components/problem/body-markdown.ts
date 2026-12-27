@@ -34,7 +34,8 @@ export function blocksOf(md: string): JSONContent[] | null {
     nodes.flatMap((n): JSONContent[] => {
       if (n.type === 'text') return text(n.value, marks);
       if (n.type === 'break') return [{ type: 'hardBreak' }];
-      if (n.type === 'inlineCode') return [{ type: 'text', text: n.value.replace(/\n/g, ' '), marks: [{ type: 'code' }] }];
+      if (n.type === 'inlineCode')
+        return [{ type: 'text', text: n.value.replace(/\n/g, ' '), marks: [{ type: 'code' }] }];
       if (n.type === 'strong') return inline(n.children, [...marks, { type: 'bold' }]);
       if (n.type === 'emphasis') return inline(n.children, [...marks, { type: 'italic' }]);
       if ((n.type === 'link' || n.type === 'image') && SAFE.test(n.url)) {
@@ -51,13 +52,19 @@ export function blocksOf(md: string): JSONContent[] | null {
     n.children.forEach((item, i) => {
       const [head, ...rest] = item.children;
       const line = head?.type === 'paragraph' ? inline(head.children) : [];
-      const task = line[0]?.text?.match(/^\[([ xX])\](?:\s+|$)/);
-      if (task) line[0].text = line[0].text!.slice(task[0].length);
+      const [first] = line;
+      const task = first?.text?.match(/^\[([ xX])\](?:\s+|$)/);
+      if (first?.text && task) first.text = first.text.slice(task[0].length);
       const content = [paragraph(line.filter((c) => c.text !== '')), ...blocks(line.length ? rest : item.children)];
       // Bullets and tasks can share a list in markdown, not in the page.
       const type = task ? 'taskList' : n.ordered ? 'orderedList' : 'bulletList';
-      if (out.at(-1)?.type !== type) out.push({ type, ...(type === 'orderedList' && { attrs: { start: (n.start ?? 1) + i } }), content: [] });
-      out.at(-1)!.content!.push(task ? { type: 'taskItem', attrs: { checked: task[1] !== ' ' }, content } : { type: 'listItem', content });
+      if (out.at(-1)?.type !== type)
+        out.push({ type, ...(type === 'orderedList' && { attrs: { start: (n.start ?? 1) + i } }), content: [] });
+      out
+        .at(-1)!
+        .content!.push(
+          task ? { type: 'taskItem', attrs: { checked: task[1] !== ' ' }, content } : { type: 'listItem', content },
+        );
     });
     return out;
   };
@@ -67,7 +74,11 @@ export function blocksOf(md: string): JSONContent[] | null {
     rows
       .filter((row) => !/^[\s|:-]+$/.test(row))
       .map((row) => {
-        const cells = row.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll('\\|', '|'));
+        const cells = row
+          .trim()
+          .replace(/^\||\|$/g, '')
+          .split(/(?<!\\)\|/)
+          .map((cell) => cell.trim().replaceAll('\\|', '|'));
         const [line] = fromMarkdown(cells.join(' | ')).children;
         return paragraph(line?.type === 'paragraph' ? inline(line.children) : text(cells.join(' | '), []));
       });
@@ -76,12 +87,23 @@ export function blocksOf(md: string): JSONContent[] | null {
     nodes.flatMap((n): JSONContent[] => {
       if (n.type === 'paragraph') {
         const rows = source(n).split('\n');
-        return rows.length > 1 && rows.every((row) => /^\s*\|.*\|\s*$/.test(row)) ? table(rows) : [paragraph(inline(n.children))];
+        return rows.length > 1 && rows.every((row) => /^\s*\|.*\|\s*$/.test(row))
+          ? table(rows)
+          : [paragraph(inline(n.children))];
       }
-      if (n.type === 'heading') return [{ type: 'heading', attrs: { level: Math.min(n.depth, 3) }, content: inline(n.children) }];
+      if (n.type === 'heading')
+        return [{ type: 'heading', attrs: { level: Math.min(n.depth, 3) }, content: inline(n.children) }];
       if (n.type === 'list') return list(n);
-      if (n.type === 'blockquote') return n.children.length ? [{ type: 'blockquote', content: blocks(n.children) }] : [];
-      if (n.type === 'code') return [{ type: 'codeBlock', attrs: { language: n.lang ?? null }, content: n.value ? [{ type: 'text', text: n.value }] : [] }];
+      if (n.type === 'blockquote')
+        return n.children.length ? [{ type: 'blockquote', content: blocks(n.children) }] : [];
+      if (n.type === 'code')
+        return [
+          {
+            type: 'codeBlock',
+            attrs: { language: n.lang ?? null },
+            content: n.value ? [{ type: 'text', text: n.value }] : [],
+          },
+        ];
       if (n.type === 'thematicBreak') return [{ type: 'horizontalRule' }];
       return [paragraph(text(source(n), []))];
     });

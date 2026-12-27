@@ -23,7 +23,10 @@ test('a field changed on both sides is reported, not the others', () => {
 const schema = getSchema([StarterKit]);
 const p = (text: string) => ({ type: 'paragraph', ...(text && { content: [{ type: 'text', text }] }) });
 const doc = (...content: object[]) => ({ type: 'doc', content });
-const ul = (...items: string[]) => ({ type: 'bulletList', content: items.map((t) => ({ type: 'listItem', content: [p(t)] })) });
+const ul = (...items: string[]) => ({
+  type: 'bulletList',
+  content: items.map((t) => ({ type: 'listItem', content: [p(t)] })),
+});
 
 test('a remote update leaves the cursor in its word', () => {
   const at = (body: object, pos: number) => {
@@ -39,7 +42,19 @@ test('a remote update leaves the cursor in its word', () => {
 });
 
 test('a remote update always gives the document of the server', () => {
-  const docs = [null, doc(p('')), doc(p('aaa')), doc(p('aaaa')), doc(p('a'), p('a')), doc(p('a'), p('a'), p('a')), doc(ul('a')), doc(ul('a', 'a')), doc(ul('a', 'b'), p('a')), doc(p('a'), { type: 'horizontalRule' }, p('b')), doc({ type: 'blockquote', content: [p('a'), ul('a')] })];
+  const docs = [
+    null,
+    doc(p('')),
+    doc(p('aaa')),
+    doc(p('aaaa')),
+    doc(p('a'), p('a')),
+    doc(p('a'), p('a'), p('a')),
+    doc(ul('a')),
+    doc(ul('a', 'a')),
+    doc(ul('a', 'b'), p('a')),
+    doc(p('a'), { type: 'horizontalRule' }, p('b')),
+    doc({ type: 'blockquote', content: [p('a'), ul('a')] }),
+  ];
   const node = (b: object | null) => (b ? schema.nodeFromJSON(b) : schema.topNodeType.createAndFill()!);
   for (const a of docs) {
     for (const b of docs) {

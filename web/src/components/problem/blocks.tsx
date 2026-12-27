@@ -1,13 +1,28 @@
 'use client';
 
 import {
-  ArrowDownIcon, ArrowsClockwiseIcon, ArrowUpIcon, CheckSquareIcon, CodeBlockIcon, CopyIcon, type Icon, ListBulletsIcon, ListNumbersIcon, MinusIcon, QuotesIcon, TextHOneIcon, TextHThreeIcon,
-  TextHTwoIcon, TextTIcon, TrashIcon,
+  ArrowDownIcon,
+  ArrowsClockwiseIcon,
+  ArrowUpIcon,
+  CheckSquareIcon,
+  CodeBlockIcon,
+  CopyIcon,
+  type Icon,
+  ListBulletsIcon,
+  ListNumbersIcon,
+  MinusIcon,
+  QuotesIcon,
+  TextHOneIcon,
+  TextHThreeIcon,
+  TextHTwoIcon,
+  TextTIcon,
+  TrashIcon,
 } from '@phosphor-icons/react';
-import { type ChainedCommands, type Editor, Extension, ReactRenderer } from '@tiptap/react';
 import type { Transaction } from '@tiptap/pm/state';
+import { type ChainedCommands, type Editor, Extension, ReactRenderer } from '@tiptap/react';
 import { Suggestion } from '@tiptap/suggestion';
-import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { type Ref, useId, useImperativeHandle, useState } from 'react';
+import { useActiveOption } from '@/components/ui/active-option';
 import { MenuItem, MenuLabel, MenuSeparator, SubMenu } from '@/components/ui/overlay';
 import { cn } from '@/lib/cn';
 import { fold } from '@/lib/fold';
@@ -37,7 +52,10 @@ const BLOCKS: Block[] = [
   { id: 'divider', icon: MinusIcon, apply: (c) => c.setHorizontalRule() },
 ];
 
-/** Finds a block by its name, with or without spaces, or by a related word: in the reader's language, and always in English. */
+/**
+ * Finds a block by its name, with or without spaces, or by a related word: in the reader's language, and always in
+ * English.
+ */
 const find = (query: string, t: Words) =>
   BLOCKS.filter(({ id }) => {
     const names = [t(`blocks.${id}.name`), en.blocks[id].name];
@@ -49,45 +67,56 @@ interface ListHandle {
   onKeyDown: (e: KeyboardEvent) => boolean;
 }
 interface ListProps {
+  editor: Editor;
   items: Block[];
   query: string;
   command: (b: Block) => void;
   ref?: Ref<ListHandle>;
 }
 
-function BlockList({ items, query, command, ref }: ListProps) {
+function BlockList({ editor, items, query, command, ref }: ListProps) {
   const t = useT('problem');
-  const [index, setIndex] = useState(0);
-  const active = useRef<HTMLButtonElement>(null);
-  useEffect(() => setIndex(0), [query]);
-  useEffect(() => void active.current?.scrollIntoView({ block: 'nearest' }), [index]);
+  const id = useId();
+  const [at, setAt] = useState({ query, index: 0 });
+  const index = at.query === query ? Math.min(at.index, items.length - 1) : 0;
+  const select = (i: number) => setAt({ query, index: (i + items.length) % items.length });
+  useActiveOption(editor.view.dom, id, items.length ? `${id}-${index}` : null);
   useImperativeHandle(ref, () => ({
     onKeyDown: (e) => {
+      const block = items[index];
       // Nothing matches: the key keeps its normal effect in the text.
-      if (!items.length) return false;
-      if (e.key === 'ArrowDown') setIndex((i) => (i + 1) % items.length);
-      else if (e.key === 'ArrowUp') setIndex((i) => (i - 1 + items.length) % items.length);
-      else if (e.key === 'Enter' || e.key === 'Tab') command(items[index] ?? items[0]);
+      if (!block) return false;
+      if (e.key === 'ArrowDown') select(index + 1);
+      else if (e.key === 'ArrowUp') select(index - 1);
+      else if (e.key === 'Enter' || e.key === 'Tab') command(block);
       else return false;
       return true;
     },
   }));
   if (!items.length) return null;
   return (
-    <div role="listbox" aria-label={t('blocks.label')} className="max-h-[328px] w-60 animate-pop overflow-y-auto rounded-lg bg-paper p-1 shadow-pop">
+    <div
+      id={id}
+      role="listbox"
+      aria-label={t('blocks.label')}
+      className="max-h-[328px] w-60 animate-pop overflow-y-auto rounded-lg bg-paper p-1 shadow-pop"
+    >
       {items.map((b, i) => (
         <button
           key={b.id}
-          ref={i === index ? active : undefined}
+          id={`${id}-${i}`}
           type="button"
           role="option"
           aria-selected={i === index}
           tabIndex={-1}
-          onMouseMove={() => setIndex(i)}
+          onMouseMove={() => i !== index && select(i)}
           // The cursor stays in the text: that is where the block goes.
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => command(b)}
-          className={cn('flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm pointer-coarse:h-10', i === index && 'bg-hover')}
+          className={cn(
+            'flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm pointer-coarse:h-10',
+            i === index && 'bg-hover',
+          )}
         >
           <b.icon size={16} weight="bold" className="shrink-0 text-soft" />
           <span className="truncate">{t(`blocks.${b.id}.name`)}</span>
@@ -97,50 +126,58 @@ function BlockList({ items, query, command, ref }: ListProps) {
   );
 }
 
-/** "/" menu: filters from the keyboard, puts a block in place of the command. `words` gives the current language, which can change while the editor lives. */
-export const slashMenu = (words: () => Words) => Extension.create({
-  name: 'slashMenu',
-  addProseMirrorPlugins() {
-    return [
-      Suggestion<Block, Block>({
-        editor: this.editor,
-        char: '/',
-        decorationClass: 'slash-query',
-        // "/numbered list" is typed with its spaces; "before / after" and a text that names no block stay text.
-        allowSpaces: true,
-        allow: ({ state, range }) => {
-          const query = state.doc.textBetween(range.from + 1, range.to);
-          return state.doc.resolve(range.from).parent.type.name !== 'codeBlock' && !/^\s/.test(query) && find(query, words()).length > 0;
-        },
-        items: ({ query }) => find(query, words()),
-        command: ({ editor, range, props: { id, apply } }) => {
-          const chain = editor.chain().focus().deleteRange(range);
-          // In a quote, only the line changes. Elsewhere the block does, and it leaves its list if it must.
-          if (id === 'divider' || editor.isActive('blockquote')) apply(chain).run();
-          else chain.command(({ tr }) => turnInto(tr, blocksAt(tr.selection)!, id)).run();
-        },
-        render: () => {
-          let list: ReactRenderer<ListHandle, ListProps> | null = null;
-          let unmount: (() => void) | undefined;
-          return {
-            onStart: (props) => {
-              list = new ReactRenderer<ListHandle, ListProps>(BlockList, { editor: props.editor, props });
-              list.element.style.zIndex = '50';
-              unmount = props.mount(list.element);
-            },
-            onUpdate: (props) => list?.updateProps(props),
-            onKeyDown: ({ event }) => list?.ref?.onKeyDown(event) ?? false,
-            onExit: () => {
-              unmount?.();
-              list?.destroy();
-              list = null;
-            },
-          };
-        },
-      }),
-    ];
-  },
-});
+/**
+ * "/" menu: filters from the keyboard, puts a block in place of the command. `words` gives the current language, which
+ * can change while the editor lives.
+ */
+export const slashMenu = (words: () => Words) =>
+  Extension.create({
+    name: 'slashMenu',
+    addProseMirrorPlugins() {
+      return [
+        Suggestion<Block, Block>({
+          editor: this.editor,
+          char: '/',
+          decorationClass: 'slash-query',
+          // "/numbered list" is typed with its spaces; "before / after" and a text that names no block stay text.
+          allowSpaces: true,
+          allow: ({ state, range }) => {
+            const query = state.doc.textBetween(range.from + 1, range.to);
+            return (
+              state.doc.resolve(range.from).parent.type.name !== 'codeBlock' &&
+              !/^\s/.test(query) &&
+              find(query, words()).length > 0
+            );
+          },
+          items: ({ query }) => find(query, words()),
+          command: ({ editor, range, props: { id, apply } }) => {
+            const chain = editor.chain().focus().deleteRange(range);
+            // In a quote, only the line changes. Elsewhere the block does, and it leaves its list if it must.
+            if (id === 'divider' || editor.isActive('blockquote')) apply(chain).run();
+            else chain.command(({ tr }) => turnInto(tr, blocksAt(tr.selection)!, id)).run();
+          },
+          render: () => {
+            let list: ReactRenderer<ListHandle, ListProps> | null = null;
+            let unmount: (() => void) | undefined;
+            return {
+              onStart: (props) => {
+                list = new ReactRenderer<ListHandle, ListProps>(BlockList, { editor: props.editor, props });
+                list.element.style.zIndex = '50';
+                unmount = props.mount(list.element);
+              },
+              onUpdate: (props) => list?.updateProps(props),
+              onKeyDown: ({ event }) => list?.ref?.onKeyDown(event) ?? false,
+              onExit: () => {
+                unmount?.();
+                list?.destroy();
+                list = null;
+              },
+            };
+          },
+        }),
+      ];
+    },
+  });
 
 /** Gives the keyboard back to the text, then changes blocks: the menu must not disappear with the focus inside. */
 function act(editor: Editor, range: Range | null, change: (tr: Transaction, range: Range) => boolean) {
@@ -149,13 +186,18 @@ function act(editor: Editor, range: Range | null, change: (tr: Transaction, rang
   if (range && change(tr, range) && tr.docChanged) editor.view.dispatch(tr.scrollIntoView());
 }
 
-const ACTIONS = { up: (tr, r) => step(tr, r, -1), down: (tr, r) => step(tr, r, 1), duplicate, remove } satisfies Record<string, (tr: Transaction, r: Range) => boolean>;
+const ACTIONS = { up: (tr, r) => step(tr, r, -1), down: (tr, r) => step(tr, r, 1), duplicate, remove } satisfies Record<
+  string,
+  (tr: Transaction, r: Range) => boolean
+>;
 
 /** The shortcuts of Notion. Always handled: at the edge of the page, they must not select its text or bookmark it. */
 export const blockKeys = Extension.create({
   name: 'blockKeys',
   addKeyboardShortcuts() {
-    const run = (action: keyof typeof ACTIONS) => () => (act(this.editor, blocksAt(this.editor.state.selection), ACTIONS[action]), true);
+    const run = (action: keyof typeof ACTIONS) => () => (
+      act(this.editor, blocksAt(this.editor.state.selection), ACTIONS[action]), true
+    );
     return { 'Mod-Shift-ArrowUp': run('up'), 'Mod-Shift-ArrowDown': run('down'), 'Mod-d': run('duplicate') };
   },
 });
@@ -170,22 +212,53 @@ export function BlockItems({ editor, range, flat }: { editor: Editor; range: Ran
   const now = kindOf(doc, range);
   const kinds = BLOCKS.map(({ id, icon: I }) =>
     id === 'divider' ? null : (
-      <MenuItem key={id} icon={<I size={16} weight="bold" />} checked={id === now} onSelect={run((tr, r) => turnInto(tr, r, id))}>{t(`blocks.${id}.name`)}</MenuItem>
+      <MenuItem
+        key={id}
+        icon={<I size={16} weight="bold" />}
+        checked={id === now}
+        onSelect={run((tr, r) => turnInto(tr, r, id))}
+      >
+        {t(`blocks.${id}.name`)}
+      </MenuItem>
     ),
   );
   return (
     <>
       {canTurn(doc, range) &&
         (flat ? (
-          <><MenuLabel>{t('block.turnInto')}</MenuLabel>{kinds}<MenuSeparator /></>
+          <>
+            <MenuLabel>{t('block.turnInto')}</MenuLabel>
+            {kinds}
+            <MenuSeparator />
+          </>
         ) : (
-          <SubMenu icon={<ArrowsClockwiseIcon size={16} weight="bold" />} label={t('block.turnInto')}>{kinds}</SubMenu>
+          <SubMenu icon={<ArrowsClockwiseIcon size={16} weight="bold" />} label={t('block.turnInto')}>
+            {kinds}
+          </SubMenu>
         ))}
-      <MenuItem icon={<CopyIcon size={16} weight="fill" />} hint={`${MOD}D`} onSelect={run(ACTIONS.duplicate)}>{t('block.duplicate')}</MenuItem>
-      <MenuItem icon={<ArrowUpIcon size={16} weight="bold" />} hint={`${MOD}⇧↑`} disabled={!can('up')} onSelect={run(ACTIONS.up)}>{t('block.up')}</MenuItem>
-      <MenuItem icon={<ArrowDownIcon size={16} weight="bold" />} hint={`${MOD}⇧↓`} disabled={!can('down')} onSelect={run(ACTIONS.down)}>{t('block.down')}</MenuItem>
+      <MenuItem icon={<CopyIcon size={16} weight="fill" />} hint={`${MOD}D`} onSelect={run(ACTIONS.duplicate)}>
+        {t('block.duplicate')}
+      </MenuItem>
+      <MenuItem
+        icon={<ArrowUpIcon size={16} weight="bold" />}
+        hint={`${MOD}⇧↑`}
+        disabled={!can('up')}
+        onSelect={run(ACTIONS.up)}
+      >
+        {t('block.up')}
+      </MenuItem>
+      <MenuItem
+        icon={<ArrowDownIcon size={16} weight="bold" />}
+        hint={`${MOD}⇧↓`}
+        disabled={!can('down')}
+        onSelect={run(ACTIONS.down)}
+      >
+        {t('block.down')}
+      </MenuItem>
       <MenuSeparator />
-      <MenuItem danger icon={<TrashIcon size={16} weight="fill" />} onSelect={run(ACTIONS.remove)}>{c('delete')}</MenuItem>
+      <MenuItem danger icon={<TrashIcon size={16} weight="fill" />} onSelect={run(ACTIONS.remove)}>
+        {c('delete')}
+      </MenuItem>
     </>
   );
 }

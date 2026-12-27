@@ -23,11 +23,35 @@
   "dayYesterday": "Gestern",
   "default": "Standard",
   "defaultOf": "Standard ({value})",
-  "status": { "open": "Offen", "debating": "In Debatte", "to_decide": "Zu entscheiden", "decided": "Entschieden", "dropped": "Verworfen" },
+  "status": {
+    "open": "Offen",
+    "debating": "In Debatte",
+    "to_decide": "Zu entscheiden",
+    "decided": "Entschieden",
+    "dropped": "Verworfen"
+  },
   "priority": { "urgent": "Dringend", "high": "Hoch", "medium": "Mittel", "low": "Niedrig" },
   "solution": { "proposed": "Vorgeschlagen", "compromise": "Kompromiss", "chosen": "Gewählt", "rejected": "Abgelehnt" },
   "vote": { "approve": "Dafür", "reserve": "Mit Vorbehalt", "reject": "Dagegen" },
   "role": { "admin": "Admin", "member": "Mitglied" },
-  "effort": { "none": "Keine", "minimal": "Minimal", "low": "Niedrig", "medium": "Mittel", "high": "Hoch", "xhigh": "Sehr hoch", "max": "Maximal", "ultra": "Ultra" },
-  "vendor": { "anthropic": "Anthropic", "openai": "OpenAI", "google": "Google", "meta": "Meta", "xai": "xAI", "mistral": "Mistral", "openrouter": "OpenRouter", "custom": "Eigener Server" }
+  "effort": {
+    "none": "Keine",
+    "minimal": "Minimal",
+    "low": "Niedrig",
+    "medium": "Mittel",
+    "high": "Hoch",
+    "xhigh": "Sehr hoch",
+    "max": "Maximal",
+    "ultra": "Ultra"
+  },
+  "vendor": {
+    "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "google": "Google",
+    "meta": "Meta",
+    "xai": "xAI",
+    "mistral": "Mistral",
+    "openrouter": "OpenRouter",
+    "custom": "Eigener Server"
+  }
 }

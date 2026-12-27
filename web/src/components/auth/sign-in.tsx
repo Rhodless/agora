@@ -10,7 +10,17 @@ import { useInstance } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import type { CodeAnswer, CodeRequest, SignIn as SignInRules, User } from '@/lib/types';
-import { AuthColumn, AuthField, type AuthSend, describe, FIELD_TEXT, FormError, PasswordField, TextButton, useAuthSend } from './parts';
+import {
+  AuthColumn,
+  AuthField,
+  type AuthSend,
+  describe,
+  FIELD_TEXT,
+  FormError,
+  PasswordField,
+  TextButton,
+  useAuthSend,
+} from './parts';
 import { CODE_LENGTH, isOutside, readAddress, readCode, safeReturn, stripDomain } from './rules';
 
 /** Seconds before another code can be asked for. */
@@ -86,10 +96,22 @@ export function SignIn({ signIn, to }: { signIn: SignInRules; to: string }) {
     <AuthColumn
       step="address"
       title={t('title', { workspace: name })}
-      lead={signIn.emailCodes && signIn.join === 'domain' && signIn.domains.length > 0 && <JoinLead domains={signIn.domains} />}
+      lead={
+        signIn.emailCodes &&
+        signIn.join === 'domain' &&
+        signIn.domains.length > 0 && <JoinLead domains={signIn.domains} />
+      }
       leaving={auth.leaving}
     >
-      <AddressStep signIn={signIn} auth={auth} email={email} withPassword={withPassword} setWithPassword={setWithPassword} onCode={sendCode} onDone={enter} />
+      <AddressStep
+        signIn={signIn}
+        auth={auth}
+        email={email}
+        withPassword={withPassword}
+        setWithPassword={setWithPassword}
+        onCode={sendCode}
+        onDone={enter}
+      />
     </AuthColumn>
   );
 }
@@ -105,7 +127,13 @@ function JoinLead({ domains }: { domains: string[] }) {
 }
 
 function AddressStep({
-  signIn, auth, email, withPassword, setWithPassword, onCode, onDone,
+  signIn,
+  auth,
+  email,
+  withPassword,
+  setWithPassword,
+  onCode,
+  onDone,
 }: {
   signIn: SignInRules;
   auth: AuthSend;
@@ -130,13 +158,15 @@ function AddressStep({
   const [help, setHelp] = useState(false);
   const suffix = domains.length === 1 && !typedAt ? `@${domains[0]}` : null;
 
-  // The fields are not controlled: a password manager can fill them before React is ready, so the DOM has the last word.
+  // The fields are not controlled: a password manager can fill them before React is ready, so the DOM has the last
+  // word.
   const clean = () => {
     const el = address.current!;
     const name = stripDomain(el.value, domains);
     if (domains.length === 1 && name !== el.value) el.value = name;
     setTypedAt(name.includes('@'));
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, for what the browser filled before React was there.
   useEffect(clean, []);
 
   const wrong = (error: 'missing' | 'format') => t(`address.${error}`, { example });
@@ -147,7 +177,10 @@ function AddressStep({
     auth.clear();
     const read = readAddress(address.current!.value, domains);
     const secret = withPassword ? password.current!.value : '';
-    setErrors({ address: 'error' in read ? wrong(read.error) : undefined, password: withPassword && !secret ? t('passwordMissing') : undefined });
+    setErrors({
+      address: 'error' in read ? wrong(read.error) : undefined,
+      password: withPassword && !secret ? t('passwordMissing') : undefined,
+    });
     if ('error' in read) return address.current!.focus();
     if (!withPassword) return void (await onCode(read.email));
     if (!secret) return password.current!.focus();
@@ -168,7 +201,8 @@ function AddressStep({
   const refused = withPassword && auth.error?.status === 401;
   return (
     <>
-      {/* method="post": sent before React is ready, the form does not write the password in the address of the page. */}
+      {/* method="post": sent before React is ready, the form does not write the password in the address of the
+          page. */}
       <form method="post" noValidate onSubmit={submit}>
         <AuthField id="address" label={t('addressLabel')} error={errors.address}>
           <div className="relative">
@@ -187,7 +221,12 @@ function AddressStep({
               defaultValue={stripDomain(email, domains)}
               placeholder={domains.length === 1 ? undefined : example}
               aria-invalid={!!errors.address || refused || undefined}
-              aria-describedby={describe(suffix && 'address-domain', errors.address && 'address-error', outside && 'address-hint', refused && 'form-error')}
+              aria-describedby={describe(
+                suffix && 'address-domain',
+                errors.address && 'address-error',
+                outside && 'address-hint',
+                refused && 'form-error',
+              )}
               onChange={() => {
                 clean();
                 auth.clear();
@@ -208,18 +247,30 @@ function AddressStep({
                   if (el) setSuffixWidth(el.offsetWidth);
                 }}
                 id="address-domain"
-                className={cn(FIELD_TEXT, 'pointer-events-none absolute right-3 bottom-0 flex h-10 max-w-[60%] items-center text-soft select-none')}
+                className={cn(
+                  FIELD_TEXT,
+                  'pointer-events-none absolute right-3 bottom-0 flex h-10 max-w-[60%] items-center text-soft select-none',
+                )}
               >
                 <span className="truncate">{suffix}</span>
               </span>
             )}
           </div>
-          {outside && <p id="address-hint" role="status" className="mt-1 text-[13px] text-pretty text-soft">{t('address.outside', { domains: listed })}</p>}
+          {outside && (
+            <p id="address-hint" role="status" className="mt-1 text-[13px] text-pretty text-soft">
+              {t('address.outside', { domains: listed })}
+            </p>
+          )}
         </AuthField>
         <AnimatePresence initial={false}>
           {withPassword && (
             // The inner margin leaves room for the focus ring, which the clipping would cut.
-            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="-mx-1 -mb-1 overflow-clip px-1 pb-1">
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className="-mx-1 -mb-1 overflow-clip px-1 pb-1"
+            >
               <div className="pt-4">
                 <PasswordField
                   ref={password}
@@ -241,19 +292,31 @@ function AddressStep({
         </AnimatePresence>
         <div className="mt-4 space-y-4">
           <FormError>{auth.error?.message}</FormError>
-          <Button type="submit" variant="primary" size="lg" loading={auth.pending} className="w-full">{withPassword ? t('signIn') : t('sendCode')}</Button>
+          <Button type="submit" variant="primary" size="lg" loading={auth.pending} className="w-full">
+            {withPassword ? t('signIn') : t('sendCode')}
+          </Button>
         </div>
       </form>
       <div className="mt-3">
         {emailCodes ? (
-          <TextButton onClick={switchMethod} disabled={auth.pending}>{withPassword ? t('useCode') : t('usePassword')}</TextButton>
+          <TextButton onClick={switchMethod} disabled={auth.pending}>
+            {withPassword ? t('useCode') : t('usePassword')}
+          </TextButton>
         ) : (
           <>
-            <TextButton aria-expanded={help} aria-controls="password-help" onClick={() => setHelp(!help)}>{t('forgot')}</TextButton>
+            <TextButton aria-expanded={help} aria-controls="password-help" onClick={() => setHelp(!help)}>
+              {t('forgot')}
+            </TextButton>
             <div id="password-help" role="status">
               {help && (
                 <p className="mt-1 animate-fade text-sm text-pretty text-soft">
-                  {t.rich('forgotHelp', { code: (c) => <code className="rounded bg-hover px-1 py-0.5 font-mono text-[13px] whitespace-nowrap text-ink">{c}</code> })}
+                  {t.rich('forgotHelp', {
+                    code: (c) => (
+                      <code className="rounded bg-hover px-1 py-0.5 font-mono text-[13px] whitespace-nowrap text-ink">
+                        {c}
+                      </code>
+                    ),
+                  })}
                 </p>
               )}
             </div>
@@ -265,7 +328,16 @@ function AddressStep({
 }
 
 function CodeStep({
-  auth, email, code, setCode, sentAt, strange, onResend, onSignedIn, onChangeAddress, onPassword,
+  auth,
+  email,
+  code,
+  setCode,
+  sentAt,
+  strange,
+  onResend,
+  onSignedIn,
+  onChangeAddress,
+  onPassword,
 }: {
   auth: AuthSend;
   email: string;
@@ -330,12 +402,16 @@ function CodeStep({
             aria-invalid={!!error || undefined}
             aria-describedby={describe('auth-lead', error && 'code-error')}
             // Digits composed by a Japanese or Chinese keyboard are read once the composition ends.
-            onChange={(e) => ((e.nativeEvent as InputEvent).isComposing ? setCode(e.target.value) : take(e.target.value))}
+            onChange={(e) =>
+              (e.nativeEvent as InputEvent).isComposing ? setCode(e.target.value) : take(e.target.value)
+            }
             onCompositionEnd={(e) => take(e.currentTarget.value)}
             className="h-12 font-mono text-[22px] tracking-[0.3em] tabular-nums pointer-coarse:text-[22px]"
           />
         </AuthField>
-        <Button type="submit" variant="primary" size="lg" loading={auth.pending} className="w-full">{t('signIn')}</Button>
+        <Button type="submit" variant="primary" size="lg" loading={auth.pending} className="w-full">
+          {t('signIn')}
+        </Button>
       </form>
       <p className="mt-4 text-sm text-pretty text-soft">{strange ? t('codeHelpInvite') : t('codeHelp')}</p>
       <div className="mt-2 flex flex-col items-start gap-0.5">
@@ -350,14 +426,20 @@ function CodeStep({
             field.current?.focus();
           }}
         />
-        <TextButton onClick={onChangeAddress} disabled={auth.pending}>{t('changeAddress')}</TextButton>
-        <TextButton onClick={onPassword} disabled={auth.pending}>{t('usePassword')}</TextButton>
+        <TextButton onClick={onChangeAddress} disabled={auth.pending}>
+          {t('changeAddress')}
+        </TextButton>
+        <TextButton onClick={onPassword} disabled={auth.pending}>
+          {t('usePassword')}
+        </TextButton>
       </div>
     </>
   );
 }
 
-/** Counts down from the last code sent. The seconds are not announced: only the button that appears is worth hearing. */
+/**
+ * Counts down from the last code sent. The seconds are not announced: only the button that appears is worth hearing.
+ */
 function Resend({ sentAt, disabled, onClick }: { sentAt: number; disabled: boolean; onClick: () => void }) {
   const t = useT('auth');
   const [now, setNow] = useState(Date.now);
@@ -368,7 +450,11 @@ function Resend({ sentAt, disabled, onClick }: { sentAt: number; disabled: boole
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [waiting]);
-  return <TextButton onClick={onClick} disabled={disabled || waiting} className="tabular-nums">{waiting ? t('resendIn', { seconds: left }) : t('resend')}</TextButton>;
+  return (
+    <TextButton onClick={onClick} disabled={disabled || waiting} className="tabular-nums">
+      {waiting ? t('resendIn', { seconds: left }) : t('resend')}
+    </TextButton>
+  );
 }
 
 /** First visit: the session is open, under a name guessed from the address or typed by an admin. */
@@ -384,7 +470,8 @@ function NameStep({ auth, name, onDone }: { auth: AuthSend; name: string; onDone
     const chosen = field.current!.value.trim();
     setMissing(!chosen);
     if (!chosen) return field.current!.focus();
-    if (chosen !== name && 'error' in (await auth.send('/me', { name: chosen }, 'PATCH'))) return field.current?.focus();
+    if (chosen !== name && 'error' in (await auth.send('/me', { name: chosen }, 'PATCH')))
+      return field.current?.focus();
     onDone();
   }
 
@@ -410,7 +497,9 @@ function NameStep({ auth, name, onDone }: { auth: AuthSend; name: string; onDone
         />
       </AuthField>
       <FormError>{auth.error?.message}</FormError>
-      <Button type="submit" variant="primary" size="lg" loading={auth.pending} className="w-full">{t('join')}</Button>
+      <Button type="submit" variant="primary" size="lg" loading={auth.pending} className="w-full">
+        {t('join')}
+      </Button>
     </form>
   );
 }

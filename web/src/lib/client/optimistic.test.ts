@@ -18,11 +18,16 @@ async function open() {
   });
   await soon();
   const change = (patch: Partial<typeof server>, answer: Promise<void>) =>
-    optimistic(qc, [KEY], () => qc.setQueryData<typeof server>(KEY, (p) => p && { ...p, ...patch }), async () => {
-      await answer;
-      Object.assign(server, patch);
-      reread(qc, KEY); // The live event of this write.
-    });
+    optimistic(
+      qc,
+      [KEY],
+      () => qc.setQueryData<typeof server>(KEY, (p) => p && { ...p, ...patch }),
+      async () => {
+        await answer;
+        Object.assign(server, patch);
+        reread(qc, KEY); // The live event of this write.
+      },
+    );
   return { server, seen, change, close: () => (stop(), qc.clear()) };
 }
 

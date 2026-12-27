@@ -11,7 +11,11 @@ export function messageHref(problemId: string, messageId: string | null, threadI
 
 /** Over plain http on a local network `navigator.clipboard` does not exist: falls back to a selection. */
 export async function copyText(text: string): Promise<boolean> {
-  if (navigator.clipboard) return navigator.clipboard.writeText(text).then(() => true, () => false);
+  if (navigator.clipboard)
+    return navigator.clipboard.writeText(text).then(
+      () => true,
+      () => false,
+    );
   const el = document.createElement('textarea');
   el.value = text;
   el.style.cssText = 'position:fixed;opacity:0';
