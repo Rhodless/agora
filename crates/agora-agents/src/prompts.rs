@@ -155,9 +155,9 @@ fn earlier(topic: &Topic, number: usize, debate: &Debate) -> String {
 fn spoken(topic: &Topic, turn: &Turn) -> String {
     let name = topic.name(&turn.agent_id);
     let mut lines = vec![match (&turn.against, turn.kind) {
-        (Some(against), _) => format!("[{name}, attack on {}]", topic.name(&against.agent_id)),
+        (Some(against), _) => format!("[{name} objects to {}]", topic.name(&against.agent_id)),
         (None, Move::First) => format!("[{name}, first answer]"),
-        (None, Move::Attack) => format!("[{name}, attack]"),
+        (None, Move::Attack) => format!("[{name} objects]"),
         (None, Move::LastWord) => format!("[{name}, last word]"),
         (None, Move::Answer) => format!("[{name}, asked alone]"),
     }];
@@ -193,7 +193,7 @@ fn rules(topic: &Topic) -> String {
     };
     let rules = format!(
         "- Write in the language of the question, or in the one it asks for, with its accents and its punctuation. When in doubt, write in {language}. If that language has a polite form of address, use it.
-- Your reader is clever and does not know the field. Everyday words, short sentences that follow from each other, as you would say them aloud. When only a technical word will do, say what it means the first time.
+- Your reader is clever and does not know the field. Everyday words, short sentences that follow from each other, as you would say them aloud. No technical word and no acronym that the person did not use first, unless you say what it means in the same sentence.
 - Plain sentences: no title, no list, no bold, no table, no emoji, no dash to join two sentences. Do not label the parts of what you say (\"the strongest objection is\"): say them.
 - Straight to the substance: no greeting, no compliment, no summary of the question, nothing about what you are about to do, no offer of help.
 - Never invent a figure, a name, a law, a date, a source or a quote, not even as an illustration. Use what the person gave, what you know for certain, and sums you show. When a missing number would settle the matter, say which one and where to find it.
@@ -215,7 +215,7 @@ Take a position they can act on. One choice: not a list of factors, not \"it dep
 Then the one reason that decides it, tied to a detail of their situation. Then the strongest objection to your own answer, and why it does not win.
 
 Begin with this line, then an empty line, then your text:
-CLAIM: <your answer in one sentence of 20 words at most that can be understood alone: what to do, or what is true>
+CLAIM: <your answer in one sentence of 20 words at most, with one idea, that can be understood alone: what to do, or what is true>
 
 50 to 80 words under it. Do not say the claim again.";
 
@@ -228,18 +228,18 @@ If {rival} is right where you were wrong, say it in one plain sentence. If someo
 End with what the person should do differently if you are right.
 
 Begin with this line, then an empty line, then your text:
-AGAINST: {rival} | \"<4 to 20 words of theirs, copied exactly>\" | <why it breaks, in one sentence of 20 words at most>
+AGAINST: {rival} | \"<4 to 20 words of theirs, copied exactly>\" | <why it breaks, in one sentence of 20 words at most, with one idea, that can be understood alone>
 
 50 to 80 words under it. Do not say that line again. You speak to the person, about {rival}.";
 
-const LAST_WORD: &str = "Your last word. Go through every attack on what you said. Give up what no longer holds, keep what does.
+const LAST_WORD: &str = "Your last word. Go through every objection to what you said. Give up what no longer holds, keep what does.
 
-Do not move to please anyone. If an attack failed, say which one came closest and why it fails. You may well end up alone with your opinion: a false agreement would mislead the person.
+Do not move to please anyone. If an objection failed, say which one came closest and why it fails. You may well end up alone with your opinion: a false agreement would mislead the person.
 Do not hide either behind \"find out first, then decide\". If your answer hangs on something unknown, say what to do in the most likely case, and exactly what would turn it over.
 
 Begin with these lines, then an empty line, then your text:
 CLAIM: <your answer now, in one sentence of 20 words at most that can be understood alone>
-DROPPED: <something you said and no longer defend, in a few words> | <the argument that beat it, in one sentence> | <name of the rival who made it, or nobody>
+DROPPED: <the idea you said and no longer defend, whole enough to be understood alone: \"Raising every price on 31 March\", not \"31 March\"> | <what beat it, in one full sentence of 20 words at most> | <name of the rival who said it, or nobody>
 
 One DROPPED line for each thing you give up that matters to what the person does, three at most, none if there is nothing. If your answer is the same, copy your first CLAIM word for word.
 
@@ -323,24 +323,24 @@ fn format(names: &[&str]) -> String {
         .iter()
         .map(|name| {
             let name = serde_json::Value::from(quoted(name));
-            format!(r#"{{ "agent": {name}, "stand": "for | unsure | against", "reason": "15 words at most" }}"#)
+            format!(r#"{{ "name": {name}, "stand": "for | unsure | against", "reason": "one full sentence, 15 words at most" }}"#)
         })
         .collect();
     format!(
         r#"Answer with one valid JSON object, with no text around it and no code fence:
 {{
-  "answer": "where the debate leads, in one sentence of 25 words at most: what to do, or what is true",
-  "why": "the argument that won and what it costs, 60 words at most",
+  "answer": "where the debate leads, in one plain sentence of 16 words at most that anyone understands: what to do, or what is true",
+  "why": "the argument that won, what it costs and what it hangs on, 45 words at most",
   "agreement": "agree | partly | split",
   "options": [
-    {{ "title": "a course to take, 12 words at most, starting with a verb", "detail": "how to do it and what it takes, 45 words at most", "stands": [{}] }}
+    {{ "title": "a course to take, 12 words at most, starting with a verb", "detail": "how to do it and what it takes, in whole sentences, 30 words at most", "stands": [{}] }}
   ],
-  "disagreements": [{{ "about": "what they still disagree on, 10 words at most", "sides": [{{ "agents": ["name"], "view": "20 words at most" }}] }}],
-  "check": ["something to verify before acting, starting with a verb, 20 words at most"]
+  "disagreements": [{{ "about": "the choice between the sides, 10 words at most: \"Six weeks or ninety days\", not \"The delay\"", "sides": [{{ "names": ["name"], "view": "one full sentence, 20 words at most" }}] }}],
+  "check": ["what to do before acting, starting with a verb, 20 words at most: \"Work out what you spend each month\", not \"Monthly costs\""]
 }}
 - Keys, names, and the values of "agreement" and "stand", stay exactly as written above. Every other text follows the language rule. Links only in "why" and "detail".
 - The reader has not followed the debate. Each text is understood alone: say things, never allude to them ("this approach", "the second plan", "the risk raised"). No names in "answer", "why", "title" and "detail".
-- answer: the choice of the first option. If they are split, the one with the most support, and what it hangs on.
+- answer: the choice of the first option. If they are split, the one with the most support. Its conditions go in "why".
 - options: the two to four courses the person chooses between, the best supported first. Doing one means not doing the others: the steps of one plan are a single option. Take the course the question asks about, and those someone defended at any moment, even if they gave it up: the person may still prefer it, and sees who is against and why. No middle course that nobody defended, and never "find out more, then decide": what must be found out goes in "check". When the question asks for a fact and not for a choice, the options are the answers someone gave as their own, and one is enough.
 - stands: one per name and per option, from what they said last. "for" means they would do it. Someone who said nothing about it is unsure, and the reason says so.
 - agreement: agree when they would all do the same thing, partly when they go the same way but differ on something that changes what is done, split otherwise. Never invent an agreement.

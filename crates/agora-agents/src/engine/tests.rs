@@ -172,7 +172,7 @@ fn part(ask: &Ask) -> &'static str {
 
 fn result(names: &[&str]) -> String {
     let stands: Vec<_> =
-        names.iter().map(|name| json!({ "agent": name, "stand": "for", "reason": "It pays" })).collect();
+        names.iter().map(|name| json!({ "name": name, "stand": "for", "reason": "It pays" })).collect();
     json!({
         "agreement": "agree", "answer": "Raise it in March.", "why": "It pays.",
         "options": [{ "title": "Raise it", "detail": "In March.", "stands": stands }],
@@ -239,7 +239,7 @@ async fn a_whole_debate() {
     let heard = stage.heard();
     assert!(heard[..4].iter().all(|p| !p.contains("View of")), "nobody sees the others at first");
     assert!(heard[4..].iter().all(|p| p.contains("View of Claude.") && p.contains("View of Muse.")));
-    assert!(heard[8..].iter().all(|p| p.contains("[Claude, attack on Codex]\n\"View of Codex\"\nSchools leave.")));
+    assert!(heard[8..].iter().all(|p| p.contains("[Claude objects to Codex]\n\"View of Codex\"\nSchools leave.")));
     assert!(heard[12].contains("Gives up: raising it now. schools leave Moved by Claude."), "{}", heard[12]);
     assert!(
         heard.iter().all(|p| p.contains("<question>\nRaise the price?\n</question>") && p.contains("We are five."))

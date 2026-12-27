@@ -33,7 +33,7 @@ struct DraftOption {
 
 #[derive(Deserialize)]
 struct DraftStand {
-    agent: String,
+    name: String,
     stand: Stand,
     #[serde(default)]
     reason: String,
@@ -47,7 +47,7 @@ struct DraftDisagreement {
 
 #[derive(Deserialize)]
 struct DraftSide {
-    agents: Vec<String>,
+    names: Vec<String>,
     view: String,
 }
 
@@ -78,7 +78,7 @@ fn option(draft: DraftOption, team: &[Agent]) -> Result<Opt, String> {
     let stands = team
         .iter()
         .map(|agent| {
-            let said = draft.stands.iter().find(|s| same(&s.agent, &agent.name));
+            let said = draft.stands.iter().find(|s| same(&s.name, &agent.name));
             let said =
                 said.ok_or_else(|| format!("Option \"{title}\": the stand of \"{}\" is missing.", agent.name))?;
             Ok(StandOf { agent_id: agent.id.clone(), stand: said.stand, reason: plain(&said.reason) })
@@ -90,7 +90,7 @@ fn option(draft: DraftOption, team: &[Agent]) -> Result<Opt, String> {
 /// A disagreement has two sides at least, and each side someone who took part.
 fn disagreement(draft: DraftDisagreement, team: &[Agent]) -> Option<Disagreement> {
     let side = |side: DraftSide| {
-        let on_it = team.iter().filter(|agent| side.agents.iter().any(|name| same(name, &agent.name)));
+        let on_it = team.iter().filter(|agent| side.names.iter().any(|name| same(name, &agent.name)));
         let agent_ids: Vec<_> = on_it.map(|agent| agent.id.clone()).collect();
         (!agent_ids.is_empty()).then(|| Side { agent_ids, view: plain(&side.view) })
     };
@@ -168,7 +168,7 @@ mod tests {
     use crate::prompts::tests::agent;
 
     fn stand(agent: &str, stand: &str) -> Value {
-        json!({ "agent": agent, "stand": stand, "reason": "**It** pays" })
+        json!({ "name": agent, "stand": stand, "reason": "**It** pays" })
     }
 
     fn good() -> Value {
@@ -181,8 +181,8 @@ mod tests {
                 { "title": "**Raise** it", "detail": "In March.", "stands": [stand("Codex", "unsure"), stand("Claude", "for"), stand("Gemini", "for")] },
             ],
             "disagreements": [
-                { "about": "The date", "sides": [{ "agents": ["claude"], "view": "March" }, { "agents": ["Codex"], "view": "June" }] },
-                { "about": "Nobody", "sides": [{ "agents": ["Claude"], "view": "March" }, { "agents": ["Gemini"], "view": "June" }] },
+                { "about": "The date", "sides": [{ "names": ["claude"], "view": "March" }, { "names": ["Codex"], "view": "June" }] },
+                { "about": "Nobody", "sides": [{ "names": ["Claude"], "view": "March" }, { "names": ["Gemini"], "view": "June" }] },
             ],
             "check": ["Read the contracts", " "],
         })

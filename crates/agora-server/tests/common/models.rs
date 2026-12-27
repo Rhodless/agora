@@ -34,7 +34,7 @@ pub fn debating(call: &Call) -> Answer {
     let (model, rival) = (call.model.as_str(), if call.model == "beta" { "Alpha" } else { "Beta" });
     let of = |name: &str| format!("One file is enough for {}.", name.to_lowercase());
     Answer::Say(if call.asks_for_result() {
-        let stand = |name: &str| json!({ "agent": name, "stand": "for", "reason": "Nothing to run" });
+        let stand = |name: &str| json!({ "name": name, "stand": "for", "reason": "Nothing to run" });
         let names = ["Alpha", "Beta", "Gamma"].into_iter().filter(|name| call.prompt.contains(&format!("\"{name}\"")));
         json!({
             "answer": "Keep SQLite.", "why": "It is **one file**.", "agreement": "agree",
