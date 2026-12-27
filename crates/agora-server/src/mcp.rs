@@ -145,7 +145,7 @@ fn tools() -> Vec<Value> {
             &[],
             json!({
                 "search": text("Only the questions that hold these words, in what was asked, said or decided"),
-                "deleted": flag("true lists the deleted ones instead"),
+                "deleted": flag("true looks among the deleted ones instead"),
             }),
         ),
         tool(
@@ -347,11 +347,7 @@ impl Desk {
             "read_question" => self.show(&self.one(args).await?).await?,
             "list_questions" => {
                 let List { search, deleted } = serde_json::from_value(args)?;
-                let found = if search.trim().is_empty() {
-                    store.questions(deleted).await?
-                } else {
-                    store.search(&search).await?
-                };
+                let found = store.questions(&search, deleted).await?;
                 Value::from_iter(found.iter().map(|question| self.summary(question))).to_string()
             }
             "decide" => {

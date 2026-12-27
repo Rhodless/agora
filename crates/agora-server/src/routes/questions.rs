@@ -33,8 +33,7 @@ struct Filter {
 }
 
 async fn list(State(app): State<App>, Query(filter): Query<Filter>) -> Reply<Vec<QuestionSummary>> {
-    let searching = !filter.q.trim().is_empty();
-    Ok(Json(if searching { app.store.search(&filter.q).await? } else { app.store.questions(filter.deleted).await? }))
+    Ok(Json(app.store.questions(&filter.q, filter.deleted).await?))
 }
 
 async fn ask(State(app): State<App>, Json(question): Json<NewQuestion>) -> Reply<Question> {

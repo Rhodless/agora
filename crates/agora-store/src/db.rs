@@ -168,7 +168,7 @@ mod tests {
         store.create_question("Which price?", "").await.unwrap();
         assert_eq!(store.folder(), dir.path().canonicalize().ok());
         drop(store);
-        assert_eq!(Store::open(&path).unwrap().questions(false).await.unwrap().len(), 1, "it is all kept");
+        assert_eq!(Store::open(&path).unwrap().questions("", false).await.unwrap().len(), 1, "it is all kept");
 
         assert!(Store::open(&old).is_err(), "it would not even open");
         assert!(fs::read(&old).unwrap() == bytes);

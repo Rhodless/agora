@@ -11,33 +11,24 @@ pub(crate) const MAX_TEXT: usize = 8000;
 
 /// Every function takes the id of a question or its number, as its address does.
 impl Store {
-    /// The last changed first, or the deleted ones, the last deleted first.
-    pub async fn questions(&self, deleted: bool) -> Result<Vec<QuestionSummary>> {
-        self.read(move |tx| {
-            let mut query = tx.prepare_cached(&format!(
-                "{SUMMARY} WHERE (deleted_at IS NOT NULL) = ? ORDER BY coalesce(deleted_at, updated_at) DESC, number DESC"
-            ))?;
-            Ok(query.query_map([deleted], summary)?.collect::<rusqlite::Result<_>>()?)
-        })
-        .await
-    }
-
-    /// Questions that hold every word, ignoring case and accents: in the title first, then in the context, what was added,
-    /// the turns, the results or the decision.
-    pub async fn search(&self, words: &str) -> Result<Vec<QuestionSummary>> {
+    /// The last changed first, or the deleted ones, the last deleted first. With `words`, those that hold every one of them,
+    /// ignoring case and accents: in the title first, then in the context, what was added, the turns, the results or the
+    /// decision.
+    pub async fn questions(&self, words: &str, deleted: bool) -> Result<Vec<QuestionSummary>> {
         let words: Vec<String> = fold(words).split_whitespace().map(str::to_owned).collect();
         // ponytail: reads everything each time, a tenth of a second for ten million characters. An FTS5 index would miss
         // parts of words.
         self.read(move |tx| {
-            let mut query = tx
-                .prepare_cached(&format!("{SUMMARY} WHERE deleted_at IS NULL ORDER BY updated_at DESC, number DESC"))?;
+            let mut query = tx.prepare_cached(&format!(
+                "{SUMMARY} WHERE (deleted_at IS NOT NULL) = ? ORDER BY coalesce(deleted_at, updated_at) DESC, number DESC"
+            ))?;
             let mut texts = tx.prepare_cached(TEXTS)?;
             let holds = |text: &str| {
                 let text = fold(text);
                 words.iter().all(|word| text.contains(word))
             };
             let (mut by_title, mut others) = (Vec::new(), Vec::new());
-            for question in query.query_map([], summary)? {
+            for question in query.query_map([deleted], summary)? {
                 let question = question?;
                 if holds(&question.title) {
                     by_title.push(question);
@@ -286,7 +277,7 @@ mod tests {
         // The list, the question and the event all say the same.
         let mut events = store.events();
         let mut shown = async || {
-            let listed = store.questions(false).await.unwrap().remove(0);
+            let listed = store.questions("", false).await.unwrap().remove(0);
             assert_eq!(store.question(&id).await.unwrap().summary, listed);
             let told = drain(&mut events).pop();
             assert!(told.is_none_or(|event| event == Event::Question { question: listed.clone() }));
@@ -351,18 +342,20 @@ mod tests {
         let before = store.question(&id).await.unwrap();
 
         store.delete_question(&id).await.unwrap();
-        assert!(store.questions(false).await.unwrap().is_empty());
-        assert!(store.search("price").await.unwrap().is_empty());
-        let deleted = store.questions(true).await.unwrap();
+        assert!(store.questions("", false).await.unwrap().is_empty());
+        assert!(store.questions("price", false).await.unwrap().is_empty());
+        assert_eq!(store.questions("june", true).await.unwrap().len(), 1, "a deleted one can be searched too");
+        assert!(store.questions("absent", true).await.unwrap().is_empty());
+        let deleted = store.questions("", true).await.unwrap();
         assert!(deleted[0].deleted_at.is_some());
         store.delete_question(&id).await.unwrap();
-        assert_eq!(store.questions(true).await.unwrap(), deleted, "deleting twice changes nothing");
+        assert_eq!(store.questions("", true).await.unwrap(), deleted, "deleting twice changes nothing");
         assert_eq!(store.question(&id).await.unwrap().debates, before.debates, "it can still be read");
         assert_eq!(code(store.undecide(&id).await), "question_deleted");
         assert_eq!(code(store.change_question(&id, QuestionPatch::default()).await), "question_deleted");
 
         assert_eq!(store.restore_question(&id).await.unwrap(), before);
-        assert!(store.questions(true).await.unwrap().is_empty());
+        assert!(store.questions("", true).await.unwrap().is_empty());
 
         store.delete_question(&id).await.unwrap();
         let mut events = store.events();
@@ -388,7 +381,7 @@ mod tests {
         end(&store, &debate, agreed("Garder un kumquat")).await;
         store.decide(&by_text, DecisionInput { text: "Chez Mirabelle".into(), choice: None }).await.unwrap();
 
-        let found = async |words: &str| titles(store.search(words).await.unwrap());
+        let found = async |words: &str| titles(store.questions(words, false).await.unwrap());
         assert_eq!(found("PRIX").await, ["Un prix plus élevé ?", "Hébergement"]);
         assert_eq!(found("eleve prix").await, ["Un prix plus élevé ?"]);
         // Words can come from different places. A part of a word is enough.
@@ -417,7 +410,7 @@ mod tests {
         let context = QuestionPatch { context: Some(String::new()), ..Default::default() };
         let changed = store.change_question("1", context).await.unwrap();
         assert_eq!((changed.summary.title.as_str(), changed.context.as_str()), ("Raise the price?", ""));
-        assert_eq!(titles(store.questions(false).await.unwrap()), ["Raise the price?", "Another one"]);
+        assert_eq!(titles(store.questions("", false).await.unwrap()), ["Raise the price?", "Another one"]);
 
         assert_eq!(code(store.create_question(" \n", "").await), "title_required");
         assert_eq!(code(store.create_question(&"é".repeat(301), "").await), "title_too_long");
