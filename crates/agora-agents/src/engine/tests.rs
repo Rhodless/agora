@@ -253,13 +253,15 @@ async fn everyone_is_attacked_once_a_round_and_never_twice_by_the_same() {
     stage.store.change_settings(SettingsPatch { rounds: Some(4), ..Default::default() }).await.unwrap();
     stage.debate(&["Claude", "Codex", "Muse"]).await;
     let asked = stage.asked.lock().unwrap();
-    let attacks: Vec<_> = asked
+    let mut attacks: Vec<_> = asked
         .iter()
         .filter_map(|(who, ask)| {
             let (_, rival) = ask.prompt.split_once("Attack the answer of ")?;
             Some((*who, rival.split('.').next().unwrap()))
         })
         .collect();
+    // Within a round they are asked at the same moment, in any order.
+    attacks.chunks_mut(3).for_each(<[_]>::sort);
     assert_eq!(attacks[..3], [("Claude", "Codex"), ("Codex", "Muse"), ("Muse", "Claude")]);
     assert_eq!(attacks[3..], [("Claude", "Muse"), ("Codex", "Claude"), ("Muse", "Codex")]);
 }
