@@ -1,0 +1,42 @@
+[package]
+name = "agora-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+agora-agents = { version = "0.1.0", path = "../agora-agents" }
+agora-store = { version = "0.1.0", path = "../agora-store" }
+agora-types = { version = "0.1.0", path = "../agora-types" }
+anyhow = "1.0.105"
+argon2 = "0.6.0"
+axum = "0.8.9"
+axum-extra = { version = "0.12.7", features = ["cookie"] }
+clap = { version = "4.6.10", features = ["derive", "env"] }
+futures-util = "0.3.34"
+lettre = { version = "0.11.27", default-features = false, features = ["tokio1-rustls-tls", "smtp-transport", "builder"] }
+mime_guess = "2.0.5"
+rand = "0.10.5"
+rust-embed = "8.14.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+thiserror = "2.0.24"
+time = "0.3.55"
+tokio = { version = "1.55.0", features = ["full"] }
+tokio-stream = "0.1.19"
+tower-http = { version = "0.7.1", features = ["trace", "set-header", "limit"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "cookies", "stream"] }
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

@@ -1,0 +1,26 @@
+//! SQLite storage and the rules that keep the data consistent.
+//!
+//! Every write emits the [`Event`] that tells connected clients what changed, so callers never
+//! have to remember to. Methods are async and run on a blocking thread.
+
+mod db;
+mod debates;
+mod error;
+mod messages;
+mod notifications;
+mod people;
+mod problems;
+mod providers;
+mod search;
+mod settings;
+mod solutions;
+pub mod text;
+
+pub use db::{Store, new_id, now};
+pub use debates::{DebateChange, NewDebate};
+pub use error::{Error, ErrorKind, Result};
+pub use messages::{MessageChange, MessageDraft};
+pub use notifications::NewNotification;
+pub use people::{Credentials, NewUser, UserPatch};
+pub use providers::{ProviderRow, ProviderStatus};
+pub use settings::{Config, StoredMail};
