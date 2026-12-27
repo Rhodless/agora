@@ -58,7 +58,6 @@ dependencies = [
  "lettre",
  "mime_guess",
  "nix",
- "pulldown-cmark",
  "rand",
  "reqwest",
  "rust-embed",

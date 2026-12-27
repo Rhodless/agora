@@ -106,6 +106,7 @@ The search is done by the vendor, not by Agora. Some vendors bill it apart.
 | --- | --- |
 | Not installed | Open the line of the tools that are not installed: it gives the command to run on the machine that hosts Agora. Then sign in and refresh |
 | Signed out, or key refused | Sign in again, or replace the key |
+| Key needed | Your own server now asks for a key: add one |
 | Quota reached | Wait. When the vendor says when the quota comes back, Agora shows it |
 | Not answering | Check the connection of the machine. For a server of your own, check that it runs, and its address |
 | Ready, but the agent cannot answer | The provider lists no models: give the agent an exact model ID |

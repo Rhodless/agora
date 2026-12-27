@@ -4,7 +4,7 @@ What Agora sends, what it keeps, and what it protects you from. To report a prob
 
 ## What leaves your machine
 
-Agora has no account of its own, no telemetry and no update check. It talks to the outside in two cases:
+Agora has no account of its own, no telemetry and no update check. It talks to the outside in three cases:
 
 **An agent answers.** The vendor of its model receives:
 
@@ -13,13 +13,17 @@ Agora has no account of its own, no telemetry and no update check. It talks to t
 - the workspace context, and the role of the agent;
 - the names of the active people of the workspace and of the other agents.
 
-Never sent: email addresses and pictures of accounts, passwords, other problems. Text that people type goes as they typed it.
+Never sent: email addresses and pictures of accounts, passwords, the content of other problems. Text that people type goes
+as they typed it.
 
-This happens when someone mentions an agent, and only then. In a debate, each vendor also receives what the agents of the
+This happens when someone mentions an agent. In a debate, each vendor also receives what the agents of the
 others wrote, and the agent chosen in Settings, Debates to write the consensus receives all of it even if nobody mentioned
 it. OpenRouter passes what it receives on to whoever hosts the model. What a vendor keeps, and whether it trains on it,
 depends on your contract with it. If a problem must not leave the building, use a
 [server of your own](models.md#a-server-of-your-own) for every agent.
+
+**An agent writes a page.** The vendor receives the same, with what the person asked for and the titles, numbers and tags
+of the other problems of the workspace: that is how the agent notices that one is about the same subject.
 
 **An email goes out**, through the mail server you set.
 

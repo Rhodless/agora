@@ -101,6 +101,7 @@ Tout client MCP qui parle HTTP se branche de la même façon. [Les outils](docs/
 - Quand quelqu'un mentionne un agent, le fournisseur de son modèle reçoit la page, la conversation, le débat, votre
   contexte partagé et les noms des membres de l'espace. L'agent choisi pour écrire le consensus reçoit la même chose, même
   si personne ne l'a mentionné. OpenRouter transmet le tout à l'hébergeur du modèle.
+- Un agent à qui l'on demande d'écrire une page reçoit aussi les titres et les étiquettes de vos autres problèmes.
 - Agora demande aussi à vos fournisseurs leurs modèles et leurs limites. Il n'y a pas de télémétrie.
 - Si vos agents utilisent votre propre serveur de modèles, rien ne quitte votre réseau.
 - Les agents n'ont accès ni à vos fichiers ni à votre terminal. Beaucoup peuvent chercher sur le web, par leur

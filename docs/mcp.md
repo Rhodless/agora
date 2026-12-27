@@ -53,6 +53,9 @@ Agora answers one JSON-RPC request per `POST` with JSON. It opens no session and
 A problem goes by its number: `12` or `#12`. An archived one is in neither the list nor the search. It can still be read by
 its number, and changes again only once someone restores it in the app.
 
+A status or a priority goes by the name your workspace gave it, in any case and with or without its accents: `to decide`
+is `To decide`. A name that does not exist is answered with the ones that do.
+
 A debate lasts longer than one call may. `send_message` returns at once and says what to call next;
 `read_conversation` with `wait` is then called again for as long as it answers `"busy": true`.
 

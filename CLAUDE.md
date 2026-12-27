@@ -12,7 +12,8 @@ explains why things are the way they are; this says where they are and what to r
 | --- | --- |
 | `just dev` | Server on 3402, web app on http://localhost:3401, both reload. Its data is in `data/dev`, not in your own workspace |
 | `just test` | Every test |
-| `just lint` | Format, clippy, dependencies, TypeScript, translations. What CI checks |
+| `just fmt` | Formats everything, Rust and web |
+| `just lint` | Format, clippy, dependencies, Biome, TypeScript, translations. What CI checks |
 | `just types` | Rewrites `web/src/lib/types.gen.ts` from the Rust types |
 | `just build` | The release binary |
 | `cargo test -p agora-store votes` | One crate, one filter: the fast loop |
@@ -25,6 +26,7 @@ explains why things are the way they are; this says where they are and what to r
 | `crates/agora-store/src/` | Database and rules of the data, one file per area. `schema.sql`; `db.rs` for transactions, events, migrations; `text.rs` for mentions and plain text |
 | `crates/agora-agents/src/engine.rs` | Who answers a message: nobody, one agent, a debate |
 | `crates/agora-agents/src/debate.rs` | The rounds and the consensus. `prompts.rs` holds every word sent to a model, `consensus.rs` reads the answer |
+| `crates/agora-agents/src/draft.rs` | An agent writes the page of a problem. `draft/read.rs` reads it as it comes, `drafts.rs` in the store puts it in place and undoes it |
 | `crates/agora-agents/src/cli/` | Subscriptions: one file per vendor's tool, `sandbox.rs` around them, `process.rs` to run them |
 | `crates/agora-agents/src/api/` | API keys: one file per format, `levels.rs` for reasoning levels |
 | `crates/agora-server/src/routes/` | HTTP routes, one file per area |
@@ -44,6 +46,7 @@ explains why things are the way they are; this says where they are and what to r
   `position` messages, with their `round`, go in the thread of the card, or in the current thread if the debate started in
   one. The conversation only receives the consensus.
 - An agent that fails says so in the thread, and the debate goes on without it.
+- An agent asked to write a page fills in what is blank, never what a person wrote. It can be undone until someone changes it.
 - A proposal enters the page only when a person adopts it. Only a person decides.
 - An MCP key acts for its owner, opens `/api/mcp` only, and finds neither members nor settings there.
 - Agents see what they are given: no files, no shell. Every vendor's tool runs through `cli/sandbox.rs`.

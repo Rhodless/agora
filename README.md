@@ -100,6 +100,7 @@ Any MCP client that speaks HTTP works the same way. [The tools](docs/mcp.md)
 - When someone mentions an agent, the provider of its model receives the page, the conversation, the debate, your shared
   context and the names of the people in the workspace. The agent chosen to write the consensus receives the same, even if
   nobody mentioned it. OpenRouter passes all this on to whoever hosts the model.
+- An agent asked to write a page also receives the titles and the tags of your other problems.
 - Agora also asks your providers for their models and limits. It has no telemetry.
 - With agents on a model server of your own, nothing leaves your network.
 - Agents have no access to your files or your terminal. Many can search the web, through their vendor.
@@ -115,6 +116,7 @@ The limits of all this are written down too, in [Security](docs/security.md).
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Install, set up, first debate |
 | [Models](docs/models.md) | Subscriptions, keys, your own server |
+| [Pages written by an agent](docs/writing.md) | What it writes, its questions, undo |
 | [Debates](docs/debates.md) | Rounds, consensus, limits, cost |
 | [MCP](docs/mcp.md) | Use Agora from Claude Code and other tools |
 | [Self-hosting](docs/self-hosting.md) | Team, HTTPS, mail, backup, updates |

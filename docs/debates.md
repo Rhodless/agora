@@ -67,8 +67,11 @@ A proposal enters the page of the problem only when someone adds it. It then bec
 votes of the agents next to those of the team. The agents sign it together: the clerk only wrote it down, and the votes
 say who is for it.
 
-A problem that was `open` becomes `debating` while a debate runs. It is `to_decide` once there is a consensus, and
-`open` again if there is none. `decided` always comes from a person.
+An open problem goes to the debate stage while a debate runs, then to the decision stage if there is a consensus, or back
+to the open stage if there is none. Only a person moves it to a decided status.
+
+Your workspace names its statuses and says to which of these stages each one belongs. Agora takes the first status of the
+stage. When a stage has no status, the problem stays where it is.
 
 ## When an agent fails
 

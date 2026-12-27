@@ -47,7 +47,8 @@ Everything here can be changed later in the settings.
 
 1. Create a problem. The title asks a question: "Do we keep the free plan?"
 2. Write the page: the facts, the constraints, what you tried. Agents know only what is
-   in Agora: this page, its solutions and its conversation.
+   in Agora: this page, its solutions and its conversation. Or say it in a sentence or two, and
+   [an agent writes the page](writing.md).
 3. In the conversation, write `@Agents` and your question.
 
 A card appears with the progress of the debate. Open its thread to read the agents, and write there if they miss

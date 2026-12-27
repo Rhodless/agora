@@ -58,6 +58,10 @@ it.
 HTTP. The engine cannot tell them apart. `debate.rs` conducts the rounds, `prompts.rs` holds every word sent to a model,
 `consensus.rs` reads what the clerk wrote.
 
+A page an agent writes follows the same path: `draft.rs` conducts it, `draft/read.rs` tells the page from its header and
+from the questions while it is being written, and `drafts.rs` in the store puts everything in place at once and remembers
+what was there. Nothing a person wrote meanwhile is replaced.
+
 Work under way lives in memory. A restart loses it, and the store marks as failed the answers that were cut.
 
 ## Errors
@@ -74,6 +78,9 @@ Its texts are compressed with gzip in memory, the first time each is asked for, 
 
 ## Choices worth knowing
 
+- **A status has a name and a kind.** The name, the color and the icon belong to the workspace. Rules only look at the kind,
+  one of the five of `StatusKind`: no code compares a status with `decided`. A built-in one that nobody renamed has no
+  name in the database, so everyone reads it in their language.
 - **SQLite, not a server.** A team does not write fast enough to need more, and one file is easier to run, back up and
   move.
 - **Search without an index.** FTS5, the one SQLite comes with, answers sooner but misses what people type: words of two

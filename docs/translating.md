@@ -34,7 +34,8 @@ between braces as it is, and keep tags such as `<b>`:
 "codeSent": "We sent a code to <b>{email}</b>."
 ```
 
-Plurals differ from one language to the next. Use the forms of yours, not those of English.
+Plurals differ from one language to the next. Use the forms of yours, not those of English. French also needs a no-break
+space inside its quotes and before `:`, `;`, `?` and `!`: the check says where one is missing.
 
 ## Add a language
 
