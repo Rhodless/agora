@@ -1,123 +1,145 @@
-<img src="docs/images/logo.svg" alt="" width="48" height="48">
-
 # Agora
 
-**Posez la même question difficile à plusieurs modèles d'IA, faites-les débattre, et tranchez en équipe.**
+**Marre de parler à un seul modèle et d’avoir un avis biaisé ? Faites-les débattre.**
 
-Agora est une application à héberger soi-même : un seul programme, un seul dossier, licence MIT. Elle fonctionne avec
-l'abonnement Claude, ChatGPT, Gemini, Meta ou Grok que vous payez déjà, avec des clés d'API, ou avec vos propres modèles.
+Exposez votre problème à une IA : elle a tendance à vous donner raison. Reposez-lui la question, elle vous donne encore
+raison. Agora interroge des modèles d’entreprises différentes, leur fait attaquer le meilleur argument des autres, et
+laisse votre équipe trancher.
 
-![Un problème dans Agora : la page à gauche et, à droite, le consensus de quatre agents, avec leurs désaccords et leurs votes](docs/images/debate.png)
+Open source, sur votre machine. [Lancez-le](#lancer-agora), ou regardez d’abord un débat. ([English](README.md))
 
-*La vraie application, avec un contenu d'exemple.* [English](README.md)
+## Votre associé et vous n’arrivez pas à vous mettre d’accord ?
 
-## Pourquoi un débat
+Léa veut lever 2 M€ maintenant. Tom veut réduire deux dépenses et rester indépendant. Voilà trois semaines qu’ils se
+disputent. L’IA de Léa donnerait sans doute raison à Léa, et celle de Tom à Tom. Alors ils en ont interrogé trois, pour
+trouver un compromis à signer lundi.
 
-Un seul modèle vous donne une seule réponse, pleine d'assurance, et rien dans cette réponse ne vous dit si elle est juste.
+*Léa et Tom sont inventés. Le débat est vrai et a duré 43 secondes. Il est fidèlement traduit de l’anglais, avec […] là où
+nous avons coupé.*
 
-Dans Agora, les modèles répondent d'abord sans se voir. Puis chacun attaque l'argument le plus fort d'un autre. Puis chacun
-dit ce qu'il cède et ce qu'il refuse encore. Vous lisez un consensus court, avec les désaccords qui restent et qui les
-porte. Votre équipe vote et tranche, et les raisons restent sur la page.
+**Tour 1. Personne ne voit les réponses des autres.**
 
-Trois agents et trois tours font dix appels. Gardez le débat pour les questions où se tromper coûte davantage.
+> **Claude :** Signez lundi un accord de 90 jours : appliquez dès maintenant le plan de Tom, et la levée de Léa démarre
+> automatiquement le 31 mars s’il n’atteint pas les chiffres convenus.
+>
+> **GPT :** Signez lundi un accord de six semaines […] Léa obtient de trois prospects l’engagement écrit d’acheter si
+> des fonctionnalités précises sont livrées […]
+>
+> **Muse :** Ne levez pas 2 M€ maintenant […] Déclencheur : s’il reste moins de 6 mois de trésorerie […] lancez la levée
+> de 2 M€ sous 7 jours.
 
-## Démarrer
+**Tour 2. Interdit d’être d’accord.**
 
-Sur macOS ou Linux :
+> **Muse, à Claude :** Objectifs manqués le 31 mars, et vous entamez une levée de 4 à 6 mois avec environ 8 mois devant
+> vous ; un seul contretemps, et vous négociez avec moins de 3 mois de trésorerie, quand les conditions s’effondrent.
+>
+> **Claude, à GPT :** […] trois prospects montrent une demande, pas un besoin de 2 M€.
+>
+> **GPT, à Muse :** […] six mois ne laissent aucune marge si la levée en prend six.
+
+**Tour 3. Dites ce que vous cédez.**
+
+> **Claude :** 31 mars : Muse a raison, un seul contretemps dans une levée lancée à cette date laisse moins de trois mois
+> de trésorerie.
+>
+> **GPT :** Je renonce à mon déclencheur des trois prospects.
+>
+> **Muse :** Je renonce à mon déclencheur à 6 mois de trésorerie […]
+
+**Le consensus.**
+
+> **Signez lundi un essai de six semaines pour viser l’équilibre, préparez la levée en parallèle, et laissez une règle de
+> trésorerie signée d’avance décider d’ici au 9 février.**
+>
+> […] Claude a abandonné ses 90 jours pour les six semaines de GPT ; Muse veut toujours 90 jours.
+
+Tom obtient ses économies. Léa peut préparer sa levée. Il leur reste à fixer le seuil de trésorerie, et à signer.
+
+![Le même problème dans Agora : la page de Léa et Tom à gauche, et à droite le consensus des trois modèles, avec leurs désaccords et leurs votes](docs/images/debate.png)
+
+*Le même débat, dans l’application (en anglais).*
+
+## Ou serait-ce plutôt l’un de ces cas ?
+
+Ces débats sont vrais aussi, et traduits de l’anglais.
+
+**Toutes les IA trouvent votre idée géniale,** et vous êtes à deux doigts de démissionner pour elle. Les trois modèles ont
+conseillé de garder votre emploi et de tester pendant 30 jours. Claude : « Un test réussi mérite un prototype, pas une
+démission. »
+
+**La moitié de l’équipe veut tout réécrire.** Chaque fonctionnalité prend trois semaines, donc PHP doit disparaître.
+Claude : « Et personne n’a montré que PHP soit la cause de ces trois semaines. »
+
+**Personne n’ose augmenter le prix.** Muse voulait dire aux clients que la hausse paierait deux embauches. Claude : « Les
+clients ne paient pas plus pour financer vos salaires. » Muse a laissé tomber.
+
+Un débat comme ceux-là, c’est dix appels aux modèles. Ne les gaspillez pas pour la couleur d’un bouton.
+
+## Lancer Agora
+
+Sur macOS ou Linux :
 
 ```sh
 curl -fsSL https://github.com/Rhodless/agora/raw/main/install.sh | sh
 ~/.local/bin/agora --open
 ```
 
-Votre navigateur s'ouvre sur `http://localhost:3400` et l'application vous guide pour la suite : seul ou en équipe,
-modèles, agents. Vous n'avez de compte à créer nulle part, et vos données restent dans un dossier de votre machine.
-Pour taper seulement `agora`, ajoutez `~/.local/bin` à votre `PATH`.
+Votre navigateur s’ouvre sur `http://localhost:3400`. Connectez deux modèles, créez un problème, puis écrivez `@Agents`
+et votre question dans sa conversation. [Votre premier débat](docs/getting-started.md) (la documentation est en anglais)
 
-Vous préférez un conteneur ?
+Avec Docker, les journaux vous donnent le [lien de configuration](docs/self-hosting.md#docker) :
 
 ```sh
 curl -fsSLO https://github.com/Rhodless/agora/raw/main/compose.yaml
 docker compose up -d && docker compose logs agora
 ```
 
-Il demande une adresse e-mail et un mot de passe, [sauf si vous en décidez autrement](docs/self-hosting.md#docker).
+## Comment ça marche
 
-[Premiers pas](docs/getting-started.md) vous mène d'ici à un premier débat. La documentation est en anglais.
+Les faits sont sur une page, la dispute se tient à côté. Entre deux tours, vous pouvez intervenir. Votre équipe vote et
+tranche.
 
-## Brancher des modèles
+Les modèles n’ont rien à gagner à l’issue du débat. Ils partagent en revanche des angles morts, et un consensus n’est pas
+une preuve. [En savoir plus sur les débats](docs/debates.md)
 
-Il y a deux façons, que vous pouvez mélanger. Deux fournisseurs suffisent à un bon débat.
+## Modèles
 
-| | Abonnement que vous avez déjà | Clé d'API |
-| --- | --- | --- |
-| Anthropic | avec `claude` | oui |
-| OpenAI | avec `codex` | oui |
-| Google | avec `agy` | oui |
-| Meta | avec `muse` | oui |
-| xAI | avec `grok` | oui |
-| Mistral | | oui |
-| OpenRouter | | oui |
-| Ollama, vLLM, LM Studio, tout serveur compatible OpenAI | | une adresse, et une clé s'il en demande une |
-| Dans le conteneur | non | oui |
+Deux fournisseurs suffisent. [Mélangez à votre guise](docs/models.md) :
 
-**À propos des abonnements.** Agora n'imite rien : il lance l'outil de chaque fournisseur, sur votre machine, connecté à
-votre nom. C'est prévu pour votre propre usage. Avant de partager une instance avec une équipe, vérifiez les conditions de
-chaque fournisseur. Pour une équipe, utilisez des clés d'API. [En savoir plus](docs/models.md)
-
-## Le déroulé d'un débat
-
-Écrivez `@Agents` dans la conversation d'un problème, ou mentionnez au moins deux agents.
-
-```mermaid
-flowchart TD
-    question["Votre question, avec la page du problème"] --> first
-    first["Tour 1 : chaque agent prend position, sans voir les autres"] --> middle
-    middle["Tour 2 : chaque agent attaque l'argument le plus fort d'un autre"] --> last
-    last["Tour 3 : chaque agent dit ce qu'il cède, refuse et approuve"] --> clerk
-    clerk["Un agent écrit le consensus : issue, désaccords, propositions, votes"] --> team
-    team["Vous ajoutez à la page les propositions retenues, vous votez, vous tranchez"]
-```
-
-Un débat compte trois tours, réglables de un à six. Les échanges restent dans un fil, en direct, et vous pouvez intervenir
-entre deux tours. Un agent qui échoue dit pourquoi, et les autres continuent. [En savoir plus](docs/debates.md)
-
-Une seule mention, `@Claude` par exemple, donne une seule réponse.
+- **Un abonnement que vous payez déjà :** Claude, ChatGPT, Gemini, Meta ou Grok, avec l’outil du fournisseur, sur votre
+  machine. Pour votre propre usage, et pas dans Docker.
+- **Des clés d’API, pour une équipe :** Anthropic, OpenAI, Google, Meta, xAI, Mistral, OpenRouter.
+- **Votre propre serveur :** Ollama, ou tout serveur compatible avec l’API d’OpenAI.
 
 ## Depuis Claude Code
 
-Agora est aussi un serveur MCP. Vous pouvez poser un problème, lancer un débat et lire son consensus sans quitter votre
-terminal :
+Agora est aussi un [serveur MCP](docs/mcp.md). Lancez un débat depuis votre terminal :
 
 ```sh
 claude mcp add --scope user --transport http agora http://localhost:3400/api/mcp \
   --header "Authorization: Bearer $(~/.local/bin/agora token 'Claude Code')"
 ```
 
-Tout client MCP qui parle HTTP se branche de la même façon. [Les outils](docs/mcp.md)
-
 ## Ce qui quitte votre machine
 
-- Quand quelqu'un mentionne un agent, le fournisseur de son modèle reçoit la page, la conversation, le débat, votre
-  contexte partagé et les noms des membres de l'espace. L'agent choisi pour écrire le consensus reçoit la même chose, même
-  si personne ne l'a mentionné. OpenRouter transmet le tout à l'hébergeur du modèle.
-- Un agent à qui l'on demande d'écrire une page reçoit aussi les titres et les étiquettes de vos autres problèmes.
-- Agora demande aussi à vos fournisseurs leurs modèles et leurs limites. Il n'y a pas de télémétrie.
-- Si vos agents utilisent votre propre serveur de modèles, rien ne quitte votre réseau.
-- Les agents n'ont accès ni à vos fichiers ni à votre terminal. Beaucoup peuvent chercher sur le web, par leur
-  fournisseur.
-- Les outils de vos abonnements tournent dans un bac à sable, `sandbox-exec` sur macOS et bubblewrap sur Linux : votre
-  dossier personnel leur est fermé, sauf ce qu'il leur faut pour s'identifier. Sans bac à sable, Agora ne les lance pas.
-- Les clés d'API sont chiffrées dans la base. Les problèmes et les messages ne le sont pas : chiffrez votre disque.
+Aucune télémétrie, et vos données tiennent dans un dossier. Le fournisseur de chaque modèle du débat, et de celui qui
+rédige le consensus, reçoit la page, la conversation, votre contexte partagé et les noms des membres de l’espace. Si tous
+les modèles tournent sur votre propre serveur, rien de tout cela ne sort de votre réseau.
 
-Les limites de tout cela sont écrites aussi, dans [Security](docs/security.md).
+Les agents ne peuvent ouvrir ni vos fichiers ni votre terminal. Les clés d’API sont chiffrées ; les problèmes et les
+messages ne le sont pas, alors chiffrez votre disque. [Détails et limites](docs/security.md)
 
-## Participer
+## Agora Cloud
 
-Les rapports de bug, les traductions et le code sont bienvenus : [CONTRIBUTING.md](CONTRIBUTING.md) dit comment faire. Pour
-un problème de sécurité, passez par [un signalement privé](SECURITY.md).
+La version à héberger soi-même est gratuite et complète, et le restera. Une version hébergée arrive : suivez les
+[versions publiées](https://github.com/Rhodless/agora/releases) pour savoir quand.
 
-Agora est jeune. Ses données seront migrées d'une version à l'autre, mais sauvegardez-les avant chaque mise à jour.
+## Documentation et contributions
 
-[Licence MIT](LICENSE). Les licences des logiciels qu'elle contient sont dans `third-party.txt`, dans chaque version publiée
-et à l'adresse `/third-party.txt` de votre serveur.
+[Pages écrites par un agent](docs/writing.md), [hébergement](docs/self-hosting.md),
+[configuration](docs/configuration.md), [architecture](docs/architecture.md), [traduction](docs/translating.md).
+
+Les [contributions](CONTRIBUTING.md) sont bienvenues. Signalez les [failles de sécurité](SECURITY.md) en privé. Agora est
+jeune : faites une sauvegarde avant chaque mise à jour.
+
+[Licence MIT](LICENSE)

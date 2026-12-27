@@ -18,6 +18,10 @@ turned off is not, and the conversation says so.
 
 When `@Agents` finds a single agent available, it answers alone.
 
+![The thread of a debate, second round: GPT and Muse attack the other positions](images/debate-thread.png)
+
+*Second round of a real debate between three models. The question is an example.*
+
 ## The rounds
 
 A debate has three rounds unless you change it, from 1 to 6, in Settings, Debates.

@@ -1,27 +1,75 @@
-<img src="docs/images/logo.svg" alt="" width="48" height="48">
-
 # Agora
 
-**Ask several AI models the same hard question, make them argue, and decide with your team.**
+**Tired of one model and one biased opinion? Make several argue.**
 
-Agora is a self-hosted app: one binary, one folder, MIT licence. It works with the Claude, ChatGPT, Gemini, Meta or Grok
-plan you already pay for, with API keys, or with your own models.
+Ask an AI about your problem and it tends to agree with you. Ask again and it agrees again. Agora puts the question to
+models from different companies, has them attack each other's best argument, and lets your team decide.
 
-![A problem in Agora: the page on the left, and on the right the consensus of four agents, with their disagreements and their votes](docs/images/debate.png)
+Open source, on your own machine. [Run it](#run-it), or watch a debate first. ([Français](README.fr.md))
 
-*The real app, with example content.* [Français](README.fr.md)
+## You and your co-founder can't agree?
 
-## Why a debate
+Lea wants to raise €2M now. Tom wants to cut two costs and stay independent. They have been arguing for three weeks. Lea's AI
+would probably side with Lea, and Tom's with Tom. So they asked three, for a compromise to sign on Monday.
 
-One model gives you one confident answer, and nothing in it tells you whether it is right.
+*Lea and Tom are invented. The debate is real: 43 seconds, quoted word for word, […] where we cut.*
 
-In Agora, the models first answer without seeing each other. Then each one attacks the strongest argument of another. Then
-each says what it gives up and what it still refuses. You read a short consensus, with the disagreements that remain and
-who holds them. Your team votes and decides, and the reasons stay on the page.
+**Round 1. Nobody sees the other answers.**
 
-Three agents and three rounds make ten calls. Keep it for the questions where being wrong costs more than that.
+> **Claude:** Sign a 90-day deal on Monday: run Tom's plan now, with Lea's raise starting automatically on 31 March if it
+> misses agreed numbers.
+>
+> **GPT:** Sign a six-week agreement on Monday […] Lea gets written commitments from three prospects to buy if specific
+> features ship […]
+>
+> **Muse:** Do not raise €2M now […] Trigger: if cash runway falls below 6 months […] launch the €2M raise within 7 days.
 
-## Start
+**Round 2. Agreeing is forbidden.**
+
+> **Muse, to Claude:** Miss on 31 March and you start a 4–6 month raise with ~8 months left; one slip and you negotiate
+> with <3 months cash, when terms collapse.
+>
+> **Claude, to GPT:** […] three prospects show demand, not a €2M need.
+>
+> **GPT, to Muse:** […] six months leaves no margin if fundraising takes six months.
+
+**Round 3. Say what you give up.**
+
+> **Claude:** 31 March: Muse is right that one slip in a raise started then leaves under three months of cash.
+>
+> **GPT:** I give up my three-prospect trigger.
+>
+> **Muse:** I give up my 6-month runway trigger […]
+
+**The consensus.**
+
+> **Sign a six-week break-even trial on Monday, prepare the raise in parallel, and let a pre-signed cash rule decide by 9
+> February.**
+>
+> […] Claude dropped its 90 days for GPT's six weeks; Muse still wants 90.
+
+Tom gets his cuts. Lea gets her raise prepared. They still have to settle the cash threshold, and sign.
+
+![The same problem in Agora: Lea and Tom's page on the left, and on the right the consensus of three models, with their disagreements and their votes](docs/images/debate.png)
+
+*The same debate, in the app.*
+
+## Or is it one of these?
+
+These debates are real too.
+
+**Every AI calls your idea brilliant,** and you are about to quit your job. All three said to keep it and test for
+30 days. Claude: "A pass earns a prototype, not a resignation."
+
+**Half the team wants a rewrite.** Features take three weeks, so PHP must go. Claude: "And nobody has shown that PHP causes
+the three weeks."
+
+**Nobody dares to raise the price.** Muse wanted to tell customers the rise would pay for two hires. Claude: "Customers
+don't pay more to fund your payroll." Muse dropped it.
+
+A debate like these makes ten model calls. Don't spend them on the colour of a button.
+
+## Run it
 
 On macOS or Linux:
 
@@ -30,107 +78,61 @@ curl -fsSL https://github.com/Rhodless/agora/raw/main/install.sh | sh
 ~/.local/bin/agora --open
 ```
 
-Your browser opens on `http://localhost:3400` and the app takes you through the rest: alone or as a team, models, agents.
-There is no account to create anywhere, and your data stays in one folder on your machine. To type only `agora`, add
-`~/.local/bin` to your `PATH`.
+Your browser opens on `http://localhost:3400`. Connect two models, create a problem, then type `@Agents` and your question
+in its conversation. [Your first debate](docs/getting-started.md)
 
-Prefer a container?
+With Docker, the logs give you the [setup link](docs/self-hosting.md#docker):
 
 ```sh
 curl -fsSLO https://github.com/Rhodless/agora/raw/main/compose.yaml
 docker compose up -d && docker compose logs agora
 ```
 
-It asks for an email address and a password, [unless you say otherwise](docs/self-hosting.md#docker).
+## How it works
 
-[Getting started](docs/getting-started.md) goes from here to a first debate.
+The facts go on a page, the arguing beside it. Between rounds, you can step in. Your team votes and decides.
 
-## Connect models
+The models have no stake in the outcome. They do share blind spots, and a consensus is not a proof.
+[More about debates](docs/debates.md)
 
-Two ways, which you can mix. Two vendors are enough for a good debate.
+## Models
 
-| | Subscription you already have | API key |
-| --- | --- | --- |
-| Anthropic | with `claude` | yes |
-| OpenAI | with `codex` | yes |
-| Google | with `agy` | yes |
-| Meta | with `muse` | yes |
-| xAI | with `grok` | yes |
-| Mistral | | yes |
-| OpenRouter | | yes |
-| Ollama, vLLM, LM Studio, any OpenAI-compatible server | | address, and a key if it needs one |
-| In the container | no | yes |
+Two vendors are enough. [Mix as you like](docs/models.md):
 
-**About subscriptions.** Agora does not imitate anything: it runs each vendor's own tool, on your machine, signed in as
-you. That is meant for your own use. Before you share one instance with a team, check the terms of each vendor. For a
-team, use API keys. [More about models](docs/models.md)
-
-## How a debate runs
-
-Write `@Agents` in the conversation of a problem, or mention two agents or more.
-
-```mermaid
-flowchart TD
-    question["Your question, with the page of the problem"] --> first
-    first["Round 1: each agent takes a position, without seeing the others"] --> middle
-    middle["Round 2: each agent attacks the strongest argument of another"] --> last
-    last["Round 3: each agent says what it gives up, refuses and approves"] --> clerk
-    clerk["One agent writes the consensus: outcome, disagreements, proposals, votes"] --> team
-    team["You add the proposals you want to the page, vote and decide"]
-```
-
-Three rounds by default, from one to six. The exchanges stay in a thread, live, and you can step in between two rounds. An
-agent that fails says why and the others go on. [More about debates](docs/debates.md)
-
-A single mention, `@Claude` for instance, gets a single answer.
+- **A plan you already pay for:** Claude, ChatGPT, Gemini, Meta or Grok, through the vendor's own tool on your machine.
+  For your own use, and not in Docker.
+- **API keys, for a team:** Anthropic, OpenAI, Google, Meta, xAI, Mistral, OpenRouter.
+- **Your own server:** Ollama, or any OpenAI-compatible server.
 
 ## From Claude Code
 
-Agora is also an MCP server. Write down a problem, start a debate and get its consensus without leaving your terminal:
+Agora is also an [MCP server](docs/mcp.md). Start a debate from your terminal:
 
 ```sh
 claude mcp add --scope user --transport http agora http://localhost:3400/api/mcp \
   --header "Authorization: Bearer $(~/.local/bin/agora token 'Claude Code')"
 ```
 
-Any MCP client that speaks HTTP works the same way. [The tools](docs/mcp.md)
-
 ## What leaves your machine
 
-- When someone mentions an agent, the provider of its model receives the page, the conversation, the debate, your shared
-  context and the names of the people in the workspace. The agent chosen to write the consensus receives the same, even if
-  nobody mentioned it. OpenRouter passes all this on to whoever hosts the model.
-- An agent asked to write a page also receives the titles and the tags of your other problems.
-- Agora also asks your providers for their models and limits. It has no telemetry.
-- With agents on a model server of your own, nothing leaves your network.
-- Agents have no access to your files or your terminal. Many can search the web, through their vendor.
-- The tools of your subscriptions run in a sandbox, `sandbox-exec` on macOS and bubblewrap on Linux: they find your home
-  directory closed, except for what they need to sign in. Without a sandbox, Agora does not run them.
-- API keys are encrypted in the database. Problems and messages are not: encrypt your disk.
+No telemetry, and your data is one folder. The provider of each model in a debate, and of the one that writes the
+consensus, receives the page, the conversation, your shared context and the names of the people in the workspace. If every
+model runs on your own server, none of it leaves your network.
 
-The limits of all this are written down too, in [Security](docs/security.md).
+Agents cannot open your files or your terminal. API keys are encrypted; problems and messages are not, so encrypt your
+disk. [Details and limits](docs/security.md)
 
-## Documentation
+## Agora Cloud
 
-| | |
-| --- | --- |
-| [Getting started](docs/getting-started.md) | Install, set up, first debate |
-| [Models](docs/models.md) | Subscriptions, keys, your own server |
-| [Pages written by an agent](docs/writing.md) | What it writes, its questions, undo |
-| [Debates](docs/debates.md) | Rounds, consensus, limits, cost |
-| [MCP](docs/mcp.md) | Use Agora from Claude Code and other tools |
-| [Self-hosting](docs/self-hosting.md) | Team, HTTPS, mail, backup, updates |
-| [Configuration](docs/configuration.md) | Commands, options, variables, data folder |
-| [Security](docs/security.md) | What is sent, stored and sandboxed |
-| [Architecture](docs/architecture.md) | How the code is organised |
-| [Translating](docs/translating.md) | Improve or add a language |
+Self-hosting is free and complete, and stays so. A hosted version is coming: follow the
+[releases](https://github.com/Rhodless/agora/releases) to know when.
 
-## Take part
+## Docs and contributing
 
-Bug reports, translations and code are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how. For a security problem, use
-[a private report](SECURITY.md).
+[Pages written by an agent](docs/writing.md), [self-hosting](docs/self-hosting.md),
+[configuration](docs/configuration.md), [architecture](docs/architecture.md), [translating](docs/translating.md).
 
-Agora is young. Its data format will be migrated from one version to the next, but back up before you update.
+[Contributions](CONTRIBUTING.md) are welcome. Report [security problems](SECURITY.md) privately. Agora is young: back up
+before you update.
 
-[MIT licence](LICENSE). The licences of the software it contains are in `third-party.txt`, in each release and at
-`/third-party.txt` on your server.
+[MIT licence](LICENSE)
