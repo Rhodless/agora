@@ -11,6 +11,7 @@ mod notifications;
 mod people;
 mod problems;
 mod providers;
+mod row;
 mod search;
 mod settings;
 mod solutions;

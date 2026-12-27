@@ -49,7 +49,8 @@ impl Store {
     pub async fn create_user(&self, _user: NewUser) -> Result<User> {
         todo!()
     }
-    pub async fn patch_user(&self, _id: &str, _patch: UserPatch) -> Result<User> {
+    /// `by` is who asks: nobody else edits the owner, and nobody gives up their own admin role.
+    pub async fn patch_user(&self, _by: &User, _id: &str, _patch: UserPatch) -> Result<User> {
         todo!()
     }
     /// Only for accounts that never signed in.

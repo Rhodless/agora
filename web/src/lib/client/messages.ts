@@ -1,38 +1,33 @@
-import type { Message, StreamEvent } from '../types.ts';
+import { type Event, type Message, MESSAGE_PAGE as PAGE, type Thread } from '../types.ts';
 
-// Cache des messages : fonctions pures, testées par node --test. Les hooks sont dans api.ts.
+export type { Thread };
 
-/** Taille d'une page de la conversation, fixée par le serveur. */
-export const PAGE = 60;
+// Cache of messages: pure functions, tested with node --test. The hooks are in api.ts.
 
-export interface Thread {
-  root: Message;
-  replies: Message[];
-}
-export type Change = Extract<StreamEvent, { type: 'message' | 'message.removed' }>;
+export type Change = Extract<Event, { type: 'message' | 'message_removed' }>;
 
 const isTmp = (m: Message) => m.id.startsWith('tmp-');
 
 function put(list: Message[], m: Message): Message[] {
   const i = list.findIndex((x) => x.id === m.id);
   if (i >= 0) return list.with(i, m);
-  // Mon message peut revenir par le flux avant la réponse à son envoi : il prend la place du provisoire au lieu de s'afficher deux fois.
+  // My message can come back through the stream before the reply to its own request: it takes the place of the optimistic one instead of showing twice.
   const mine = isTmp(m) ? -1 : list.findIndex((x) => isTmp(x) && x.authorId === m.authorId && x.text.trim() === m.text);
   return [...(mine < 0 ? list : list.toSpliced(mine, 1)), m].sort((a, b) => a.createdAt - b.createdAt);
 }
 
 export function inConversation(list: Message[], problemId: string, c: Change): Message[] {
-  if (c.type === 'message.removed') return list.filter((m) => m.id !== c.id);
+  if (c.type === 'message_removed') return list.filter((m) => m.id !== c.id);
   const m = c.message;
   if (m.threadId || m.problemId !== problemId) return list;
-  // Plus ancien que le premier chargé : il viendra avec sa page. L'insérer ferait sauter à la pagination tout ce qui les sépare.
+  // Older than the first one loaded: it will come with its page. Inserting it would make pagination skip everything in between.
   const first = list[0];
   if (first && !isTmp(first) && !isTmp(m) && m.createdAt < first.createdAt) return list;
   return put(list, m);
 }
 
 export function inThread(t: Thread, c: Change): Thread {
-  if (c.type === 'message.removed') return { ...t, replies: t.replies.filter((m) => m.id !== c.id) };
+  if (c.type === 'message_removed') return { ...t, replies: t.replies.filter((m) => m.id !== c.id) };
   if (c.message.id === t.root.id) return { ...t, root: c.message };
   return c.message.threadId === t.root.id ? { ...t, replies: put(t.replies, c.message) } : t;
 }

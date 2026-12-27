@@ -1,31 +1,22 @@
 'use client';
 
 import { type QueryClient, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import { common, noteText } from '@/lib/i18n';
 import type {
-  Agent,
-  AgentId,
-  ApiToken,
-  Message,
-  ModelOption,
-  Notification,
-  ProblemDetail,
-  ProblemSummary,
-  SearchResults,
-  Settings,
-  Solution,
-  StreamEvent,
-  User,
-  VoteValue,
+  Agent, AgentPatch, ApiToken, BodySaved, BodyUpdate, Event, Instance, MailSettings, MailUpdate, Message, NewAgent, NewProvider, Note, Notification,
+  ProblemDetail, ProblemPatch, ProblemSummary, Provider, ProviderPatch, Role, SearchResults, Settings, SettingsPatch, SetupOwner, SignIn, SignInUpdate,
+  Solution, SolutionPatch, User, VoteValue,
 } from '../types';
 import { toast } from '@/components/ui/toast';
 import { type Change, inConversation, inThread, joinPages, passing, reading, type Thread } from './messages';
 
+/** A refused request. `message` is ready to show, in the reader's language. */
 export class ApiError extends Error {
   constructor(
-    message: string,
+    public note: Note,
     public status: number,
   ) {
-    super(message);
+    super(noteText(note));
   }
 }
 
@@ -37,25 +28,25 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
       method: init?.method ?? (body === undefined ? 'GET' : 'POST'),
       headers: body === undefined ? undefined : { 'content-type': 'application/json' },
       body,
-      // Une écriture courte survit à la fermeture de l'onglet. Le navigateur refuse au-delà de 64 Ko en vol, tous envois confondus.
+      // A short write outlives the tab. Browsers refuse more than 64 KB in flight, all requests together.
       keepalive: !!body && body.length < 8000,
     });
   } catch {
-    throw new ApiError('Le serveur ne répond pas. Vérifiez votre connexion.', 0);
+    throw new ApiError({ code: 'unreachable', params: {} }, 0);
   }
   const data = await res.json().catch(() => null);
-  if (res.status === 401 && !location.pathname.startsWith('/connexion') && !location.pathname.startsWith('/invitation')) {
-    location.href = `/connexion?retour=${encodeURIComponent(location.pathname + location.search)}`;
-  }
-  if (!res.ok) throw new ApiError(data?.error ?? 'Une erreur est survenue. Réessayez.', res.status);
+  if (!res.ok) throw new ApiError(data?.error ?? { code: 'internal', params: {} }, res.status);
   return data as T;
 }
 
 export const keys = {
+  instance: ['instance'] as const,
   me: ['me'] as const,
   users: ['users'] as const,
   agents: ['agents'] as const,
-  models: ['models'] as const,
+  providers: ['providers'] as const,
+  signIn: ['sign-in'] as const,
+  mail: ['mail'] as const,
   settings: ['settings'] as const,
   tokens: ['tokens'] as const,
   problems: ['problems'] as const,
@@ -65,18 +56,22 @@ export const keys = {
   notifications: ['notifications'] as const,
 };
 
-/* ---------- Lectures ---------- */
+/* ---------- Reads ---------- */
 
-export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api<User>('/me'), staleTime: Infinity });
+export const useInstance = () => useQuery({ queryKey: keys.instance, queryFn: () => api<Instance>('/instance'), staleTime: Infinity });
+export const useMe = ({ enabled = true } = {}) => useQuery({ queryKey: keys.me, queryFn: () => api<User>('/me'), staleTime: Infinity, enabled });
 export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: () => api<User[]>('/users') });
 export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: () => api<Agent[]>('/agents') });
-/** Modèles proposés par chaque CLI. Le serveur les relit une fois par heure. */
-export const useModels = () => useQuery({ queryKey: keys.models, queryFn: () => api<Record<AgentId, ModelOption[]>>('/agents/models'), staleTime: 3_600_000 });
+/** Command line tools found on the host and API keys, with their state and models. */
+export const useProviders = () => useQuery({ queryKey: keys.providers, queryFn: () => api<Provider[]>('/providers') });
+export const useSignInSettings = () => useQuery({ queryKey: keys.signIn, queryFn: () => api<SignIn>('/settings/sign-in') });
+/** `null` when no mail server is set. */
+export const useMail = () => useQuery({ queryKey: keys.mail, queryFn: () => api<MailSettings | null>('/settings/mail') });
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => api<Settings>('/settings') });
 export const useTokens = () => useQuery({ queryKey: keys.tokens, queryFn: () => api<ApiToken[]>('/tokens') });
 export const useProblems = () => useQuery({ queryKey: keys.problems, queryFn: () => api<ProblemSummary[]>('/problems') });
 export const useProblem = (id: string) => useQuery({ queryKey: keys.problem(id), queryFn: () => api<ProblemDetail>(`/problems/${id}`) });
-/** Les 60 derniers messages de la conversation principale. Charger plus ancien : `loadOlder`. */
+/** Latest page of the main conversation. Older ones: `loadOlder`. */
 export const useMessages = (problemId: string) =>
   useQuery({
     queryKey: keys.messages(problemId),
@@ -100,23 +95,25 @@ export const useSearch = (q: string) =>
     placeholderData: (prev) => prev,
   });
 
-/** Nom, couleur et logo de n'importe quel auteur : utilisateur, agent, ou carte de débat (`agents`). */
+/** Name and look of any author: user, agent, or debate card (`agents`). Deleted agents keep their name. */
 export function useDirectory() {
   const { data: users = [], isSuccess: usersReady } = useUsers();
-  const { data: agents = [], isSuccess: agentsReady } = useAgents();
-  // Tant que l'annuaire charge, on ne sait pas encore si un compte a disparu.
-  const unknown = usersReady && agentsReady ? 'Compte supprimé' : '…';
+  const { data: all = [], isSuccess: agentsReady } = useAgents();
+  // While the directory loads, nobody can say whether an account is gone.
+  const unknown = usersReady && agentsReady ? common('deletedAccount') : '…';
   return {
     users,
-    agents,
+    /** Agents of the workspace, without the deleted ones. */
+    agents: all.filter((a) => !a.deleted),
     user: (id: string | null) => users.find((u) => u.id === id),
-    name: (id: string) => (id === 'agents' ? 'Agents' : (agents.find((a) => a.id === id)?.name ?? users.find((u) => u.id === id)?.name ?? unknown)),
+    agent: (id: string) => all.find((a) => a.id === id),
+    name: (id: string) => (id === 'agents' ? common('agents') : (all.find((a) => a.id === id)?.name ?? users.find((u) => u.id === id)?.name ?? unknown)),
   };
 }
 
-/* ---------- Écritures ---------- */
+/* ---------- Writes ---------- */
 
-const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : 'Une erreur est survenue. Réessayez.');
+const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : noteText({ code: 'internal', params: {} }));
 
 function useWrite<V, R>(fn: (vars: V) => Promise<R>, after?: (qc: QueryClient, vars: V, result: R) => void, mutationKey?: string[]) {
   const qc = useQueryClient();
@@ -125,25 +122,20 @@ function useWrite<V, R>(fn: (vars: V) => Promise<R>, after?: (qc: QueryClient, v
 
 export const useCreateProblem = () =>
   useWrite(
-    (v: Partial<Pick<ProblemSummary, 'title' | 'icon' | 'status' | 'priority' | 'tags' | 'ownerId'>>) => api<ProblemDetail>('/problems', { body: v }),
+    (v: ProblemPatch) => api<ProblemDetail>('/problems', { body: v }),
     (qc, _, p) => {
       qc.setQueryData(keys.problem(p.id), p);
       void qc.invalidateQueries({ queryKey: keys.problems });
     },
   );
 
-export type ProblemPatch = Partial<Pick<ProblemDetail, 'title' | 'icon' | 'status' | 'priority' | 'tags' | 'ownerId' | 'decision'>>;
-
-/** `seen` : les textes à l'écran au moment d'enregistrer. Le serveur répond 409 si un collègue les a changés depuis. */
-type Seen<T> = { seen?: Partial<T> };
-
-/** Mise à jour optimiste des propriétés d'un problème, dans la page et dans les listes. */
+/** Optimistic change of a problem's properties, on its page and in the lists. */
 export function usePatchProblem() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...patch }: ProblemPatch & Seen<ProblemDetail> & { id: string }) => api<ProblemDetail>(`/problems/${id}`, { method: 'PATCH', body: patch }),
+    mutationFn: ({ id, ...patch }: ProblemPatch & { id: string }) => api<ProblemDetail>(`/problems/${id}`, { method: 'PATCH', body: patch }),
     onMutate: ({ id, seen: _, ...patch }) => {
-      // Une relecture partie avant cette modification ramènerait l'ancienne valeur ; l'évènement du serveur en relance une.
+      // A read that started before this change would bring the old value back; the server's event starts a new one.
       void qc.cancelQueries({ queryKey: keys.problem(id) });
       void qc.cancelQueries({ queryKey: keys.problems });
       const before = { one: qc.getQueryData(keys.problem(id)), list: qc.getQueryData(keys.problems) };
@@ -161,20 +153,19 @@ export function usePatchProblem() {
   });
 }
 
-/** Enregistre le corps de la page. 409 si quelqu'un d'autre a enregistré entre-temps : l'appelant décide quoi faire. */
-export const saveBody = (id: string, v: { body: unknown; bodyText: string; bodyVersion: number }) =>
-  api<{ bodyVersion: number }>(`/problems/${id}/body`, { method: 'PUT', body: v });
+/** Saves the page. 409 when someone else saved in the meantime: the caller decides what to do. */
+export const saveBody = (id: string, v: BodyUpdate) => api<BodySaved>(`/problems/${id}/body`, { method: 'PUT', body: v });
 
-const ARCHIVE = ['archiver'];
+const ARCHIVE = ['archive'];
 export const useDeleteProblem = () =>
   useWrite((id: string) => api(`/problems/${id}`, { method: 'DELETE' }), (qc) => void qc.invalidateQueries({ queryKey: keys.problems }), ARCHIVE);
-/** Je viens d'archiver ce problème, d'où que ce soit : sa page se ferme, elle ne doit pas annoncer qu'il n'existe pas. */
+/** I just archived this problem, from wherever: its page is closing and must not claim that it does not exist. */
 export const useArchiving = (id: string) =>
   useMutationState({ filters: { mutationKey: ARCHIVE }, select: (m) => m.state.variables === id && m.state.status !== 'error' }).some(Boolean);
 
 export const useRestoreProblem = () =>
   useWrite((id: string) => api(`/problems/${id}/restore`, { body: {} }), (qc, id) => {
-    // La page rouverte ne doit plus se croire archivée.
+    // The reopened page must no longer believe it is archived.
     const past = qc.getMutationCache();
     past.findAll({ mutationKey: ARCHIVE }).forEach((m) => m.state.variables === id && past.remove(m));
     void qc.invalidateQueries({ queryKey: keys.problem(id) });
@@ -198,35 +189,34 @@ export function markRead(qc: QueryClient, problemId: string) {
   void api(`/problems/${problemId}/read`, { method: 'PUT', body: {} }).catch(() => {});
 }
 
-export type SolutionInput = Partial<Pick<Solution, 'title' | 'summary' | 'pros' | 'cons' | 'compromise' | 'status' | 'position'>>;
 const refreshProblem = (qc: QueryClient, v: { problemId: string }) => void qc.invalidateQueries({ queryKey: keys.problem(v.problemId) });
 export const useCreateSolution = () =>
-  useWrite(({ problemId, ...v }: SolutionInput & { problemId: string }) => api<Solution>(`/problems/${problemId}/solutions`, { body: v }), refreshProblem);
+  useWrite(({ problemId, ...v }: SolutionPatch & { problemId: string }) => api<Solution>(`/problems/${problemId}/solutions`, { body: v }), refreshProblem);
 export const usePatchSolution = () =>
   useWrite(
-    ({ id, problemId: _p, ...v }: SolutionInput & Seen<Solution> & { id: string; problemId: string }) => api<Solution>(`/solutions/${id}`, { method: 'PATCH', body: v }),
+    ({ id, problemId: _p, ...v }: SolutionPatch & { id: string; problemId: string }) => api<Solution>(`/solutions/${id}`, { method: 'PATCH', body: v }),
     refreshProblem,
   );
 export const useDeleteSolution = () =>
   useWrite(({ id }: { id: string; problemId: string }) => api(`/solutions/${id}`, { method: 'DELETE' }), refreshProblem);
-/** `value: null` retire le vote. */
+/** `value: null` takes the vote back. */
 export const useVote = () =>
   useWrite(
     ({ id, problemId: _p, ...v }: { id: string; problemId: string; value: VoteValue | null; comment?: string }) =>
       api(`/solutions/${id}/vote`, { method: 'PUT', body: v }),
     refreshProblem,
   );
-/** Ajoute à la page une solution proposée par un débat, avec les votes des agents. */
-export const useAdoptSolution = () =>
+/** Adds a debate's proposal to the page, with the agents' votes. */
+export const useAdoptProposal = () =>
   useWrite(({ debateId, index }: { debateId: string; problemId: string; index: number }) => api<Solution>(`/debates/${debateId}/adopt`, { body: { index } }), refreshProblem);
 
-/** Envoi optimiste : le message apparaît tout de suite, puis prend l'identité donnée par le serveur. */
+/** Optimistic: the message shows at once, then takes the identity given by the server. */
 export function useSendMessage(problemId: string, threadId: string | null = null) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ text }: { text: string }) => api<Message>(`/problems/${problemId}/messages`, { body: { text, threadId } }),
     onMutate: ({ text }) => {
-      // Pas de crypto.randomUUID : il n'existe pas en http sur le réseau local.
+      // No crypto.randomUUID: it does not exist over plain http on a local network.
       const id = `tmp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const me = qc.getQueryData<User>(keys.me);
       upsertMessage(qc, {
@@ -250,51 +240,77 @@ export const useEditMessage = () =>
 export const useDeleteMessage = () => useWrite((id: string) => api(`/messages/${id}`, { method: 'DELETE' }));
 export const useReact = () =>
   useWrite(({ id, emoji }: { id: string; emoji: string }) => api<Message>(`/messages/${id}/reaction`, { method: 'PUT', body: { emoji } }), (qc, _, m) => upsertMessage(qc, m));
-/** Arrête la réponse d'un agent, ou tout le débat si le message est une carte de débat. */
+/** Stops an answer, or the whole debate when the message is its card. */
 export const useStopMessage = () => useWrite((id: string) => api(`/messages/${id}/stop`, { body: {} }));
 export const useRetryMessage = () => useWrite((id: string) => api(`/messages/${id}/retry`, { body: {} }));
 
 export const useMarkNotifications = () =>
   useWrite((v: { ids?: string[] }) => api('/notifications', { method: 'PATCH', body: v }), (qc) => void qc.invalidateQueries({ queryKey: keys.notifications }));
 
-/** Ferme la session, ou dit pourquoi et rend false. Chargement complet : rien du cache de ce compte ne reste en mémoire. */
-export const signOut = () => api('/auth/logout', { body: {} }).then(() => ((location.href = '/connexion'), true), (e) => (fail(e), false));
+/* Accounts */
 
-export const useInvite = () =>
-  useWrite((v: { email: string; name: string; role: User['role'] }) => api<{ user: User; link: string }>('/users', { body: v }), (qc) => void qc.invalidateQueries({ queryKey: keys.users }));
+const refresh = (...list: (readonly string[])[]) => (qc: QueryClient) => void list.forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
+
+/** Ends the session, or says why not and returns false. Full reload: nothing of this account stays in memory. */
+export const signOut = () => api('/auth/logout', { body: {} }).then(() => ((location.href = '/sign-in'), true), (e) => (fail(e), false));
+
+/** `emailed`: the invitation went out by email; otherwise `link` is for the admin to pass on. */
+export const useInvite = () => useWrite((v: { email: string; name: string; role: Role }) => api<{ user: User; link: string; emailed: boolean }>('/users', { body: v }), refresh(keys.users));
 export const usePatchUser = () =>
-  useWrite(({ id, ...v }: { id: string } & Partial<Pick<User, 'name' | 'role' | 'status'>>) => api<User>(`/users/${id}`, { method: 'PATCH', body: v }), (qc, _, u) => {
+  useWrite(({ id, ...v }: { id: string; name?: string; role?: Role; status?: User['status'] }) => api<User>(`/users/${id}`, { method: 'PATCH', body: v }), (qc, _, u) => {
     qc.setQueryData<User[]>(keys.users, (l) => l?.map((x) => (x.id === u.id ? u : x)));
-    void qc.invalidateQueries({ queryKey: keys.users });
+    refresh(keys.users)(qc);
   });
-export const useDeleteUser = () => useWrite((id: string) => api(`/users/${id}`, { method: 'DELETE' }), (qc) => void qc.invalidateQueries({ queryKey: keys.users }));
-export const useUserLink = () => useWrite((id: string) => api<{ link: string }>(`/users/${id}/link`, { body: {} }));
+export const useDeleteUser = () => useWrite((id: string) => api(`/users/${id}`, { method: 'DELETE' }), refresh(keys.users));
+export const useUserLink = () => useWrite((id: string) => api<{ link: string; emailed: boolean }>(`/users/${id}/link`, { body: {} }));
 export const usePatchMe = () =>
-  useWrite((v: { name?: string; color?: string }) => api<User>('/me', { method: 'PATCH', body: v }), (qc, _, me) => {
+  useWrite((v: Partial<Pick<User, 'name' | 'color' | 'locale'>>) => api<User>('/me', { method: 'PATCH', body: v }), (qc, _, me) => {
     qc.setQueryData(keys.me, me);
-    void qc.invalidateQueries({ queryKey: keys.users });
+    refresh(keys.users)(qc);
   });
 
-/** `secret` n'est rendu qu'ici : à copier tout de suite. */
-export const useCreateToken = () =>
-  useWrite((v: { name: string }) => api<{ token: ApiToken; secret: string }>('/tokens', { body: v }), (qc) => void qc.invalidateQueries({ queryKey: keys.tokens }));
-export const useDeleteToken = () =>
-  useWrite((id: string) => api(`/tokens/${id}`, { method: 'DELETE' }), (qc) => void qc.invalidateQueries({ queryKey: keys.tokens }));
+/** `secret` is only returned here: copy it at once. */
+export const useCreateToken = () => useWrite((v: { name: string }) => api<{ token: ApiToken; secret: string }>('/tokens', { body: v }), refresh(keys.tokens));
+export const useDeleteToken = () => useWrite((id: string) => api(`/tokens/${id}`, { method: 'DELETE' }), refresh(keys.tokens));
 
-export const usePatchAgent = () =>
-  useWrite(
-    ({ id, ...v }: { id: AgentId } & Partial<Pick<Agent, 'enabled' | 'model' | 'effort' | 'timeoutS' | 'instructions'>>) =>
-      api<Agent>(`/agents/${id}`, { method: 'PATCH', body: v }),
-    (qc) => void qc.invalidateQueries({ queryKey: keys.agents }),
-  );
-export const useCheckAgent = () =>
-  useWrite((id: AgentId) => api<{ ok: boolean; ms: number; text: string }>(`/agents/${id}/check`, { body: {} }), (qc) => void qc.invalidateQueries({ queryKey: keys.agents }));
+/* Setup and workspace */
+
+/** Creates the workspace and its owner, signed in at once. */
+export const useSetupOwner = () =>
+  useWrite((v: SetupOwner) => api<User>('/setup/owner', { body: v }), (qc, _, me) => {
+    qc.setQueryData(keys.me, me);
+    refresh(keys.instance, keys.settings)(qc);
+  });
+export const useFinishSetup = () => useWrite((_: void) => api('/setup/finish', { body: {} }), refresh(keys.instance));
 export const usePatchSettings = () =>
-  useWrite((v: Partial<Settings>) => api<Settings>('/settings', { method: 'PATCH', body: v }), (qc, _, s) => qc.setQueryData(keys.settings, s));
+  useWrite((v: SettingsPatch) => api<Settings>('/settings', { method: 'PATCH', body: v }), (qc, _, s) => {
+    qc.setQueryData(keys.settings, s);
+    refresh(keys.instance)(qc);
+  });
+export const useSaveSignIn = () => useWrite((v: SignInUpdate) => api<SignIn>('/settings/sign-in', { method: 'PUT', body: v }), refresh(keys.signIn, keys.instance, keys.me, keys.users));
+export const useSaveMail = () => useWrite((v: MailUpdate) => api<MailSettings>('/settings/mail', { method: 'PUT', body: v }), refresh(keys.mail, keys.signIn, keys.instance));
+export const useDeleteMail = () => useWrite((_: void) => api('/settings/mail', { method: 'DELETE' }), refresh(keys.mail, keys.signIn, keys.instance));
+export const useTestMail = () => useWrite((v: { to: string }) => api('/settings/mail/test', { body: v }));
 
-/* ---------- Cache et temps réel ---------- */
+/* Models and agents */
 
-/** Écrit un changement dans la conversation et dans le fil concernés, et le signale aux lectures en route. */
+const putProvider = (qc: QueryClient, _: unknown, p: Provider) => {
+  qc.setQueryData<Provider[]>(keys.providers, (l) => l && (l.some((x) => x.id === p.id) ? l.map((x) => (x.id === p.id ? p : x)) : [...l, p]));
+  refresh(keys.agents)(qc);
+};
+export const useAddProvider = () => useWrite((v: NewProvider) => api<Provider>('/providers', { body: v }), putProvider);
+export const usePatchProvider = () => useWrite(({ id, ...v }: ProviderPatch & { id: string }) => api<Provider>(`/providers/${id}`, { method: 'PATCH', body: v }), putProvider);
+export const useDeleteProvider = () => useWrite((id: string) => api(`/providers/${id}`, { method: 'DELETE' }), refresh(keys.providers, keys.agents));
+/** Asks one provider for its state and models. Spends no token. */
+export const useRefreshProvider = () => useWrite((id: string) => api<Provider>(`/providers/${id}/refresh`, { body: {} }), putProvider);
+export const useRefreshProviders = () => useWrite((_: void) => api<Provider[]>('/providers/refresh', { body: {} }), refresh(keys.providers, keys.agents));
+export const useCreateAgent = () => useWrite((v: NewAgent) => api<Agent>('/agents', { body: v }), refresh(keys.agents, keys.settings));
+export const usePatchAgent = () => useWrite(({ id, ...v }: AgentPatch & { id: string }) => api<Agent>(`/agents/${id}`, { method: 'PATCH', body: v }), refresh(keys.agents));
+export const useDeleteAgent = () => useWrite((id: string) => api(`/agents/${id}`, { method: 'DELETE' }), refresh(keys.agents, keys.settings));
+
+/* ---------- Cache and live events ---------- */
+
+/** Writes a change in the conversation and the thread it touches, and tells the reads in flight. */
 function change(qc: QueryClient, c: Change) {
   passing(c);
   const { problemId, threadId } = c.type === 'message' ? c.message : c;
@@ -302,21 +318,21 @@ function change(qc: QueryClient, c: Change) {
   qc.setQueryData<Thread>(keys.thread(threadId ?? (c.type === 'message' ? c.message.id : c.id)), (t) => t && inThread(t, c));
 }
 const upsertMessage = (qc: QueryClient, message: Message) => change(qc, { type: 'message', message });
-const removeMessage = (qc: QueryClient, id: string, problemId: string, threadId: string | null) => change(qc, { type: 'message.removed', id, problemId, threadId });
+const removeMessage = (qc: QueryClient, id: string, problemId: string, threadId: string | null) => change(qc, { type: 'message_removed', id, problemId, threadId });
 
-/** Ajoute les messages antérieurs au plus ancien chargé. Renvoie false quand il n'y en a plus. */
+/** Adds the messages before the oldest one loaded. Returns false when there are none left. */
 export async function loadOlder(qc: QueryClient, problemId: string): Promise<boolean> {
   const first = qc.getQueryData<Message[]>(keys.messages(problemId))?.[0];
   if (!first) return false;
   const older = await api<Message[]>(`/problems/${problemId}/messages?before=${first.createdAt}`);
-  // Si une relecture a changé le début de la liste entre-temps, cette page ne s'y raccorde plus : le prochain défilement en demandera une autre.
+  // If a new read changed the top of the list meanwhile, this page no longer joins it: the next scroll asks again.
   qc.setQueryData<Message[]>(keys.messages(problemId), (l) => (l?.[0]?.id === first.id ? [...older, ...l] : l));
   return older.length > 0;
 }
 
 let due = 0;
 let timer: number | undefined;
-/** Un débat émet des dizaines d'évènements : la liste est relue tout de suite, puis au plus une fois par 400 ms. */
+/** A debate sends dozens of events: the list is read at once, then every 400 ms at most. */
 function refreshProblems(qc: QueryClient) {
   timer ??= window.setTimeout(() => {
     timer = undefined;
@@ -325,10 +341,10 @@ function refreshProblems(qc: QueryClient) {
   }, Math.max(0, due - Date.now()));
 }
 
-export function applyEvent(qc: QueryClient, e: StreamEvent, myId: string | undefined) {
+export function applyEvent(qc: QueryClient, e: Event, myId: string | undefined) {
   switch (e.type) {
     case 'message':
-    case 'message.removed':
+    case 'message_removed':
       return change(qc, e);
     case 'delta': {
       const add = (m: Message) => (m.id === e.id ? { ...m, status: 'streaming' as const, text: m.text + e.text } : m);
@@ -345,7 +361,8 @@ export function applyEvent(qc: QueryClient, e: StreamEvent, myId: string | undef
       void qc.invalidateQueries({ queryKey: keys.me });
       return void qc.invalidateQueries({ queryKey: keys.users });
     case 'agents':
-      void qc.invalidateQueries({ queryKey: keys.settings });
-      return void qc.invalidateQueries({ queryKey: keys.agents });
+      return refresh(keys.agents, keys.providers)(qc);
+    case 'settings':
+      return refresh(keys.settings, keys.instance, keys.signIn, keys.mail)(qc);
   }
 }

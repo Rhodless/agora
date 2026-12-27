@@ -1,21 +1,23 @@
 import type { NextConfig } from 'next';
 
+/** The app is exported as static files, embedded in the Rust binary and routed in the browser (src/lib/router.tsx). */
+// In development Next serves the app itself and hands the API to the Rust server (`just dev`).
+const dev = process.env.NODE_ENV === 'development';
 const config: NextConfig = {
-  // Un dossier de sortie à part permet de vérifier un build sans toucher à celui que sert `bun start`.
-  distDir: process.env.AGORA_DIST ?? '.next',
-  poweredByHeader: false,
+  ...(dev
+    ? {
+        rewrites: async () => ({
+          beforeFiles: [
+            { source: '/api/:path*', destination: `${process.env.AGORA_API ?? 'http://127.0.0.1:3400'}/api/:path*` },
+            { source: '/:path((?!_next|api)[^.]*)', destination: '/' },
+          ],
+          afterFiles: [],
+          fallback: [],
+        }),
+      }
+    : { output: 'export' as const }),
+  images: { unoptimized: true },
   devIndicators: false,
-  headers: async () => [
-    {
-      source: '/:path*',
-      headers: [
-        { key: 'X-Frame-Options', value: 'DENY' },
-        { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
-        { key: 'X-Content-Type-Options', value: 'nosniff' },
-        { key: 'Referrer-Policy', value: 'same-origin' },
-      ],
-    },
-  ],
   turbopack: { root: __dirname },
   experimental: { optimizePackageImports: ['@phosphor-icons/react', 'radix-ui', 'motion'] },
 };
