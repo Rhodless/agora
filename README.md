@@ -1,21 +1,124 @@
 # Agora
 
-Les problèmes de l’équipe, leurs solutions, et les débats entre l'équipe et les agents qui les tranchent.
+Agora is a self-hosted app where a team writes down a problem, compares solutions and lets AI agents from different
+vendors debate them before deciding.
 
-```bash
-bun install
-bun run build
-bun start          # http://localhost:3400
-bun run admin-link # lien de mot de passe pour hello@example.com
+![A problem in Agora: the page on the left, a debate between three agents and its consensus on the right](docs/images/debate.png)
+
+[Français](README.fr.md)
+
+## Why a debate
+
+Ask one model a hard question and you get one confident answer. You cannot tell from the answer whether it is right.
+
+In Agora, several models answer without seeing each other. Then each one has to attack the strongest argument of the
+others. Then they converge, or say why they do not. You read a short consensus, the disagreements that remain and who
+holds them. The team votes and decides, on the page of the problem, where the reasons stay.
+
+It is slower and costs more than one answer. Use it for questions where being wrong costs more than that.
+
+## Start
+
+On macOS or Linux:
+
+```sh
+curl -fsSL https://github.com/Rhodless/agora/raw/main/install.sh | sh
+agora --open
 ```
 
-## Depuis Claude Code
+Your browser opens on `http://localhost:3400` and the app takes you through the rest: alone or as a team, models, agents.
+There is no account to create anywhere, and your data stays in one folder on your machine.
 
-Agora est aussi un serveur MCP : créer un problème, ajouter une solution, écrire un message, lancer un débat et lire son consensus sans ouvrir l'app. Créez une clé dans Réglages, Connexions, ou en ligne de commande :
+Prefer a container?
 
-```bash
+```sh
+curl -fsSLO https://github.com/Rhodless/agora/raw/main/compose.yaml
+docker compose up -d && docker compose logs agora
+```
+
+[Getting started](docs/getting-started.md) goes from here to a first debate.
+
+## Connect models
+
+Two ways, which you can mix. Two vendors are enough for a good debate.
+
+| | Subscription you already have | API key |
+| --- | --- | --- |
+| Anthropic | with `claude` | yes |
+| OpenAI | with `codex` | yes |
+| Google | with `agy` | yes |
+| Meta | with `muse` | yes |
+| xAI | with `grok` | yes |
+| Mistral | | yes |
+| OpenRouter | | yes |
+| Ollama, vLLM, LM Studio, any OpenAI-compatible server | | address, and a key if it needs one |
+| In the container | no | yes |
+
+**About subscriptions.** Agora does not imitate anything: it runs each vendor's own tool, on your machine, signed in as
+you. That is meant for your own use. Before you share one instance with a team, check the terms of each vendor. For a
+team, use API keys. [More about models](docs/models.md)
+
+## How a debate runs
+
+Write `@Agents` in the conversation of a problem, or mention two agents or more.
+
+```mermaid
+flowchart TD
+    question["Your question, with the page of the problem"] --> first
+    first["Round 1: each agent takes a position, without seeing the others"] --> middle
+    middle["Round 2: each agent attacks the strongest argument of another"] --> last
+    last["Round 3: each agent says what it gives up, refuses and approves"] --> clerk
+    clerk["One agent writes the consensus: outcome, disagreements, proposals, votes"] --> team
+    team["You add the proposals you want to the page, vote and decide"]
+```
+
+Three rounds by default, from one to six. The exchanges stay in a thread, live, and you can step in between two rounds. An
+agent that fails says why and the others go on. [More about debates](docs/debates.md)
+
+A single mention, `@Claude` for instance, gets a single answer.
+
+## From Claude Code
+
+Agora is also an MCP server. Write down a problem, start a debate and get its consensus without leaving your terminal:
+
+```sh
 claude mcp add --scope user --transport http agora http://localhost:3400/api/mcp \
-  --header "Authorization: Bearer $(bun run --silent mcp-token prenom@example.com)"
+  --header "Authorization: Bearer $(agora token 'Claude Code')"
 ```
 
-Les agents utilisent les abonnements connectés sur la machine : `claude`, `codex`, `muse`, `agy`. Voir `CLAUDE.md` pour l'architecture.
+Any MCP client that speaks HTTP works the same way. [The tools](docs/mcp.md)
+
+## What leaves your machine
+
+- When someone mentions an agent, the vendor of its model receives the page, the conversation and the debate. Nobody else
+  does. Agora also asks your providers for their models and limits. It has no telemetry.
+- With agents on a model server of your own, nothing leaves your network.
+- Agents have no access to your files or your terminal. Many can search the web, through their vendor.
+- The tools of your subscriptions run in a sandbox, `sandbox-exec` on macOS and bubblewrap on Linux: they find your home
+  directory closed, except for what they need to sign in. Without a sandbox, Agora does not run them.
+- API keys are encrypted in the database. Problems and messages are not: encrypt your disk.
+
+The limits of all this are written down too, in [Security](docs/security.md).
+
+## Documentation
+
+| | |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | Install, set up, first debate |
+| [Models](docs/models.md) | Subscriptions, keys, your own server |
+| [Debates](docs/debates.md) | Rounds, consensus, limits, cost |
+| [MCP](docs/mcp.md) | Use Agora from Claude Code and other tools |
+| [Self-hosting](docs/self-hosting.md) | Team, HTTPS, mail, backup, updates |
+| [Configuration](docs/configuration.md) | Commands, options, variables, data folder |
+| [Security](docs/security.md) | What is sent, stored and sandboxed |
+| [Architecture](docs/architecture.md) | How the code is organised |
+| [Translating](docs/translating.md) | Improve or add a language |
+
+## Take part
+
+Bug reports, translations and code are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how. For a security problem, use
+[a private report](SECURITY.md).
+
+Agora is young. Its data format will be migrated from one version to the next, but back up before you update.
+
+[MIT licence](LICENSE)
