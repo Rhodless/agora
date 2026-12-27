@@ -1,0 +1,25 @@
+/* Ce que .prose ne couvre pas : cases à cocher, texte d'attente, filtre du menu « / ». */
+.page-body { min-height: 5.5em; font-size: 16px; }
+
+.page-body p.is-empty::before,
+.page-body h1.is-empty::before,
+.page-body h2.is-empty::before,
+.page-body h3.is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--color-faint);
+  pointer-events: none;
+}
+
+.page-body ul[data-type='taskList'] { list-style: none; padding-left: 0.1em; }
+.page-body ul[data-type='taskList'] li { display: flex; align-items: flex-start; gap: 0.55em; }
+.page-body ul[data-type='taskList'] li > label { display: flex; height: 1.5em; align-items: center; user-select: none; }
+.page-body ul[data-type='taskList'] li > div { flex: 1; min-width: 0; }
+.page-body ul[data-type='taskList'] input { width: 16px; height: 16px; margin: 0; accent-color: var(--color-blue); cursor: pointer; }
+.page-body ul[data-type='taskList'] li[data-checked='true'] > div > p { color: var(--color-faint); text-decoration: line-through; }
+
+.page-body hr.ProseMirror-selectednode { border-top-color: var(--color-blue); }
+
+.page-body .slash-query { background: var(--color-hover); border-radius: 4px; padding: 0.1em 0.25em; }
+.page-body .slash-query.is-empty::after { content: attr(data-decoration-content); color: var(--color-faint); }
