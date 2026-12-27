@@ -1,0 +1,15 @@
+{
+  "internal": "Something went wrong on the server. Try again.",
+  "unreachable": "The server is not answering. Check your connection.",
+  "invalid_body": "This request could not be read.",
+  "body_too_large": "This is too large to send.",
+  "signed_out": "Your session has expired. Sign in again.",
+  "admins_only": "Only an admin can do this.",
+  "bad_origin": "Request refused: unknown origin.",
+  "problem_not_found": "This problem does not exist or was archived.",
+  "solution_not_found": "This solution does not exist or was deleted.",
+  "message_not_found": "This message does not exist or was deleted.",
+  "thread_not_found": "This thread does not exist or was deleted.",
+  "page_changed": "Someone else changed this page in the meantime.",
+  "text_changed": "Someone just changed this text. Yours is kept: read theirs, then save again."
+}

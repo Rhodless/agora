@@ -42,5 +42,11 @@ pub trait Backend: Send + Sync {
 
     /// Streams the answer into `sink` and returns it whole. Nothing outlives the call: a cancelled or failed
     /// call leaves no process, no connection and no file.
-    async fn ask(&self, target: &Target, ask: &Ask, sink: TextSink, cancel: CancellationToken) -> Result<String, AgentError>;
+    async fn ask(
+        &self,
+        target: &Target,
+        ask: &Ask,
+        sink: TextSink,
+        cancel: CancellationToken,
+    ) -> Result<String, AgentError>;
 }

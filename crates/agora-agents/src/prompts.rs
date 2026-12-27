@@ -34,11 +34,24 @@ pub(crate) fn answer(_scene: &Scene, _agent: &Agent) -> Ask {
 }
 
 /// `turns` holds the previous rounds. Round 1 never sees the others; the middle rounds must disagree; the last one converges.
-pub(crate) fn position(_scene: &Scene, _agent: &Agent, _team: &[Agent], _round: u8, _rounds: u8, _turns: &[Turn]) -> Ask {
+pub(crate) fn position(
+    _scene: &Scene,
+    _agent: &Agent,
+    _team: &[Agent],
+    _round: u8,
+    _rounds: u8,
+    _turns: &[Turn],
+) -> Ask {
     todo!()
 }
 
 /// `mistake` is what was wrong with the previous attempt.
-pub(crate) fn synthesis(_scene: &Scene, _agent: &Agent, _team: &[Agent], _turns: &[Turn], _mistake: Option<&str>) -> Ask {
+pub(crate) fn synthesis(
+    _scene: &Scene,
+    _agent: &Agent,
+    _team: &[Agent],
+    _turns: &[Turn],
+    _mistake: Option<&str>,
+) -> Ask {
     todo!()
 }

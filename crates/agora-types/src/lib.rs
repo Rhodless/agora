@@ -536,7 +536,10 @@ mod tests {
     #[test]
     fn events_are_tagged_and_camel_cased() {
         let event = Event::Delta { id: "m".into(), problem_id: "p".into(), thread_id: None, text: "hi".into() };
-        assert_eq!(serde_json::to_string(&event).unwrap(), r#"{"type":"delta","id":"m","problemId":"p","threadId":null,"text":"hi"}"#);
+        assert_eq!(
+            serde_json::to_string(&event).unwrap(),
+            r#"{"type":"delta","id":"m","problemId":"p","threadId":null,"text":"hi"}"#
+        );
     }
 
     #[test]

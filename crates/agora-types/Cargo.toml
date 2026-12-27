@@ -13,6 +13,3 @@ ts-rs = { version = "12.0.1", features = ["no-serde-warnings", "serde-json-impl"
 
 [lints]
 workspace = true
-
-[lints]
-workspace = true
