@@ -2,11 +2,16 @@
 
 mod common;
 
+use std::time::Duration;
+
 use agora_types::*;
 use common::*;
 use reqwest::header::{HOST, ORIGIN};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
+use tokio::io::AsyncWriteExt;
+use tokio::net::TcpListener;
+use tokio::time::sleep;
 
 /// Every kind of route, the stream and the tools included.
 const ROUTES: [(Method, &str); 9] = [
@@ -84,6 +89,24 @@ async fn keys_never_come_back() {
     let readable = |text: &str| files.windows(text.len()).any(|w| w == text.as_bytes());
     assert!(readable(&models.url), "the search itself works");
     assert!(!readable("sk-local-test"));
+}
+
+#[tokio::test]
+async fn a_key_is_not_saved_for_someone_who_cancelled_its_check() {
+    let server = Server::new().await;
+    let me = server.person();
+    let slow = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", slow.local_addr().unwrap());
+    let provider = json!({ "vendor": "custom", "key": "sk-local-test", "baseUrl": address });
+    let mut asked = tokio::select! {
+        _ = me.request(Method::POST, "/providers").json(&provider).send() => panic!("nobody answered it"),
+        asked = slow.accept() => asked.unwrap().0,
+    };
+    sleep(Duration::from_millis(50)).await;
+    let models = "HTTP/1.1 200 OK\r\ncontent-length: 25\r\n\r\n{\"data\":[{\"id\":\"alpha\"}]}";
+    let _ = asked.write_all(models.as_bytes()).await;
+    sleep(Duration::from_millis(100)).await;
+    assert!(me.get::<Vec<Provider>>("/providers").await.is_empty());
 }
 
 #[tokio::test]

@@ -11,7 +11,6 @@ use axum::http::uri::Authority;
 use axum::http::{HeaderMap, Uri};
 use axum::middleware::Next;
 use axum::response::Response;
-use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tracing::Instrument;
 
@@ -25,11 +24,13 @@ const FORWARDED_FOR: &str = "x-forwarded-for";
 const FORWARDED_HOST: &str = "x-forwarded-host";
 
 /// Stands in front of every route.
-pub async fn guard(State(app): State<App>, mut req: Request, next: Next) -> Result<Response, Failure> {
+pub async fn guard(State(app): State<App>, req: Request, next: Next) -> Result<Response, Failure> {
     check(req.headers(), req.uri().path(), app.allow_open)?;
-    let (_here, caller) = watch::channel(());
-    req.extensions_mut().insert(Caller(caller));
-    // A client that leaves must not cut a handler between two writes: the work goes on without it.
+    // A key can take 20 seconds to check: whoever cancels meanwhile must not find it saved.
+    if req.uri().path().starts_with("/api/providers") {
+        return Ok(next.run(req).await);
+    }
+    // A client that leaves must not cut the others between two writes: the work goes on without it.
     Ok(finished(tokio::spawn(next.run(req).instrument(tracing::Span::current()))).await)
 }
 
@@ -74,22 +75,6 @@ fn authority(url: &str) -> Option<String> {
     let url: Uri = url.parse().ok()?;
     url.scheme()?;
     url.authority().map(ToString::to_string)
-}
-
-/// Whoever sent the request, for the few handlers that have nothing to finish once they are gone.
-#[derive(Clone)]
-pub struct Caller(watch::Receiver<()>);
-
-impl Caller {
-    /// Drops `work` when the caller leaves before its end.
-    pub async fn waits_for<T>(mut self, work: impl Future<Output = Result<T>>) -> Result<T> {
-        tokio::select! {
-            biased;
-            done = work => done,
-            // Nothing is ever sent: this ends when `guard` is dropped with the connection. Nobody reads the answer.
-            _ = self.0.changed() => Err(Error::not_found("provider_not_found")),
-        }
-    }
 }
 
 /// What a task gives, when nobody aborts it. Dropping this future leaves the task running.

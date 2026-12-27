@@ -5,12 +5,10 @@ use std::time::Duration;
 use agora_types::*;
 use axum::extract::{Path, State};
 use axum::routing::{get, patch, post};
-use axum::{Extension, Json, Router};
-use futures_util::future::join_all;
+use axum::{Json, Router};
 
 use crate::App;
 use crate::error::{DONE, Done, Reply};
-use crate::guard::Caller;
 
 /// Looking at agents asks again the providers that have not answered for this long.
 const STALE: Duration = Duration::from_secs(5 * 60);
@@ -20,7 +18,6 @@ pub fn routes() -> Router<App> {
         .route("/agents", get(agents).post(create_agent))
         .route("/agents/{id}", patch(patch_agent).delete(delete_agent))
         .route("/providers", get(providers).post(add_provider))
-        .route("/providers/refresh", post(refresh_all))
         .route("/providers/{id}", patch(patch_provider).delete(delete_provider))
         .route("/providers/{id}/refresh", post(refresh))
 }
@@ -48,22 +45,16 @@ async fn providers(State(app): State<App>) -> Reply<Vec<Provider>> {
     Ok(Json(app.engine.providers().await?))
 }
 
-/// A key can take 20 seconds to check. Whoever cancels meanwhile must not find it saved.
-async fn add_provider(
-    State(app): State<App>,
-    Extension(caller): Extension<Caller>,
-    Json(provider): Json<NewProvider>,
-) -> Reply<Provider> {
-    Ok(Json(caller.waits_for(app.engine.add_provider(provider)).await?))
+async fn add_provider(State(app): State<App>, Json(provider): Json<NewProvider>) -> Reply<Provider> {
+    Ok(Json(app.engine.add_provider(provider).await?))
 }
 
 async fn patch_provider(
     State(app): State<App>,
     Path(id): Path<String>,
-    Extension(caller): Extension<Caller>,
     Json(patch): Json<ProviderPatch>,
 ) -> Reply<Provider> {
-    Ok(Json(caller.waits_for(app.engine.patch_provider(&id, patch)).await?))
+    Ok(Json(app.engine.patch_provider(&id, patch).await?))
 }
 
 async fn delete_provider(State(app): State<App>, Path(id): Path<String>) -> Done {
@@ -73,10 +64,4 @@ async fn delete_provider(State(app): State<App>, Path(id): Path<String>) -> Done
 
 async fn refresh(State(app): State<App>, Path(id): Path<String>) -> Reply<Provider> {
     Ok(Json(app.engine.refresh(&id).await?))
-}
-
-async fn refresh_all(State(app): State<App>) -> Reply<Vec<Provider>> {
-    let providers = app.engine.providers().await?;
-    let answers = join_all(providers.iter().map(|p| app.engine.refresh(&p.id))).await;
-    Ok(Json(answers.into_iter().collect::<Result<_, _>>()?))
 }
