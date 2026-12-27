@@ -48,7 +48,9 @@ async fn a_question_goes_from_the_first_answers_to_the_decision() {
     let mut tab = me.live().await;
     let asked: Question = me.post("/questions", json!({ "title": "Which database?", "context": "One server." })).await;
     let id = asked.summary.id.clone();
-    assert_eq!((asked.summary.state, asked.debates.len()), (QuestionState::Debating, 1));
+    // The refused one never existed: it took no number.
+    assert_eq!((asked.summary.number, asked.summary.state), (1, QuestionState::Debating));
+    assert_eq!(asked.debates.len(), 1);
 
     let mut screen = Screen::default();
     tab.until("the end of the debate", |event| {

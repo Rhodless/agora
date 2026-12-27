@@ -332,7 +332,7 @@ impl Desk {
             "ask" => {
                 let Ask { question, context, wait } = serde_json::from_value(args)?;
                 let new = NewQuestion { title: question, context, agent_ids: None };
-                self.started(self.app.ask(new).await?.summary.number, wait).await?
+                self.started(self.app.engine.open(new).await?.summary.number, wait).await?
             }
             "go_again" => {
                 let Again { question, text, models, wait } = serde_json::from_value(args)?;

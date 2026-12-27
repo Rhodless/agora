@@ -39,7 +39,7 @@ async fn list(State(app): State<App>, Query(filter): Query<Filter>) -> Reply<Vec
 }
 
 async fn ask(State(app): State<App>, Body(question): Body<NewQuestion>) -> Reply<Question> {
-    Ok(Json(app.ask(question).await?))
+    Ok(Json(app.engine.open(question).await?))
 }
 
 async fn read(State(app): State<App>, Path(id): Path<String>) -> Reply<Question> {

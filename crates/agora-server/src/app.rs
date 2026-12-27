@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use agora_agents::Engine;
 use agora_store::{Error, Result, Store};
-use agora_types::{NewAgent, NewQuestion, ProviderState, Question};
+use agora_types::{NewAgent, ProviderState};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::{MatchedPath, Request, State};
@@ -60,17 +60,6 @@ impl App {
             }
         }
         Ok(())
-    }
-
-    /// Creates a question and starts its debate, or leaves nothing behind.
-    pub async fn ask(&self, new: NewQuestion) -> Result<Question> {
-        let id = self.store.create_question(&new.title, &new.context).await?.summary.id;
-        if let Err(refusal) = self.engine.ask(&id, "", new.agent_ids).await {
-            self.store.delete_question(&id).await?;
-            self.store.forget_question(&id).await?;
-            return Err(refusal);
-        }
-        self.store.question(&id).await
     }
 
     /// Takes a question out of the list, and stops its debate. It can be restored.

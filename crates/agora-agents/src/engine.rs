@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use agora_store::{DebateChange, Error, ErrorKind, NewDebate, Result, Store};
 use agora_types::*;
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -65,13 +65,30 @@ impl Engine {
         }
     }
 
+    /// Creates a question and starts its debate, or creates nothing when no debate can start.
+    pub async fn open(&self, new: NewQuestion) -> Result<Question> {
+        let panel = self.panel(new.agent_ids).await?;
+        let id = self.store.create_question(&new.title, &new.context).await?.summary.id;
+        self.start(panel, &id, "").await?;
+        self.store.question(&id).await
+    }
+
     /// Starts a debate on a question, with what the person adds to it, and returns at once. One agent answers alone.
     /// `None` asks every agent that can answer.
     pub async fn ask(&self, question_id: &str, text: &str, agent_ids: Option<Vec<String>>) -> Result<Debate> {
+        self.start(self.panel(agent_ids).await?, question_id, text).await
+    }
+
+    async fn panel(&self, agent_ids: Option<Vec<String>>) -> Result<Panel> {
         let agents = self.store.agents().await?;
         let (team, skipped) = convene(&agents, agent_ids)?;
         let seat = Arc::clone(&self.seats).try_acquire_owned();
         let seat = seat.map_err(|_| Error::new(ErrorKind::TooMany, "too_many_debates").with("max", MAX_DEBATES))?;
+        Ok(Panel { agents, team, skipped, seat })
+    }
+
+    async fn start(&self, panel: Panel, question_id: &str, text: &str) -> Result<Debate> {
+        let Panel { agents, team, skipped, seat } = panel;
         // Read before the debate exists: it holds the earlier ones, and not this one.
         let question = self.store.question(question_id).await?;
         let settings = self.store.settings().await?;
@@ -107,6 +124,15 @@ impl Engine {
         self.tasks.close();
         self.tasks.wait().await;
     }
+}
+
+/// Everything a debate needs before it starts.
+struct Panel {
+    /// Every agent, for their names.
+    agents: Vec<Agent>,
+    team: Vec<Agent>,
+    skipped: Vec<SkippedAgent>,
+    seat: OwnedSemaphorePermit,
 }
 
 /// Who takes part, and who is left out because they cannot answer. Someone named is asked whatever we believe about them:
