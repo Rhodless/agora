@@ -4,7 +4,8 @@
   "authorOnly": "仅限作者",
   "view": { "label": "布局", "page": "页面", "split": "页面和对话", "chat": "对话", "newMessages": "新消息", "chatWidth": "对话宽度" },
   "save": { "saving": "正在保存…", "saved": "已保存", "failed": "未保存，请重试", "conflict": "未保存" },
-  "missing": { "title": "此问题不存在", "text": "链接可能不完整，或者问题已被归档。", "action": "查看问题" },
+  "missing": { "title": "此问题不存在", "text": "链接可能不完整。", "action": "查看问题" },
+  "archived": { "mine": "此问题已归档。请先恢复再修改。", "others": "此问题已归档。其作者或管理员可以恢复它。", "restore": "恢复" },
   "loadFailed": "无法加载此页面",
   "loading": "正在加载问题",
   "menu": {
@@ -28,7 +29,8 @@
     "loadTheirs": "加载对方的版本",
     "keepMine": "保留我的版本",
     "theirsLoaded": "已加载对方的版本",
-    "restoreMine": "恢复我的版本"
+    "restoreMine": "恢复我的版本",
+    "noFiles": "页面暂不支持图片或文件，请改为粘贴链接。"
   },
   "blocks": {
     "label": "内容块",
@@ -43,6 +45,16 @@
     "quote": { "name": "引用", "words": "引文 引述" },
     "code": { "name": "代码", "words": "代码块 程序 片段" },
     "divider": { "name": "分割线", "words": "分隔线 横线" }
+  },
+  "block": {
+    "add": "在下方添加内容块",
+    "grip": "拖动以移动，点击查看更多",
+    "actions": "内容块操作",
+    "mixed": "多种类型",
+    "turnInto": "转换为",
+    "duplicate": "创建副本",
+    "up": "上移",
+    "down": "下移"
   },
   "format": {
     "label": "格式",

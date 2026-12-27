@@ -32,7 +32,8 @@
   },
   "view": { "label": "View", "table": "Table", "board": "Board" },
   "groupByStatus": "Group by status",
-  "ungroup": "Stop grouping by status",
+  "more": "More options",
+  "archived": { "title": "Archived problems", "empty": "No archived problems", "restore": "Restore" },
   "filter": "Filter",
   "filterBy": "Filter by…",
   "filters": {

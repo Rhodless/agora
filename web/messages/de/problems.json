@@ -8,7 +8,7 @@
   "shown": "{total, plural, one {{shown} von # Problem angezeigt} other {{shown} von # Problemen angezeigt}}",
   "first": {
     "question": "Was ist das Problem?",
-    "example": "Die Zahl der Neuanmeldungen hat sich diesen Monat halbiert",
+    "example": "Halb so viele Neuanmeldungen",
     "hint": "Ein Satz genügt. Danach können Sie mit den Agenten darüber debattieren und Lösungen vergleichen.",
     "create": "Problem anlegen"
   },
@@ -32,7 +32,8 @@
   },
   "view": { "label": "Ansicht", "table": "Tabelle", "board": "Board" },
   "groupByStatus": "Nach Status gruppieren",
-  "ungroup": "Gruppierung nach Status aufheben",
+  "more": "Weitere Optionen",
+  "archived": { "title": "Archivierte Probleme", "empty": "Keine archivierten Probleme", "restore": "Wiederherstellen" },
   "filter": "Filtern",
   "filterBy": "Filtern nach…",
   "filters": {

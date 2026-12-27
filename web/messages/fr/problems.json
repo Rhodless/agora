@@ -8,7 +8,7 @@
   "shown": "{total, plural, one {{shown} sur # problème affiché} other {{shown} sur # problèmes affichés}}",
   "first": {
     "question": "Quel est le problème ?",
-    "example": "Les inscriptions ont baissé de moitié ce mois-ci",
+    "example": "Les inscriptions ont chuté de moitié",
     "hint": "Une phrase suffit. Vous pourrez ensuite le débattre avec les agents et comparer les solutions.",
     "create": "Créer le problème"
   },
@@ -32,7 +32,8 @@
   },
   "view": { "label": "Vue", "table": "Tableau", "board": "Colonnes" },
   "groupByStatus": "Grouper par statut",
-  "ungroup": "Ne plus grouper par statut",
+  "more": "Plus d’options",
+  "archived": { "title": "Problèmes archivés", "empty": "Aucun problème archivé", "restore": "Restaurer" },
   "filter": "Filtrer",
   "filterBy": "Filtrer par…",
   "filters": {

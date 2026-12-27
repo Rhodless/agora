@@ -13,8 +13,8 @@
   },
   "language": {
     "title": "Ti diamo il benvenuto in Agora",
-    "lead": "Scegli la tua lingua. Potrai cambiarla più tardi nelle impostazioni.",
-    "legend": "Lingua"
+    "lead": "Scrivi un problema, lascia che gli agenti IA ne dibattano, poi decidi.",
+    "legend": "Scegli la tua lingua"
   },
   "how": {
     "title": "Come funziona Agora",
@@ -50,7 +50,8 @@
     "title": "Chi userà Agora?",
     "solo": "Solo io, su questo computer",
     "soloHint": "Nessun account, nessuna password. Potrai aprirla a un team più tardi.",
-    "soloExposed": "Questo server è raggiungibile dalla rete. Senza account, chiunque ne apra l’indirizzo può leggere e modificare tutto, quindi il server potrebbe rifiutare questa scelta.",
+    "soloExposed": "Questo server è raggiungibile dalla rete. Senza account, chiunque ne apra l’indirizzo può leggere e modificare tutto.",
+    "soloRefused": "Questo server è raggiungibile dalla rete, quindi a tutti serve un account.",
     "team": "Il mio team",
     "teamHint": "Ognuno accede con la propria email di lavoro.",
     "firstName": "Il tuo nome",
@@ -63,9 +64,9 @@
     "passwordShort": "Scegli una password di almeno {min} caratteri.",
     "workspace": "Nome dello spazio di lavoro",
     "domains": "Dominio email aziendale",
-    "domainsExample": "company.com",
+    "domainsExample": "azienda.it",
     "domainsHint": "Separa più domini con una virgola. Lascia vuoto se il tuo team non ha un dominio proprio.",
-    "domainWrong": "“{domain}” non è un dominio. Scrivilo come company.com.",
+    "domainWrong": "“{domain}” non è un dominio. Scrivilo come azienda.it.",
     "domainMissing": "Aggiungi il dominio della tua azienda, oppure scegli “Solo le persone invitate”.",
     "join": "Chi può entrare",
     "invite": "Solo le persone invitate",
@@ -82,28 +83,28 @@
   },
   "models": {
     "title": "Collega i tuoi modelli",
-    "lead": "Ai tuoi agenti serve almeno un modello che risponda. Collega più fornitori per sentire punti di vista diversi in un dibattito.",
+    "lead": "Per iniziare basta un modello. Più fornitori portano punti di vista diversi in un dibattito.",
     "none": "Nessun modello risponde ancora. Puoi continuare, ma nessun agente potrà rispondere finché non ne colleghi uno, qui o nelle impostazioni."
   },
   "agents": {
     "title": "Scegli i tuoi agenti",
-    "lead": "Un agente è un modello con un nome e, se vuoi, un ruolo nei dibattiti. Agora ne propone uno per ogni provider che risponde.",
+    "lead": "Un agente è un modello con un nome e, se vuoi, un ruolo nei dibattiti. Agora li prepara a partire dai modelli che rispondono.",
     "waiting": "Verifica dei modelli che rispondono…",
-    "one": "Per un dibattito servono almeno due agenti. Aggiungine un altro: può usare lo stesso modello con un ruolo diverso.",
-    "none": "Ancora nessun agente. Aggiungine uno per avere risposte.",
-    "noModel": "Nessun modello risponde ancora, quindi non c’è nessun agente da proporre. Potrai aggiungerli più tardi nelle impostazioni."
+    "edit": "Cambia modelli e ruoli",
+    "critic": "{name} critico",
+    "one": "Per un dibattito servono almeno due agenti. Aggiungine un altro: può usare lo stesso modello con un ruolo diverso."
   },
   "debates": {
     "title": "Configura i tuoi dibattiti",
     "lead": "Queste scelte valgono per ogni dibattito. Puoi cambiarle in qualsiasi momento nelle impostazioni.",
-    "rounds": "Numero di turni",
     "writer": "Chi scrive il consenso",
     "writerHint": "Questo agente legge tutto il dibattito, poi scrive la risposta che leggerai.",
     "writerAuto": "Primo agente disponibile",
     "writerNow": "Chi scrive il consenso: {name}",
     "context": "Cosa devono sapere di voi gli agenti",
     "contextHint": "Lo leggono prima di ogni risposta. Viene inviato ai fornitori dei tuoi modelli, quindi non inserire nulla di riservato.",
-    "contextPlaceholder": "Cosa fate e per chi, quanti siete, cosa è già deciso, cosa non farete.\n\nSiamo in dodici e vendiamo alle cliniche un software per gestire gli appuntamenti. Cresciamo con i nostri ricavi e supportiamo solo due lingue."
+    "contextPlaceholder": "Cosa fate e per chi, quanti siete, cosa è già deciso, cosa non farete.\n\nSiamo in dodici e vendiamo alle cliniche un software per gestire gli appuntamenti. Cresciamo con i nostri ricavi e supportiamo solo due lingue.",
+    "optional": "Facoltativo"
   },
   "first": {
     "title": "Inizia con un problema vero",

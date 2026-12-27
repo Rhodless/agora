@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { createTranslator, IntlProvider, useLocale, useTranslations } from 'use-intl';
 import { loadMessages, type Messages } from '../../messages';
+import { local } from './storage';
 import { type Locale, LOCALES, type Note, type Priority, type ProblemStatus, type SolutionStatus, type VoteValue } from './types';
 
 declare module 'use-intl' {
@@ -22,13 +23,12 @@ interface Current {
 let current: Current | null = null;
 let wanted: Locale | null = null;
 const subs = new Set<() => void>();
-const STORED = 'agora-locale';
 
 const isLocale = (x: string | null | undefined): x is Locale => !!x && x in LOCALES;
 
 /** Language before anyone chose one: the last used here, else the browser's, else English. */
 export function guessLocale(): Locale {
-  const stored = localStorage.getItem(STORED);
+  const stored = local.read('locale', '');
   return isLocale(stored) ? stored : (navigator.languages.map((l) => l.slice(0, 2)).find(isLocale) ?? 'en');
 }
 
@@ -44,7 +44,7 @@ export async function setLocale(locale: Locale) {
     if (!current) setTimeout(() => void setLocale(locale), 2000);
     return;
   }
-  localStorage.setItem(STORED, locale);
+  local.write('locale', locale);
   document.documentElement.lang = locale;
   current = { locale, messages };
   subs.forEach((f) => f());
@@ -104,7 +104,12 @@ export function useDates() {
   return useMemo(() => {
     // "en-GB" writes dates its own way: the region set in the browser counts when it is one of this language.
     const region = navigator.languages.find((l) => l.split('-')[0] === locale) ?? locale;
-    const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(region, o);
+    // French says "1er janvier", which Intl does not know.
+    const first = (s: string) => (locale === 'fr' ? s.replace(/(^|\s)1(?=\s\p{L})/u, '$11er') : s);
+    const f = (o: Intl.DateTimeFormatOptions) => {
+      const format = new Intl.DateTimeFormat(region, o);
+      return { format: (at: number) => first(format.format(at)) };
+    };
     const time = f({ timeStyle: 'short' });
     const day = f({ day: 'numeric', month: 'short' });
     const dayYear = f({ day: 'numeric', month: 'short', year: 'numeric' });
@@ -133,7 +138,7 @@ export function useDates() {
         if (d === 0) return t('dayToday');
         if (d === 1) return t('dayYesterday');
         const s = (sameYear(at, now) ? long : longYear).format(at);
-        return s[0].toLocaleUpperCase(locale) + s.slice(1);
+        return s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
       },
     };
   }, [locale, t]);

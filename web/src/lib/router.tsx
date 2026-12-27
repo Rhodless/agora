@@ -1,6 +1,6 @@
 'use client';
 
-import { type AnchorHTMLAttributes, type MouseEvent, type Ref, useMemo, useSyncExternalStore } from 'react';
+import { type AnchorHTMLAttributes, type MouseEvent, type Ref, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
 // Navigation lives in the browser: the server returns the same page for every address.
 
@@ -25,8 +25,47 @@ function subscribe(f: () => void) {
   };
 }
 
-/** How the current address was reached: only a step back or forward finds the page where it was left. */
-export const cameByHistory = () => stepped;
+const places = new Map<string, { top: number; left: number }>();
+/** What a person does to scroll by themselves. */
+const TAKES = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+/**
+ * Ref of a box that scrolls. A new page starts at its top; a step back or forward finds it where it was left.
+ * `key` names what the box shows. Give `null` until its content is there: an empty box cannot scroll.
+ */
+export function useKeptScroll<E extends HTMLElement>(key: string | null): Ref<E> {
+  const box = useRef<E>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !key) return;
+    const place = (stepped && places.get(key)) || { top: 0, left: 0 };
+    el.scrollTo(place);
+    // The text of a page is drawn just after its frame: the place is held until then, or until the person scrolls.
+    let frame = 0;
+    const until = performance.now() + 500;
+    const hold = () => {
+      if (el.scrollTop !== place.top) el.scrollTo(place);
+      if (performance.now() < until) frame = requestAnimationFrame(hold);
+      else release();
+    };
+    const release = () => {
+      cancelAnimationFrame(frame);
+      el.style.overflowAnchor = '';
+      TAKES.forEach((e) => window.removeEventListener(e, release, true));
+    };
+    if (place.top) {
+      el.style.overflowAnchor = 'none';
+      TAKES.forEach((e) => window.addEventListener(e, release, { capture: true, passive: true }));
+      hold();
+    }
+    const keep = () => void places.set(key, { top: el.scrollTop, left: el.scrollLeft });
+    el.addEventListener('scroll', keep, { passive: true });
+    return () => {
+      release();
+      el.removeEventListener('scroll', keep);
+    };
+  }, [key]);
+  return box;
+}
 
 /**
  * Goes to an address of the app. `replace` leaves no trace in the history. `state` is kept in `history.state` for this step.
@@ -44,7 +83,7 @@ export function navigate(href: string, { replace = false, state = null }: { repl
 }
 
 /** The browser only scrolls to an anchor for a plain link. Left time for the page to draw. */
-const showAnchor = () =>
+export const showAnchor = () =>
   void (location.hash && setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' }), 60));
 
 /** `null` while the page is being prerendered: the address is only known in the browser. */
@@ -52,10 +91,11 @@ const useHref = () => useSyncExternalStore(subscribe, () => location.pathname + 
 
 export function usePath(): string | null {
   const href = useHref();
-  return href && href.split('?')[0].replace(/(.)\/$/, '$1');
+  // A link built from a public address that ends with a slash gives two of them.
+  return href && href.replace(/\?.*/, '').replace(/^\/+/, '/').replace(/(.)\/$/, '$1');
 }
 
-export function useSearch(): URLSearchParams {
+export function useSearchParams(): URLSearchParams {
   const query = useHref()?.split('?')[1] ?? '';
   return useMemo(() => new URLSearchParams(query), [query]);
 }

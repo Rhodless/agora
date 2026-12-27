@@ -4,7 +4,7 @@ import {
   ArchiveIcon, ArrowClockwiseIcon, CaretDoubleLeftIcon, CaretDownIcon, CaretRightIcon, DotsThreeIcon, GearSixIcon, LinkIcon, ListChecksIcon,
   MagnifyingGlassIcon, NotePencilIcon, PlusIcon, SignOutIcon, StarIcon, TranslateIcon, TrayIcon,
 } from '@phosphor-icons/react';
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ProblemIcon } from '@/components/problems/pickers';
 import { IconButton, Kbd, Spinner } from '@/components/ui/controls';
@@ -37,14 +37,10 @@ export function Sidebar() {
   const [floating, setFloating] = useState(false);
   const shown = mobile ? drawer : prefs.open || peek;
   const float = !prefs.open && (peek || floating);
-
-  useEffect(() => {
-    if (prefs.open) setFloating(false);
-  }, [prefs.open]);
+  if (float !== floating) setFloating(float);
 
   useEffect(() => {
     if (!peek) return;
-    setFloating(true);
     const onMove = (e: PointerEvent) => {
       const el = panel.current;
       // A menu opened from the sidebar holds it, even with the pointer on the menu.
@@ -56,10 +52,15 @@ export function Sidebar() {
   }, [peek, setPeek]);
 
   useEffect(() => {
-    if (!mobile || !drawer) return;
-    panel.current?.focus();
-    return () => document.getElementById('open-sidebar')?.focus();
+    if (mobile && drawer) panel.current?.focus();
   }, [mobile, drawer]);
+  // Closed with the focus inside, it hands it to the button that opens it again; opened by that button, which goes away, it takes it.
+  useLayoutEffect(() => {
+    if (!shown && panel.current?.contains(document.activeElement)) document.getElementById('open-sidebar')?.focus();
+  }, [shown]);
+  useLayoutEffect(() => {
+    if (prefs.open && document.activeElement?.id === 'open-sidebar') panel.current?.focus();
+  }, [prefs.open]);
 
   return (
     <>
@@ -117,7 +118,7 @@ function Header() {
           <button type="button" className="flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm font-semibold transition-colors duration-100 hover:bg-hover aria-expanded:bg-hover pointer-coarse:h-10">
             <Logo />
             <span className="truncate">{instance?.name || 'Agora'}</span>
-            <CaretDownIcon size={12} weight="bold" className="shrink-0 text-faint" />
+            <CaretDownIcon size={12} weight="bold" className="shrink-0 text-icon" />
           </button>
         }
       >

@@ -17,8 +17,9 @@ function createClient(): QueryClient {
       },
     }),
     defaultOptions: {
+      // The stream says what has changed, and a reconnection reads everything again (shell/stream.tsx): age says nothing.
       // `always`: the server can be on this machine or on the local network, with no internet at all.
-      queries: { staleTime: 30_000, networkMode: 'always', retry: (n, e) => n < 2 && !isRefusal(e) },
+      queries: { staleTime: Infinity, refetchOnWindowFocus: false, networkMode: 'always', retry: (n, e) => n < 2 && !isRefusal(e) },
       mutations: { networkMode: 'always' },
     },
   });

@@ -22,7 +22,7 @@
     "address": "Cambia indirizzo o chiave",
     "rename": "Rinomina",
     "remove": "Rimuovi",
-    "installWith": "Installalo con questo comando sul computer che ospita Agora, effettua l’accesso, poi aggiorna.",
+    "installWith": "Installa quello che paghi sul computer che ospita Agora, effettua l’accesso, poi aggiorna.",
     "signInWith": "Effettua l’accesso con questo comando sul computer che ospita Agora, poi aggiorna.",
     "copyCommand": "Copia comando",
     "removeTitle": "Rimuovere {provider}?",
@@ -32,7 +32,15 @@
     "inUseText": "{count, plural, one {Lo usa {agents}. Assegna un altro provider a questo agente, oppure eliminalo, poi rimuovi questo provider.} other {Lo usano {agents}. Assegna un altro provider a questi agenti, oppure eliminali, poi rimuovi questo provider.}}",
     "seeAgents": "Vedi gli agenti",
     "refused": "Il fornitore non accetta più questa chiave. Sostituiscila con una nuova.",
-    "removeAddress": "Agora dimentica il suo indirizzo. Il server in sé non cambia."
+    "removeAddress": "Agora dimentica il suo indirizzo. Il server in sé non cambia.",
+    "useSubscriptions": "Usa i miei abbonamenti",
+    "useSubscriptionsHint": "Claude Code, Codex e altri, con l’accesso già effettuato sul computer che ospita Agora. Non c’è nessuna chiave da incollare.",
+    "useKeys": "Usa chiavi API",
+    "useKeysHint": "Ogni fornitore addebita l’uso sul tuo account. È anche il modo per collegare un tuo server.",
+    "toolsReady": "{count, plural, one {# abbonamento pronto} other {# abbonamenti pronti}}",
+    "keysAdded": "{count, plural, one {# chiave aggiunta} other {# chiavi aggiunte}}",
+    "missingCount": "{count, plural, one {# strumento non installato} other {# strumenti non installati}}",
+    "checked": "{provider}: {state}"
   },
   "state": {
     "ready": "Pronto, {count, plural, one {# modello} other {# modelli}}",
@@ -47,11 +55,11 @@
     "unchecked": "Non ancora controllato"
   },
   "limit": {
-    "total": "{used, number, percent} della quota",
-    "minutes": "{used, number, percent} su {count, plural, one {# minuto} other {# minuti}}",
-    "hours": "{used, number, percent} su {count, plural, one {un’ora} other {# ore}}",
-    "days": "{used, number, percent} su {count, plural, one {un giorno} other {# giorni}}",
-    "weeks": "{used, number, percent} su {count, plural, one {una settimana} other {# settimane}}",
+    "total": "{used, number, percent} della quota usato",
+    "minutes": "{used, number, percent} usato su {count, plural, one {# minuto} other {# minuti}}",
+    "hours": "{used, number, percent} usato su {count, plural, one {un’ora} other {# ore}}",
+    "days": "{used, number, percent} usato su {count, plural, one {un giorno} other {# giorni}}",
+    "weeks": "{used, number, percent} usato su {count, plural, one {una settimana} other {# settimane}}",
     "resetsToday": "si azzera alle {at, time, ::jmm}",
     "resetsOn": "si azzera {at, date, ::EEEMMMd}"
   },
@@ -83,7 +91,8 @@
     "replaced": "Chiave sostituita",
     "saved": "{provider} salvato",
     "addAgent": "Aggiungi agente",
-    "refused": "Questa chiave è stata rifiutata. Controlla che sia completa e ancora attiva."
+    "refused": "Questa chiave è stata rifiutata. Controlla che sia completa e ancora attiva.",
+    "addedLimited": "{provider} aggiunto, ma la quota è esaurita. Gli agenti potranno usarlo quando si azzera."
   },
   "pick": {
     "valueOf": "{label}: {value}",
@@ -96,7 +105,8 @@
     "noneSpace": "Nessun modello trovato. Un ID esatto non contiene spazi.",
     "empty": "Questo provider non elenca nessun modello. Scrivi un ID esatto.",
     "selected": "{label}, selezionato",
-    "noEffort": "Non regolabile"
+    "noEffort": "Non regolabile",
+    "choose": "Scegli un modello"
   },
   "agents": {
     "title": "Agenti",
@@ -118,7 +128,7 @@
     "modelOf": "Modello di {name}",
     "effortOf": "Ragionamento di {name}",
     "effortReset": "{model} non offre il livello “{effort}”. Il ragionamento è tornato al livello predefinito.",
-    "details": "Ruolo e tempo massimo",
+    "details": "Altre impostazioni",
     "menu": "Azioni per {name}",
     "moveUp": "Sposta su",
     "moveDown": "Sposta giù",
@@ -145,7 +155,10 @@
     "ideas": "Ruoli suggeriti",
     "added": "{name} aggiunto",
     "addedMany": "{count, plural, one {# agente aggiunto} other {# agenti aggiunti}}",
-    "rename": "Rinomina"
+    "rename": "Rinomina",
+    "modelRequired": "Questo provider non ha un modello predefinito. Scegline uno o scrivi un ID esatto.",
+    "drag": "Trascina per spostare",
+    "orderHint": "Il primo agente disponibile scrive il consenso, a meno che tu non ne scelga un altro in Dibattiti."
   },
   "ideas": {
     "simple": "Difendi la versione più semplice",

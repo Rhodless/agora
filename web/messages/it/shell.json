@@ -1,4 +1,5 @@
 {
+  "skip": "Vai al contenuto",
   "sidebar": "Barra laterale",
   "openSidebar": "Apri barra laterale",
   "closeSidebar": "Chiudi barra laterale",
@@ -30,7 +31,7 @@
   "agentsPartly": "{ready} agenti disponibili su {total}",
   "agentsNone": "Nessun agente attivo",
   "archiveTitle": "Archiviare “{title}”?",
-  "archiveText": "La pagina, le sue soluzioni e la sua conversazione non compariranno più negli elenchi né nella ricerca, per nessuno del team. Le risposte in corso si fermeranno.",
+  "archiveText": "La pagina, le sue soluzioni e la sua conversazione non compariranno più negli elenchi né nella ricerca, per nessuno del team. Le risposte in corso si fermeranno. Si può ripristinare tutto da “Problemi archiviati”.",
   "archived": "Problema archiviato",
   "restored": "Problema ripristinato",
   "offline": "Connessione persa. Riconnessione in corso…",

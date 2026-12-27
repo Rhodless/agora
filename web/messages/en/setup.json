@@ -13,8 +13,8 @@
   },
   "language": {
     "title": "Welcome to Agora",
-    "lead": "Choose your language. You can change it later in the settings.",
-    "legend": "Language"
+    "lead": "Write down a problem, let AI agents debate it, then decide.",
+    "legend": "Choose your language"
   },
   "how": {
     "title": "How Agora works",
@@ -50,7 +50,8 @@
     "title": "Who will use Agora?",
     "solo": "Just me, on this computer",
     "soloHint": "No account, no password. You can open it to a team later.",
-    "soloExposed": "This server can be reached from the network. Without accounts, anyone who opens its address can read and change everything, so it may refuse this choice.",
+    "soloExposed": "This server can be reached from the network. Without accounts, anyone who opens its address can read and change everything.",
+    "soloRefused": "This server can be reached from the network, so everyone needs an account.",
     "team": "My team",
     "teamHint": "Everyone signs in with their work email.",
     "firstName": "Your first name",
@@ -82,28 +83,28 @@
   },
   "models": {
     "title": "Connect your models",
-    "lead": "Your agents need at least one model that answers. Connect several vendors to hear different views in a debate.",
+    "lead": "One model is enough to start. Several vendors bring different views to a debate.",
     "none": "No model answers yet. You can continue, but no agent will be able to reply until you connect one, here or in the settings."
   },
   "agents": {
     "title": "Choose your agents",
-    "lead": "An agent is a model with a name and, if you like, a role in debates. Agora proposes one for each provider that answers.",
+    "lead": "An agent is a model with a name and, if you like, a role in debates. Agora prepares them from the models that answer.",
     "waiting": "Checking which models answer…",
-    "one": "A debate needs at least two agents. Add another one: it can use the same model with a different role.",
-    "none": "No agents yet. Add one to get answers.",
-    "noModel": "No model answers yet, so there is no agent to propose. You can add them later in the settings."
+    "edit": "Change models and roles",
+    "critic": "{name} critic",
+    "one": "A debate needs at least two agents. Add another one: it can use the same model with a different role."
   },
   "debates": {
     "title": "Set up your debates",
     "lead": "These choices apply to every debate. You can change them at any time in the settings.",
-    "rounds": "Number of rounds",
     "writer": "Who writes the consensus",
     "writerHint": "This agent reads the whole debate, then writes the answer you will read.",
     "writerAuto": "First available agent",
     "writerNow": "Who writes the consensus: {name}",
     "context": "What agents should know about you",
     "contextHint": "They read it before each answer. It is sent to the vendors of your models, so leave out anything confidential.",
-    "contextPlaceholder": "What you do and for whom, how many you are, what is already decided, what you will not do.\n\nWe are twelve people and sell scheduling software to clinics. We grow on our own revenue and support only two languages."
+    "contextPlaceholder": "What you do and for whom, how many you are, what is already decided, what you will not do.\n\nWe are twelve people and sell scheduling software to clinics. We grow on our own revenue and support only two languages.",
+    "optional": "Optional"
   },
   "first": {
     "title": "Start with a real problem",

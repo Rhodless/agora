@@ -34,6 +34,11 @@
     "leftOutMany": "{count, plural, one {{names} is left out and cannot answer right now.} other {{names} are left out: they cannot answer right now.}}",
     "unavailable": "{name} may not answer. {reason}",
     "unavailableMany": "{count, plural, one {{names} may not answer: it is not ready right now.} other {{names} may not answer: they are not ready right now.}}",
-    "off": "{count, plural, one {{names} is turned off and will not answer.} other {{names} are turned off and will not answer.}}"
+    "off": "{count, plural, one {{names} is turned off and will not answer.} other {{names} are turned off and will not answer.}}",
+    "read": {
+      "round": "The agents will read this at the next round.",
+      "consensus": "The consensus will take this into account. Mention an agent to get an answer.",
+      "nobody": "The debate will not read this. Mention an agent to get an answer."
+    }
   }
 }

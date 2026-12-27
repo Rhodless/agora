@@ -2,7 +2,7 @@ import { type Event, type Message, MESSAGE_PAGE as PAGE, type Thread } from '../
 
 export type { Thread };
 
-// Cache of messages: pure functions, tested with node --test. The hooks are in api.ts.
+// Cache of messages: pure functions. The hooks are in api.ts.
 
 export type Change = Extract<Event, { type: 'message' | 'message_removed' }>;
 
@@ -27,14 +27,32 @@ export function inConversation(list: Message[], problemId: string, c: Change): M
 }
 
 export function inThread(t: Thread, c: Change): Thread {
+  // The root is gone too when it had no reply: the panel says so, instead of offering to answer a message nobody can see.
+  if (c.type === 'message_removed' && c.id === t.root.id) return { ...t, root: { ...t.root, deleted: true, text: '' } };
   if (c.type === 'message_removed') return { ...t, replies: t.replies.filter((m) => m.id !== c.id) };
   if (c.message.id === t.root.id) return { ...t, root: c.message };
   return c.message.threadId === t.root.id ? { ...t, replies: put(t.replies, c.message) } : t;
 }
 
+/** The message once this person's reaction is there, or gone. The first one of an emoji adds it, the last one takes it away. */
+export function withReaction(m: Message, userId: string, emoji: string, on: boolean): Message {
+  const known = m.reactions.some((r) => r.emoji === emoji);
+  const reactions = known || !on ? m.reactions : [...m.reactions, { emoji, userIds: [] }];
+  return {
+    ...m,
+    reactions: reactions
+      .map((r) => {
+        if (r.emoji !== emoji) return r;
+        const others = r.userIds.filter((id) => id !== userId);
+        return { ...r, userIds: on ? [...others, userId] : others };
+      })
+      .filter((r) => r.userIds.length > 0),
+  };
+}
+
 /** A new read only returns the last page: the older messages already loaded stay, as long as they join it. */
 export function joinPages(loaded: Message[], recent: Message[]): Message[] {
-  const at = recent.length < PAGE ? -1 : loaded.findIndex((m) => m.id === recent[0].id);
+  const at = recent.length < PAGE ? -1 : loaded.findIndex((m) => m.id === recent[0]?.id);
   return at > 0 ? [...loaded.slice(0, at), ...recent] : recent;
 }
 
@@ -52,4 +70,18 @@ export async function reading<T>(read: () => Promise<T>, replay: (value: T, c: C
   } finally {
     reads.delete(late);
   }
+}
+
+/** Who will read a message that calls no agent, in the thread of a debate: the agents when the next round starts, the one that writes the consensus, or nobody. Each reads the thread once, before writing. */
+export function debateReaders({ root, replies }: Thread): 'round' | 'consensus' | 'nobody' | undefined {
+  const debate = [root, ...replies].findLast((m) => m.debate)?.debate;
+  if (!debate) return;
+  if (debate.status !== 'running') return 'nobody';
+  return debate.round < debate.rounds ? 'round' : 'consensus';
+}
+
+/** The run that came after `m` for the same request: a newer debate, or the answer obtained after a refusal. Nothing is left to retry in `m`. */
+export function newerRun(m: Message, list: Message[] = []): string | undefined {
+  if (!m.replyTo || m.authorKind !== 'system') return;
+  return list.findLast((o) => o.replyTo === m.replyTo && o.createdAt > m.createdAt && !o.deleted && (m.kind !== 'debate' || o.kind === 'debate'))?.id;
 }

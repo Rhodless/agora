@@ -32,7 +32,8 @@
   },
   "view": { "label": "视图", "table": "表格", "board": "看板" },
   "groupByStatus": "按状态分组",
-  "ungroup": "取消按状态分组",
+  "more": "更多选项",
+  "archived": { "title": "已归档的问题", "empty": "没有已归档的问题", "restore": "恢复" },
   "filter": "筛选",
   "filterBy": "筛选条件…",
   "filters": {

@@ -15,13 +15,14 @@ export interface Crumb {
   icon?: ReactNode;
 }
 
-/** Top bar: breadcrumb on the left, actions of the page on the right. The last crumb names the browser tab. */
+/** Top bar: breadcrumb on the left, actions of the page on the right. The last crumb names the browser tab, unless it is a link: the page is still loading. */
 export function TopBar({ crumbs, children }: { crumbs: Crumb[]; children?: ReactNode }) {
   const t = useT('shell');
   const { prefs, toggle, setPeek, mobile } = useShell();
-  const title = crumbs.at(-1)?.label;
+  const here = crumbs.at(-1);
+  const title = here?.href === undefined && here?.label;
   useEffect(() => {
-    document.title = title ? `${title} · Agora` : 'Agora';
+    if (title) document.title = `${title} · Agora`;
   }, [title]);
   return (
     <header className="sticky top-0 z-20 flex h-11 shrink-0 items-center gap-1 bg-paper px-3">

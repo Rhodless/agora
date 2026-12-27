@@ -1,4 +1,5 @@
 {
+  "skip": "本文へ移動",
   "sidebar": "サイドバー",
   "openSidebar": "サイドバーを開く",
   "closeSidebar": "サイドバーを閉じる",
@@ -27,10 +28,10 @@
   "archive": "アーカイブ",
   "authorOnly": "作成者または管理者のみ",
   "agentsReady": "{count, plural, other {#体のエージェントが利用可能}}",
-  "agentsPartly": "{total}体中{ready}体のエージェントが利用可能",
+  "agentsPartly": "{total}体中{ready}体が利用可能",
   "agentsNone": "オンになっているエージェントがいません",
   "archiveTitle": "「{title}」をアーカイブしますか？",
-  "archiveText": "ページ、解決策、会話は、チーム全員の一覧と検索に表示されなくなります。作成中の回答は停止します。",
+  "archiveText": "ページ、解決策、会話は、チーム全員の一覧と検索に表示されなくなります。作成中の回答は停止します。「アーカイブした課題」からすべて復元できます。",
   "archived": "課題をアーカイブしました",
   "restored": "課題を復元しました",
   "offline": "接続が切れました。再接続しています…",

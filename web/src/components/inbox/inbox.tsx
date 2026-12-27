@@ -2,6 +2,7 @@
 
 import { CheckIcon, ChecksIcon, TrayIcon } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useRef } from 'react';
 import { ProblemIcon } from '@/components/problems/pickers';
 import { messageHref } from '@/components/shell/links';
 import { TopBar } from '@/components/shell/topbar';
@@ -10,7 +11,7 @@ import { ActorAvatar, Empty, Skeleton } from '@/components/ui/display';
 import { useDirectory, useMarkNotifications, useNotifications, useUsers } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useDates, useT } from '@/lib/i18n';
-import { Link, navigate, useSearch } from '@/lib/router';
+import { Link, navigate, useSearchParams } from '@/lib/router';
 import type { Notification } from '@/lib/types';
 
 const FILTERS = ['unread', 'all'] as const;
@@ -23,10 +24,18 @@ export function Inbox() {
   const users = useUsers();
   const markAll = useMarkNotifications();
   // In the address: going back from a notification finds the same list.
-  const filter = useSearch().get('show') === 'all' ? 'all' : 'unread';
+  const filter = useSearchParams().get('show') === 'all' ? 'all' : 'unread';
   const setFilter = (f: typeof filter) => navigate(f === 'all' ? '/inbox?show=all' : '/inbox', { replace: true });
 
   const unread = data?.filter((n) => !n.readAt).length ?? 0;
+  const filters = useRef<HTMLDivElement>(null);
+  // The button that was pressed goes away: the focus moves on to the next row, or to the filters once there is none.
+  const passFocus = (row?: HTMLElement | null) => {
+    const rows = row ? [...row.parentElement!.querySelectorAll<HTMLElement>(':scope > li:has(a)')] : [];
+    const i = rows.indexOf(row!);
+    const next = filter === 'all' ? row : (rows[i + 1] ?? rows[i - 1]);
+    (next?.querySelector('a') ?? filters.current?.querySelector('button'))?.focus({ preventScroll: true });
+  };
   const list = data?.filter((n) => filter === 'all' || !n.readAt) ?? [];
   // One flat list, days included: a row that leaves pulls the rest up without a jump.
   const entries = list.flatMap((n, i) => {
@@ -38,15 +47,15 @@ export function Inbox() {
     <>
       <TopBar crumbs={[{ label: t('inbox'), icon: <TrayIcon size={16} weight="fill" /> }]}>
         {unread > 0 && (
-          <Button size="sm" variant="ghost" loading={markAll.isPending} onClick={() => markAll.mutate({})}>
+          <Button size="sm" variant="ghost" loading={markAll.isPending} onClick={() => (passFocus(), markAll.mutate({ ids: null }))}>
             <ChecksIcon size={14} weight="bold" />
             {t('inboxPage.markAll')}
           </Button>
         )}
       </TopBar>
-      <div className="mx-auto w-full max-w-[720px] px-3 pt-4 pb-20 sm:px-6 md:pt-8">
+      <div className="mx-auto w-full max-w-[720px] px-3 pt-6 pb-20 sm:px-6 md:pt-10">
         <h1 className="px-2 text-[28px] leading-tight font-[700] tracking-[-0.015em] md:text-[32px]">{t('inbox')}</h1>
-        <div className="mx-2 mt-4 flex gap-1 border-b border-line">
+        <div ref={filters} className="mx-2 mt-4 flex gap-1 border-b border-line">
           {FILTERS.map((f) => (
             <button
               key={f}
@@ -87,7 +96,7 @@ export function Inbox() {
             <AnimatePresence initial={false}>
               {entries.map((e) => (
                 <motion.li key={e.key} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                  {e.n ? <Row n={e.n} /> : <h2 className="px-2 pt-4 pb-1 text-xs font-[550] text-faint">{e.day}</h2>}
+                  {e.n ? <Row n={e.n} onMark={passFocus} /> : <h2 className="px-2 pt-4 pb-1 text-xs font-[550] text-faint">{e.day}</h2>}
                 </motion.li>
               ))}
             </AnimatePresence>
@@ -98,7 +107,7 @@ export function Inbox() {
   );
 }
 
-function Row({ n }: { n: Notification }) {
+function Row({ n, onMark }: { n: Notification; onMark: (row: HTMLElement | null) => void }) {
   const t = useT('shell');
   const words = useT('common');
   const dates = useDates();
@@ -134,7 +143,7 @@ function Row({ n }: { n: Notification }) {
         <IconButton
           label={t('inboxPage.mark')}
           disabled={mark.isPending}
-          onClick={read}
+          onClick={(e) => (onMark(e.currentTarget.closest('li')), read())}
           className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 hover:bg-active focus-visible:opacity-100 pointer-coarse:hidden"
         >
           <CheckIcon size={14} weight="bold" />

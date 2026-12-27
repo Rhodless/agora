@@ -3,7 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { WifiSlashIcon } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, type ReactNode, use, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { toast } from '@/components/ui/toast';
 import { api, applyEvent, keys, useNotifications } from '@/lib/client/api';
 import { noteText, useT } from '@/lib/i18n';
@@ -55,8 +55,9 @@ export function canNavigate(): boolean {
   return !down;
 }
 
+const Offline = createContext(false);
+
 export function StreamProvider({ children }: { children: ReactNode }) {
-  const t = useT('shell');
   const qc = useQueryClient();
   const [offline, setOffline] = useState(false);
 
@@ -79,7 +80,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
   }, [offline]);
 
   useEffect(() => {
-    let source: EventSource;
+    let source: EventSource | undefined;
     let retry = 0;
     let lost = 0;
     let frame = 0;
@@ -116,54 +117,56 @@ export function StreamProvider({ children }: { children: ReactNode }) {
     };
 
     const connect = () => {
-      source = new EventSource('/api/stream');
-      source.onopen = () => {
+      const live = new EventSource('/api/stream');
+      source = live;
+      live.onopen = () => {
         window.clearTimeout(lost);
         lost = 0;
         setOffline(false);
-        // What happened while disconnected is not replayed: read everything again.
-        if (dropped) void qc.invalidateQueries();
+        // What happened while disconnected is not replayed: read everything again. The first time, what was read just before
+        // the connection is only marked: it is read again when a view opens on it.
+        void qc.invalidateQueries({ refetchType: dropped ? 'active' : 'none' });
         dropped = false;
       };
-      source.onmessage = (m) => receive(JSON.parse(m.data) as StreamEvent);
-      source.onerror = () => {
+      live.onmessage = (m) => receive(JSON.parse(m.data) as StreamEvent);
+      live.onerror = () => {
         dropped = true;
         lost ||= window.setTimeout(() => setOffline(true), 4000);
-        if (source.readyState !== EventSource.CLOSED) return;
+        if (live.readyState !== EventSource.CLOSED) return;
         // Refused by the server: the browser gives up. Reading the account sends to the sign-in page if the session ended.
         void qc.invalidateQueries({ queryKey: keys.me });
         window.clearTimeout(retry);
         retry = window.setTimeout(connect, 3000);
       };
     };
-    connect();
-
     // Over http a browser opens 6 connections per address: a hidden tab gives its own back, or the seventh would hang.
     // Hidden, it only reads the notifications, for the count in its title.
+    const sleep = () => {
+      asleep = true;
+      dropped = true;
+      window.clearTimeout(retry);
+      flush();
+      source?.close();
+      poll = window.setInterval(() => void qc.invalidateQueries({ queryKey: keys.notifications }), 30_000);
+    };
     const onVisibility = () => {
       window.clearTimeout(nap);
-      if (document.hidden) {
-        nap = window.setTimeout(() => {
-          asleep = true;
-          dropped = true;
-          window.clearTimeout(retry);
-          flush();
-          source.close();
-          poll = window.setInterval(() => void qc.invalidateQueries({ queryKey: keys.notifications }), 30_000);
-        }, 5000);
-      } else if (asleep) {
+      if (document.hidden) nap = window.setTimeout(sleep, 5000);
+      else if (asleep) {
         asleep = false;
         window.clearInterval(poll);
         connect();
       }
     };
-    onVisibility();
+    // Opened in the background, it takes no connection at all.
+    if (document.hidden) sleep();
+    else connect();
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.clearTimeout(nap);
       window.clearInterval(poll);
-      source.close();
+      source?.close();
       window.clearTimeout(retry);
       window.clearTimeout(lost);
       cancelAnimationFrame(frame);
@@ -171,25 +174,30 @@ export function StreamProvider({ children }: { children: ReactNode }) {
   }, [qc]);
 
   return (
-    <>
+    <Offline value={offline}>
       {children}
       <TabTitle />
-      <div role="status" className="pointer-events-none fixed inset-x-0 top-2 z-[65] flex justify-center px-3">
-        <AnimatePresence>
-          {offline && (
-            <motion.p
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="flex h-8 items-center gap-2 rounded-md bg-tag-yellow px-3 text-[13px] font-[550] text-tag-yellow-ink"
-            >
-              <WifiSlashIcon size={14} weight="bold" />
-              {t('offline')}
-            </motion.p>
-          )}
-        </AnimatePresence>
-      </div>
-    </>
+    </Offline>
+  );
+}
+
+/** Above the page, which gives it the room: it covers neither a title nor a button. */
+export function OfflineBar() {
+  const t = useT('shell');
+  const offline = use(Offline);
+  return (
+    <div role="status" className="shrink-0">
+      <AnimatePresence initial={false}>
+        {offline && (
+          <motion.div initial={{ height: 0 }} animate={{ height: 32 }} exit={{ height: 0 }} className="overflow-hidden bg-tag-yellow text-[13px] font-[550] text-tag-yellow-ink">
+            <p className="flex h-8 items-center justify-center gap-2 px-3">
+              <WifiSlashIcon size={14} weight="bold" className="shrink-0" />
+              <span className="truncate">{t('offline')}</span>
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -200,16 +208,20 @@ function TabTitle() {
   const at = useRef(location.pathname);
   const [arrived, setArrived] = useState('');
   useEffect(() => {
-    const apply = () => {
-      const bare = document.title.replace(/^\(\d+\) /, '');
-      const title = unread ? `(${unread}) ${bare}` : bare;
-      if (bare && document.title !== title) document.title = title;
+    const bare = () => document.title.replace(/^\(\d+\) /, '');
+    const count = () => {
+      const title = unread ? `(${unread}) ${bare()}` : bare();
+      if (bare() && document.title !== title) document.title = title;
+      watch.takeRecords(); // Our own change is not the title of a new page.
+    };
+    // A page writes its title once it knows it: until then, the one in place still belongs to the page before.
+    const watch = new MutationObserver(() => {
+      count();
       if (at.current === location.pathname) return;
       at.current = location.pathname;
-      setArrived(bare);
-    };
-    apply();
-    const watch = new MutationObserver(apply);
+      setArrived(bare());
+    });
+    count();
     watch.observe(document.head, { childList: true, subtree: true, characterData: true });
     return () => watch.disconnect();
   }, [unread]);

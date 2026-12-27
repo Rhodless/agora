@@ -1,7 +1,7 @@
 'use client';
 
 import { UsersThreeIcon } from '@phosphor-icons/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useDirectory } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { TAG_CLASS, type TagColor } from '@/lib/labels';
@@ -26,7 +26,32 @@ export const Flag = ({ locale, size = 16 }: { locale: Locale; size?: number }) =
   <img src={`/flags/${locale}.svg`} alt="" width={size} height={size} className="shrink-0 rounded-full shadow-[0_0_0_1px_var(--color-line-strong)]" style={{ width: size, height: size }} />
 );
 
-/** Square tile of an author: initial of a person, mark of an agent's vendor, group for a debate. */
+/** Addresses this tab has drawn: another tile shows the picture at once, without the initial before it. */
+const drawn = new Set<string>();
+
+/** A picture over the initial, which stays while it loads and comes back if it fails. A new one replaces the old one once loaded. */
+function Picture({ src, children }: { src: string; children: ReactNode }) {
+  const [ready, setReady] = useState(drawn.has(src));
+  return (
+    <>
+      {!ready && children}
+      <img
+        src={src}
+        alt=""
+        draggable={false}
+        decoding="sync"
+        onLoad={() => {
+          drawn.add(src);
+          setReady(true);
+        }}
+        onError={() => setReady(false)}
+        className={cn('absolute inset-0 size-full rounded-[inherit] object-cover', !ready && 'invisible')}
+      />
+    </>
+  );
+}
+
+/** Square tile of an author: picture or initial of a person, mark of an agent's vendor, group for a debate. */
 export function ActorAvatar({ kind, id, size = 20, className }: { kind: ActorKind; id: string; size?: number; className?: string }) {
   const { user, agent } = useDirectory();
   const box = { width: size, height: size, borderRadius: Math.max(4, Math.round(size / 5)) };
@@ -48,13 +73,14 @@ export function ActorAvatar({ kind, id, size = 20, className }: { kind: ActorKin
     );
   }
   const u = user(id);
+  const initial = [...(u?.name ?? '?').trim()][0]?.toUpperCase() ?? '?';
   return (
     <span
       aria-hidden
       style={{ ...box, fontSize: Math.max(9, size * 0.46) }}
-      className={cn(base, 'leading-none font-semibold select-none', TAG_CLASS[(u?.color as TagColor) ?? 'gray'] ?? TAG_CLASS.gray)}
+      className={cn(base, 'relative leading-none font-semibold select-none', TAG_CLASS[(u?.color as TagColor) ?? 'gray'] ?? TAG_CLASS.gray)}
     >
-      {[...(u?.name ?? '?').trim()][0]?.toUpperCase() ?? '?'}
+      {u?.avatar ? <Picture key={id} src={u.avatar}>{initial}</Picture> : initial}
     </span>
   );
 }

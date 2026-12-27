@@ -34,6 +34,11 @@
     "leftOutMany": "{count, plural, one {{names} ist nicht dabei und kann zurzeit nicht antworten.} other {{names} sind nicht dabei und können zurzeit nicht antworten.}}",
     "unavailable": "{name} antwortet möglicherweise nicht. {reason}",
     "unavailableMany": "{count, plural, one {{names} antwortet möglicherweise nicht: Der Agent ist zurzeit nicht bereit.} other {{names} antworten möglicherweise nicht: Die Agenten sind zurzeit nicht bereit.}}",
-    "off": "{count, plural, one {{names} ist deaktiviert und antwortet nicht.} other {{names} sind deaktiviert und antworten nicht.}}"
+    "off": "{count, plural, one {{names} ist deaktiviert und antwortet nicht.} other {{names} sind deaktiviert und antworten nicht.}}",
+    "read": {
+      "round": "Die Agenten lesen das in der nächsten Runde.",
+      "consensus": "Der Konsens berücksichtigt das. Erwähnen Sie einen Agenten, um eine Antwort zu erhalten.",
+      "nobody": "Die Debatte liest das nicht mehr. Erwähnen Sie einen Agenten, um eine Antwort zu erhalten."
+    }
   }
 }

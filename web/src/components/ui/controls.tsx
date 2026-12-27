@@ -22,13 +22,15 @@ const VARIANTS = {
 
 export type ButtonProps = ComponentProps<'button'> & { variant?: keyof typeof VARIANTS; size?: 'sm' | 'md' | 'lg'; loading?: boolean };
 
-/** One shape of button: radius 6, height 28 / 32 / 40. `loading` keeps the width and blocks a double submit. */
-export function Button({ variant = 'secondary', size = 'md', loading, disabled, className, children, type = 'button', ...p }: ButtonProps) {
+/** One shape of button: radius 6, height 28 / 32 / 40. `loading` keeps the width and blocks a double submit. Not `disabled` then: the browser would drop the focus. */
+export function Button({ variant = 'secondary', size = 'md', loading, disabled, className, children, type = 'button', onClick, ...p }: ButtonProps) {
   return (
     <button
       type={type}
-      disabled={disabled || loading}
+      disabled={disabled}
+      aria-disabled={loading || undefined}
       aria-busy={loading || undefined}
+      onClick={loading ? (e) => e.preventDefault() : onClick}
       className={cn(
         HIT,
         'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-[550] whitespace-nowrap transition-colors duration-100 select-none',
@@ -100,6 +102,7 @@ export function Textarea({ className, value, ...p }: ComponentProps<'textarea'>)
 
 export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: string | null; children: ReactNode }) {
   const id = useId();
+  // The hint stays under the error: it often says how to correct it.
   const note = error || hint ? `${id}-note` : undefined;
   return (
     <div>
@@ -107,7 +110,12 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
         <span id={id} className="mb-1 block text-[13px] font-[550] text-ink">{label}</span>
         <Named value={{ label: id, note }}>{children}</Named>
       </label>
-      {note && <p id={note} role={error ? 'alert' : undefined} className={cn('mt-1 text-[13px]', error ? 'text-red' : 'text-soft')}>{error || hint}</p>}
+      {note && (
+        <div id={note} className="mt-1 text-[13px] text-soft">
+          {error && <p role="alert" className="text-red">{error}</p>}
+          {hint && <p>{hint}</p>}
+        </div>
+      )}
     </div>
   );
 }

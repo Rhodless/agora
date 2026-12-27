@@ -4,7 +4,8 @@
   "authorOnly": "Author only",
   "view": { "label": "Layout", "page": "Page", "split": "Page and chat", "chat": "Chat", "newMessages": "New messages", "chatWidth": "Chat width" },
   "save": { "saving": "Saving…", "saved": "Saved", "failed": "Not saved. Try again", "conflict": "Not saved" },
-  "missing": { "title": "This problem does not exist", "text": "The link may be incomplete, or the problem may have been archived.", "action": "See problems" },
+  "missing": { "title": "This problem does not exist", "text": "The link may be incomplete.", "action": "See problems" },
+  "archived": { "mine": "This problem is archived. Restore it to change it.", "others": "This problem is archived. Its author or an admin can restore it.", "restore": "Restore" },
   "loadFailed": "This page could not be loaded",
   "loading": "Loading problem",
   "menu": {
@@ -28,7 +29,8 @@
     "loadTheirs": "Load their version",
     "keepMine": "Keep mine",
     "theirsLoaded": "Their version is loaded",
-    "restoreMine": "Restore mine"
+    "restoreMine": "Restore mine",
+    "noFiles": "Pages cannot hold images or files yet. Paste a link instead."
   },
   "blocks": {
     "label": "Blocks",
@@ -43,6 +45,16 @@
     "quote": { "name": "Quote", "words": "blockquote citation" },
     "code": { "name": "Code", "words": "code block snippet" },
     "divider": { "name": "Divider", "words": "line separator rule" }
+  },
+  "block": {
+    "add": "Add a block below",
+    "grip": "Drag to move, click for more",
+    "actions": "Block actions",
+    "mixed": "Several kinds",
+    "turnInto": "Turn into",
+    "duplicate": "Duplicate",
+    "up": "Move up",
+    "down": "Move down"
   },
   "format": {
     "label": "Formatting",

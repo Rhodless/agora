@@ -1,4 +1,5 @@
 {
+  "skip": "Zum Inhalt springen",
   "sidebar": "Seitenleiste",
   "openSidebar": "Seitenleiste öffnen",
   "closeSidebar": "Seitenleiste schließen",
@@ -30,7 +31,7 @@
   "agentsPartly": "{ready} von {total} Agenten verfügbar",
   "agentsNone": "Keine aktiven Agenten",
   "archiveTitle": "„{title}“ archivieren?",
-  "archiveText": "Die Seite, ihre Lösungen und ihre Unterhaltung erscheinen für niemanden im Team mehr in Listen oder in der Suche. Laufende Antworten werden gestoppt.",
+  "archiveText": "Die Seite, ihre Lösungen und ihre Unterhaltung erscheinen für niemanden im Team mehr in Listen oder in der Suche. Laufende Antworten werden gestoppt. Unter „Archivierte Probleme“ lässt sich alles wiederherstellen.",
   "archived": "Problem archiviert",
   "restored": "Problem wiederhergestellt",
   "offline": "Verbindung unterbrochen. Wird wiederhergestellt…",

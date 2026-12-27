@@ -34,6 +34,11 @@
     "leftOutMany": "{count, plural, other {{names} 不参与，目前无法回答。}}",
     "unavailable": "{name} 可能不会回答。{reason}",
     "unavailableMany": "{count, plural, other {{names} 可能不会回答，目前尚未就绪。}}",
-    "off": "{count, plural, other {{names} 已停用，不会回答。}}"
+    "off": "{count, plural, other {{names} 已停用，不会回答。}}",
+    "read": {
+      "round": "智能体会在下一轮读到这条消息。",
+      "consensus": "共识会考虑这条消息。如需回答，请提及一个智能体。",
+      "nobody": "这场辩论不会再读取这条消息。如需回答，请提及一个智能体。"
+    }
   }
 }

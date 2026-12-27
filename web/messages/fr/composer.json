@@ -34,6 +34,11 @@
     "leftOutMany": "{count, plural, one {{names} ne participera pas : cet agent ne peut pas répondre pour le moment.} other {{names} ne participeront pas : ces agents ne peuvent pas répondre pour le moment.}}",
     "unavailable": "{name} risque de ne pas répondre. {reason}",
     "unavailableMany": "{count, plural, one {{names} risque de ne pas répondre : cet agent n’est pas prêt pour le moment.} other {{names} risquent de ne pas répondre : ces agents ne sont pas prêts pour le moment.}}",
-    "off": "{count, plural, one {{names} est désactivé et ne répondra pas.} other {{names} sont désactivés et ne répondront pas.}}"
+    "off": "{count, plural, one {{names} est désactivé et ne répondra pas.} other {{names} sont désactivés et ne répondront pas.}}",
+    "read": {
+      "round": "Les agents liront ce message au prochain tour.",
+      "consensus": "Le consensus en tiendra compte. Mentionnez un agent pour avoir une réponse.",
+      "nobody": "Le débat ne lira pas ce message. Mentionnez un agent pour avoir une réponse."
+    }
   }
 }

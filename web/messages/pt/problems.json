@@ -32,7 +32,8 @@
   },
   "view": { "label": "Visualização", "table": "Tabela", "board": "Quadro" },
   "groupByStatus": "Agrupar por status",
-  "ungroup": "Desfazer agrupamento por status",
+  "more": "Mais opções",
+  "archived": { "title": "Problemas arquivados", "empty": "Nenhum problema arquivado", "restore": "Restaurar" },
   "filter": "Filtrar",
   "filterBy": "Filtrar por…",
   "filters": {

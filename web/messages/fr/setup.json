@@ -13,8 +13,8 @@
   },
   "language": {
     "title": "Bienvenue sur Agora",
-    "lead": "Choisissez votre langue. Vous pourrez en changer dans les réglages.",
-    "legend": "Langue"
+    "lead": "Écrivez un problème, laissez des agents IA en débattre, puis décidez.",
+    "legend": "Choisissez votre langue"
   },
   "how": {
     "title": "Comment fonctionne Agora",
@@ -50,7 +50,8 @@
     "title": "Qui utilisera Agora ?",
     "solo": "Juste moi, sur cet ordinateur",
     "soloHint": "Ni compte, ni mot de passe. Vous pourrez l’ouvrir à une équipe plus tard.",
-    "soloExposed": "Cette instance est accessible depuis le réseau. Sans compte, toute personne qui ouvre son adresse peut tout lire et tout modifier : le serveur peut donc refuser ce choix.",
+    "soloExposed": "Cette instance est accessible depuis le réseau. Sans compte, toute personne qui ouvre son adresse peut tout lire et tout modifier.",
+    "soloRefused": "Cette instance est accessible depuis le réseau : chacun a donc besoin d’un compte.",
     "team": "Mon équipe",
     "teamHint": "Chacun se connecte avec son adresse professionnelle.",
     "firstName": "Votre prénom",
@@ -82,28 +83,28 @@
   },
   "models": {
     "title": "Connectez vos modèles",
-    "lead": "Vos agents ont besoin d’au moins un modèle qui répond. Connectez plusieurs fournisseurs pour entendre des avis différents dans un débat.",
+    "lead": "Un seul modèle suffit pour commencer. Plusieurs fournisseurs apportent des avis différents dans un débat.",
     "none": "Aucun modèle ne répond pour l’instant. Vous pouvez continuer, mais aucun agent ne pourra répondre tant que vous n’en aurez pas connecté un, ici ou dans les réglages."
   },
   "agents": {
     "title": "Choisissez vos agents",
-    "lead": "Un agent est un modèle avec un nom et, si vous le souhaitez, un rôle dans les débats. Nous en préparons un pour chaque fournisseur qui répond.",
+    "lead": "Un agent est un modèle avec un nom et, si vous le souhaitez, un rôle dans les débats. Agora les prépare à partir des modèles qui répondent.",
     "waiting": "Nous vérifions quels modèles répondent…",
-    "one": "Un débat demande au moins deux agents. Ajoutez-en un autre : il peut utiliser le même modèle avec un rôle différent.",
-    "none": "Il n’y a encore aucun agent. Ajoutez-en un pour obtenir des réponses.",
-    "noModel": "Aucun modèle ne répond pour l’instant : il n’y a donc pas d’agent à proposer. Vous pourrez en ajouter plus tard dans les réglages."
+    "edit": "Changer modèles et rôles",
+    "critic": "{name} critique",
+    "one": "Un débat demande au moins deux agents. Ajoutez-en un autre : il peut utiliser le même modèle avec un rôle différent."
   },
   "debates": {
     "title": "Réglez vos débats",
     "lead": "Ces choix valent pour tous les débats. Vous pouvez les changer à tout moment dans les réglages.",
-    "rounds": "Nombre de tours",
     "writer": "Rédacteur du consensus",
     "writerHint": "Cet agent lit tout le débat, puis écrit la réponse que vous lirez.",
     "writerAuto": "Premier agent disponible",
     "writerNow": "Rédacteur du consensus : {name}",
     "context": "Ce que les agents doivent savoir sur vous",
     "contextHint": "Ils le lisent avant chaque réponse. Ce texte part chez les fournisseurs de modèles que vous avez connectés : n’y mettez rien de confidentiel.",
-    "contextPlaceholder": "Ce que vous faites et pour qui, combien vous êtes, ce qui est déjà décidé, ce que vous ne ferez pas.\n\nNous sommes douze et vendons un logiciel de planning à des cliniques. Nous grandissons sur nos propres revenus et ne gérons que deux langues."
+    "contextPlaceholder": "Ce que vous faites et pour qui, combien vous êtes, ce qui est déjà décidé, ce que vous ne ferez pas.\n\nNous sommes douze et vendons un logiciel de planning à des cliniques. Nous grandissons sur nos propres revenus et ne gérons que deux langues.",
+    "optional": "Facultatif"
   },
   "first": {
     "title": "Commencez par un vrai problème",

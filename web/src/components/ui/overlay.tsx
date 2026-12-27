@@ -2,7 +2,7 @@
 
 import { CaretRightIcon, CheckIcon, XIcon } from '@phosphor-icons/react';
 import { AlertDialog, Dialog as RDialog, DropdownMenu, Popover as RPopover, Tooltip } from 'radix-ui';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useId, useRef, useState } from 'react';
 import { useMedia } from '@/lib/client/use-media';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
@@ -11,11 +11,24 @@ import { Button, HIT } from './controls';
 const POP =
   'z-50 rounded-lg bg-paper shadow-pop outline-none origin-(--radix-popper-transform-origin) data-[state=open]:animate-pop data-[state=closed]:animate-pop-out';
 
-/** A menu leaves the page after its fade: if the focus already went elsewhere (a field or a dialog it opened), it does not take it back. */
-const keepFocus = (e: Event) => {
-  if (!focusLost()) e.preventDefault();
-};
-const focusLost = () => !document.activeElement || document.activeElement === document.body;
+/**
+ * A menu leaves the page after its fade, and gives the focus back to its button without scrolling to it: the choice may have
+ * moved its row to the other end of the list. If the focus went elsewhere (a field or a dialog it opened, a click outside), it stays there.
+ */
+function useKeptFocus() {
+  const left = useRef(false);
+  return {
+    onInteractOutside: () => void (left.current = true),
+    onCloseAutoFocus: (e: Event) => {
+      e.preventDefault();
+      if (!left.current && focusLost()) buttonOf(e.currentTarget as HTMLElement)?.focus({ preventScroll: true });
+      left.current = false;
+    },
+  };
+}
+/** Menus and pickers are named by the button that opens them. */
+const buttonOf = (pop: Element) => document.getElementById(pop.getAttribute('aria-labelledby') ?? '');
+export const focusLost = () => !document.activeElement || document.activeElement === document.body;
 
 /**
  * For a window opened by a state: Radix only gives the focus back to a trigger, and it has none.
@@ -34,8 +47,7 @@ export function useReturnFocus(open: boolean) {
 function focusOrigin() {
   const focused = document.activeElement as HTMLElement | null;
   const pop = focused?.closest('[data-radix-popper-content-wrapper]')?.firstElementChild;
-  // A menu names its button; a picker is only pointed at by its own.
-  const from = pop ? (document.getElementById(pop.getAttribute('aria-labelledby') ?? '') ?? document.querySelector<HTMLElement>(`[aria-controls="${pop.id}"]`)) : focused;
+  const from = pop ? buttonOf(pop) : focused;
   return [from, from?.parentElement?.closest<HTMLElement>('[tabindex]')];
 }
 
@@ -55,28 +67,35 @@ export function Tip({ label, keys, side = 'bottom', children }: { label: string;
 }
 export const TooltipProvider = Tooltip.Provider;
 
+/** Named by its trigger, which must therefore pass its `id` on to a button. */
 export function Popover({
   trigger, children, open, onOpenChange, align = 'start', side = 'bottom', className,
 }: { trigger: ReactNode; children: ReactNode; open?: boolean; onOpenChange?: (o: boolean) => void; align?: 'start' | 'center' | 'end'; side?: 'top' | 'bottom' | 'left' | 'right'; className?: string }) {
+  const id = useId();
+  const keptFocus = useKeptFocus();
   return (
     <RPopover.Root open={open} onOpenChange={onOpenChange}>
-      <RPopover.Trigger asChild>{trigger}</RPopover.Trigger>
+      <RPopover.Trigger id={id} asChild>{trigger}</RPopover.Trigger>
       <RPopover.Portal>
-        <RPopover.Content align={align} side={side} sideOffset={5} collisionPadding={10} onCloseAutoFocus={keepFocus} className={cn(POP, 'p-1', className)}>{children}</RPopover.Content>
+        <RPopover.Content aria-labelledby={id} align={align} side={side} sideOffset={5} collisionPadding={10} {...keptFocus} className={cn(POP, 'p-1', className)}>{children}</RPopover.Content>
       </RPopover.Portal>
     </RPopover.Root>
   );
 }
 
+/** Look of a menu, for the few that are not a `Menu`. */
+export const MENU = cn(POP, 'max-h-(--radix-dropdown-menu-content-available-height) min-w-48 overflow-y-auto p-1');
+
 /** Dropdown menu: `<Menu trigger={<IconButton …/>}><MenuItem onSelect>…</MenuItem></Menu>` */
 export function Menu({
   trigger, children, align = 'start', className,
 }: { trigger: ReactNode; children: ReactNode; align?: 'start' | 'center' | 'end'; className?: string }) {
+  const keptFocus = useKeptFocus();
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align={align} sideOffset={5} collisionPadding={10} onCloseAutoFocus={keepFocus} className={cn(POP, 'max-h-(--radix-dropdown-menu-content-available-height) min-w-48 overflow-y-auto p-1', className)}>
+        <DropdownMenu.Content align={align} sideOffset={5} collisionPadding={10} {...keptFocus} className={cn(MENU, className)}>
           {children}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
@@ -113,7 +132,7 @@ export function SubMenu({ icon, label, hint, children }: { icon?: ReactNode; lab
         {icon && <ItemIcon>{icon}</ItemIcon>}
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {hint && <span className="text-xs text-faint">{hint}</span>}
-        <CaretRightIcon size={12} weight="bold" className="shrink-0 text-faint" />
+        <CaretRightIcon size={12} weight="bold" className="shrink-0 text-icon" />
       </DropdownMenu.SubTrigger>
       <DropdownMenu.Portal>
         <DropdownMenu.SubContent sideOffset={narrow ? -120 : 4} alignOffset={-4} collisionPadding={10} className={cn(POP, 'max-h-(--radix-dropdown-menu-content-available-height) min-w-40 overflow-y-auto p-1')}>
@@ -126,6 +145,14 @@ export function SubMenu({ icon, label, hint, children }: { icon?: ReactNode; lab
 export const MenuSeparator = () => <DropdownMenu.Separator className="mx-2 my-1 h-px bg-line" />;
 export const MenuLabel = ({ children }: { children: ReactNode }) => <DropdownMenu.Label className="px-2 pt-1.5 pb-1 text-xs font-[550] text-faint">{children}</DropdownMenu.Label>;
 
+/** A dialog opens on its first control, not on the cross that closes it. An `autoFocus` inside wins: Radix does not ask then. */
+const focusInside = (e: Event) => {
+  const first = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(':scope > :not(header) :is(button, input, textarea, select, a[href], [tabindex="0"]):not(:disabled)');
+  if (!first) return;
+  e.preventDefault();
+  first.focus();
+};
+
 const OVERLAY = 'fixed inset-0 z-50 bg-[#0f0f0f66] data-[state=open]:animate-fade data-[state=closed]:animate-fade-out';
 const PANEL =
   'fixed inset-x-0 top-[14vh] z-50 mx-auto flex max-h-[76vh] w-[calc(100vw-24px)] flex-col rounded-xl bg-paper shadow-dialog outline-none data-[state=open]:animate-dialog data-[state=closed]:animate-dialog-out';
@@ -137,7 +164,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <RDialog.Portal>
         <RDialog.Overlay className={OVERLAY} />
-        <RDialog.Content onCloseAutoFocus={returnFocus} className={cn(PANEL, 'max-w-[480px]', className)} {...(description ? {} : { 'aria-describedby': undefined })}>
+        <RDialog.Content onOpenAutoFocus={focusInside} onCloseAutoFocus={returnFocus} className={cn(PANEL, 'max-w-[480px]', className)} {...(description ? {} : { 'aria-describedby': undefined })}>
           <header className="flex items-start gap-3 px-5 pt-4 pb-1">
             <div className="min-w-0 flex-1">
               <RDialog.Title className="text-base font-semibold">{title}</RDialog.Title>

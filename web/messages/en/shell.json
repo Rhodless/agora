@@ -1,4 +1,5 @@
 {
+  "skip": "Skip to content",
   "sidebar": "Sidebar",
   "openSidebar": "Open sidebar",
   "closeSidebar": "Close sidebar",
@@ -30,7 +31,7 @@
   "agentsPartly": "{ready} of {total} agents available",
   "agentsNone": "No agents turned on",
   "archiveTitle": "Archive “{title}”?",
-  "archiveText": "The page, its solutions and its conversation will no longer appear in lists or search, for anyone on the team. Answers in progress will stop.",
+  "archiveText": "The page, its solutions and its conversation will no longer appear in lists or search, for anyone on the team. Answers in progress will stop. Everything can be restored from “Archived problems”.",
   "archived": "Problem archived",
   "restored": "Problem restored",
   "offline": "Connection lost. Reconnecting…",

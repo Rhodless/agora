@@ -13,8 +13,8 @@
   },
   "language": {
     "title": "Willkommen bei Agora",
-    "lead": "Wählen Sie Ihre Sprache. Sie können sie später in den Einstellungen ändern.",
-    "legend": "Sprache"
+    "lead": "Schreiben Sie ein Problem auf, lassen Sie KI-Agenten darüber debattieren und entscheiden Sie dann.",
+    "legend": "Wählen Sie Ihre Sprache"
   },
   "how": {
     "title": "So funktioniert Agora",
@@ -50,7 +50,8 @@
     "title": "Wer wird Agora nutzen?",
     "solo": "Nur ich, auf diesem Computer",
     "soloHint": "Kein Konto, kein Passwort. Sie können Agora später für ein Team öffnen.",
-    "soloExposed": "Dieser Server ist aus dem Netzwerk erreichbar. Ohne Konten kann jeder, der seine Adresse öffnet, alles lesen und ändern. Deshalb lehnt er diese Wahl möglicherweise ab.",
+    "soloExposed": "Dieser Server ist aus dem Netzwerk erreichbar. Ohne Konten kann jeder, der seine Adresse öffnet, alles lesen und ändern.",
+    "soloRefused": "Dieser Server ist aus dem Netzwerk erreichbar, daher brauchen alle ein Konto.",
     "team": "Mein Team",
     "teamHint": "Alle melden sich mit ihrer geschäftlichen E-Mail an.",
     "firstName": "Ihr Vorname",
@@ -63,9 +64,9 @@
     "passwordShort": "Wählen Sie ein Passwort mit mindestens {min} Zeichen.",
     "workspace": "Name des Workspace",
     "domains": "E-Mail-Domain des Unternehmens",
-    "domainsExample": "company.com",
+    "domainsExample": "firma.de",
     "domainsHint": "Trennen Sie mehrere Domains mit Kommas. Lassen Sie das Feld leer, wenn Ihr Team keine eigene Domain hat.",
-    "domainWrong": "„{domain}“ ist keine Domain. Schreiben Sie sie so: company.com.",
+    "domainWrong": "„{domain}“ ist keine Domain. Schreiben Sie sie so: firma.de.",
     "domainMissing": "Fügen Sie Ihre Unternehmensdomain hinzu oder wählen Sie „Nur eingeladene Personen“.",
     "join": "Wer beitreten kann",
     "invite": "Nur eingeladene Personen",
@@ -82,28 +83,28 @@
   },
   "models": {
     "title": "Modelle verbinden",
-    "lead": "Ihre Agenten brauchen mindestens ein Modell, das antwortet. Verbinden Sie mehrere Anbieter, um in einer Debatte verschiedene Sichtweisen zu hören.",
+    "lead": "Für den Anfang genügt ein Modell. Mehrere Anbieter bringen verschiedene Sichtweisen in eine Debatte.",
     "none": "Noch antwortet kein Modell. Sie können fortfahren, aber kein Agent kann antworten, bis Sie eines verbinden, hier oder in den Einstellungen."
   },
   "agents": {
     "title": "Agenten auswählen",
-    "lead": "Ein Agent ist ein Modell mit einem Namen und, wenn Sie möchten, einer Rolle in Debatten. Agora schlägt für jeden Zugang, der antwortet, einen vor.",
+    "lead": "Ein Agent ist ein Modell mit einem Namen und, wenn Sie möchten, einer Rolle in Debatten. Agora bereitet sie aus den Modellen vor, die antworten.",
     "waiting": "Es wird geprüft, welche Modelle antworten…",
-    "one": "Eine Debatte braucht mindestens zwei Agenten. Fügen Sie noch einen hinzu: Er kann dasselbe Modell mit einer anderen Rolle nutzen.",
-    "none": "Noch keine Agenten. Fügen Sie einen hinzu, um Antworten zu erhalten.",
-    "noModel": "Noch antwortet kein Modell, daher kann Agora keine Agenten vorschlagen. Sie können sie später in den Einstellungen hinzufügen."
+    "edit": "Modelle und Rollen ändern",
+    "critic": "{name} Kritiker",
+    "one": "Eine Debatte braucht mindestens zwei Agenten. Fügen Sie noch einen hinzu: Er kann dasselbe Modell mit einer anderen Rolle nutzen."
   },
   "debates": {
     "title": "Debatten einrichten",
     "lead": "Diese Einstellungen gelten für jede Debatte. Sie können sie jederzeit ändern.",
-    "rounds": "Anzahl der Runden",
     "writer": "Wer den Konsens verfasst",
     "writerHint": "Dieser Agent liest die ganze Debatte und schreibt dann die Antwort, die Sie lesen werden.",
     "writerAuto": "Erster verfügbarer Agent",
     "writerNow": "Wer den Konsens verfasst: {name}",
     "context": "Was die Agenten über Sie wissen sollten",
     "contextHint": "Die Agenten lesen diesen Text vor jeder Antwort. Er geht an die Anbieter Ihrer Modelle, lassen Sie also alles Vertrauliche weg.",
-    "contextPlaceholder": "Was Sie machen und für wen, wie viele Sie sind, was bereits entschieden ist, was für Sie nicht infrage kommt.\n\nWir sind zwölf Personen und verkaufen Software für die Terminplanung an Kliniken. Wir finanzieren unser Wachstum selbst und unterstützen nur zwei Sprachen."
+    "contextPlaceholder": "Was Sie machen und für wen, wie viele Sie sind, was bereits entschieden ist, was für Sie nicht infrage kommt.\n\nWir sind zwölf Personen und verkaufen Software für die Terminplanung an Kliniken. Wir finanzieren unser Wachstum selbst und unterstützen nur zwei Sprachen.",
+    "optional": "Optional"
   },
   "first": {
     "title": "Beginnen Sie mit einem echten Problem",

@@ -8,7 +8,7 @@
   "shown": "{total, plural, one {{shown} de # problema} other {{shown} de # problemas}}",
   "first": {
     "question": "¿Cuál es el problema?",
-    "example": "Los registros de usuarios han caído a la mitad este mes",
+    "example": "Los registros han caído a la mitad",
     "hint": "Basta con una frase. Después podrás debatirlo con los agentes y comparar soluciones.",
     "create": "Crear problema"
   },
@@ -32,7 +32,8 @@
   },
   "view": { "label": "Vista", "table": "Tabla", "board": "Tablero" },
   "groupByStatus": "Agrupar por estado",
-  "ungroup": "Dejar de agrupar por estado",
+  "more": "Más opciones",
+  "archived": { "title": "Problemas archivados", "empty": "No hay problemas archivados", "restore": "Restaurar" },
   "filter": "Filtrar",
   "filterBy": "Filtrar por…",
   "filters": {

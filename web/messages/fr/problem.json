@@ -4,7 +4,8 @@
   "authorOnly": "Réservé à l’auteur",
   "view": { "label": "Affichage", "page": "Page", "split": "Page et conversation", "chat": "Conversation", "newMessages": "Nouveaux messages", "chatWidth": "Largeur de la conversation" },
   "save": { "saving": "Enregistrement…", "saved": "Enregistré", "failed": "Non enregistré, réessayer", "conflict": "Non enregistré" },
-  "missing": { "title": "Ce problème n’existe pas", "text": "Il a peut-être été archivé, ou le lien est incomplet.", "action": "Voir les problèmes" },
+  "missing": { "title": "Ce problème n’existe pas", "text": "Le lien est peut-être incomplet.", "action": "Voir les problèmes" },
+  "archived": { "mine": "Ce problème est archivé. Restaurez-le pour le modifier.", "others": "Ce problème est archivé. Son auteur ou un admin peut le restaurer.", "restore": "Restaurer" },
   "loadFailed": "La page ne s’est pas chargée",
   "loading": "Chargement du problème",
   "menu": {
@@ -28,7 +29,8 @@
     "loadTheirs": "Charger sa version",
     "keepMine": "Garder la mienne",
     "theirsLoaded": "Sa version est chargée",
-    "restoreMine": "Reprendre la mienne"
+    "restoreMine": "Reprendre la mienne",
+    "noFiles": "Les pages n’acceptent pas encore les images ni les fichiers. Collez plutôt un lien."
   },
   "blocks": {
     "label": "Blocs",
@@ -43,6 +45,16 @@
     "quote": { "name": "Citation", "words": "guillemets" },
     "code": { "name": "Code", "words": "bloc extrait programme" },
     "divider": { "name": "Séparateur", "words": "ligne filet" }
+  },
+  "block": {
+    "add": "Ajouter un bloc en dessous",
+    "grip": "Glissez pour déplacer, cliquez pour les actions",
+    "actions": "Actions du bloc",
+    "mixed": "Plusieurs types",
+    "turnInto": "Transformer en",
+    "duplicate": "Dupliquer",
+    "up": "Monter",
+    "down": "Descendre"
   },
   "format": {
     "label": "Mise en forme",

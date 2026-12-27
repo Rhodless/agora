@@ -1,20 +1,22 @@
 'use client';
 
-import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useState } from 'react';
 import { Skeleton } from '@/components/ui/display';
-import { useAgents, useMe, useNotifications, useProblems, useUsers } from '@/lib/client/api';
-import { cameByHistory, usePath } from '@/lib/router';
+import { useAgents, useMe, useMessages, useNotifications, useProblem, useProblems, useUsers } from '@/lib/client/api';
+import { useT } from '@/lib/i18n';
+import { useKeptScroll, usePath } from '@/lib/router';
+import { local } from '@/lib/storage';
 import { Palette } from './palette';
-import { readPrefs, SHELL_KEY } from './prefs';
+import { readPrefs } from './prefs';
 import { FooterLoading, Logo, RowsLoading, Sidebar } from './sidebar';
 import { Boundary } from './states';
-import { StreamProvider } from './stream';
+import { OfflineBar, StreamProvider } from './stream';
 import { ShellProvider, useShell } from './use-shell';
 
-/** Shell of the app: sidebar, main column, live events and palette, mounted once. */
-export function Frame({ children }: { children: ReactNode }) {
+/** Shell of the app: sidebar, main column, live events and palette, mounted once. `ready`: the workspace and its language are known. */
+export function Frame({ ready, children }: { ready: boolean; children: ReactNode }) {
   const signedIn = !!useMe().data;
-  if (!signedIn) return <Loading />;
+  if (!signedIn || !ready) return <Loading />;
   return (
     <ShellProvider>
       <StreamProvider>
@@ -26,25 +28,27 @@ export function Frame({ children }: { children: ReactNode }) {
 }
 
 function Columns({ children }: { children: ReactNode }) {
+  const t = useT('shell');
   const { prefs, mobile, drawer } = useShell();
   const path = usePath();
-  const column = useRef<HTMLElement>(null);
-  const [tops] = useState(() => new Map<string, number>());
-  // A new page starts at its top; a step back finds the list where it was left.
-  useLayoutEffect(() => {
-    const el = column.current;
-    if (!el || !path) return;
-    el.scrollTop = cameByHistory() ? (tops.get(path) ?? 0) : 0;
-    const keep = () => tops.set(path, el.scrollTop);
-    el.addEventListener('scroll', keep, { passive: true });
-    return () => el.removeEventListener('scroll', keep);
-  }, [path, tops]);
+  const column = useKeptScroll<HTMLElement>(path);
   return (
     <div id="shell" className="group/shell flex h-dvh overflow-hidden" style={{ '--side-w': `${prefs.width}px` } as CSSProperties}>
+      <a
+        href="#content"
+        // Not a step in the history: only the focus moves.
+        onClick={(e) => (e.preventDefault(), document.getElementById('content')?.focus())}
+        className="fixed top-2 left-2 z-50 flex h-8 -translate-y-14 items-center rounded-md bg-paper px-3 text-sm font-[550] focus:translate-y-0 focus:shadow-pop"
+      >
+        {t('skip')}
+      </a>
       <Sidebar />
-      <main ref={column} inert={mobile && drawer} className="relative flex h-full min-w-0 flex-1 flex-col overflow-y-auto">
-        <Boundary framed at={path}>{children}</Boundary>
-      </main>
+      <div className="flex h-full min-w-0 flex-1 flex-col">
+        <OfflineBar />
+        <main ref={column} id="content" tabIndex={-1} inert={mobile && drawer} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto outline-none">
+          <Boundary framed at={path}>{children}</Boundary>
+        </main>
+      </div>
     </div>
   );
 }
@@ -55,17 +59,23 @@ function Early() {
   useNotifications();
   useAgents();
   useUsers();
+  const problem = usePath()?.match(/^\/p\/([\w-]+)$/)?.[1];
+  return problem && <EarlyProblem id={problem} />;
+}
+function EarlyProblem({ id }: { id: string }) {
+  useProblem(id);
+  useMessages(id);
   return null;
 }
 
 /** Drawn while the account is read. Fades in late: a quick answer never shows it. */
 function Loading() {
-  const [stored] = useState(() => localStorage.getItem(SHELL_KEY));
-  const prefs = readPrefs(stored);
+  const [kept] = useState(() => local.read('shell', null));
+  const prefs = readPrefs(kept);
   return (
     <div aria-busy className="flex h-dvh animate-late overflow-hidden">
       {/* Someone was signed in here before: most likely they still are. */}
-      {stored && <Early />}
+      {kept && <Early />}
       {prefs.open && (
         <div style={{ width: prefs.width }} className="flex shrink-0 flex-col border-r border-line bg-side max-md:hidden">
           <div className="flex h-11 shrink-0 items-center gap-2 px-3.5">

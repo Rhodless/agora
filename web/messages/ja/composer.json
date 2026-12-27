@@ -34,6 +34,11 @@
     "leftOutMany": "{count, plural, other {{names}は現在回答できないため、不参加です。}}",
     "unavailable": "{name}は回答できない可能性があります。{reason}",
     "unavailableMany": "{count, plural, other {{names}は現在準備ができていないため、回答できない可能性があります。}}",
-    "off": "{count, plural, other {{names}はオフのため、回答しません。}}"
+    "off": "{count, plural, other {{names}はオフのため、回答しません。}}",
+    "read": {
+      "round": "エージェントは次のラウンドでこのメッセージを読みます。",
+      "consensus": "この内容はコンセンサスに反映されます。回答が必要な場合は、エージェントをメンションしてください。",
+      "nobody": "この議論ではもう読まれません。回答が必要な場合は、エージェントをメンションしてください。"
+    }
   }
 }

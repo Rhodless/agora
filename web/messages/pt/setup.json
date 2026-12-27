@@ -13,8 +13,8 @@
   },
   "language": {
     "title": "Boas-vindas ao Agora",
-    "lead": "Escolha seu idioma. Você pode mudá-lo depois nas configurações.",
-    "legend": "Idioma"
+    "lead": "Escreva um problema, deixe agentes de IA debaterem e depois decida.",
+    "legend": "Escolha seu idioma"
   },
   "how": {
     "title": "Como o Agora funciona",
@@ -50,7 +50,8 @@
     "title": "Quem vai usar o Agora?",
     "solo": "Só eu, neste computador",
     "soloHint": "Sem conta, sem senha. Você pode abri-lo para uma equipe depois.",
-    "soloExposed": "Este servidor pode ser acessado pela rede. Sem contas, qualquer pessoa que abrir o endereço pode ler e alterar tudo, por isso ele pode recusar esta opção.",
+    "soloExposed": "Este servidor pode ser acessado pela rede. Sem contas, qualquer pessoa que abrir o endereço pode ler e alterar tudo.",
+    "soloRefused": "Este servidor pode ser acessado pela rede, por isso todos precisam de uma conta.",
     "team": "Minha equipe",
     "teamHint": "Cada pessoa entra com seu e-mail de trabalho.",
     "firstName": "Seu primeiro nome",
@@ -63,9 +64,9 @@
     "passwordShort": "Escolha uma senha com pelo menos {min} caracteres.",
     "workspace": "Nome do espaço de trabalho",
     "domains": "Domínio de e-mail da empresa",
-    "domainsExample": "company.com",
+    "domainsExample": "empresa.com.br",
     "domainsHint": "Separe vários domínios com vírgulas. Deixe vazio se sua equipe não tiver domínio próprio.",
-    "domainWrong": "“{domain}” não é um domínio. Escreva no formato company.com.",
+    "domainWrong": "“{domain}” não é um domínio. Escreva no formato empresa.com.br.",
     "domainMissing": "Adicione o domínio da sua empresa ou escolha “Só pessoas convidadas”.",
     "join": "Quem pode participar",
     "invite": "Só pessoas convidadas",
@@ -82,28 +83,28 @@
   },
   "models": {
     "title": "Conecte seus modelos",
-    "lead": "Seus agentes precisam de pelo menos um modelo que responda. Conecte vários fornecedores para ouvir pontos de vista diferentes em um debate.",
+    "lead": "Um modelo basta para começar. Vários fornecedores trazem pontos de vista diferentes a um debate.",
     "none": "Nenhum modelo responde ainda. Você pode continuar, mas nenhum agente poderá responder até você conectar um, aqui ou nas configurações."
   },
   "agents": {
     "title": "Escolha seus agentes",
-    "lead": "Um agente é um modelo com um nome e, se você quiser, um papel nos debates. O Agora propõe um para cada provedor que responde.",
+    "lead": "Um agente é um modelo com um nome e, se você quiser, um papel nos debates. O Agora os prepara a partir dos modelos que respondem.",
     "waiting": "Verificando quais modelos respondem…",
-    "one": "Um debate precisa de pelo menos dois agentes. Adicione outro: ele pode usar o mesmo modelo com um papel diferente.",
-    "none": "Nenhum agente ainda. Adicione um para receber respostas.",
-    "noModel": "Nenhum modelo responde ainda, por isso não há agente a propor. Você pode adicioná-los depois nas configurações."
+    "edit": "Mudar modelos e papéis",
+    "critic": "{name} crítico",
+    "one": "Um debate precisa de pelo menos dois agentes. Adicione outro: ele pode usar o mesmo modelo com um papel diferente."
   },
   "debates": {
     "title": "Configure seus debates",
     "lead": "Estas escolhas valem para todos os debates. Você pode mudá-las a qualquer momento nas configurações.",
-    "rounds": "Número de rodadas",
     "writer": "Quem escreve o consenso",
     "writerHint": "Este agente lê o debate inteiro e depois escreve a resposta que você vai ler.",
     "writerAuto": "Primeiro agente disponível",
     "writerNow": "Quem escreve o consenso: {name}",
     "context": "O que os agentes devem saber sobre você",
     "contextHint": "Eles o leem antes de cada resposta. Este texto é enviado aos fornecedores dos seus modelos, então não inclua nada confidencial.",
-    "contextPlaceholder": "O que vocês fazem e para quem, quantos são, o que já foi decidido, o que não vão fazer.\n\nSomos doze pessoas e vendemos um software de agendamento para clínicas. Crescemos com receita própria e oferecemos suporte em apenas dois idiomas."
+    "contextPlaceholder": "O que vocês fazem e para quem, quantos são, o que já foi decidido, o que não vão fazer.\n\nSomos doze pessoas e vendemos um software de agendamento para clínicas. Crescemos com receita própria e oferecemos suporte em apenas dois idiomas.",
+    "optional": "Opcional"
   },
   "first": {
     "title": "Comece com um problema real",

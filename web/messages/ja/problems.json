@@ -32,7 +32,8 @@
   },
   "view": { "label": "表示", "table": "テーブル", "board": "ボード" },
   "groupByStatus": "ステータスでグループ化",
-  "ungroup": "ステータスのグループ化を解除",
+  "more": "その他のオプション",
+  "archived": { "title": "アーカイブした課題", "empty": "アーカイブした課題はありません", "restore": "復元" },
   "filter": "フィルター",
   "filterBy": "フィルターの条件…",
   "filters": {

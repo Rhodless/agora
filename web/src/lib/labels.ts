@@ -26,5 +26,5 @@ export const VOTE_COLOR: Record<VoteValue, TagColor> = { approve: 'green', reser
 export function tagColor(tag: string): TagColor {
   let h = 0;
   for (const c of tag) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return TAG_COLORS[h % TAG_COLORS.length];
+  return TAG_COLORS[h % TAG_COLORS.length]!;
 }

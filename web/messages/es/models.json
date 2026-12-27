@@ -22,7 +22,7 @@
     "address": "Cambiar dirección o clave",
     "rename": "Cambiar nombre",
     "remove": "Quitar",
-    "installWith": "Instálala en la máquina que aloja Agora con este comando, inicia sesión y pulsa “Actualizar”.",
+    "installWith": "Instala la que pagas en la máquina que aloja Agora, inicia sesión y pulsa “Actualizar”.",
     "signInWith": "Inicia sesión en la máquina que aloja Agora con este comando y pulsa “Actualizar”.",
     "copyCommand": "Copiar comando",
     "removeTitle": "¿Quitar {provider}?",
@@ -32,7 +32,15 @@
     "inUseText": "{count, plural, one {{agents} lo usa. Asigna otro proveedor a este agente o elimínalo, y después quita este.} other {{agents} lo usan. Asigna otro proveedor a estos agentes o elimínalos, y después quita este.}}",
     "seeAgents": "Ver agentes",
     "refused": "La compañía ya no acepta esta clave. Sustitúyela por una nueva.",
-    "removeAddress": "Agora olvida su dirección. El servidor en sí no se ve afectado."
+    "removeAddress": "Agora olvida su dirección. El servidor en sí no se ve afectado.",
+    "useSubscriptions": "Usar mis suscripciones",
+    "useSubscriptionsHint": "Claude Code, Codex y otras, con sesión iniciada en la máquina que aloja Agora. No hay que pegar ninguna clave.",
+    "useKeys": "Usar claves de API",
+    "useKeysHint": "Cada compañía carga el uso a tu cuenta. Así se conecta también un servidor propio.",
+    "toolsReady": "{count, plural, one {# suscripción lista} other {# suscripciones listas}}",
+    "keysAdded": "{count, plural, one {# clave añadida} other {# claves añadidas}}",
+    "missingCount": "{count, plural, one {# herramienta sin instalar} other {# herramientas sin instalar}}",
+    "checked": "{provider}: {state}"
   },
   "state": {
     "ready": "Listo, {count, plural, one {# modelo} other {# modelos}}",
@@ -47,11 +55,11 @@
     "unchecked": "Sin comprobar"
   },
   "limit": {
-    "total": "Cuota: {used, number, percent}",
-    "minutes": "Cuota de {count, plural, one {# minuto} other {# minutos}}: {used, number, percent}",
-    "hours": "Cuota {count, plural, one {por hora} other {de # horas}}: {used, number, percent}",
-    "days": "Cuota {count, plural, one {diaria} other {de # días}}: {used, number, percent}",
-    "weeks": "Cuota {count, plural, one {semanal} other {de # semanas}}: {used, number, percent}",
+    "total": "{used, number, percent} de la cuota usado",
+    "minutes": "Cuota de {count, plural, one {# minuto} other {# minutos}}: {used, number, percent} usado",
+    "hours": "Cuota {count, plural, one {por hora} other {de # horas}}: {used, number, percent} usado",
+    "days": "Cuota {count, plural, one {diaria} other {de # días}}: {used, number, percent} usado",
+    "weeks": "Cuota {count, plural, one {semanal} other {de # semanas}}: {used, number, percent} usado",
     "resetsToday": "se renueva a las {at, time, ::jmm}",
     "resetsOn": "se renueva el {at, date, ::MMMd}"
   },
@@ -83,7 +91,8 @@
     "replaced": "Clave sustituida",
     "saved": "Se ha guardado {provider}",
     "addAgent": "Añadir agente",
-    "refused": "Se ha rechazado esta clave. Comprueba que está completa y que sigue activa."
+    "refused": "Se ha rechazado esta clave. Comprueba que está completa y que sigue activa.",
+    "addedLimited": "Se ha añadido {provider}, pero su cuota está agotada. Los agentes podrán usarlo cuando se renueve."
   },
   "pick": {
     "valueOf": "{label}: {value}",
@@ -96,7 +105,8 @@
     "noneSpace": "Ningún modelo coincide. Un ID exacto no lleva espacios.",
     "empty": "Este proveedor no ofrece ninguna lista de modelos. Escribe un ID exacto.",
     "selected": "{label}, opción seleccionada",
-    "noEffort": "No se puede ajustar"
+    "noEffort": "No se puede ajustar",
+    "choose": "Elegir un modelo"
   },
   "agents": {
     "title": "Agentes",
@@ -118,7 +128,7 @@
     "modelOf": "Modelo de {name}",
     "effortOf": "Razonamiento de {name}",
     "effortReset": "{model} no ofrece el nivel “{effort}”. El razonamiento vuelve al valor predeterminado.",
-    "details": "Rol y tiempo límite",
+    "details": "Más ajustes",
     "menu": "Acciones de {name}",
     "moveUp": "Subir",
     "moveDown": "Bajar",
@@ -145,7 +155,10 @@
     "ideas": "Roles sugeridos",
     "added": "Se ha añadido {name}",
     "addedMany": "{count, plural, one {# agente añadido} other {# agentes añadidos}}",
-    "rename": "Cambiar nombre"
+    "rename": "Cambiar nombre",
+    "modelRequired": "Este proveedor no tiene modelo predeterminado. Elige uno o escribe un ID exacto.",
+    "drag": "Arrastrar para mover",
+    "orderHint": "El primer agente disponible redacta el consenso, salvo que elijas otro en Debates."
   },
   "ideas": {
     "simple": "Defiende la versión más sencilla",

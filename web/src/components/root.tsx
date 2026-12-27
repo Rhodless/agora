@@ -5,7 +5,8 @@ import { type ComponentType, Suspense, use, useEffect, useState } from 'react';
 import { useLocale } from 'use-intl';
 import { api, ApiError, isRefusal, keys, useInstance, useMe } from '@/lib/client/api';
 import { setLocale } from '@/lib/i18n';
-import { navigate, usePath, useSearch } from '@/lib/router';
+import { local } from '@/lib/storage';
+import { navigate, usePath, useSearchParams } from '@/lib/router';
 import { safeReturn } from './auth/rules';
 import { Providers } from './providers';
 import { Boundary, Down, NotFound } from './shell/states';
@@ -14,20 +15,15 @@ import { Boundary, Down, NotFound } from './shell/states';
 function view<P extends object>(load: () => Promise<ComponentType<P>>) {
   let Ready: ComponentType<P> | undefined;
   let coming: Promise<void> | undefined;
-  const fetch = () =>
-    (coming ??= load().then(
-      (c) => void (Ready = c),
-      (e) => {
-        coming = undefined;
-        throw e;
-      },
-    ));
+  // A failure stays: `use` must meet the same refused promise again to hand it to the Boundary, which offers a reload.
+  const fetch = () => (coming ??= load().then((c) => void (Ready = c)));
   function View(props: P) {
     if (!Ready) use(fetch());
     const Drawn = Ready!;
     return <Drawn {...props} />;
   }
-  return Object.assign(View, { preload: () => void fetch().catch(() => {}) });
+  // Nobody was looking: the view tries once more when it opens.
+  return Object.assign(View, { preload: () => void fetch().catch(() => (coming = undefined)) });
 }
 
 const Setup = view(() => import('./setup/setup').then((m) => m.Setup));
@@ -39,6 +35,7 @@ const Problem = view(() => import('./problem/view').then((m) => m.ProblemView));
 const Inbox = view(() => import('./inbox/inbox').then((m) => m.Inbox));
 const Settings = view(() => import('./settings/settings').then((m) => m.Settings));
 
+const isDoor = (path: string) => /^\/(sign-in|invite|setup)(\/|\?|$)/.test(path);
 const isSettings = (path: string) => /^\/settings(\/|$)/.test(path);
 
 // The files of the view being opened come along with the first answers of the server, not after them.
@@ -66,18 +63,21 @@ export const Root = () => (
 /** Where to go after signing in: a page of the app, never one of the doors. */
 const afterSignIn = (to: string | null) => {
   const back = safeReturn(to);
-  return /^\/(sign-in|invite|setup)(\/|\?|$)/.test(back) ? '/' : back;
+  return isDoor(back) ? '/' : back;
 };
 
 function Gate() {
   const qc = useQueryClient();
   const path = usePath();
-  const back = afterSignIn(useSearch().get('return'));
+  const back = afterSignIn(useSearchParams().get('return'));
   const instance = useInstance();
   const { setup, signIn } = instance.data ?? {};
   const invite = path?.match(/^\/invite\/([\w-]+)$/)?.[1];
+  // Someone was signed in here before: the frame and its reads start now, not after the first answer.
+  const [known] = useState(() => local.read('shell', null) !== null);
+  const early = known && !!path && !isDoor(path);
   // Nobody to ask about before the owner exists; without sign-in, the server answers with the owner.
-  const me = useMe({ enabled: !!setup && setup !== 'owner' });
+  const me = useMe({ enabled: setup ? setup !== 'owner' : early });
   const signedOut = me.error instanceof ApiError && me.error.status === 401;
 
   const locale = me.data ? (me.data.locale ?? instance.data?.locale) : undefined;
@@ -108,16 +108,15 @@ function Gate() {
   // Both reads try again on their own. Asked by hand, the server must answer before the screen changes.
   const lost = instance.data ? !me.data && !!me.failureReason && !isRefusal(me.failureReason) : !!instance.failureReason;
   if (lost && path) return <Down retry={() => api('/instance').then(() => void (instance.data ? me : instance).refetch())} />;
-  if (!path || !instance.data || (to && !here)) return null;
+  if (!path || (!instance.data && !early) || (to && !here)) return null;
   if (invite) return <Invite token={invite} />;
   if (path === '/setup' || path === '/sign-in') {
     // Someone already signed in goes straight to the app: wait for the first answer before showing a door.
     if (setup !== 'owner' && me.isPending && !me.errorUpdateCount) return null;
     return path === '/setup' ? <Setup /> : signIn && <SignIn signIn={signIn} to={back} />;
   }
-  if (locale && !worded) return null;
   return (
-    <Frame>
+    <Frame ready={!!instance.data && worded}>
       <Suspense>
         <Page path={path} />
       </Suspense>

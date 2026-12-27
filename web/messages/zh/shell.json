@@ -1,4 +1,5 @@
 {
+  "skip": "跳到正文",
   "sidebar": "侧边栏",
   "openSidebar": "打开侧边栏",
   "closeSidebar": "关闭侧边栏",
@@ -30,7 +31,7 @@
   "agentsPartly": "{total} 个智能体中有 {ready} 个可用",
   "agentsNone": "没有已启用的智能体",
   "archiveTitle": "归档“{title}”？",
-  "archiveText": "归档后，团队中的任何人都无法再在列表和搜索中看到该页面及其方案和对话。正在生成的回答会停止。",
+  "archiveText": "归档后，团队中的任何人都无法再在列表和搜索中看到该页面及其方案和对话。正在生成的回答会停止。可以在“已归档的问题”中全部恢复。",
   "archived": "问题已归档",
   "restored": "问题已恢复",
   "offline": "连接已断开，正在重新连接…",

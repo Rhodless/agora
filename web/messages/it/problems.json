@@ -32,7 +32,8 @@
   },
   "view": { "label": "Vista", "table": "Tabella", "board": "Bacheca" },
   "groupByStatus": "Raggruppa per stato",
-  "ungroup": "Non raggruppare più per stato",
+  "more": "Altre opzioni",
+  "archived": { "title": "Problemi archiviati", "empty": "Nessun problema archiviato", "restore": "Ripristina" },
   "filter": "Filtra",
   "filterBy": "Filtra per…",
   "filters": {

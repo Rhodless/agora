@@ -4,7 +4,8 @@
   "authorOnly": "Nur Autor",
   "view": { "label": "Layout", "page": "Seite", "split": "Seite und Chat", "chat": "Chat", "newMessages": "Neue Nachrichten", "chatWidth": "Breite des Chats" },
   "save": { "saving": "Wird gespeichert…", "saved": "Gespeichert", "failed": "Nicht gespeichert. Erneut versuchen", "conflict": "Nicht gespeichert" },
-  "missing": { "title": "Dieses Problem gibt es nicht", "text": "Vielleicht ist der Link unvollständig oder das Problem wurde archiviert.", "action": "Probleme anzeigen" },
+  "missing": { "title": "Dieses Problem gibt es nicht", "text": "Der Link ist möglicherweise unvollständig.", "action": "Probleme anzeigen" },
+  "archived": { "mine": "Dieses Problem ist archiviert. Stellen Sie es wieder her, um es zu ändern.", "others": "Dieses Problem ist archiviert. Der Autor oder ein Admin kann es wiederherstellen.", "restore": "Wiederherstellen" },
   "loadFailed": "Diese Seite konnte nicht geladen werden",
   "loading": "Problem wird geladen",
   "menu": {
@@ -28,7 +29,8 @@
     "loadTheirs": "Andere Version laden",
     "keepMine": "Meine behalten",
     "theirsLoaded": "Die andere Version ist geladen",
-    "restoreMine": "Meine wiederherstellen"
+    "restoreMine": "Meine wiederherstellen",
+    "noFiles": "Seiten können noch keine Bilder oder Dateien enthalten. Fügen Sie stattdessen einen Link ein."
   },
   "blocks": {
     "label": "Blöcke",
@@ -43,6 +45,16 @@
     "quote": { "name": "Zitat", "words": "zitieren blockzitat" },
     "code": { "name": "Code", "words": "codeblock quelltext snippet" },
     "divider": { "name": "Trennlinie", "words": "linie trenner strich" }
+  },
+  "block": {
+    "add": "Block darunter hinzufügen",
+    "grip": "Zum Verschieben ziehen, für mehr klicken",
+    "actions": "Blockaktionen",
+    "mixed": "Verschiedene Arten",
+    "turnInto": "Umwandeln in",
+    "duplicate": "Duplizieren",
+    "up": "Nach oben",
+    "down": "Nach unten"
   },
   "format": {
     "label": "Formatierung",

@@ -4,7 +4,8 @@
   "authorOnly": "Só o autor",
   "view": { "label": "Layout", "page": "Página", "split": "Página e chat", "chat": "Chat", "newMessages": "Novas mensagens", "chatWidth": "Largura do chat" },
   "save": { "saving": "Salvando…", "saved": "Salvo", "failed": "Não salvo. Tentar de novo", "conflict": "Não salvo" },
-  "missing": { "title": "Este problema não existe", "text": "O link pode estar incompleto, ou o problema pode ter sido arquivado.", "action": "Ver problemas" },
+  "missing": { "title": "Este problema não existe", "text": "O link pode estar incompleto.", "action": "Ver problemas" },
+  "archived": { "mine": "Este problema está arquivado. Restaure-o para alterá-lo.", "others": "Este problema está arquivado. O autor ou um admin pode restaurá-lo.", "restore": "Restaurar" },
   "loadFailed": "Não foi possível carregar esta página",
   "loading": "Carregando problema",
   "menu": {
@@ -28,7 +29,8 @@
     "loadTheirs": "Carregar a outra versão",
     "keepMine": "Manter a minha",
     "theirsLoaded": "A outra versão foi carregada",
-    "restoreMine": "Restaurar a minha"
+    "restoreMine": "Restaurar a minha",
+    "noFiles": "As páginas ainda não aceitam imagens nem arquivos. Cole um link."
   },
   "blocks": {
     "label": "Blocos",
@@ -43,6 +45,16 @@
     "quote": { "name": "Citação", "words": "aspas trecho" },
     "code": { "name": "Código", "words": "bloco programação snippet" },
     "divider": { "name": "Divisor", "words": "linha separador" }
+  },
+  "block": {
+    "add": "Adicionar um bloco abaixo",
+    "grip": "Arraste para mover, clique para ver mais",
+    "actions": "Ações do bloco",
+    "mixed": "Vários tipos",
+    "turnInto": "Transformar em",
+    "duplicate": "Duplicar",
+    "up": "Mover para cima",
+    "down": "Mover para baixo"
   },
   "format": {
     "label": "Formatação",

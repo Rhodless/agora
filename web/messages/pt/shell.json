@@ -1,4 +1,5 @@
 {
+  "skip": "Ir para o conteúdo",
   "sidebar": "Barra lateral",
   "openSidebar": "Abrir barra lateral",
   "closeSidebar": "Fechar barra lateral",
@@ -30,7 +31,7 @@
   "agentsPartly": "{ready} de {total} agentes disponíveis",
   "agentsNone": "Nenhum agente ativado",
   "archiveTitle": "Arquivar “{title}”?",
-  "archiveText": "A página, as soluções e a conversa deixarão de aparecer nas listas e na busca para toda a equipe. As respostas em andamento serão interrompidas.",
+  "archiveText": "A página, as soluções e a conversa deixarão de aparecer nas listas e na busca para toda a equipe. As respostas em andamento serão interrompidas. É possível restaurar tudo em “Problemas arquivados”.",
   "archived": "Problema arquivado",
   "restored": "Problema restaurado",
   "offline": "Conexão perdida. Reconectando…",

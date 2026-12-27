@@ -22,7 +22,7 @@
     "address": "Mudar endereço ou chave",
     "rename": "Renomear",
     "remove": "Remover",
-    "installWith": "Instale a ferramenta com este comando no computador que hospeda o Agora, entre na sua conta e depois atualize.",
+    "installWith": "Instale a que você paga no computador que hospeda o Agora, entre na sua conta e depois atualize.",
     "signInWith": "Entre na sua conta com este comando no computador que hospeda o Agora e depois atualize.",
     "copyCommand": "Copiar comando",
     "removeTitle": "Remover {provider}?",
@@ -32,7 +32,15 @@
     "inUseText": "{count, plural, one {{agents} usa este provedor. Escolha outro provedor para esse agente, ou exclua-o, e depois remova este.} other {{agents} usam este provedor. Escolha outro provedor para esses agentes, ou exclua-os, e depois remova este.}}",
     "seeAgents": "Ver agentes",
     "refused": "O fornecedor não aceita mais esta chave. Substitua-a por uma nova.",
-    "removeAddress": "O Agora esquece o endereço. O servidor em si não é afetado."
+    "removeAddress": "O Agora esquece o endereço. O servidor em si não é afetado.",
+    "useSubscriptions": "Usar minhas assinaturas",
+    "useSubscriptionsHint": "Claude Code, Codex e outras, já conectadas à sua conta no computador que hospeda o Agora. Não há chave para colar.",
+    "useKeys": "Usar chaves de API",
+    "useKeysHint": "Cada fornecedor cobra na sua conta. Também é assim que você conecta um servidor próprio.",
+    "toolsReady": "{count, plural, one {# assinatura pronta} other {# assinaturas prontas}}",
+    "keysAdded": "{count, plural, one {# chave adicionada} other {# chaves adicionadas}}",
+    "missingCount": "{count, plural, one {# ferramenta não instalada} other {# ferramentas não instaladas}}",
+    "checked": "{provider}: {state}"
   },
   "state": {
     "ready": "Pronto, {count, plural, one {# modelo} other {# modelos}}",
@@ -47,11 +55,11 @@
     "unchecked": "Ainda não verificado"
   },
   "limit": {
-    "total": "{used, number, percent} da cota",
-    "minutes": "{used, number, percent} da cota de {count, plural, one {# minuto} other {# minutos}}",
-    "hours": "{used, number, percent} da cota de {count, plural, one {# hora} other {# horas}}",
-    "days": "{used, number, percent} da cota {count, plural, one {diária} other {de # dias}}",
-    "weeks": "{used, number, percent} da cota {count, plural, one {semanal} other {de # semanas}}",
+    "total": "{used, number, percent} da cota usados",
+    "minutes": "{used, number, percent} usados da cota de {count, plural, one {# minuto} other {# minutos}}",
+    "hours": "{used, number, percent} usados da cota de {count, plural, one {# hora} other {# horas}}",
+    "days": "{used, number, percent} usados da cota {count, plural, one {diária} other {de # dias}}",
+    "weeks": "{used, number, percent} usados da cota {count, plural, one {semanal} other {de # semanas}}",
     "resetsToday": "renova às {at, time, ::jmm}",
     "resetsOn": "renova em {at, date, ::MMMd}"
   },
@@ -83,7 +91,8 @@
     "replaced": "Chave substituída",
     "saved": "{provider} salvo",
     "addAgent": "Adicionar agente",
-    "refused": "Esta chave foi recusada. Verifique se ela está completa e ainda ativa."
+    "refused": "Esta chave foi recusada. Verifique se ela está completa e ainda ativa.",
+    "addedLimited": "{provider} adicionado, mas a cota foi atingida. Os agentes poderão usá-lo quando ela for renovada."
   },
   "pick": {
     "valueOf": "{label}: {value}",
@@ -96,7 +105,8 @@
     "noneSpace": "Nenhum modelo encontrado. Um ID exato não tem espaços.",
     "empty": "Este provedor não lista nenhum modelo. Digite um ID exato.",
     "selected": "{label}, opção selecionada",
-    "noEffort": "Não ajustável"
+    "noEffort": "Não ajustável",
+    "choose": "Escolher um modelo"
   },
   "agents": {
     "title": "Agentes",
@@ -118,7 +128,7 @@
     "modelOf": "Modelo de {name}",
     "effortOf": "Raciocínio de {name}",
     "effortReset": "{model} não oferece o nível “{effort}”. O raciocínio voltou ao padrão.",
-    "details": "Papel e limite de tempo",
+    "details": "Mais configurações",
     "menu": "Ações para {name}",
     "moveUp": "Mover para cima",
     "moveDown": "Mover para baixo",
@@ -145,7 +155,10 @@
     "ideas": "Papéis sugeridos",
     "added": "{name} adicionado",
     "addedMany": "{count, plural, one {# agente adicionado} other {# agentes adicionados}}",
-    "rename": "Renomear"
+    "rename": "Renomear",
+    "modelRequired": "Este provedor não tem modelo padrão. Escolha um ou digite um ID exato.",
+    "drag": "Arrastar para mover",
+    "orderHint": "O primeiro agente disponível escreve o consenso, a menos que você escolha outro em Debates."
   },
   "ideas": {
     "simple": "Defender a versão mais simples",

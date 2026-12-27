@@ -1,4 +1,5 @@
 {
+  "skip": "Aller au contenu",
   "sidebar": "Barre latérale",
   "openSidebar": "Ouvrir la barre latérale",
   "closeSidebar": "Fermer la barre latérale",
@@ -30,7 +31,7 @@
   "agentsPartly": "{ready} sur {total} disponibles",
   "agentsNone": "Aucun agent actif",
   "archiveTitle": "Archiver « {title} » ?",
-  "archiveText": "La page, ses solutions et sa conversation quittent les listes et la recherche pour toute l’équipe. Les réponses en cours sont arrêtées.",
+  "archiveText": "La page, ses solutions et sa conversation quittent les listes et la recherche pour toute l’équipe. Les réponses en cours sont arrêtées. Tout peut être restauré depuis « Problèmes archivés ».",
   "archived": "Problème archivé",
   "restored": "Problème restauré",
   "offline": "Connexion perdue. Nouvelle tentative…",
@@ -44,7 +45,7 @@
   "seeProblems": "Voir les problèmes",
   "palette": {
     "label": "Rechercher un problème, une solution ou un message",
-    "placeholder": "Rechercher un problème, une solution, un message",
+    "placeholder": "Problèmes, solutions, messages",
     "results": "Résultats",
     "recent": "Récents",
     "solutions": "Solutions",
@@ -74,7 +75,7 @@
     "mention": "<b>{name}</b> vous mentionne dans <place>{title}</place>",
     "reply": "<b>{name}</b> a répondu dans un fil de <place>{title}</place>",
     "answer": "<b>{name}</b> a répondu dans <place>{title}</place>",
-    "debate": "Le débat est terminé dans <place>{title}</place>",
+    "debate": "Un débat est terminé dans <place>{title}</place>",
     "assigned": "<b>{name}</b> vous a confié <place>{title}</place>"
   }
 }

@@ -22,7 +22,7 @@
     "address": "更改地址或密钥",
     "rename": "重命名",
     "remove": "移除",
-    "installWith": "请在运行 Agora 的电脑上用此命令安装并登录，然后刷新。",
+    "installWith": "请在运行 Agora 的电脑上安装您已付费的工具并登录，然后刷新。",
     "signInWith": "请在运行 Agora 的电脑上用此命令登录，然后刷新。",
     "copyCommand": "复制命令",
     "removeTitle": "移除 {provider}？",
@@ -32,7 +32,15 @@
     "inUseText": "{count, plural, =1 {{agents} 正在使用它。请为该智能体换一个来源，或删除该智能体，然后再移除此来源。} other {{agents} 正在使用它。请为这些智能体换一个来源，或删除它们，然后再移除此来源。}}",
     "seeAgents": "查看智能体",
     "refused": "厂商不再接受此密钥。请更换新密钥。",
-    "removeAddress": "Agora 会清除其地址。服务器本身不受影响。"
+    "removeAddress": "Agora 会清除其地址。服务器本身不受影响。",
+    "useSubscriptions": "使用我的订阅",
+    "useSubscriptionsHint": "使用运行 Agora 的电脑上已登录的 Claude Code、Codex 等工具，无需粘贴密钥。",
+    "useKeys": "使用 API 密钥",
+    "useKeysHint": "由各厂商向您的账号收费。您自己的服务器也通过这种方式连接。",
+    "toolsReady": "{count, plural, other {# 个订阅已就绪}}",
+    "keysAdded": "{count, plural, other {已添加 # 个密钥}}",
+    "missingCount": "{count, plural, other {# 个工具未安装}}",
+    "checked": "{provider}：{state}"
   },
   "state": {
     "ready": "已就绪，{count, plural, other {# 个模型}}",
@@ -83,7 +91,8 @@
     "replaced": "密钥已更换",
     "saved": "{provider} 已保存",
     "addAgent": "添加智能体",
-    "refused": "此密钥被拒绝。请检查它是否完整且仍然有效。"
+    "refused": "此密钥被拒绝。请检查它是否完整且仍然有效。",
+    "addedLimited": "{provider} 已添加，但额度已用完。额度重置后，智能体即可使用。"
   },
   "pick": {
     "valueOf": "{label}：{value}",
@@ -96,7 +105,8 @@
     "noneSpace": "没有匹配的模型。完整 ID 不含空格。",
     "empty": "此模型来源未列出任何模型。请输入完整 ID。",
     "selected": "{label}，已选中",
-    "noEffort": "不可调节"
+    "noEffort": "不可调节",
+    "choose": "选择模型"
   },
   "agents": {
     "title": "智能体",
@@ -118,7 +128,7 @@
     "modelOf": "{name} 的模型",
     "effortOf": "{name} 的推理强度",
     "effortReset": "{model} 不提供“{effort}”级别。推理强度已恢复为默认值。",
-    "details": "角色和时限",
+    "details": "更多设置",
     "menu": "{name} 的操作",
     "moveUp": "上移",
     "moveDown": "下移",
@@ -145,7 +155,10 @@
     "ideas": "推荐角色",
     "added": "{name} 已添加",
     "addedMany": "{count, plural, other {已添加 # 个智能体}}",
-    "rename": "重命名"
+    "rename": "重命名",
+    "modelRequired": "此模型来源没有默认模型。请选择一个模型，或输入完整 ID。",
+    "drag": "拖动以移动",
+    "orderHint": "除非您在“辩论”中另选，否则由第一个可用的智能体撰写共识。"
   },
   "ideas": {
     "simple": "主张最简单的版本",

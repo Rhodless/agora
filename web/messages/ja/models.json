@@ -22,7 +22,7 @@
     "address": "アドレスまたはキーを変更",
     "rename": "名前を変更",
     "remove": "削除",
-    "installWith": "Agoraを動かしているコンピューターで、このコマンドを使ってインストールし、ログインしてから更新してください。",
+    "installWith": "契約中のツールをAgoraを動かしているコンピューターにインストールし、ログインしてから更新してください。",
     "signInWith": "Agoraを動かしているコンピューターで、このコマンドを使ってログインしてから更新してください。",
     "copyCommand": "コマンドをコピー",
     "removeTitle": "{provider}を削除しますか？",
@@ -32,7 +32,15 @@
     "inUseText": "{count, plural, other {{agents}が使用しています。エージェントのプロバイダーを変更するか、エージェントを削除してから、このプロバイダーを削除してください。}}",
     "seeAgents": "エージェントを見る",
     "refused": "このキーはベンダーで使えなくなりました。新しいキーに変更してください。",
-    "removeAddress": "Agoraからアドレスが消去されます。サーバー自体に影響はありません。"
+    "removeAddress": "Agoraからアドレスが消去されます。サーバー自体に影響はありません。",
+    "useSubscriptions": "自分のサブスクリプションを使う",
+    "useSubscriptionsHint": "Agoraを動かしているコンピューターでログイン済みのClaude CodeやCodexなどを使います。キーを貼り付ける必要はありません。",
+    "useKeys": "APIキーを使う",
+    "useKeysHint": "料金は各ベンダーからあなたのアカウントに請求されます。自前のサーバーもここから接続できます。",
+    "toolsReady": "{count, plural, other {#件のサブスクリプションが準備完了}}",
+    "keysAdded": "{count, plural, other {#件のキーを追加済み}}",
+    "missingCount": "{count, plural, other {#件のツールが未インストール}}",
+    "checked": "{provider}：{state}"
   },
   "state": {
     "ready": "準備完了、{count, plural, other {#件のモデル}}",
@@ -47,11 +55,11 @@
     "unchecked": "未確認"
   },
   "limit": {
-    "total": "利用枠の{used, number, percent}",
-    "minutes": "{count, plural, other {#分}}間の枠の{used, number, percent}",
-    "hours": "{count, plural, other {#時間}}の枠の{used, number, percent}",
-    "days": "{count, plural, =1 {1日} other {#日間}}の枠の{used, number, percent}",
-    "weeks": "{count, plural, other {#週間}}の枠の{used, number, percent}",
+    "total": "利用枠の{used, number, percent}を使用済み",
+    "minutes": "{count, plural, other {#分}}間の枠の{used, number, percent}を使用済み",
+    "hours": "{count, plural, other {#時間}}の枠の{used, number, percent}を使用済み",
+    "days": "{count, plural, =1 {1日} other {#日間}}の枠の{used, number, percent}を使用済み",
+    "weeks": "{count, plural, other {#週間}}の枠の{used, number, percent}を使用済み",
     "resetsToday": "{at, time, ::jmm}にリセット",
     "resetsOn": "{at, date, ::MMMd}にリセット"
   },
@@ -83,7 +91,8 @@
     "replaced": "キーを変更しました",
     "saved": "{provider}を保存しました",
     "addAgent": "エージェントを追加",
-    "refused": "このキーは拒否されました。欠けている文字がないか、まだ有効かを確認してください。"
+    "refused": "このキーは拒否されました。欠けている文字がないか、まだ有効かを確認してください。",
+    "addedLimited": "{provider}を追加しましたが、利用枠の上限に達しています。枠がリセットされると、エージェントが使えるようになります。"
   },
   "pick": {
     "valueOf": "{label}：{value}",
@@ -96,7 +105,8 @@
     "noneSpace": "一致するモデルはありません。正確なIDに空白は含まれません。",
     "empty": "このプロバイダーにはモデルの一覧がありません。正確なIDを入力してください。",
     "selected": "{label}、選択中",
-    "noEffort": "調整できません"
+    "noEffort": "調整できません",
+    "choose": "モデルを選択"
   },
   "agents": {
     "title": "エージェント",
@@ -118,7 +128,7 @@
     "modelOf": "{name}のモデル",
     "effortOf": "{name}の推論",
     "effortReset": "{model}では推論レベル「{effort}」を使えないため、推論をデフォルトに戻しました。",
-    "details": "役割と制限時間",
+    "details": "その他の設定",
     "menu": "{name}の操作",
     "moveUp": "上へ移動",
     "moveDown": "下へ移動",
@@ -145,7 +155,10 @@
     "ideas": "役割の例",
     "added": "{name}を追加しました",
     "addedMany": "{count, plural, other {#体のエージェントを追加しました}}",
-    "rename": "名前を変更"
+    "rename": "名前を変更",
+    "modelRequired": "このプロバイダーには既定のモデルがありません。モデルを選ぶか、正確なIDを入力してください。",
+    "drag": "ドラッグして移動",
+    "orderHint": "「議論」で別のエージェントを選ばない限り、最初に利用できるエージェントがコンセンサスを書きます。"
   },
   "ideas": {
     "simple": "最もシンプルな案を擁護する",

@@ -1,14 +1,17 @@
 'use client';
 
-import { type QueryClient, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { common, noteText } from '@/lib/i18n';
 import type {
-  Agent, AgentPatch, ApiToken, BodySaved, BodyUpdate, Event, Instance, MailSettings, MailUpdate, Message, NewAgent, Note, Notification,
-  ProblemDetail, ProblemPatch, ProblemSummary, Provider, Role, SearchResults, Settings, SettingsPatch, SignIn, SignInUpdate,
-  Solution, SolutionPatch, User, VoteValue,
+  AdoptInput, Agent, AgentPatch, ApiError as Refusal, ApiToken, BodySaved, BodyUpdate, CreatedToken, Event, FavoriteInput, Instance, Invited, InviteLink,
+  MailSettings, MailTest, MailUpdate, MarkRead, MemberPatch, MePatch, Message, MessageEdit, NewAgent, NewMember, NewMessage, NewToken, Note, Notification,
+  ProblemDetail, ProblemPatch, ProblemSummary, Provider, ReactionInput, SearchResults, Settings, SettingsPatch, SignIn, SignInUpdate, Solution, SolutionPatch,
+  User, Vote, VoteInput,
 } from '../types';
 import { toast } from '@/components/ui/toast';
-import { type Change, inConversation, inThread, joinPages, passing, reading, type Thread } from './messages';
+import { type Change, inConversation, inThread, joinPages, passing, reading, type Thread, withReaction } from './messages';
+import { optimistic, reread } from './optimistic';
+import { patchSolution } from './solutions';
 
 /** A refused request. `message` is ready to show, in the reader's language. */
 export class ApiError extends Error {
@@ -23,22 +26,25 @@ export class ApiError extends Error {
 /** The server answered no: asking again changes nothing. */
 export const isRefusal = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.status < 500;
 
-export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
-  const body = init?.body === undefined ? undefined : JSON.stringify(init.body);
+export async function api<T>(path: string, init?: { method?: string; body?: unknown; signal?: AbortSignal }): Promise<T> {
+  // A picture goes as it is, everything else as JSON.
+  const file = init?.body instanceof Blob ? init.body : undefined;
+  const body = file ?? (init?.body === undefined ? undefined : JSON.stringify(init.body));
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
       method: init?.method ?? (body === undefined ? 'GET' : 'POST'),
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      headers: body === undefined ? undefined : { 'content-type': file?.type ?? 'application/json' },
       body,
+      signal: init?.signal,
       // A short write outlives the tab. Browsers refuse more than 64 KB in flight, all requests together.
-      keepalive: !!body && body.length < 8000,
+      keepalive: typeof body === 'string' && body.length < 8000,
     });
   } catch {
     throw new ApiError({ code: 'unreachable', params: {} }, 0);
   }
-  const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(data?.error ?? { code: 'internal', params: {} }, res.status);
+  const data: unknown = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError((data as Refusal | null)?.error ?? { code: 'internal', params: {} }, res.status);
   return data as T;
 }
 
@@ -73,8 +79,11 @@ export const useSignInSettings = () => useQuery({ queryKey: keys.signIn, queryFn
 /** `null` when no mail server is set. */
 export const useMail = () => useQuery({ queryKey: keys.mail, queryFn: () => api<MailSettings | null>('/settings/mail') });
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => api<Settings>('/settings') });
-export const useTokens = () => useQuery({ queryKey: keys.tokens, queryFn: () => api<ApiToken[]>('/tokens') });
+/** Their last use sends no event: read at each visit. */
+export const useTokens = () => useQuery({ queryKey: keys.tokens, queryFn: () => api<ApiToken[]>('/tokens'), staleTime: 0 });
 export const useProblems = () => useQuery({ queryKey: keys.problems, queryFn: () => api<ProblemSummary[]>('/problems') });
+/** Most recently archived first. Read again with the list of problems, whose key starts this one. */
+export const useArchivedProblems = () => useQuery({ queryKey: [...keys.problems, 'archived'], queryFn: () => api<ProblemSummary[]>('/problems?archived=true') });
 export const useProblem = (id: string) => useQuery({ queryKey: keys.problem(id), queryFn: () => api<ProblemDetail>(`/problems/${id}`) });
 /** Latest page of the main conversation. Older ones: `loadOlder`. */
 export const useMessages = (problemId: string) =>
@@ -94,6 +103,8 @@ export const useThread = (rootId: string) =>
 export const useNotifications = () => useQuery({ queryKey: keys.notifications, queryFn: () => api<Notification[]>('/notifications') });
 export const useSearch = (q: string) =>
   useQuery({
+    // No event says that a result has changed.
+    staleTime: 0,
     queryKey: ['search', q],
     queryFn: () => api<SearchResults>(`/search?q=${encodeURIComponent(q)}`),
     enabled: q.trim().length > 1,
@@ -120,9 +131,17 @@ export function useDirectory() {
 
 const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : noteText({ code: 'internal', params: {} }));
 
-function useWrite<V, R>(fn: (vars: V) => Promise<R>, after?: (qc: QueryClient, vars: V, result: R) => void, mutationKey?: string[]) {
+const refresh = (...list: QueryKey[]) => (qc: QueryClient) => reread(qc, ...list);
+
+function useWrite<V, R>(fn: (vars: V) => Promise<R>, after?: (qc: QueryClient, vars: V, result: R) => void) {
   const qc = useQueryClient();
-  return useMutation({ mutationKey, mutationFn: fn, onSuccess: (r, v) => after?.(qc, v, r), onError: fail });
+  return useMutation({ mutationFn: fn, onSuccess: (r, v) => after?.(qc, v, r), onError: fail });
+}
+
+/** A write shown at once: see optimistic.ts. `paint` writes it in the cache, a refusal is said in a toast and undone. */
+function useOptimistic<V, R>(touched: (vars: V) => QueryKey[], paint: (qc: QueryClient, vars: V) => void, send: (vars: V) => Promise<R>) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (v: V) => optimistic(qc, touched(v), () => paint(qc, v), () => send(v)), onError: fail });
 }
 
 export const useCreateProblem = () =>
@@ -134,92 +153,74 @@ export const useCreateProblem = () =>
     },
   );
 
-/** Optimistic change of a problem's properties, on its page and in the lists. */
-export function usePatchProblem() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, ...patch }: ProblemPatch & { id: string }) => api<ProblemDetail>(`/problems/${id}`, { method: 'PATCH', body: patch }),
-    onMutate: ({ id, seen: _, ...patch }) => {
-      // A read that started before this change would bring the old value back; the server's event starts a new one.
-      void qc.cancelQueries({ queryKey: keys.problem(id) });
-      void qc.cancelQueries({ queryKey: keys.problems });
-      const before = { one: qc.getQueryData(keys.problem(id)), list: qc.getQueryData(keys.problems) };
-      qc.setQueryData<ProblemDetail>(keys.problem(id), (p) => p && { ...p, ...patch });
-      qc.setQueryData<ProblemSummary[]>(keys.problems, (l) => l?.map((p) => (p.id === id ? { ...p, ...patch } : p)));
-      return before;
-    },
-    onError: (e, { id }, before) => {
-      qc.setQueryData(keys.problem(id), before?.one);
-      qc.setQueryData(keys.problems, before?.list);
-      void qc.invalidateQueries({ queryKey: keys.problem(id) });
-      void qc.invalidateQueries({ queryKey: keys.problems });
-      fail(e);
-    },
-  });
+/** Changes a problem on its page and in the lists. */
+function editProblem(qc: QueryClient, id: string, patch: Partial<ProblemSummary>) {
+  qc.setQueryData<ProblemDetail>(keys.problem(id), (p) => p && { ...p, ...patch });
+  qc.setQueryData<ProblemSummary[]>(keys.problems, (l) => l?.map((p) => (p.id === id ? { ...p, ...patch } : p)));
 }
+export const usePatchProblem = () =>
+  useOptimistic(
+    ({ id }) => [keys.problem(id), keys.problems],
+    // The date moves too: sorted by update, the problem takes its place in one go.
+    (qc, { id, seen: _, ...patch }) => editProblem(qc, id, { ...patch, updatedAt: Date.now() }),
+    ({ id, ...patch }: ProblemPatch & { id: string }) => api<ProblemDetail>(`/problems/${id}`, { method: 'PATCH', body: patch }),
+  );
 
 /** Saves the page. 409 when someone else saved in the meantime: the caller decides what to do. */
 export const saveBody = (id: string, v: BodyUpdate) => api<BodySaved>(`/problems/${id}/body`, { method: 'PUT', body: v });
 
-const ARCHIVE = ['archive'];
-export const useDeleteProblem = () =>
-  useWrite((id: string) => api(`/problems/${id}`, { method: 'DELETE' }), (qc) => void qc.invalidateQueries({ queryKey: keys.problems }), ARCHIVE);
-/** I just archived this problem, from wherever: its page is closing and must not claim that it does not exist. */
-export const useArchiving = (id: string) =>
-  useMutationState({ filters: { mutationKey: ARCHIVE }, select: (m) => m.state.variables === id && m.state.status !== 'error' }).some(Boolean);
+const rereadProblem = (qc: QueryClient, id: string) => reread(qc, keys.problem(id), keys.problems);
+export const useDeleteProblem = () => useWrite((id: string) => api(`/problems/${id}`, { method: 'DELETE' }), rereadProblem);
+export const useRestoreProblem = () => useWrite((id: string) => api(`/problems/${id}/restore`, { body: {} }), rereadProblem);
 
-export const useRestoreProblem = () =>
-  useWrite((id: string) => api(`/problems/${id}/restore`, { body: {} }), (qc, id) => {
-    // The reopened page must no longer believe it is archived.
-    const past = qc.getMutationCache();
-    past.findAll({ mutationKey: ARCHIVE }).forEach((m) => m.state.variables === id && past.remove(m));
-    void qc.invalidateQueries({ queryKey: keys.problem(id) });
-    void qc.invalidateQueries({ queryKey: keys.problems });
-  });
-
-export function useFavorite() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, on }: { id: string; on: boolean }) => api(`/problems/${id}/favorite`, { method: 'PUT', body: { on } }),
-    onMutate: ({ id, on }) => {
-      qc.setQueryData<ProblemDetail>(keys.problem(id), (p) => p && { ...p, favorite: on });
-      qc.setQueryData<ProblemSummary[]>(keys.problems, (l) => l?.map((p) => (p.id === id ? { ...p, favorite: on } : p)));
-    },
-    onError: fail,
-  });
-}
+export const useFavorite = () =>
+  useOptimistic(
+    ({ id }) => [keys.problem(id), keys.problems],
+    (qc, { id, on }) => editProblem(qc, id, { favorite: on }),
+    ({ id, on }: FavoriteInput & { id: string }) => api(`/problems/${id}/favorite`, { method: 'PUT', body: { on } satisfies FavoriteInput }),
+  );
 
 export function markRead(qc: QueryClient, problemId: string) {
   qc.setQueryData<ProblemSummary[]>(keys.problems, (l) => l?.map((p) => (p.id === problemId ? { ...p, unread: false } : p)));
   void api(`/problems/${problemId}/read`, { method: 'PUT', body: {} }).catch(() => {});
 }
 
-const refreshProblem = (qc: QueryClient, v: { problemId: string }) => void qc.invalidateQueries({ queryKey: keys.problem(v.problemId) });
+const refreshProblem = (qc: QueryClient, v: { problemId: string }) => reread(qc, keys.problem(v.problemId));
+const editSolutions = (qc: QueryClient, problemId: string, edit: (l: Solution[]) => Solution[]) =>
+  qc.setQueryData<ProblemDetail>(keys.problem(problemId), (p) => p && { ...p, solutions: edit(p.solutions) });
 export const useCreateSolution = () =>
   useWrite(({ problemId, ...v }: SolutionPatch & { problemId: string }) => api<Solution>(`/problems/${problemId}/solutions`, { body: v }), refreshProblem);
+/** With `seen` the server can refuse the text: it shows once it is accepted. The rest shows at once. */
 export const usePatchSolution = () =>
-  useWrite(
+  useOptimistic(
+    ({ problemId }) => [keys.problem(problemId)],
+    (qc, { id, problemId, seen, ...patch }) => void (seen || editSolutions(qc, problemId, (l) => patchSolution(l, id, patch))),
     ({ id, problemId: _p, ...v }: SolutionPatch & { id: string; problemId: string }) => api<Solution>(`/solutions/${id}`, { method: 'PATCH', body: v }),
-    refreshProblem,
   );
 export const useDeleteSolution = () =>
   useWrite(({ id }: { id: string; problemId: string }) => api(`/solutions/${id}`, { method: 'DELETE' }), refreshProblem);
 /** `value: null` takes the vote back. */
 export const useVote = () =>
-  useWrite(
-    ({ id, problemId: _p, ...v }: { id: string; problemId: string; value: VoteValue | null; comment?: string }) =>
-      api(`/solutions/${id}/vote`, { method: 'PUT', body: v }),
-    refreshProblem,
+  useOptimistic(
+    ({ problemId }) => [keys.problem(problemId)],
+    (qc, { id, problemId, value, comment = '' }) => {
+      const voterId = qc.getQueryData<User>(keys.me)?.id;
+      if (!voterId) return;
+      const mine: Vote[] = value ? [{ voterKind: 'user', voterId, value, comment, createdAt: Date.now() }] : [];
+      editSolutions(qc, problemId, (l) => l.map((s) => (s.id === id ? { ...s, votes: [...s.votes.filter((v) => v.voterId !== voterId), ...mine] } : s)));
+    },
+    ({ id, value, comment }: Pick<VoteInput, 'value'> & { id: string; problemId: string; comment?: string }) =>
+      api(`/solutions/${id}/vote`, { method: 'PUT', body: { value, comment: comment ?? null } satisfies VoteInput }),
   );
 /** Adds a debate's proposal to the page, with the agents' votes. */
 export const useAdoptProposal = () =>
-  useWrite(({ debateId, index }: { debateId: string; problemId: string; index: number }) => api<Solution>(`/debates/${debateId}/adopt`, { body: { index } }), refreshProblem);
+  useWrite(({ debateId, index }: { debateId: string; problemId: string; index: number }) => api<Solution>(`/debates/${debateId}/adopt`, { body: { index } satisfies AdoptInput }), refreshProblem);
 
 /** Optimistic: the message shows at once, then takes the identity given by the server. */
 export function useSendMessage(problemId: string, threadId: string | null = null) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ text }: { text: string }) => api<Message>(`/problems/${problemId}/messages`, { body: { text, threadId } }),
+    mutationFn: ({ text }: { text: string }) => api<Message>(`/problems/${problemId}/messages`, { body: { text, threadId } satisfies NewMessage }),
     onMutate: ({ text }) => {
       // No crypto.randomUUID: it does not exist over plain http on a local network.
       const id = `tmp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -241,84 +242,115 @@ export function useSendMessage(problemId: string, threadId: string | null = null
   });
 }
 export const useEditMessage = () =>
-  useWrite(({ id, text }: { id: string; text: string }) => api<Message>(`/messages/${id}`, { method: 'PATCH', body: { text } }), (qc, _, m) => upsertMessage(qc, m));
+  useWrite(({ id, text }: { id: string; text: string }) => api<Message>(`/messages/${id}`, { method: 'PATCH', body: { text } satisfies MessageEdit }), (qc, _, m) => upsertMessage(qc, m));
 export const useDeleteMessage = () => useWrite((id: string) => api(`/messages/${id}`, { method: 'DELETE' }));
-export const useReact = () =>
-  useWrite(({ id, emoji }: { id: string; emoji: string }) => api<Message>(`/messages/${id}/reaction`, { method: 'PUT', body: { emoji } }), (qc, _, m) => upsertMessage(qc, m));
+/** Optimistic: a reaction answers the finger. `on`: whether it is there afterwards. */
+export function useReact() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ message: m, emoji, on }: ReactionInput & { message: Message }) =>
+      api<Message>(`/messages/${m.id}/reaction`, { method: 'PUT', body: { emoji, on } satisfies ReactionInput }),
+    onMutate: ({ message, emoji, on }) => {
+      const me = qc.getQueryData<User>(keys.me)?.id;
+      if (me) editMessage(qc, message, (m) => withReaction(m, me, emoji, on));
+    },
+    onSuccess: (m) => upsertMessage(qc, m),
+    onError: (e, { message }) => {
+      refresh(keys.messages(message.problemId), keys.thread(message.threadId ?? message.id))(qc);
+      fail(e);
+    },
+  });
+}
 /** Stops an answer, or the whole debate when the message is its card. */
 export const useStopMessage = () => useWrite((id: string) => api(`/messages/${id}/stop`, { body: {} }));
 export const useRetryMessage = () => useWrite((id: string) => api(`/messages/${id}/retry`, { body: {} }));
 
 export const useMarkNotifications = () =>
-  useWrite((v: { ids?: string[] }) => api('/notifications', { method: 'PATCH', body: v }), (qc) => void qc.invalidateQueries({ queryKey: keys.notifications }));
+  useWrite((v: MarkRead) => api('/notifications', { method: 'PATCH', body: v }), refresh(keys.notifications));
 
 /* Accounts */
-
-const refresh = (...list: (readonly string[])[]) => (qc: QueryClient) => void list.forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
 
 /** Ends the session, or says why not and returns false. Full reload: nothing of this account stays in memory. */
 export const signOut = () => api('/auth/logout', { body: {} }).then(() => ((location.href = '/sign-in'), true), (e) => (fail(e), false));
 
 /** `emailed`: the invitation went out by email; otherwise `link` is for the admin to pass on. */
-export const useInvite = () => useWrite((v: { email: string; name: string; role: Role }) => api<{ user: User; link: string; emailed: boolean }>('/users', { body: v }), refresh(keys.users));
-export const usePatchUser = () =>
-  useWrite(({ id, ...v }: { id: string; name?: string; role?: Role; status?: User['status'] }) => api<User>(`/users/${id}`, { method: 'PATCH', body: v }), (qc, _, u) => {
-    qc.setQueryData<User[]>(keys.users, (l) => l?.map((x) => (x.id === u.id ? u : x)));
-    refresh(keys.users)(qc);
-  });
+export const useInvite = () => useWrite((v: NewMember) => api<Invited>('/users', { body: v }), refresh(keys.users));
+export const usePatchUser = () => useWrite(({ id, ...v }: MemberPatch & { id: string }) => api<User>(`/users/${id}`, { method: 'PATCH', body: v }), (qc, _, u) => {
+  qc.setQueryData<User[]>(keys.users, (l) => l?.map((x) => (x.id === u.id ? u : x)));
+  reread(qc, keys.users);
+});
 export const useDeleteUser = () => useWrite((id: string) => api(`/users/${id}`, { method: 'DELETE' }), refresh(keys.users));
-export const useUserLink = () => useWrite((id: string) => api<{ link: string; emailed: boolean }>(`/users/${id}/link`, { body: {} }));
-/** Optimistic: a new language or name shows at once, and goes back if the server refuses it. */
-export function usePatchMe() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (v: Partial<Pick<User, 'name' | 'color' | 'locale'>>) => api<User>('/me', { method: 'PATCH', body: v }),
-    onMutate: (v) => {
-      void qc.cancelQueries({ queryKey: keys.me });
-      const before = qc.getQueryData<User>(keys.me);
+export const useUserLink = () => useWrite((id: string) => api<InviteLink>(`/users/${id}/link`, { body: {} }));
+/** The avatar reads the directory, the rest reads `me`: both change together. */
+export const usePatchMe = () =>
+  useOptimistic(
+    () => [keys.me, keys.users],
+    (qc, v) => {
+      const id = qc.getQueryData<User>(keys.me)?.id;
       qc.setQueryData<User>(keys.me, (me) => me && { ...me, ...v });
-      return before;
+      qc.setQueryData<User[]>(keys.users, (l) => l?.map((u) => (u.id === id ? { ...u, ...v } : u)));
     },
-    onSuccess: (me) => {
-      qc.setQueryData(keys.me, me);
-      refresh(keys.users)(qc);
-    },
-    onError: (e, _, before) => {
-      qc.setQueryData(keys.me, before);
-      fail(e);
-    },
+    (v: Omit<MePatch, 'password'>) => api<User>('/me', { method: 'PATCH', body: v }),
+  );
+
+/** Takes the picture while it is still being prepared, so that the wait shows as one. */
+export const useSetAvatar = () =>
+  useWrite(async (picture: Promise<Blob>) => api<User>('/me/avatar', { method: 'PUT', body: await picture }), (qc, _, me) => {
+    qc.setQueryData(keys.me, me);
+    qc.setQueryData<User[]>(keys.users, (l) => l?.map((u) => (u.id === me.id ? me : u)));
   });
-}
+export const useDeleteAvatar = () => useWrite((_: void) => api('/me/avatar', { method: 'DELETE' }), refresh(keys.me, keys.users));
 
 /** `secret` is only returned here: copy it at once. */
-export const useCreateToken = () => useWrite((v: { name: string }) => api<{ token: ApiToken; secret: string }>('/tokens', { body: v }), refresh(keys.tokens));
+export const useCreateToken = () => useWrite((v: NewToken) => api<CreatedToken>('/tokens', { body: v }), refresh(keys.tokens));
 export const useDeleteToken = () => useWrite((id: string) => api(`/tokens/${id}`, { method: 'DELETE' }), refresh(keys.tokens));
 
 /* Setup and workspace */
 
 export const useFinishSetup = () => useWrite((_: void) => api('/setup/finish', { body: {} }), refresh(keys.instance));
 export const usePatchSettings = () =>
-  useWrite((v: SettingsPatch) => api<Settings>('/settings', { method: 'PATCH', body: v }), (qc, _, s) => {
-    qc.setQueryData(keys.settings, s);
-    refresh(keys.instance)(qc);
-  });
+  useOptimistic(
+    () => [keys.settings, keys.instance],
+    (qc, v) => {
+      qc.setQueryData<Settings>(keys.settings, (s) => s && { ...s, ...v });
+      qc.setQueryData<Instance>(keys.instance, (i) => i && { ...i, name: v.workspaceName ?? i.name, locale: v.locale ?? i.locale });
+    },
+    (v: SettingsPatch) => api<Settings>('/settings', { method: 'PATCH', body: v }),
+  );
 export const useSaveSignIn = () => useWrite((v: SignInUpdate) => api<SignIn>('/settings/sign-in', { method: 'PUT', body: v }), refresh(keys.signIn, keys.instance, keys.me, keys.users));
 export const useSaveMail = () => useWrite((v: MailUpdate) => api<MailSettings>('/settings/mail', { method: 'PUT', body: v }), refresh(keys.mail, keys.signIn, keys.instance));
 export const useDeleteMail = () => useWrite((_: void) => api('/settings/mail', { method: 'DELETE' }), refresh(keys.mail, keys.signIn, keys.instance));
-export const useTestMail = () => useWrite((v: { to: string }) => api('/settings/mail/test', { body: v }));
+/** Without the toast on error: the form shows the answer of the mail server beside its fields. */
+export const useTestMail = () => useMutation({ mutationFn: (v: MailTest) => api('/settings/mail/test', { body: v }) });
 
 /* Models and agents */
 
 const putProvider = (qc: QueryClient, _: unknown, p: Provider) => {
   qc.setQueryData<Provider[]>(keys.providers, (l) => l && (l.some((x) => x.id === p.id) ? l.map((x) => (x.id === p.id ? p : x)) : [...l, p]));
-  refresh(keys.agents)(qc);
+  reread(qc, keys.agents);
 };
 export const useDeleteProvider = () => useWrite((id: string) => api(`/providers/${id}`, { method: 'DELETE' }), refresh(keys.providers, keys.agents));
 /** Asks one provider for its state and models. Spends no token. */
 export const useRefreshProvider = () => useWrite((id: string) => api<Provider>(`/providers/${id}/refresh`, { body: {} }), putProvider);
 export const useRefreshProviders = () => useWrite((_: void) => api<Provider[]>('/providers/refresh', { body: {} }), refresh(keys.providers, keys.agents));
 export const useCreateAgent = () => useWrite((v: NewAgent) => api<Agent>('/agents', { body: v }), refresh(keys.agents, keys.settings));
-export const usePatchAgent = () => useWrite(({ id, ...v }: AgentPatch & { id: string }) => api<Agent>(`/agents/${id}`, { method: 'PATCH', body: v }), refresh(keys.agents));
+export const usePatchAgent = () =>
+  useOptimistic(
+    () => [keys.agents],
+    (qc, { id, ...v }) => {
+      // Its mark follows the provider, as on the server.
+      const vendor = v.providerId && qc.getQueryData<Provider[]>(keys.providers)?.find((p) => p.id === v.providerId)?.vendor;
+      qc.setQueryData<Agent[]>(keys.agents, (l) => l?.map((a) => (a.id === id ? { ...a, ...v, ...(vendor && { vendor }) } : a)));
+    },
+    ({ id, ...v }: AgentPatch & { id: string }) => api<Agent>(`/agents/${id}`, { method: 'PATCH', body: v }),
+  );
+/** One agent has moved: `order` holds every id in its new place. The server shifts the others by itself. */
+export const useMoveAgent = () =>
+  useOptimistic(
+    () => [keys.agents],
+    (qc, { order }) => qc.setQueryData<Agent[]>(keys.agents, (l) => l?.map((a) => (a.deleted ? a : { ...a, position: order.indexOf(a.id) }))),
+    ({ id, order }: { id: string; order: string[] }) => api<Agent>(`/agents/${id}`, { method: 'PATCH', body: { position: order.indexOf(id) } satisfies AgentPatch }),
+  );
 export const useDeleteAgent = () => useWrite((id: string) => api(`/agents/${id}`, { method: 'DELETE' }), refresh(keys.agents, keys.settings));
 
 /* ---------- Cache and live events ---------- */
@@ -329,6 +361,12 @@ function change(qc: QueryClient, c: Change) {
   const { problemId, threadId } = c.type === 'message' ? c.message : c;
   if (!threadId) qc.setQueryData<Message[]>(keys.messages(problemId), (l) => l && inConversation(l, problemId, c));
   qc.setQueryData<Thread>(keys.thread(threadId ?? (c.type === 'message' ? c.message.id : c.id)), (t) => t && inThread(t, c));
+}
+/** Changes one message wherever it is shown: in the conversation, in its thread, or at the top of its own. */
+function editMessage(qc: QueryClient, { id, problemId, threadId }: Pick<Message, 'id' | 'problemId' | 'threadId'>, edit: (m: Message) => Message) {
+  const one = (m: Message) => (m.id === id ? edit(m) : m);
+  if (!threadId) qc.setQueryData<Message[]>(keys.messages(problemId), (l) => l?.map(one));
+  qc.setQueryData<Thread>(keys.thread(threadId ?? id), (t) => t && { root: one(t.root), replies: t.replies.map(one) });
 }
 const upsertMessage = (qc: QueryClient, message: Message) => change(qc, { type: 'message', message });
 const removeMessage = (qc: QueryClient, id: string, problemId: string, threadId: string | null) => change(qc, { type: 'message_removed', id, problemId, threadId });
@@ -350,7 +388,7 @@ function refreshProblems(qc: QueryClient) {
   timer ??= window.setTimeout(() => {
     timer = undefined;
     due = Date.now() + 400;
-    void qc.invalidateQueries({ queryKey: keys.problems });
+    reread(qc, keys.problems);
   }, Math.max(0, due - Date.now()));
 }
 
@@ -359,25 +397,19 @@ export function applyEvent(qc: QueryClient, e: Event, myId: string | undefined) 
     case 'message':
     case 'message_removed':
       return change(qc, e);
-    case 'delta': {
-      const add = (m: Message) => (m.id === e.id ? { ...m, status: 'streaming' as const, text: m.text + e.text } : m);
-      if (e.threadId) return qc.setQueryData<Thread>(keys.thread(e.threadId), (t) => t && { ...t, replies: t.replies.map(add) });
-      return qc.setQueryData<Message[]>(keys.messages(e.problemId), (l) => l?.map(add));
-    }
+    case 'delta':
+      return editMessage(qc, e, (m) => ({ ...m, status: 'streaming', text: m.text + e.text }));
     case 'problems':
       return refreshProblems(qc);
     case 'problem':
-      // Archived from this tab: its page is closing, and another read would only answer 404.
-      if (qc.getMutationCache().find({ mutationKey: ARCHIVE, predicate: (m) => m.state.variables === e.id && m.state.status !== 'error' })) return;
-      return void qc.invalidateQueries({ queryKey: keys.problem(e.id) });
+      return reread(qc, keys.problem(e.id));
     case 'notification':
-      return e.userId === myId ? void qc.invalidateQueries({ queryKey: keys.notifications }) : undefined;
+      return e.userId === myId ? reread(qc, keys.notifications) : undefined;
     case 'users':
-      void qc.invalidateQueries({ queryKey: keys.me });
-      return void qc.invalidateQueries({ queryKey: keys.users });
+      return reread(qc, keys.me, keys.users);
     case 'agents':
-      return refresh(keys.agents, keys.providers)(qc);
+      return reread(qc, keys.agents, keys.providers);
     case 'settings':
-      return refresh(keys.settings, keys.instance, keys.signIn, keys.mail)(qc);
+      return reread(qc, keys.settings, keys.instance, keys.signIn, keys.mail);
   }
 }

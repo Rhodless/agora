@@ -22,7 +22,7 @@
     "address": "Change address or key",
     "rename": "Rename",
     "remove": "Remove",
-    "installWith": "Install it on the computer that hosts Agora with this command, sign in, then refresh.",
+    "installWith": "Install the one you pay for on the computer that hosts Agora, sign in, then refresh.",
     "signInWith": "Sign in on the computer that hosts Agora with this command, then refresh.",
     "copyCommand": "Copy command",
     "removeTitle": "Remove {provider}?",
@@ -32,7 +32,15 @@
     "inUseText": "{count, plural, one {{agents} uses it. Give this agent another provider, or delete it, then remove this one.} other {{agents} use it. Give these agents another provider, or delete them, then remove this one.}}",
     "seeAgents": "See agents",
     "refused": "The vendor no longer accepts this key. Replace it with a new one.",
-    "removeAddress": "Agora forgets its address. The server itself is not affected."
+    "removeAddress": "Agora forgets its address. The server itself is not affected.",
+    "useSubscriptions": "Use my subscriptions",
+    "useSubscriptionsHint": "Claude Code, Codex and others, signed in on the computer that hosts Agora. There is no key to paste.",
+    "useKeys": "Use API keys",
+    "useKeysHint": "Each vendor bills your account. This is also how you connect a server of your own.",
+    "toolsReady": "{count, plural, one {# subscription ready} other {# subscriptions ready}}",
+    "keysAdded": "{count, plural, one {# key added} other {# keys added}}",
+    "missingCount": "{count, plural, one {# tool not installed} other {# tools not installed}}",
+    "checked": "{provider}: {state}"
   },
   "state": {
     "ready": "Ready, {count, plural, one {# model} other {# models}}",
@@ -47,11 +55,11 @@
     "unchecked": "Not checked yet"
   },
   "limit": {
-    "total": "{used, number, percent} of the quota",
-    "minutes": "{used, number, percent} of {count, plural, one {# minute} other {# minutes}}",
-    "hours": "{used, number, percent} of {count, plural, one {the hour} other {# hours}}",
-    "days": "{used, number, percent} of {count, plural, one {the day} other {# days}}",
-    "weeks": "{used, number, percent} of {count, plural, one {the week} other {# weeks}}",
+    "total": "{used, number, percent} of the quota used",
+    "minutes": "{used, number, percent} used of {count, plural, one {# minute} other {# minutes}}",
+    "hours": "{used, number, percent} used {count, plural, one {this hour} other {of # hours}}",
+    "days": "{used, number, percent} used {count, plural, one {today} other {of # days}}",
+    "weeks": "{used, number, percent} used {count, plural, one {this week} other {of # weeks}}",
     "resetsToday": "resets at {at, time, ::jmm}",
     "resetsOn": "resets on {at, date, ::MMMd}"
   },
@@ -83,7 +91,8 @@
     "replaced": "Key replaced",
     "saved": "{provider} saved",
     "addAgent": "Add agent",
-    "refused": "This key was refused. Check that it is complete and still active."
+    "refused": "This key was refused. Check that it is complete and still active.",
+    "addedLimited": "{provider} added, but its quota is reached. Agents can use it once it is back."
   },
   "pick": {
     "valueOf": "{label}: {value}",
@@ -96,7 +105,8 @@
     "noneSpace": "No models match. An exact ID has no spaces.",
     "empty": "This provider lists no models. Type an exact ID.",
     "selected": "{label}, selected",
-    "noEffort": "Not adjustable"
+    "noEffort": "Not adjustable",
+    "choose": "Choose a model"
   },
   "agents": {
     "title": "Agents",
@@ -118,7 +128,7 @@
     "modelOf": "Model of {name}",
     "effortOf": "Reasoning of {name}",
     "effortReset": "{model} does not offer the “{effort}” level. Reasoning is back to the default.",
-    "details": "Role and time limit",
+    "details": "More settings",
     "menu": "Actions for {name}",
     "moveUp": "Move up",
     "moveDown": "Move down",
@@ -145,7 +155,10 @@
     "ideas": "Suggested roles",
     "added": "{name} added",
     "addedMany": "{count, plural, one {# agent added} other {# agents added}}",
-    "rename": "Rename"
+    "rename": "Rename",
+    "modelRequired": "This provider has no default model. Choose one, or type an exact ID.",
+    "drag": "Drag to move",
+    "orderHint": "The first agent that can answer writes the consensus, unless you choose another one in Debates."
   },
   "ideas": {
     "simple": "Defend the simplest version",

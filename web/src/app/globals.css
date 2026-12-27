@@ -16,6 +16,8 @@
   --color-soft: #5f5e59;
   /* The lightest text, white on blue, red and green keep 4.5:1 on the backgrounds they are used on. */
   --color-faint: #6e6c67;
+  /* Small icons beside a text that already says the same: they stay behind it. Never for text. */
+  --color-icon: #91908a;
   --color-blue: #1d75cc;
   --color-blue-hover: #1762ad;
   --color-blue-ink: #1b66ab;
@@ -103,7 +105,12 @@
   button:disabled { cursor: default; }
   ::selection { background: #cfe4f8; }
   :focus-visible { outline: 2px solid var(--color-blue); outline-offset: 1px; }
-  input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { outline: none; }
+  /* Around a radio button, `auto` rounds the corners: the browser ignores a radius there. */
+  input[type='radio']:focus-visible { outline-style: auto; }
+  /* Text fields draw their own frame. */
+  input:not([type='radio'], [type='checkbox']):focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { outline: none; }
+  /* The app says the title of a new page itself, once it is known (shell/stream.tsx). Next.js would say that of the page before. */
+  body:has(#shell) next-route-announcer { display: none; }
   * { scrollbar-width: thin; scrollbar-color: #d3d1cb transparent; }
 }
 
@@ -130,6 +137,7 @@
   .prose ul { list-style: disc; }
   .prose ol { list-style: decimal; }
   .prose li { margin: 0.15em 0; }
+  .prose .task-list-item { list-style: none; }
   .prose li::marker { color: var(--color-faint); }
   .prose li > p { margin: 0; }
   .prose a { color: var(--color-blue-ink); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: #a9cbea; }

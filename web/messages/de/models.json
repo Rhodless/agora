@@ -22,7 +22,7 @@
     "address": "Adresse oder Schlüssel ändern",
     "rename": "Umbenennen",
     "remove": "Entfernen",
-    "installWith": "Installieren Sie es mit diesem Befehl auf dem Computer, auf dem Agora läuft, melden Sie sich an und aktualisieren Sie dann.",
+    "installWith": "Installieren Sie das Tool, für das Sie bezahlen, auf dem Computer, auf dem Agora läuft, melden Sie sich an und aktualisieren Sie dann.",
     "signInWith": "Melden Sie sich mit diesem Befehl auf dem Computer an, auf dem Agora läuft, und aktualisieren Sie dann.",
     "copyCommand": "Befehl kopieren",
     "removeTitle": "{provider} entfernen?",
@@ -32,7 +32,15 @@
     "inUseText": "{count, plural, one {{agents} verwendet diesen Zugang. Geben Sie dem Agenten einen anderen oder löschen Sie ihn, und entfernen Sie dann diesen Zugang.} other {{agents} verwenden diesen Zugang. Geben Sie den Agenten einen anderen oder löschen Sie sie, und entfernen Sie dann diesen Zugang.}}",
     "seeAgents": "Agenten anzeigen",
     "refused": "Der Anbieter akzeptiert diesen Schlüssel nicht mehr. Ersetzen Sie ihn durch einen neuen.",
-    "removeAddress": "Agora vergisst die Adresse. Der Server selbst ist nicht betroffen."
+    "removeAddress": "Agora vergisst die Adresse. Der Server selbst ist nicht betroffen.",
+    "useSubscriptions": "Meine Abos nutzen",
+    "useSubscriptionsHint": "Claude Code, Codex und andere, angemeldet auf dem Computer, auf dem Agora läuft. Sie müssen keinen Schlüssel einfügen.",
+    "useKeys": "API-Schlüssel verwenden",
+    "useKeysHint": "Jeder Anbieter rechnet über Ihr Konto ab. So verbinden Sie auch einen eigenen Server.",
+    "toolsReady": "{count, plural, one {# Abo bereit} other {# Abos bereit}}",
+    "keysAdded": "{count, plural, one {# Schlüssel hinzugefügt} other {# Schlüssel hinzugefügt}}",
+    "missingCount": "{count, plural, one {# Tool nicht installiert} other {# Tools nicht installiert}}",
+    "checked": "{provider}: {state}"
   },
   "state": {
     "ready": "Bereit, {count, plural, one {# Modell} other {# Modelle}}",
@@ -47,11 +55,11 @@
     "unchecked": "Noch nicht geprüft"
   },
   "limit": {
-    "total": "Kontingent: {used, number, percent}",
-    "minutes": "{count, plural, one {Minutenkontingent} other {#-Minuten-Kontingent}}: {used, number, percent}",
-    "hours": "{count, plural, one {Stundenkontingent} other {#-Stunden-Kontingent}}: {used, number, percent}",
-    "days": "{count, plural, one {Tageskontingent} other {#-Tage-Kontingent}}: {used, number, percent}",
-    "weeks": "{count, plural, one {Wochenkontingent} other {#-Wochen-Kontingent}}: {used, number, percent}",
+    "total": "{used, number, percent} des Kontingents verbraucht",
+    "minutes": "{count, plural, one {Minutenkontingent} other {#-Minuten-Kontingent}}: {used, number, percent} verbraucht",
+    "hours": "{count, plural, one {Stundenkontingent} other {#-Stunden-Kontingent}}: {used, number, percent} verbraucht",
+    "days": "{count, plural, one {Tageskontingent} other {#-Tage-Kontingent}}: {used, number, percent} verbraucht",
+    "weeks": "{count, plural, one {Wochenkontingent} other {#-Wochen-Kontingent}}: {used, number, percent} verbraucht",
     "resetsToday": "neu ab {at, time, ::jmm}",
     "resetsOn": "neu ab {at, date, ::MMMd}"
   },
@@ -83,7 +91,8 @@
     "replaced": "Schlüssel ersetzt",
     "saved": "{provider} gespeichert",
     "addAgent": "Agent hinzufügen",
-    "refused": "Dieser Schlüssel wurde abgelehnt. Prüfen Sie, ob er vollständig und noch aktiv ist."
+    "refused": "Dieser Schlüssel wurde abgelehnt. Prüfen Sie, ob er vollständig und noch aktiv ist.",
+    "addedLimited": "{provider} hinzugefügt, aber das Kontingent ist aufgebraucht. Agenten können den Zugang nutzen, sobald es erneuert ist."
   },
   "pick": {
     "valueOf": "{label}: {value}",
@@ -96,7 +105,8 @@
     "noneSpace": "Keine passenden Modelle. Eine genaue ID enthält keine Leerzeichen.",
     "empty": "Dieser Zugang listet keine Modelle auf. Geben Sie eine genaue ID ein.",
     "selected": "{label}, ausgewählt",
-    "noEffort": "Nicht einstellbar"
+    "noEffort": "Nicht einstellbar",
+    "choose": "Modell auswählen"
   },
   "agents": {
     "title": "Agenten",
@@ -118,7 +128,7 @@
     "modelOf": "Modell von {name}",
     "effortOf": "Denktiefe von {name}",
     "effortReset": "{model} bietet die Stufe „{effort}“ nicht an. Die Denktiefe steht wieder auf „Standard“.",
-    "details": "Rolle und Zeitlimit",
+    "details": "Weitere Einstellungen",
     "menu": "Aktionen für {name}",
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
@@ -145,7 +155,10 @@
     "ideas": "Rollenvorschläge",
     "added": "{name} hinzugefügt",
     "addedMany": "{count, plural, one {# Agent hinzugefügt} other {# Agenten hinzugefügt}}",
-    "rename": "Umbenennen"
+    "rename": "Umbenennen",
+    "modelRequired": "Dieser Zugang hat kein Standardmodell. Wählen Sie eines aus oder geben Sie eine genaue ID ein.",
+    "drag": "Zum Verschieben ziehen",
+    "orderHint": "Der erste verfügbare Agent verfasst den Konsens, sofern Sie unter „Debatten“ keinen anderen auswählen."
   },
   "ideas": {
     "simple": "Verteidige die einfachste Version",

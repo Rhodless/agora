@@ -32,7 +32,8 @@ export function Palette() {
       // An editor can keep ⌘K for a link: it cancels the event and the palette stays closed.
       if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return;
       e.preventDefault();
-      setOpen((o) => !o);
+      // Another window is waiting for an answer: opened over it, the palette would leave it behind on the next page.
+      setOpen((o) => !o && !document.querySelector('[role=dialog][data-state=open],[role=alertdialog]'));
     };
     window.addEventListener(OPEN, show);
     window.addEventListener('keydown', onKey);
@@ -49,10 +50,10 @@ export function Palette() {
         <Dialog.Content
           aria-describedby={undefined}
           onCloseAutoFocus={returnFocus}
-          className="fixed inset-x-0 top-[12vh] z-50 mx-auto flex max-h-[min(560px,76vh)] w-[calc(100vw-24px)] max-w-[640px] flex-col overflow-hidden rounded-xl bg-paper shadow-dialog outline-none data-[state=closed]:animate-dialog-out data-[state=open]:animate-dialog"
+          className="fixed inset-x-0 top-[12vh] z-50 mx-auto flex h-[min(560px,76vh)] w-[calc(100vw-24px)] max-w-[640px] flex-col overflow-hidden rounded-xl bg-paper shadow-dialog outline-none data-[state=closed]:animate-dialog-out data-[state=open]:animate-dialog"
         >
           <Dialog.Title className="sr-only">{t('search')}</Dialog.Title>
-          <Body close={() => setOpen(false)} />
+          <Results close={() => setOpen(false)} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -71,7 +72,7 @@ interface Item {
   run: () => unknown;
 }
 
-function Body({ close }: { close: () => void }) {
+function Results({ close }: { close: () => void }) {
   const t = useT('shell');
   const words = useT('common');
   const labels = useLabels();
@@ -179,14 +180,17 @@ function Body({ close }: { close: () => void }) {
       ].filter((g) => g.items.length);
 
   const items = groups.flatMap((g) => g.items);
+  // An event can shorten the list under the selection.
   const index = Math.min(active, items.length - 1);
+  const current = items[index];
   const optionId = (id: string) => `${listId}-${id}`;
   const none = searching && !stale && data && !data.problems.length && !data.solutions.length && !data.messages.length;
 
   const move = (to: number) => {
     const next = (to + items.length) % items.length;
     setActive(next);
-    document.getElementById(optionId(items[next].id))?.scrollIntoView({ block: 'nearest' });
+    const item = items[next];
+    if (item) document.getElementById(optionId(item.id))?.scrollIntoView({ block: 'nearest' });
   };
   const run = (item: Item) => {
     close();
@@ -197,15 +201,14 @@ function Body({ close }: { close: () => void }) {
   useEffect(() => {
     if (!queued.current || stale) return;
     queued.current = false;
-    const item = items[index];
-    if (data && item && item.id !== CREATE) run(item);
+    if (data && current && current.id !== CREATE) run(current);
   });
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
     queued.current = e.key === 'Enter' && stale;
     if (e.key === 'ArrowDown') move(index + 1);
     else if (e.key === 'ArrowUp') move(index - 1);
-    else if (e.key === 'Enter') !stale && run(items[index]);
+    else if (e.key === 'Enter') !stale && current && run(current);
     else return;
     e.preventDefault();
   };
@@ -213,13 +216,13 @@ function Body({ close }: { close: () => void }) {
   return (
     <>
       <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-4">
-        <MagnifyingGlassIcon size={18} weight="bold" className="shrink-0 text-faint" />
+        <MagnifyingGlassIcon size={18} weight="bold" className="shrink-0 text-icon" />
         <input
           autoFocus
           role="combobox"
           aria-expanded
           aria-controls={listId}
-          aria-activedescendant={items[index] && optionId(items[index].id)}
+          aria-activedescendant={current && optionId(current.id)}
           aria-autocomplete="list"
           aria-label={t('palette.label')}
           placeholder={t('palette.placeholder')}
@@ -254,7 +257,7 @@ function Body({ close }: { close: () => void }) {
             <div key={g.label} role="group" aria-labelledby={`${listId}-${g.label}`} className="pb-1.5">
               <p id={`${listId}-${g.label}`} className="px-2.5 pt-1.5 pb-1 text-xs font-[550] text-faint">{g.label}</p>
               {g.items.map((item) => {
-                const on = item === items[index];
+                const on = item === current;
                 return (
                   <div
                     key={item.id}
@@ -270,7 +273,7 @@ function Body({ close }: { close: () => void }) {
                       <span className="block truncate text-sm">{item.plain ? item.title : <Marked text={item.title} query={searching ? query : ''} />}</span>
                       {item.detail && <span className="block truncate text-xs text-soft"><Marked text={item.detail} query={query} /></span>}
                     </span>
-                    {item.aside && <span className="shrink-0 max-sm:hidden">{item.aside}</span>}
+                    {item.aside && <span className="flex shrink-0 items-center max-sm:hidden">{item.aside}</span>}
                     <ArrowElbowDownLeftIcon size={14} weight="bold" className={cn('shrink-0 text-soft max-sm:hidden', !on && 'invisible')} />
                   </div>
                 );

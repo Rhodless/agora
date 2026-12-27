@@ -12,7 +12,7 @@ interface Toast {
   id: number;
   tone: 'ok' | 'error';
   text: string;
-  timer: number;
+  timer?: number;
   action?: { label: string; onClick: () => void };
 }
 
@@ -24,12 +24,19 @@ const set = (l: Toast[]) => {
   subs.forEach((f) => f());
 };
 const close = (id: number) => set(list.filter((t) => t.id !== id));
+/** The time to read it, and to decide when there is something to do. */
+const life = (t: Toast) => (t.action ? 10_000 : t.tone === 'error' ? 7000 : 4000);
+const hold = (t: Toast) => window.clearTimeout(t.timer);
+const start = (t: Toast) => {
+  hold(t);
+  t.timer = window.setTimeout(() => close(t.id), life(t));
+};
 const push = (t: Omit<Toast, 'id' | 'timer'>) => {
   // The same message again keeps its line and starts over, instead of piling up.
   const same = list.find((x) => x.text === t.text);
-  window.clearTimeout(same?.timer);
-  const id = same?.id ?? next++;
-  const line = { ...t, id, timer: window.setTimeout(() => close(id), t.tone === 'error' ? 7000 : 4000) };
+  if (same) hold(same);
+  const line: Toast = { ...t, id: same?.id ?? next++ };
+  start(line);
   set(same ? list.map((x) => (x === same ? line : x)) : [...list, line].slice(-3));
 };
 
@@ -37,6 +44,12 @@ export const toast = {
   ok: (text: string, action?: Toast['action']) => push({ tone: 'ok', text, action }),
   error: (text: string) => push({ tone: 'error', text }),
 };
+
+/**
+ * With a conversation on screen, high enough to cover neither the message field nor the button that goes back to the last message.
+ * `data-composer` is that field (chat/thread-panel.tsx). In the page view it is still there, but inert.
+ */
+const ABOVE_COMPOSER = '[body:has([data-composer]:not([inert]_*))_&]:bottom-40';
 
 const EMPTY: Toast[] = [];
 export function Toaster() {
@@ -48,8 +61,7 @@ export function Toaster() {
   );
   return (
     // Branch: a click on a toast is not a click outside, so the open dialog or menu stays.
-    // High enough to cover neither the message field nor the button that goes back to the last message.
-    <DismissableLayer.Branch aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-40 z-[70] flex flex-col items-center gap-2 px-3">
+    <DismissableLayer.Branch aria-live="polite" className={cn('pointer-events-none fixed inset-x-0 bottom-6 z-[70] flex flex-col items-center gap-2 px-3', ABOVE_COMPOSER)}>
       <AnimatePresence initial={false}>
         {items.map((item) => (
           <motion.div
@@ -59,6 +71,11 @@ export function Toaster() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2, ease: [0.22, 0.8, 0.24, 1] }}
+            // Someone is reading it, or about to press its button: it waits.
+            onPointerEnter={() => hold(item)}
+            onPointerLeave={() => start(item)}
+            onFocus={() => hold(item)}
+            onBlur={() => start(item)}
             className="pointer-events-auto flex max-w-md items-center gap-2 rounded-lg bg-ink py-2 pr-2 pl-3 text-sm text-white shadow-dialog"
           >
             {item.tone === 'ok' ? <CheckCircleIcon size={18} weight="fill" className="shrink-0 text-[#7fd0a2]" /> : <WarningCircleIcon size={18} weight="fill" className="shrink-0 text-[#ff9a92]" />}
