@@ -1,10 +1,9 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Agent } from '../../types.ts';
 import { CLIS, reader } from './adapters.ts';
-import { sandboxEnv, sandboxProfile } from './sandbox.ts';
+import { sandboxEnv, sandboxProfile, workdir } from './sandbox.ts';
 
 /** Échec d'un agent, dit en une phrase affichable telle quelle. */
 export class AgentError extends Error {}
@@ -78,16 +77,13 @@ export async function runAgent(agent: Agent, ask: { system: string; prompt: stri
     throw new AgentError('Les agents ne tournent que sur macOS : leur bac à sable n’existe pas sur cette machine.');
   if (!existsSync(cli.bin)) throw new AgentError(`${agent.name} n’est pas installé sur cette machine.`);
 
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agora-')));
-  const cwd = join(dir, 'vide');
-  mkdirSync(cwd);
-  mkdirSync(join(dir, 'tmp'));
+  const dir = workdir();
   const promptFile = join(dir, 'demande.txt');
   writeFileSync(promptFile, `${ask.system}\n\n${ask.prompt}`);
   const { args, stdin } = cli.command({ ...ask, model: agent.model, effort: agent.effort, promptFile });
 
   const child = spawn('/usr/bin/sandbox-exec', ['-p', sandboxProfile(agent.id, dir), cli.bin, ...args], {
-    cwd,
+    cwd: join(dir, 'vide'),
     env: sandboxEnv(agent.id, dir),
     detached: true, // Chef de son propre groupe : l'arrêt emporte aussi les processus qu'il a lancés.
     stdio: ['pipe', 'pipe', 'pipe'],

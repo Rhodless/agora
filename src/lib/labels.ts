@@ -1,4 +1,4 @@
-import type { Priority, ProblemStatus, SolutionStatus, VoteValue } from './types';
+import type { Agent, AgentId, ModelOption, Priority, ProblemStatus, SolutionStatus, VoteValue } from './types';
 
 export const TAG_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
 export type TagColor = (typeof TAG_COLORS)[number];
@@ -42,6 +42,26 @@ export const VOTE: Record<VoteValue, Label> = {
   reserve: { label: 'Avec réserve', color: 'yellow' },
   refuse: { label: 'Refuse', color: 'red' },
 };
+
+/** Niveaux de réflexion : dans un menu, puis dans une phrase. */
+const EFFORT: Record<string, [string, string]> = {
+  none: ['Aucune', 'sans réflexion'],
+  minimal: ['Minimal', 'réflexion minimale'],
+  low: ['Faible', 'réflexion faible'],
+  medium: ['Moyen', 'réflexion moyenne'],
+  high: ['Élevé', 'réflexion élevée'],
+  xhigh: ['Très élevé', 'réflexion très élevée'],
+  max: ['Maximal', 'réflexion maximale'],
+  ultra: ['Ultra', 'réflexion ultra'],
+};
+export const effortLabel = (e: string) => (e ? (EFFORT[e]?.[0] ?? e) : 'Par défaut');
+
+/** « Opus 5.6, réflexion élevée », ou l'éditeur quand l'agent suit en tout son CLI. */
+export function modelDetail(a: Pick<Agent, 'id' | 'vendor' | 'model' | 'effort'>, models: Record<AgentId, ModelOption[]> | undefined): string {
+  if (!a.model && !a.effort) return a.vendor;
+  const model = a.model ? (models?.[a.id].find((m) => m.id === a.model)?.name ?? a.model) : 'Modèle par défaut';
+  return a.effort ? `${model}, ${EFFORT[a.effort]?.[1] ?? a.effort}` : model;
+}
 
 /** Couleur stable d'une étiquette libre, déduite de son texte. */
 export function tagColor(tag: string): TagColor {

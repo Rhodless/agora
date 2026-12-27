@@ -4,7 +4,9 @@ import { type QueryClient, useMutation, useMutationState, useQuery, useQueryClie
 import type {
   Agent,
   AgentId,
+  ApiToken,
   Message,
+  ModelOption,
   Notification,
   ProblemDetail,
   ProblemSummary,
@@ -53,7 +55,9 @@ export const keys = {
   me: ['me'] as const,
   users: ['users'] as const,
   agents: ['agents'] as const,
+  models: ['models'] as const,
   settings: ['settings'] as const,
+  tokens: ['tokens'] as const,
   problems: ['problems'] as const,
   problem: (id: string) => ['problem', id] as const,
   messages: (problemId: string) => ['messages', problemId] as const,
@@ -66,7 +70,10 @@ export const keys = {
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api<User>('/me'), staleTime: Infinity });
 export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: () => api<User[]>('/users') });
 export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: () => api<Agent[]>('/agents') });
+/** Modèles proposés par chaque CLI. Le serveur les relit une fois par heure. */
+export const useModels = () => useQuery({ queryKey: keys.models, queryFn: () => api<Record<AgentId, ModelOption[]>>('/agents/models'), staleTime: 3_600_000 });
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => api<Settings>('/settings') });
+export const useTokens = () => useQuery({ queryKey: keys.tokens, queryFn: () => api<ApiToken[]>('/tokens') });
 export const useProblems = () => useQuery({ queryKey: keys.problems, queryFn: () => api<ProblemSummary[]>('/problems') });
 export const useProblem = (id: string) => useQuery({ queryKey: keys.problem(id), queryFn: () => api<ProblemDetail>(`/problems/${id}`) });
 /** Les 60 derniers messages de la conversation principale. Charger plus ancien : `loadOlder`. */
@@ -267,6 +274,12 @@ export const usePatchMe = () =>
     qc.setQueryData(keys.me, me);
     void qc.invalidateQueries({ queryKey: keys.users });
   });
+
+/** `secret` n'est rendu qu'ici : à copier tout de suite. */
+export const useCreateToken = () =>
+  useWrite((v: { name: string }) => api<{ token: ApiToken; secret: string }>('/tokens', { body: v }), (qc) => void qc.invalidateQueries({ queryKey: keys.tokens }));
+export const useDeleteToken = () =>
+  useWrite((id: string) => api(`/tokens/${id}`, { method: 'DELETE' }), (qc) => void qc.invalidateQueries({ queryKey: keys.tokens }));
 
 export const usePatchAgent = () =>
   useWrite(

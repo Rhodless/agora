@@ -1,5 +1,5 @@
-import { mkdirSync, realpathSync, symlinkSync } from 'node:fs';
-import { homedir, userInfo } from 'node:os';
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from 'node:fs';
+import { homedir, tmpdir, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { AgentId } from '../../types.ts';
 import { dbFile } from '../db.ts';
@@ -68,6 +68,13 @@ const real = (p: string) => {
   }
 };
 const rule = (kind: 'subpath' | 'prefix' | 'literal', paths: string[]) => paths.map((p) => `(${kind} ${JSON.stringify(p)})`).join(' ');
+
+/** Dossier jetable d'un appel, chemin réel : `vide` pour y lancer le CLI, `tmp` pour ses fichiers temporaires. */
+export function workdir(): string {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agora-')));
+  for (const name of ['vide', 'tmp']) mkdirSync(join(/* turbopackIgnore: true */ dir, name));
+  return dir;
+}
 
 /**
  * Profil sandbox-exec. `dir` : dossier de travail jetable, chemin réel. La dernière règle qui correspond l'emporte,

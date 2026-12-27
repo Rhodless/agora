@@ -4,7 +4,8 @@ import { Popover } from 'radix-ui';
 import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useState } from 'react';
 import { fold } from '@/lib/fold';
 import { ActorAvatar } from '@/components/ui/display';
-import { useDirectory } from '@/lib/client/api';
+import { useDirectory, useModels } from '@/lib/client/api';
+import { modelDetail } from '@/lib/labels';
 import { type ActorKind, ALL_AGENTS } from '@/lib/types';
 
 export interface MentionListHandle {
@@ -31,6 +32,7 @@ export function MentionList({ query, dom, onPick, onClose, children, ref }: {
 }) {
   const id = useId();
   const { users, agents } = useDirectory();
+  const { data: models } = useModels();
   const [at, setAt] = useState({ query: '', index: 0 });
 
   const on = agents.filter((a) => a.enabled);
@@ -39,7 +41,7 @@ export function MentionList({ query, dom, onPick, onClose, children, ref }: {
     ? []
     : [
         ...(on.length > 1 ? [{ id: ALL_AGENTS, kind: 'agent' as const, label: 'Agents', detail: 'Tous débattent, vous recevez le consensus' }] : []),
-        ...on.map((a) => ({ id: a.id, kind: 'agent' as const, label: a.name, detail: a.vendor })),
+        ...on.map((a) => ({ id: a.id, kind: 'agent' as const, label: a.name, detail: modelDetail(a, models) })),
         ...users.filter((u) => u.status === 'active').map((u) => ({ id: u.id, kind: 'user' as const, label: u.name, detail: u.email })),
       ];
   const items = all.filter((i) => ` ${fold(i.label)}`.includes(` ${q}`) || (i.kind === 'user' && i.detail.startsWith(q)));

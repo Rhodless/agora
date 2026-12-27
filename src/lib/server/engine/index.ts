@@ -108,7 +108,10 @@ export async function checkAgent(id: AgentId): Promise<{ ok: boolean; ms: number
     if (!(e instanceof AgentError)) console.error(e);
     text = e instanceof AgentError ? e.message : `${agent.name} n’a pas pu répondre. Réessayez.`;
   }
-  run('UPDATE agents SET last_check_at = ?, last_check_ok = ?, last_check_error = ? WHERE id = ?', Date.now(), ok ? 1 : 0, ok ? null : text, id);
+  // Un modèle changé pendant l'attente n'a pas été essayé : ce résultat ne parle pas de lui.
+  const now = listAgents().find((a) => a.id === id);
+  if (now?.model === agent.model && now.effort === agent.effort)
+    run('UPDATE agents SET last_check_at = ?, last_check_ok = ?, last_check_error = ? WHERE id = ?', Date.now(), ok ? 1 : 0, ok ? null : text, id);
   emit({ type: 'agents' });
   return { ok, ms: Date.now() - start, text };
 }

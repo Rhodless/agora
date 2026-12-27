@@ -66,6 +66,19 @@ const GEMINI_SETTINGS = JSON.stringify({
   permissions: { allow: [], deny: ['read_file(*)', 'write_file(*)', 'command(*)', 'unsandboxed(*)', 'execute_url(*)', 'mcp(*)'] },
 });
 
+/** Chez Gemini, l'effort est la fin du nom : `gemini-helium-high` = famille `gemini-helium`, effort `high`. */
+export const GEMINI_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
+/** Sépare un nom complet en famille et effort ; tout autre nom ressort tel quel. */
+export function splitGemini(model: string, effort: string): { model: string; effort: string } {
+  const full = /^(gemini-.+)-(low|medium|high|xhigh)$/.exec(model);
+  return full ? { model: full[1], effort: full[2] } : { model, effort };
+}
+function geminiModel(c: Call): string[] {
+  const { model, effort } = splitGemini(c.model, c.effort);
+  // ponytail: agy ne liste aucun nom `gemini-…` sans effort. S'il en apparaît un, il faudra consulter le catalogue ici.
+  return model.startsWith('gemini-') ? ['--model', `${model}-${effort || 'high'}`] : [...opt('--model', model), ...opt('--effort', effort)];
+}
+
 export const CLIS: Record<AgentId, Cli> = {
   claude: {
     bin: join(homedir(), '.local/bin/claude'),
@@ -146,7 +159,7 @@ export const CLIS: Record<AgentId, Cli> = {
     command: (c) => ({
       args: [
         '--output-format', 'stream-json', '--no-server', '--sandbox', '--mode', 'plan', '--disable-slash-commands', '--settings', GEMINI_SETTINGS,
-        ...opt('--model', c.model), ...opt('--effort', c.effort), '-p', both(c),
+        ...geminiModel(c), '-p', both(c),
       ],
     }),
     parse: () => {

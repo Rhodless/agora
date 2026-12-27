@@ -58,6 +58,28 @@ export interface Agent {
   lastCheckError: string | null;
 }
 
+/** Un modèle que le CLI d'un agent propose, tel que rendu par GET /api/agents/models. */
+export interface ModelOption {
+  id: string;
+  name: string;
+  /** Vide si le CLI n'en dit rien. */
+  description: string;
+  efforts: string[];
+  /** Effort appliqué quand on n'en choisit pas, ou null si le CLI ne le dit pas. */
+  defaultEffort: string | null;
+}
+
+/** Le modèle devient un argument de CLI : jamais de tiret en tête, il serait lu comme une option. */
+export const MODEL_ID = /^(?!-)[A-Za-z0-9._:/-]{0,80}$/;
+
+/** Clé personnelle d'un outil externe (Claude Code, Codex) qui passe par le serveur MCP. Le secret n'est montré qu'à la création. */
+export interface ApiToken {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastUsedAt: number | null;
+}
+
 export interface Settings {
   /** Nombre de tours d'un débat avant la synthèse (1 à 6). */
   debateRounds: number;

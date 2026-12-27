@@ -289,3 +289,25 @@ test('adopter une solution de débat : une seule fois, puis à nouveau possible 
   assert.equal(store.getDebate('d1')?.consensus?.solutions[0].adoptedId, null);
   assert.notEqual((await adopt()).data.id, first.id);
 });
+
+test('agents : changer de modèle ou de réflexion efface la dernière vérification, le reste non', async () => {
+  const claude = () => store.listAgents().find((a) => a.id === 'claude')!;
+  const checked = () => run("UPDATE agents SET last_check_at = 1, last_check_ok = 1 WHERE id = 'claude'");
+  const patch = (who: string, body: object) => call<{ error?: string }>(who, 'PATCH', 'agents/[id]', 'claude', body);
+  checked();
+  assert.equal((await patch('ana', { model: 'haiku' })).status, 403);
+  await patch('chef', { timeoutS: 120, model: '' });
+  assert.equal(claude().lastCheckAt, 1, 'rien n’a changé pour le modèle');
+  await patch('chef', { model: 'haiku', effort: 'low' });
+  assert.deepEqual([claude().model, claude().effort, claude().timeoutS, claude().lastCheckAt, claude().lastCheckOk], ['haiku', 'low', 120, null, null]);
+  checked();
+  await patch('chef', { effort: '' });
+  assert.equal(claude().lastCheckAt, null);
+  assert.equal((await patch('chef', { effort: 'ultra' })).status, 400);
+  assert.equal((await patch('chef', { model: '--dangerous' })).status, 400);
+  assert.deepEqual([claude().model, claude().effort], ['haiku', '']);
+  // Un nom Gemini complet, enregistré avant le catalogue, se lit en famille et effort.
+  run("UPDATE agents SET model = 'gemini-helium-low' WHERE id = 'gemini'");
+  const gemini = store.listAgents().find((a) => a.id === 'gemini')!;
+  assert.deepEqual([gemini.model, gemini.effort], ['gemini-helium', 'low']);
+});

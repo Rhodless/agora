@@ -20,6 +20,7 @@ import {
 import { toUser, type UserRow } from './auth.ts';
 import { emit } from './bus.ts';
 import { all, get, newId, run } from './db.ts';
+import { splitGemini } from './engine/adapters.ts';
 
 // Lecture et écriture partagées par les routes et par le moteur d'agents. Toute écriture émet l'évènement qui va avec.
 
@@ -27,9 +28,10 @@ import { all, get, newId, run } from './db.ts';
 
 export const listUsers = (): User[] => all<UserRow>('SELECT * FROM users ORDER BY created_at').map(toUser);
 
+/** `efforts` : ceux du CLI, quand le modèle choisi n'est pas au catalogue (voir engine/models). */
 export const AGENT_INFO: Record<AgentId, { name: string; vendor: string; efforts: string[] }> = {
   claude: { name: 'Claude', vendor: 'Anthropic, abonnement Claude', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
-  codex: { name: 'Codex', vendor: 'OpenAI, abonnement ChatGPT', efforts: ['low', 'medium', 'high', 'xhigh'] },
+  codex: { name: 'Codex', vendor: 'OpenAI, abonnement ChatGPT', efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] },
   muse: { name: 'Muse', vendor: 'Meta, compte Muse', efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'ultra'] },
   gemini: { name: 'Gemini', vendor: 'Google, abonnement Antigravity', efforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] },
 };
@@ -55,8 +57,8 @@ export function listAgents(): Agent[] {
       id,
       ...AGENT_INFO[id],
       enabled: !!r.enabled,
-      model: r.model,
-      effort: r.effort,
+      // Un nom Gemini complet enregistré avant le catalogue porte son effort : la page et les appels le lisent séparé.
+      ...(id === 'gemini' ? splitGemini(r.model, r.effort) : { model: r.model, effort: r.effort }),
       timeoutS: r.timeout_s,
       instructions: r.instructions,
       lastCheckAt: r.last_check_at,
