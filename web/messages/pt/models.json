@@ -67,7 +67,7 @@
     "key": "Chave",
     "keyWhere": "Crie uma em <link>{site}</link>.",
     "keyOptional": "Deixe vazio se seu servidor não pedir uma.",
-    "keyKept": "Deixe vazio para manter a atual.",
+    "keyKept": "Deixe vazio para manter a atual. Se o endereço mudar, digite-a de novo.",
     "name": "Nome",
     "nameHint": "Como este servidor aparece nas listas.",
     "namePlaceholder": "Servidor do escritório",

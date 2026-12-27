@@ -140,7 +140,8 @@ replyTo: string | null, reactions: Array<Reaction>, thread: ThreadSummary | null
 export type MessageHit = { id: string, problemId: string, problemTitle: string, threadId: string | null, authorKind: ActorKind, authorId: string, excerpt: string, createdAt: number, };
 
 /**
- * `text`: a message or a direct answer. `position`: an agent speaking in a debate. `debate`: the debate card, then its consensus.
+ * `text`: a message or a direct answer. `position`: an agent speaking in a debate. `debate`: the debate card, then
+ * its consensus.
  */
 export type MessageKind = "text" | "position" | "debate";
 
@@ -267,7 +268,8 @@ installCommand: string | null, loginCommand: string | null, checkedAt: number | 
 export type ProviderPatch = { label?: string, key?: string, baseUrl?: string, };
 
 /**
- * `ok`: ready. `limited`: out of quota. `signed_out`: the tool or the key is refused. `missing`: not installed. `unreachable`: no answer.
+ * `ok`: ready. `limited`: out of quota. `signed_out`: the tool or the key is refused. `missing`: not installed.
+ * `unreachable`: no answer.
  */
 export type ProviderState = "unchecked" | "ok" | "limited" | "signed_out" | "missing" | "unreachable";
 

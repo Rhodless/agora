@@ -125,6 +125,7 @@
   "key_unreadable": "Dieser Schlüssel kann nicht mehr gelesen werden. Geben Sie ihn erneut ein.",
   "base_url_required": "Geben Sie die Adresse des Servers ein.",
   "base_url_invalid": "Diese Adresse ist ungültig. Sie muss mit http:// oder https:// beginnen.",
+  "base_url_has_password": "Diese Adresse enthält einen Benutzernamen oder ein Passwort, das alle lesen könnten. Entfernen Sie beides: Für den Schlüssel gibt es ein eigenes Feld.",
   "provider_has_no_key": "Dieser Zugang nutzt das Tool, das auf dem Computer angemeldet ist, auf dem Agora läuft. Es gibt keinen Schlüssel und keine Adresse zu ändern.",
   "agent_unsandboxed": "Der Computer, auf dem Agora läuft, hat keine Sandbox. Deshalb können Kommandozeilentools nicht laufen. Installieren Sie bubblewrap oder verwenden Sie einen API-Schlüssel."
 }

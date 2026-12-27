@@ -67,7 +67,7 @@
     "key": "Clave",
     "keyWhere": "Crea una en <link>{site}</link>.",
     "keyOptional": "Déjala vacía si tu servidor no la necesita.",
-    "keyKept": "Déjala vacía para conservar la actual.",
+    "keyKept": "Déjala vacía para conservar la actual. Si cambia la dirección, escríbela de nuevo.",
     "name": "Nombre",
     "nameHint": "Cómo aparece este servidor en las listas.",
     "namePlaceholder": "Servidor de la oficina",

@@ -67,7 +67,7 @@
     "key": "Clé",
     "keyWhere": "Créez-en une sur <link>{site}</link>.",
     "keyOptional": "Laissez vide si votre serveur n’en demande pas.",
-    "keyKept": "Laissez vide pour garder la clé actuelle.",
+    "keyKept": "Laissez vide pour garder la clé actuelle. Si l’adresse change, saisissez-la de nouveau.",
     "name": "Nom",
     "nameHint": "Celui qui apparaît dans les listes.",
     "namePlaceholder": "Serveur du bureau",

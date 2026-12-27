@@ -125,6 +125,7 @@
   "key_unreadable": "无法再读取此密钥，请重新输入。",
   "base_url_required": "请输入服务器地址。",
   "base_url_invalid": "此地址无效。地址必须以 http:// 或 https:// 开头。",
+  "base_url_has_password": "此地址包含用户名或密码，所有人都能看到。请将其删除：密钥有单独的输入框。",
   "provider_has_no_key": "此模型来源使用运行 Agora 的电脑上已登录的工具，没有可更改的密钥或地址。",
   "agent_unsandboxed": "运行 Agora 的电脑没有沙箱环境，因此无法运行命令行工具。请安装 bubblewrap，或使用 API 密钥。"
 }

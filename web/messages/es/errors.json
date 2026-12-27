@@ -125,6 +125,7 @@
   "key_unreadable": "Ya no se puede leer esta clave. Vuelve a escribirla.",
   "base_url_required": "Escribe la dirección del servidor.",
   "base_url_invalid": "Esta dirección no es válida. Debe empezar por http:// o https://.",
+  "base_url_has_password": "Esta dirección contiene un nombre de usuario o una contraseña que todos podrían leer. Quítalos: la clave tiene su propio campo.",
   "provider_has_no_key": "Este proveedor usa la herramienta con sesión iniciada en la máquina que aloja Agora. No tiene clave ni dirección que cambiar.",
   "agent_unsandboxed": "La máquina que aloja Agora no tiene un entorno aislado (sandbox), así que las herramientas de línea de comandos no pueden funcionar. Instala bubblewrap o usa una clave de API."
 }

@@ -67,7 +67,7 @@
     "key": "Schlüssel",
     "keyWhere": "Erstellen Sie einen auf <link>{site}</link>.",
     "keyOptional": "Lassen Sie das Feld leer, wenn Ihr Server keinen braucht.",
-    "keyKept": "Lassen Sie das Feld leer, um den aktuellen zu behalten.",
+    "keyKept": "Lassen Sie das Feld leer, um den aktuellen zu behalten. Wenn sich die Adresse ändert, geben Sie ihn erneut ein.",
     "name": "Name",
     "nameHint": "So erscheint dieser Server in den Listen.",
     "namePlaceholder": "Büroserver",

@@ -67,7 +67,7 @@
     "key": "Chiave",
     "keyWhere": "Creane una su <link>{site}</link>.",
     "keyOptional": "Lascia vuoto se il tuo server non la richiede.",
-    "keyKept": "Lascia vuoto per mantenere quella attuale.",
+    "keyKept": "Lascia vuoto per mantenere quella attuale. Se l’indirizzo cambia, inseriscila di nuovo.",
     "name": "Nome",
     "nameHint": "Come compare questo server negli elenchi.",
     "namePlaceholder": "Server dell’ufficio",

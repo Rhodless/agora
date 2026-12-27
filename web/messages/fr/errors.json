@@ -125,6 +125,7 @@
   "key_unreadable": "Cette clé n’est plus lisible. Saisissez-la à nouveau.",
   "base_url_required": "Indiquez l’adresse du serveur.",
   "base_url_invalid": "Cette adresse n’est pas valide. Elle doit commencer par http:// ou https://.",
+  "base_url_has_password": "Cette adresse contient un nom d’utilisateur ou un mot de passe, que tout le monde pourrait lire. Retirez-les : la clé a son propre champ.",
   "provider_has_no_key": "Ce fournisseur passe par l’outil connecté sur le serveur. Il n’a ni clé ni adresse à changer.",
   "agent_unsandboxed": "Cette machine n’a pas de bac à sable : les outils en ligne de commande ne peuvent pas y tourner. Installez bubblewrap, ou utilisez une clé d’API."
 }

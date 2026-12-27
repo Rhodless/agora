@@ -125,6 +125,7 @@
   "key_unreadable": "This key can no longer be read. Enter it again.",
   "base_url_required": "Enter the address of the server.",
   "base_url_invalid": "This address is not valid. It must start with http:// or https://.",
+  "base_url_has_password": "This address holds a user name or a password, which everyone could read. Remove them: a key has its own field.",
   "provider_has_no_key": "This provider uses the tool signed in on the computer that hosts Agora. It has no key or address to change.",
   "agent_unsandboxed": "The computer that hosts Agora has no sandbox, so command line tools cannot run. Install bubblewrap, or use an API key."
 }

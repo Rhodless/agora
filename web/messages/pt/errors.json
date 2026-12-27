@@ -125,6 +125,7 @@
   "key_unreadable": "Não é mais possível ler esta chave. Digite-a de novo.",
   "base_url_required": "Digite o endereço do servidor.",
   "base_url_invalid": "Este endereço não é válido. Ele deve começar com http:// ou https://.",
+  "base_url_has_password": "Este endereço contém um nome de usuário ou uma senha que todos poderiam ler. Remova-os: a chave tem um campo próprio.",
   "provider_has_no_key": "Este provedor usa a ferramenta com login feito no computador que hospeda o Agora. Ele não tem chave nem endereço para mudar.",
   "agent_unsandboxed": "O computador que hospeda o Agora não tem sandbox, por isso as ferramentas de linha de comando não podem ser executadas. Instale o bubblewrap ou use uma chave de API."
 }

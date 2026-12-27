@@ -67,7 +67,7 @@
     "key": "Key",
     "keyWhere": "Create one on <link>{site}</link>.",
     "keyOptional": "Leave it empty if your server does not need one.",
-    "keyKept": "Leave it empty to keep the current one.",
+    "keyKept": "Leave it empty to keep the current one. If the address changes, enter it again.",
     "name": "Name",
     "nameHint": "How this server appears in the lists.",
     "namePlaceholder": "Office server",
