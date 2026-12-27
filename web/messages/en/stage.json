@@ -1,0 +1,28 @@
+{
+  "stop": "Stop",
+  "read": "Read their answer",
+  "backToLive": "Back to live",
+  "goOn": "Go on",
+  "full": "Read the full answer",
+  "hideFull": "Hide the full answer",
+  "youAsked": "You asked",
+  "youAdded": "You added",
+  "said": "{name} said",
+  "voice": {
+    "first": "<b>{name}</b> answers",
+    "attack": "<b>{name}</b> objects",
+    "last_word": "<b>{name}</b> now says",
+    "same": "<b>{name}</b> still says",
+    "answer": "<b>{name}</b> answers"
+  },
+  "gaveUp": "{name} gives up",
+  "movedBy": "{name} objected.",
+  "thinking": "<b>{name}</b> is thinking",
+  "allThinking": "{names} are thinking, without seeing each other.",
+  "concluding": "They have all spoken. Their answer is being written.",
+  "failed": "<b>{name}</b> could not answer",
+  "othersGoOn": "The others go on without it.",
+  "timeline": "The debate, one voice at a time",
+  "step": "{name}, {round}",
+  "result": "Their answer"
+}

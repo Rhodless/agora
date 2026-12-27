@@ -4,17 +4,11 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Agora',
-  description: 'Write down a problem, compare solutions, let agents debate them, decide.',
+  description: 'Ask a hard question. AI models from rival companies debate it. You decide.',
   icons: { icon: '/logo.svg', apple: '/apple-touch-icon.png' },
   robots: { index: false, follow: false },
 };
-// `resizes-content`: a virtual keyboard shrinks the page, so the message field stays above it.
-export const viewport: Viewport = {
-  themeColor: '#ffffff',
-  width: 'device-width',
-  initialScale: 1,
-  interactiveWidget: 'resizes-content',
-};
+export const viewport: Viewport = { themeColor: '#ffffff', width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

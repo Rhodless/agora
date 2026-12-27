@@ -1,0 +1,33 @@
+{
+  "title": "What are you trying to decide?",
+  "how": "AI models from rival companies answer, object to each other, and give up what does not hold. Then you decide.",
+  "question": "Your question",
+  "questionHint": "Write your question",
+  "context": "What they should know",
+  "contextHint": "What should they know? Numbers, dates, what you have already tried.",
+  "models": "Who takes part",
+  "start": "Start the debate",
+  "startOne": "Ask {name}",
+  "onlyOne": "One model alone gives an answer, not a debate.",
+  "noneChosen": "Choose at least one model.",
+  "looking": "Looking for the models on this computer.",
+  "noModel": "No model can answer yet.",
+  "setUp": "Set up a model",
+  "example": "Fill in an example",
+  "exampleQuestion": "Raise our prices, or keep them for another year?",
+  "exampleContext": "We sell a booking tool to 210 climbing gyms, at €29 a month since 2022. Our costs rose by 18% this year. Two competitors charge €39 and €45. Six customers leave each month, most of them because they close.",
+  "past": "Your questions",
+  "search": "Search your questions",
+  "nothingFound": "No question matches “{words}”.",
+  "state": {
+    "debating": "Debating",
+    "your_turn": "Ready for your decision",
+    "decided": "Decided"
+  },
+  "deleted": "Deleted questions",
+  "backToPast": "Back to your questions",
+  "noneDeleted": "There is no deleted question.",
+  "erase": "Erase",
+  "eraseTitle": "Erase “{title}”?",
+  "eraseText": "The question, its debates and your decision will be gone for good."
+}

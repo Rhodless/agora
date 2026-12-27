@@ -1,34 +1,31 @@
-// What the browser keeps, and the only place that reads or writes it. Values are JSON. It can be full, refused or
-// damaged: the app then works without it, and forgets.
+import { useState } from 'react';
+
+// What this tab keeps after a reload, and the only place that reads or writes it: what was being typed.
 //
-// For this browser (`local`)            For this tab (`session`)
-//   locale            last language       draft:<problem>:<thread>   message being written
-//   shell             sidebar             solutions:<problem>        forms open on a page
-//   view, group       list of problems    decision:<problem>
-//   layout            chat beside a page  write:<problem>            request to an agent
-//   chat-width                            answers:<problem>          to its questions
-//   seen:<problem>    last message seen   setup                      answers of the setup
-//   draft:<problem>   page not saved yet
-//   writer            agent asked last to write a page
+//   ask                  the question being written
+//   decision:<number>    a decision in one's own words
+//   again:<number>       a fact or an objection
+//
+// Storage can be full, refused or damaged: the app then works without it, and forgets.
 
-const area = (where: () => Storage) => ({
-  read<T>(key: string, fallback: T): T {
-    try {
-      return JSON.parse(where().getItem(`agora:${key}`) ?? 'null') ?? fallback;
-    } catch {
-      return fallback;
-    }
-  },
-  /** `null` forgets the key. */
-  write(key: string, value: unknown) {
-    try {
-      if (value === null) where().removeItem(`agora:${key}`);
-      else where().setItem(`agora:${key}`, JSON.stringify(value));
-    } catch {
-      // Nothing to do: the value stays on screen, and is not found next time.
-    }
-  },
-});
+function read<T>(key: string, empty: T): T {
+  try {
+    return JSON.parse(sessionStorage.getItem(`agora:${key}`) ?? 'null') ?? empty;
+  } catch {
+    return empty;
+  }
+}
 
-export const local = area(() => localStorage);
-export const session = area(() => sessionStorage);
+function write(key: string, value: unknown) {
+  try {
+    sessionStorage.setItem(`agora:${key}`, JSON.stringify(value));
+  } catch {
+    // It stays on screen, and is not found next time.
+  }
+}
+
+/** A `useState` that survives a reload of the tab. Set it back to `empty` once the text is sent. */
+export function useKept<T>(key: string, empty: T) {
+  const [value, setValue] = useState(() => read(key, empty));
+  return [value, (next: T) => (setValue(next), write(key, next))] as const;
+}

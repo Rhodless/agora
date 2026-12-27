@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { optimistic, reread } from './optimistic.ts';
 
-const KEY = ['problem', 'p'];
+const KEY = ['question', 12];
 const soon = () => new Promise<void>((r) => setTimeout(r, 5));
 
 /** A server with one row, and a screen that shows it. */
@@ -51,7 +51,7 @@ test('a wider read leaves alone what is being written', async () => {
   const answer = Promise.withResolvers<void>();
   const write = change({ status: 'decided' }, answer.promise);
   await soon();
-  reread(qc, ['problem']); // The live event of a status, which touches every problem.
+  reread(qc, ['question']); // After a cut, every question is read again.
   await soon();
   answer.resolve();
   await write;

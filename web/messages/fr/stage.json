@@ -1,0 +1,28 @@
+{
+  "stop": "Arrêter",
+  "read": "Lire leur réponse",
+  "backToLive": "Revenir au direct",
+  "goOn": "Continuer",
+  "full": "Lire la réponse entière",
+  "hideFull": "Replier la réponse",
+  "youAsked": "Vous avez demandé",
+  "youAdded": "Vous avez ajouté",
+  "said": "{name} a dit",
+  "voice": {
+    "first": "<b>{name}</b> répond",
+    "attack": "<b>{name}</b> objecte",
+    "last_word": "<b>{name}</b> dit maintenant",
+    "same": "<b>{name}</b> dit toujours",
+    "answer": "<b>{name}</b> répond"
+  },
+  "gaveUp": "{name} abandonne",
+  "movedBy": "Objection de {name}.",
+  "thinking": "<b>{name}</b> réfléchit",
+  "allThinking": "{names} réfléchissent, chacun de son côté.",
+  "concluding": "Ils ont tous parlé. Leur réponse s’écrit.",
+  "failed": "<b>{name}</b> n’a pas pu répondre",
+  "othersGoOn": "Les autres continuent sans lui.",
+  "timeline": "Le débat, une voix à la fois",
+  "step": "{name}, {round}",
+  "result": "Leur réponse"
+}

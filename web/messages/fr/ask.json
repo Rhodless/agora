@@ -1,0 +1,33 @@
+{
+  "title": "Que cherchez-vous à décider ?",
+  "how": "Des IA d’entreprises rivales répondent, se font des objections et abandonnent ce qui ne tient pas. Ensuite, vous décidez.",
+  "question": "Votre question",
+  "questionHint": "Écrivez votre question",
+  "context": "Ce qu’elles doivent savoir",
+  "contextHint": "Que doivent-elles savoir ? Des chiffres, des dates, ce que vous avez déjà essayé.",
+  "models": "Qui participe",
+  "start": "Lancer le débat",
+  "startOne": "Demander à {name}",
+  "onlyOne": "Un modèle seul donne une réponse, pas un débat.",
+  "noneChosen": "Choisissez au moins un modèle.",
+  "looking": "Recherche des modèles sur cet ordinateur.",
+  "noModel": "Aucun modèle ne peut répondre pour l’instant.",
+  "setUp": "Installer un modèle",
+  "example": "Remplir avec un exemple",
+  "exampleQuestion": "Augmenter nos prix, ou les garder un an de plus ?",
+  "exampleContext": "Nous vendons un outil de réservation à 210 salles d’escalade, 29 € par mois depuis 2022. Nos coûts ont augmenté de 18 % cette année. Deux concurrents demandent 39 € et 45 €. Six clients partent chaque mois, le plus souvent parce qu’ils ferment.",
+  "past": "Vos questions",
+  "search": "Chercher dans vos questions",
+  "nothingFound": "Aucune question ne correspond à « {words} ».",
+  "state": {
+    "debating": "En débat",
+    "your_turn": "À vous de décider",
+    "decided": "Décidé"
+  },
+  "deleted": "Questions supprimées",
+  "backToPast": "Revenir à vos questions",
+  "noneDeleted": "Il n’y a aucune question supprimée.",
+  "erase": "Effacer",
+  "eraseTitle": "Effacer « {title} » ?",
+  "eraseText": "La question, ses débats et votre décision disparaîtront pour de bon."
+}
