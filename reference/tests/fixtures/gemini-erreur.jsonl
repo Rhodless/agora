@@ -1,1 +1,0 @@
-{"event":"result","result":{"status":"ERROR","response":"","error":"invalid model selection (--model \"modele-inexistant\" --effort \"low\"): --effort is not supported for model \"modele-inexistant\"","duration_seconds":0,"num_turns":0,"finished_reason":"error"}}
