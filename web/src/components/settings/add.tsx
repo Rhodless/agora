@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Button, Field, Input, Select } from '@/components/ui/controls';
 import { Mark } from '@/components/ui/display';
 import { Dialog } from '@/components/ui/overlay';
-import { ApiError, useAddProvider, useCreateAgent, usePatchProvider } from '@/lib/client/api';
+import { ApiError, useCreateAgent, useSaveKey } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { noteText, useT } from '@/lib/i18n';
 import type { Agent, Provider, Vendor } from '@/lib/types';
@@ -134,9 +134,7 @@ export function KeyForm({
   onSaved: (p: Provider) => void;
 }) {
   const t = useT('settings');
-  const add = useAddProvider();
-  const replace = usePatchProvider();
-  const save = provider ? replace : add;
+  const save = useSaveKey(provider);
   const [vendor, setVendor] = useState(provider?.vendor ?? company);
   const [key, setKey] = useState('');
   const [address, setAddress] = useState('');
@@ -160,8 +158,7 @@ export function KeyForm({
     if (save.isPending || busy) return;
     checking.current = new AbortController();
     const { signal } = checking.current;
-    if (provider) replace.mutate({ id: provider.id, key, signal }, { onSuccess: onSaved });
-    else add.mutate({ vendor, key, baseUrl: own ? address : null, signal }, { onSuccess: onSaved });
+    save.mutate({ vendor, key, baseUrl: own ? address : null, signal }, { onSuccess: onSaved });
   };
 
   return (

@@ -5,11 +5,11 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/controls';
 import { Fold } from '@/components/ui/display';
 import { ConfirmDialog } from '@/components/ui/overlay';
+import { Row } from '@/components/ui/row';
 import { useDeletedQuestions, useForgetQuestion, useRestoreQuestion } from '@/lib/client/api';
 import { useT } from '@/lib/i18n';
 import { Link } from '@/lib/router';
 import type { QuestionSummary } from '@/lib/types';
-import { Row } from './row';
 
 /** At the end of the page, one line that opens on what was deleted. Nothing when there is none. */
 export function DeletedQuestions() {

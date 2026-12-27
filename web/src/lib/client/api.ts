@@ -11,13 +11,11 @@ import type {
   DecisionInput,
   Event,
   GoAgain,
-  Instance,
   NewAgent,
   NewProvider,
   NewQuestion,
   Note,
   Provider,
-  ProviderPatch,
   Question,
   QuestionSummary,
   ApiError as Refusal,
@@ -62,7 +60,6 @@ async function api<T>(path: string, init: { method?: string; body?: unknown; sig
 }
 
 const keys = {
-  instance: ['instance'],
   settings: ['settings'],
   providers: ['providers'],
   agents: ['agents'],
@@ -74,17 +71,19 @@ const keys = {
 
 /* ---------- Reads ---------- */
 
-/** Nothing can be drawn without it: it is asked for until the server answers. */
-export const useInstance = () =>
+/** Nothing can be drawn without the language: they are asked for until the server answers. */
+export const useSettings = () =>
   useQuery({
-    queryKey: keys.instance,
-    queryFn: () => api<Instance>('/instance'),
+    queryKey: keys.settings,
+    queryFn: () => api<Settings>('/settings'),
     retry: false,
     refetchInterval: ({ state }) => (state.data ? false : 1500),
   });
-export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => api<Settings>('/settings') });
 /** The plans found on this computer and the API keys, with their state and their models. */
 export const useProviders = () => useQuery({ queryKey: keys.providers, queryFn: () => api<Provider[]>('/providers') });
+/** On a first start the server is still looking for the plans of this computer. It adds the models itself. */
+export const looking = (agents: Agent[], providers: Provider[]) =>
+  !agents.length && (!providers.length || providers.some((p) => p.state === 'unchecked'));
 /** In order. The removed ones come last, with `deleted`: the debates they took part in still name them. */
 export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: () => api<Agent[]>('/agents') });
 
@@ -228,39 +227,32 @@ export const useForgetQuestion = () =>
 
 export const usePatchSettings = () =>
   useOptimistic(
-    () => [keys.settings, keys.instance],
-    (qc, patch) => {
-      qc.setQueryData<Settings>(keys.settings, (s) => s && { ...s, ...patch });
-      qc.setQueryData<Instance>(keys.instance, (i) => i && { ...i, locale: patch.locale ?? i.locale });
-    },
+    () => [keys.settings],
+    (qc, patch) => qc.setQueryData<Settings>(keys.settings, (s) => s && { ...s, ...patch }),
     (patch: SettingsPatch) => api<Settings>('/settings', { method: 'PATCH', body: patch }),
   );
 
 /**
- * For a form, which shows the refusal under its field: no toast. A key can take 20 seconds to check: abort `signal`
+ * A new key, or another one for `of`. For a form, which shows the refusal under its field: no toast. A key can take 20 seconds to check: abort `signal`
  * when the form closes, and nothing is saved.
  */
-function useProviderForm<V extends object>(send: (v: V, signal?: AbortSignal) => Promise<Provider>) {
+export function useSaveKey(of?: Provider) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ signal, ...v }: V & { signal?: AbortSignal }) => send(v as unknown as V, signal),
+    mutationFn: ({ signal, ...body }: NewProvider & { signal: AbortSignal }) =>
+      of
+        ? api<Provider>(`/providers/${of.id}`, { method: 'PATCH', body: { key: body.key }, signal })
+        : api<Provider>('/providers', { body, signal }),
     onSuccess: () => reread(qc, keys.providers, keys.agents),
   });
 }
-export const useAddProvider = () =>
-  useProviderForm((body: NewProvider, signal) => api<Provider>('/providers', { body, signal }));
-export const usePatchProvider = () =>
-  useProviderForm(({ id, ...body }: ProviderPatch & { id: string }, signal) =>
-    api<Provider>(`/providers/${id}`, { method: 'PATCH', body, signal }),
-  );
 export const useDeleteProvider = () =>
   useWrite((id: string) => api<void>(`/providers/${id}`, { method: 'DELETE' }), keys.providers);
 /** Asks a provider for its state and its models. It costs nothing. */
 export const useRefreshProvider = () =>
   useWrite((id: string) => api<Provider>(`/providers/${id}/refresh`, { method: 'POST' }), keys.providers, keys.agents);
 
-export const useCreateAgent = () =>
-  useWrite((agent: NewAgent) => api<Agent>('/agents', { body: agent }), keys.agents, keys.instance);
+export const useCreateAgent = () => useWrite((agent: NewAgent) => api<Agent>('/agents', { body: agent }), keys.agents);
 export const usePatchAgent = () =>
   useOptimistic(
     () => [keys.agents],
@@ -269,7 +261,7 @@ export const usePatchAgent = () =>
     ({ id, ...patch }: AgentPatch & { id: string }) => api<Agent>(`/agents/${id}`, { method: 'PATCH', body: patch }),
   );
 export const useDeleteAgent = () =>
-  useWrite((id: string) => api<void>(`/agents/${id}`, { method: 'DELETE' }), keys.agents, keys.instance);
+  useWrite((id: string) => api<void>(`/agents/${id}`, { method: 'DELETE' }), keys.agents);
 
 /* ---------- Live events ---------- */
 
@@ -289,11 +281,11 @@ export function receive(qc: QueryClient, e: Event) {
     case 'gone':
       return reread(qc, keys.deleted, ['question']);
     case 'agents':
-      return reread(qc, keys.agents, keys.instance);
+      return reread(qc, keys.agents);
     case 'providers':
       return reread(qc, keys.providers);
     case 'settings':
-      return reread(qc, keys.settings, keys.instance);
+      return reread(qc, keys.settings);
     case 'resync':
       return rereadAll(qc);
   }

@@ -11,9 +11,7 @@
     "rules": {
       "a11y": {
         // `role="status"` and `role="alert"` say what they are. An `<output>` belongs to a form.
-        "useSemanticElements": "off",
-        // The question has the focus when the page opens, and the first field of a window when it opens.
-        "noAutofocus": "off"
+        "useSemanticElements": "off"
       },
       "complexity": {
         // Two short statements in a handler stay on one line.

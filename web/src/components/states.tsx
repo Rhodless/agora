@@ -1,15 +1,14 @@
 'use client';
 
 import { Component, type ReactNode, useEffect } from 'react';
-import { isRefusal } from '@/lib/client/api';
-import { noteText, useT } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { Link } from '@/lib/router';
 import { Page } from './page';
 import { Button, button } from './ui/controls';
 import { Empty } from './ui/display';
 
-/** The server has not answered yet, or refuses this address. It is asked again on its own, and by hand. */
-export function Down({ error, retry }: { error: unknown; retry: () => void }) {
+/** The server has not answered yet. It is asked again on its own, and by hand. */
+export function Down({ retry }: { retry: () => void }) {
   const t = useT('common');
   return (
     <main role="alert" className="flex h-dvh flex-col">
@@ -21,7 +20,7 @@ export function Down({ error, retry }: { error: unknown; retry: () => void }) {
           </Button>
         }
       >
-        {isRefusal(error) ? noteText(error.note) : t('downText')}
+        {t('downText')}
       </Empty>
     </main>
   );

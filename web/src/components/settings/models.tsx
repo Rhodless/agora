@@ -1,10 +1,18 @@
 import { PlusIcon, TrashIcon } from '@phosphor-icons/react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
 import { type ComponentProps, type ReactNode, useRef, useState } from 'react';
 import { Button, Field, IconButton, Input, Select, Switch } from '@/components/ui/controls';
 import { Mark, Skeleton } from '@/components/ui/display';
 import { ConfirmDialog, Dialog } from '@/components/ui/overlay';
-import { useAgents, useDeleteAgent, useDeleteProvider, usePatchAgent, useProviders } from '@/lib/client/api';
+import { Row } from '@/components/ui/row';
+import {
+  looking as isLooking,
+  useAgents,
+  useDeleteAgent,
+  useDeleteProvider,
+  usePatchAgent,
+  useProviders,
+} from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { noteText, useDates, useT } from '@/lib/i18n';
 import type { Agent, Provider } from '@/lib/types';
@@ -23,8 +31,7 @@ export function Models() {
 
   const agents = everyone.filter((a) => !a.deleted);
   const ready = agents.filter((a) => a.available).length;
-  // On a first start, the server looks at the tools of this computer, then adds a model for each plan that answers.
-  const looking = !everyone.length && (!providers.length || providers.some((p) => p.state === 'unchecked'));
+  const looking = isLooking(everyone, providers);
   return (
     <section>
       <h1 className="title text-balance">{looking ? t('looking') : t('takePart', { count: ready })}</h1>
@@ -40,7 +47,7 @@ export function Models() {
           >
             {agents.map((a) => {
               const provider = providers.find((p) => p.id === a.providerId);
-              return provider && <Row key={a.id} agent={a} provider={provider} agents={agents} />;
+              return provider && <ModelRow key={a.id} agent={a} provider={provider} agents={agents} />;
             })}
           </AnimatePresence>
         </ul>
@@ -77,9 +84,7 @@ const Lines = () => (
   </div>
 );
 
-const CLOSED = { height: 0, opacity: 0 };
-
-function Row({ agent, provider, agents }: { agent: Agent; provider: Provider; agents: Agent[] }) {
+function ModelRow({ agent, provider, agents }: { agent: Agent; provider: Provider; agents: Agent[] }) {
   const t = useT('settings');
   const patch = usePatchAgent();
   const remove = useDeleteAgent();
@@ -92,13 +97,9 @@ function Row({ agent, provider, agents }: { agent: Agent; provider: Provider; ag
     patch.mutate({ id: agent.id, ...withModel(agent, provider, model, agents) }, { onSuccess: () => setTyping(false) });
 
   return (
-    <motion.li
-      initial={CLOSED}
-      animate={{ height: 'auto', opacity: 1 }}
-      exit={CLOSED}
-      transition={{ duration: 0.2 }}
+    <Row
       // The margins leave room for the focus rings, and on the right for the button that removes the line.
-      className="group -mx-1.5 overflow-hidden px-1.5 min-[940px]:-mr-12 min-[940px]:pr-12"
+      className="group -mx-1.5 px-1.5 min-[940px]:-mr-12 min-[940px]:pr-12"
     >
       <div className="relative grid grid-cols-[24px_minmax(0,1fr)_auto_40px] items-center gap-x-3 border-t border-line py-3 min-[940px]:grid-cols-[24px_minmax(0,1fr)_432px_40px]">
         <Mark vendor={agent.vendor} size={24} className={agent.enabled ? undefined : 'grayscale'} />
@@ -148,7 +149,7 @@ function Row({ agent, provider, agents }: { agent: Agent; provider: Provider; ag
           })
         }
       />
-    </motion.li>
+    </Row>
   );
 }
 

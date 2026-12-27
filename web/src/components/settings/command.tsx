@@ -1,7 +1,7 @@
 import { CheckIcon, CopyIcon } from '@phosphor-icons/react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, IconButton } from '@/components/ui/controls';
-import { useCopy } from '@/components/ui/use-copy';
+import { toast } from '@/components/ui/toast';
 import { useRefreshProvider } from '@/lib/client/api';
 import { useT } from '@/lib/i18n';
 import type { Provider } from '@/lib/types';
@@ -9,13 +9,18 @@ import type { Provider } from '@/lib/types';
 /** A line to paste in a terminal. */
 export function Command({ text }: { text: string }) {
   const t = useT('common');
-  const { copied, copy } = useCopy();
+  const [copied, setCopied] = useState(false);
+  const copy = () =>
+    navigator.clipboard.writeText(text).then(
+      () => (setCopied(true), setTimeout(() => setCopied(false), 2000)),
+      () => toast(t('copyFailed')),
+    );
   return (
     <div className="flex items-start rounded-[9px] bg-wash pl-3.5">
       <code className="min-w-0 flex-1 py-[11px] font-mono text-[14px] leading-[22px] wrap-anywhere select-all">
         {text}
       </code>
-      <IconButton label={t(copied ? 'copied' : 'copy')} onClick={() => void copy(text)}>
+      <IconButton label={t(copied ? 'copied' : 'copy')} onClick={copy}>
         {copied ? <CheckIcon size={18} weight="bold" className="text-green" /> : <CopyIcon size={18} weight="fill" />}
       </IconButton>
     </div>

@@ -5,12 +5,12 @@ import { AnimatePresence } from 'motion/react';
 import { useState } from 'react';
 import { IconButton, Input } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/display';
+import { Row } from '@/components/ui/row';
 import { useDeleteQuestion, useSearch } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useDates, useT } from '@/lib/i18n';
 import { Link } from '@/lib/router';
 import type { QuestionSummary } from '@/lib/types';
-import { Row } from './row';
 
 /** Fewer than this are found by eye. */
 const MANY = 8;
@@ -19,7 +19,7 @@ const MANY = 8;
 export function PastQuestions({ questions }: { questions?: QuestionSummary[] }) {
   const t = useT('ask');
   const [words, setWords] = useState('');
-  const { data: found } = useSearch(words);
+  const { data: found, isPlaceholderData } = useSearch(words);
   const searching = words.trim() !== '';
   const list = searching ? (found ?? questions) : questions;
   return (
@@ -51,7 +51,7 @@ export function PastQuestions({ questions }: { questions?: QuestionSummary[] }) 
         )}
       </ul>
       <p role="status" className="px-7 text-soft max-md:px-3">
-        {searching && found?.length === 0 && t('nothingFound', { words: words.trim() })}
+        {searching && !isPlaceholderData && found?.length === 0 && t('nothingFound', { words: words.trim() })}
       </p>
     </section>
   );
@@ -61,7 +61,7 @@ export function PastQuestions({ questions }: { questions?: QuestionSummary[] }) 
 function Past({ question: q }: { question: QuestionSummary }) {
   const t = useT('ask');
   const common = useT('common');
-  const { ago } = useDates();
+  const { when } = useDates();
   const remove = useDeleteQuestion();
   const end = q.decision ?? q.answer;
   return (
@@ -92,7 +92,7 @@ function Past({ question: q }: { question: QuestionSummary }) {
           </span>
         )}
         <time dateTime={new Date(q.updatedAt).toISOString()} className="text-right max-md:order-1">
-          {ago(q.updatedAt)}
+          {when(q.updatedAt)}
         </time>
       </Link>
       <IconButton

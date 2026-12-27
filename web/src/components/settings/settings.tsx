@@ -1,10 +1,9 @@
 'use client';
 
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { COLUMN, Page } from '@/components/page';
 import { Failed } from '@/components/states';
 import { Choice, Textarea } from '@/components/ui/controls';
-import { Skeleton } from '@/components/ui/display';
 import { useAgents, usePatchSettings, useProviders, useSettings } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
@@ -17,15 +16,16 @@ export function Settings() {
   const t = useT('settings');
   const agents = useAgents();
   const providers = useProviders();
-  const settings = useSettings();
+  const { data: settings } = useSettings();
   const patch = usePatchSettings();
-  const reads = [agents, providers, settings];
+  const reads = [agents, providers];
   const failure = reads.find((r) => !r.data && r.error)?.error;
   // Whoever comes to see the models wants to know how they are now: the server looks again at those it has not heard
   // of for five minutes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, on arrival.
   useEffect(() => void providers.refetch(), []);
 
+  if (!settings) return null; // The app is only drawn once they are read.
   return (
     <Page title={t('title')} heading={t('title')}>
       {failure ? (
@@ -34,34 +34,26 @@ export function Settings() {
         <div className={cn(COLUMN, 'max-w-[812px] animate-fade pt-[clamp(8px,6vh,64px)] pb-28')}>
           <Models />
           <Section title={t('rounds')}>
-            {settings.data ? (
-              <Choice
-                label={t('rounds')}
-                options={[2, 3, 4, 5].map((n) => ({ value: n, label: n }))}
-                value={settings.data.rounds}
-                onPick={(rounds) => patch.mutate({ rounds })}
-              />
-            ) : (
-              <Skeleton className="h-11 w-48 animate-late" />
-            )}
-            <p role="status" className="mt-2.5 min-h-6 text-[15px] text-soft">
-              {settings.data && t(`roundsText.${settings.data.rounds as 3}`)}
+            <Choice
+              label={t('rounds')}
+              options={[2, 3, 4, 5].map((n) => ({ value: n, label: n }))}
+              value={settings.rounds}
+              onPick={(rounds) => patch.mutate({ rounds })}
+            />
+            <p role="status" className="mt-2.5 text-[15px] text-soft">
+              {t(`roundsText.${settings.rounds as 3}`)}
             </p>
           </Section>
           <Section title={t('language')}>
-            {settings.data ? (
-              <Choice
-                label={t('language')}
-                options={Object.entries(LOCALES).map(([value, label]) => ({ value: value as Locale, label }))}
-                value={settings.data.locale}
-                onPick={(locale) => patch.mutate({ locale })}
-              />
-            ) : (
-              <Skeleton className="h-11 w-48 animate-late" />
-            )}
+            <Choice
+              label={t('language')}
+              options={Object.entries(LOCALES).map(([value, label]) => ({ value: value as Locale, label }))}
+              value={settings.locale}
+              onPick={(locale) => patch.mutate({ locale })}
+            />
           </Section>
           <Section title={t('about')} text={t('aboutHint')}>
-            {settings.data ? <About saved={settings.data.about} /> : <Skeleton className="h-23 animate-late" />}
+            <About saved={settings.about} />
           </Section>
           <Section title={t('connect')} text={t('connectText')}>
             <Command text={`claude mcp add --scope user --transport http agora ${location.origin}/api/mcp`} />
@@ -92,11 +84,15 @@ function About({ saved }: { saved: string }) {
     if (text === known) setText(saved);
   }
   const save = () => text !== saved && patch.mutate({ about: text });
+  const last = useRef(save);
+  last.current = save;
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the typing starts the wait again.
   useEffect(() => {
     const timer = setTimeout(save, 800);
     return () => clearTimeout(timer);
   }, [text]);
+  // The person may leave before the wait is over.
+  useEffect(() => () => void last.current(), []);
   return (
     <>
       <Textarea

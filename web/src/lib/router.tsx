@@ -1,6 +1,6 @@
 'use client';
 
-import { type AnchorHTMLAttributes, type MouseEvent, useMemo, useSyncExternalStore } from 'react';
+import { type AnchorHTMLAttributes, type MouseEvent, useSyncExternalStore } from 'react';
 
 // Navigation lives in the browser: the server returns the same page for every address.
 
@@ -38,10 +38,7 @@ const useHref = () =>
 
 export const usePath = () => useHref()?.replace(/\?.*/, '') ?? null;
 
-export function useSearchParams(): URLSearchParams {
-  const query = useHref()?.split('?')[1] ?? '';
-  return useMemo(() => new URLSearchParams(query), [query]);
-}
+export const useSearchParams = () => new URLSearchParams(useHref()?.split('?')[1]);
 
 /** A real link: opens in a new tab with a modifier or the middle button, can be copied, works from the keyboard. */
 export function Link({ href, onClick, ...p }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {

@@ -8,8 +8,6 @@ export const Mark = ({ vendor, size = 20, className }: { vendor: Vendor; size?: 
   <img
     src={`/agents/${vendor}.svg`}
     alt=""
-    width={size}
-    height={size}
     className={cn('shrink-0 object-contain', className)}
     style={{ width: size, height: size }}
   />

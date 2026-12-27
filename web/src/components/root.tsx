@@ -3,16 +3,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { useState } from 'react';
-import { isRefusal, useInstance } from '@/lib/client/api';
+import { isRefusal, useSettings } from '@/lib/client/api';
 import { Live } from '@/lib/client/live';
 import { Words } from '@/lib/i18n';
-import { EASE } from '@/lib/motion';
 import { usePath } from '@/lib/router';
 import { Ask } from './ask/ask';
 import { QuestionPage } from './question';
 import { Settings } from './settings/settings';
 import { Boundary, Down, NotFound } from './states';
 import { Toaster } from './ui/toast';
+
+/** The curve of every movement. Same as `--ease-out` in globals.css, which CSS transitions use by themselves. */
+const EASE = [0.22, 0.8, 0.24, 1] as const;
 
 const createClient = () =>
   new QueryClient({
@@ -43,17 +45,17 @@ export function Root() {
 
 function App() {
   const path = usePath();
-  const { data: instance, error, refetch } = useInstance();
-  if (!path || (!instance && !error)) return null;
-  const locale = instance?.locale ?? (navigator.language.startsWith('fr') ? 'fr' : 'en');
+  const { data: settings, errorUpdateCount, refetch } = useSettings();
+  if (!path || (!settings && !errorUpdateCount)) return null;
+  const locale = settings?.locale ?? (navigator.language.startsWith('fr') ? 'fr' : 'en');
   return (
     <Words locale={locale}>
-      {instance ? (
+      {settings ? (
         <Boundary key={path}>
           <Screen path={path} />
         </Boundary>
       ) : (
-        <Down error={error} retry={() => void refetch()} />
+        <Down retry={() => void refetch()} />
       )}
       <Toaster />
     </Words>

@@ -4,7 +4,7 @@ import { CircleNotchIcon } from '@phosphor-icons/react';
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Button, button } from '@/components/ui/controls';
 import { Mark, Skeleton } from '@/components/ui/display';
-import { useAgents, useAsk, useProviders } from '@/lib/client/api';
+import { looking as isLooking, useAgents, useAsk, useProviders } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { noteText, useT } from '@/lib/i18n';
 import { Link, navigate } from '@/lib/router';
@@ -24,13 +24,13 @@ export function QuestionBox({ first }: { first: boolean }) {
   const start = useRef<HTMLButtonElement>(null);
   const ask = useAsk();
   const { data: providers } = useProviders();
-  const agents = useAgents().data?.filter((a) => a.enabled && !a.deleted);
+  const { data: agents } = useAgents();
   const able = agents?.filter((a) => a.available) ?? [];
-  const unable = agents?.filter((a) => !a.available) ?? [];
+  // Those that are turned off are not named, unless nobody is left.
+  const unable = agents?.filter((a) => !a.available && !a.deleted && (a.enabled || !able.length)) ?? [];
   const chosen = able.filter((a) => !draft.without.includes(a.id));
   const loading = !agents || !providers;
-  // On a first start, the server is still looking for the plans of this computer. It adds the models itself.
-  const looking = !loading && !agents.length && (!providers.length || providers.some((p) => p.state === 'unchecked'));
+  const looking = !loading && isLooking(agents, providers);
   const none = !loading && !looking && !able.length;
   const reminder = forgotten && noteText({ code: 'title_required', params: {} });
 
@@ -50,9 +50,14 @@ export function QuestionBox({ first }: { first: boolean }) {
     }
     // Everyone: the server takes them all, and says in the debate who could not come.
     const agentIds = chosen.length === able.length ? undefined : chosen.map((a) => a.id);
-    ask.mutate(
+    const sent = ask.mutateAsync(
       { title: draft.title, context: draft.context, agentIds },
-      { onSuccess: (q) => (setDraft(EMPTY), navigate(`/q/${q.number}`)) },
+      { onSuccess: (q) => navigate(`/q/${q.number}`) },
+    );
+    // Even when the person has left this screen meanwhile. A refusal is said in a toast, and the text stays.
+    sent.then(
+      () => setDraft(EMPTY),
+      () => {},
     );
   };
   const keys = (e: KeyboardEvent<HTMLFormElement>) => {
