@@ -1,0 +1,12 @@
+{"event":"init","init":{}}
+{"event":"step_update","step_update":{"step_index":0,"state":"DONE","step_type":"user_input"}}
+{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"Oui, SQLite "}}
+{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"suffit largement pour ci"}}
+{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"nq utilisate"}}
+{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"urs grâce à sa simplicité et sa "}}
+{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"maintenance "}}
+{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"minimale. Préférez Postgres si vou"}}
+{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"s avez des écritures t"}}
+{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"rès concurr"}}
+{"event":"step_update","step_update":{"step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"entes, plusieurs serveurs ou des extensions spécifiques.\n","duration_seconds":5.602493}}
+{"event":"result","result":{"status":"SUCCESS","response":"Oui, SQLite suffit largement pour cinq utilisateurs grâce à sa simplicité et sa maintenance minimale. Préférez Postgres si vous avez des écritures très concurrentes, plusieurs serveurs ou des extensions spécifiques.\n","duration_seconds":5.703275,"num_turns":1}}

@@ -1,0 +1,61 @@
+{"payload_type":"runtime.command.accepted","payload":{"kind":"command_accepted"}}
+{"payload_type":"session.run.linked","payload":{"kind":"session_run_linked"}}
+{"payload_type":"run.model.configured","payload":{"kind":"run_model_configured"}}
+{"payload_type":"turn.input.user","payload":{"kind":"turn_input_user"}}
+{"payload_type":"run.lifecycle.started","payload":{"kind":"run_started"}}
+{"payload_type":"task.stream.linked","payload":{"kind":"task_stream_linked"}}
+{"payload_type":"task.stream.linked","payload":{"kind":"task_stream_linked"}}
+{"payload_type":"task.lifecycle.proposed","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.accepted","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.side_effect_intent","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.started","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.stream.linked","payload":{"kind":"task_stream_linked"}}
+{"payload_type":"task.lifecycle.proposed","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.accepted","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.side_effect_intent","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.started","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.status","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.status","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.completed","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.stream.linked","payload":{"kind":"task_stream_linked"}}
+{"payload_type":"task.lifecycle.proposed","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.accepted","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.scheduled","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.side_effect_intent","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.started","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.output","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.completed","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"tool.result","payload":{"kind":"tool_result","text":"(résultat de recherche)"}}
+{"payload_type":"task.lifecycle.completed","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.stream.linked","payload":{"kind":"task_stream_linked"}}
+{"payload_type":"task.lifecycle.proposed","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.accepted","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.side_effect_intent","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.started","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.stream.linked","payload":{"kind":"task_stream_linked"}}
+{"payload_type":"task.lifecycle.proposed","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.accepted","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.side_effect_intent","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.started","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.status","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"run.output.delta","payload":{"kind":"run_output_delta","text":"La dernière version stable de Python est la **"}}
+{"payload_type":"run.output.delta","payload":{"kind":"run_output_delta","text":"3.15.3**, publiée le 8 décembre 2026 selon"}}
+{"payload_type":"run.output.delta","payload":{"kind":"run_output_delta","text":" [python.org](https://www.python.org/downloads/)"}}
+{"payload_type":"run.output.delta","payload":{"kind":"run_output_delta","text":" et [Wikipédia"}}
+{"payload_type":"run.output.delta","payload":{"kind":"run_output_delta","text":"](https://en.wikipedia.org/wiki/Python_(programming_language)). C"}}
+{"payload_type":"run.output.delta","payload":{"kind":"run_output_delta","text":"'est la troisième mise"}}
+{"payload_type":"run.output.delta","payload":{"kind":"run_output_delta","text":" à jour corrective"}}
+{"payload_type":"run.output.delta","payload":{"kind":"run_output_delta","text":" de la branche 3.15 (l"}}
+{"payload_type":"run.output.delta","payload":{"kind":"run_output_delta","text":"ancée le 9 octobre 2026), maintenue jusqu'au"}}
+{"payload_type":"run.output.delta","payload":{"kind":"run_output_delta","text":" 31 octobre 2031."}}
+{"payload_type":"task.lifecycle.status","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.completed","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.completed","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.stream.linked","payload":{"kind":"task_stream_linked"}}
+{"payload_type":"task.lifecycle.proposed","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.accepted","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.side_effect_intent","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.started","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"task.lifecycle.completed","payload":{"kind":"task_lifecycle"}}
+{"payload_type":"run.usage","payload":{"kind":"run_usage"}}
+{"payload_type":"run.terminal.completed","payload":{"kind":"run_terminal","terminal":"completed","text":"La dernière version stable de Python est la **3.15.3**, publiée le 8 décembre 2026 selon [python.org](https://www.python.org/downloads/) et [Wikipédia](https://en.wikipedia.org/wiki/Python_(programming_language)). C'est la troisième mise à jour corrective de la branche 3.15 (lancée le 9 octobre 2026), maintenue jusqu'au 31 octobre 2031.","reason":null}}
