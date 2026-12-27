@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { passwordLevel, readAddress, readCode, safeReturn, stripDomain } from './rules.ts';
+import { isOutside, passwordLevel, readAddress, readCode, safeReturn, stripDomain } from './rules.ts';
 
 test('the domain is only stripped at the end, and only when there is one', () => {
   assert.equal(stripDomain(' Ana@ACME.com ', ['acme.com']), 'Ana');
@@ -25,6 +25,13 @@ test('several domains, or none: a full address is expected', () => {
   assert.deepEqual(readAddress('ana@acme.de', domains), { email: 'ana@acme.de', outside: true });
   assert.deepEqual(readAddress('ana@anything.org', []), { email: 'ana@anything.org', outside: false });
   assert.deepEqual(readAddress("o'neil+test@anything.org", []), { email: "o'neil+test@anything.org", outside: false });
+});
+
+test('only an address outside every listed domain is told that no code may come', () => {
+  assert.equal(isOutside('ana@gmail.com', ['acme.com', 'acme.fr']), true);
+  assert.equal(isOutside('ana@acme.fr', ['acme.com', 'acme.fr']), false);
+  assert.equal(isOutside('ana@gmail.com', []), false);
+  assert.equal(isOutside('', ['acme.com']), false);
 });
 
 test('code: whatever was pasted around the digits goes away', () => {

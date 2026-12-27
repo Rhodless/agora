@@ -9,15 +9,16 @@ import { toast } from '@/components/ui/toast';
 import { useInstance } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
-import type { SignIn as SignInRules, User } from '@/lib/types';
+import type { CodeAnswer, CodeRequest, SignIn as SignInRules, User } from '@/lib/types';
 import { AuthColumn, AuthField, type AuthSend, describe, FIELD_TEXT, FormError, PasswordField, TextButton, useAuthSend } from './parts';
-import { CODE_LENGTH, readAddress, readCode, safeReturn, stripDomain } from './rules';
+import { CODE_LENGTH, isOutside, readAddress, readCode, safeReturn, stripDomain } from './rules';
 
 /** Seconds before another code can be asked for. */
 const RESEND_AFTER = 30;
 
 export function SignIn({ signIn, to }: { signIn: SignInRules; to: string }) {
   const t = useT('auth');
+  const locale = useLocale();
   const auth = useAuthSend();
   const name = useInstance().data?.name || 'Agora';
   const [step, setStep] = useState<'address' | 'code' | 'name'>('address');
@@ -34,7 +35,7 @@ export function SignIn({ signIn, to }: { signIn: SignInRules; to: string }) {
   const enter = () => auth.leave(safeReturn(to));
 
   async function sendCode(address: string) {
-    const sent = await auth.send('/auth/code', { email: address });
+    const sent = await auth.send('/auth/code', { email: address, locale } satisfies CodeRequest);
     if ('error' in sent) return false;
     setEmail(address);
     setCode('');
@@ -64,7 +65,7 @@ export function SignIn({ signIn, to }: { signIn: SignInRules; to: string }) {
           code={code}
           setCode={setCode}
           sentAt={sentAt}
-          inviteOnly={signIn.join === 'invite'}
+          strange={signIn.join === 'invite' || isOutside(email, signIn.domains)}
           onResend={() => sendCode(email)}
           onSignedIn={(user) => {
             // Nobody has seen this account yet: its owner checks the name the team will read.
@@ -264,20 +265,22 @@ function AddressStep({
 }
 
 function CodeStep({
-  auth, email, code, setCode, sentAt, inviteOnly, onResend, onSignedIn, onChangeAddress, onPassword,
+  auth, email, code, setCode, sentAt, strange, onResend, onSignedIn, onChangeAddress, onPassword,
 }: {
   auth: AuthSend;
   email: string;
   code: string;
   setCode: (code: string) => void;
   sentAt: number;
-  inviteOnly: boolean;
+  /** Without an account already, this address cannot join: no code comes, and only this sentence says why. */
+  strange: boolean;
   onResend: () => Promise<boolean>;
   onSignedIn: (user: User) => void;
   onChangeAddress: () => void;
   onPassword: () => void;
 }) {
   const t = useT('auth');
+  const locale = useLocale();
   const field = useRef<HTMLInputElement>(null);
   const [incomplete, setIncomplete] = useState(false);
   const error = incomplete ? t('codeMissing', { count: CODE_LENGTH }) : auth.error?.message;
@@ -286,7 +289,7 @@ function CodeStep({
     if (auth.pending) return;
     setIncomplete(value.length < CODE_LENGTH);
     if (value.length < CODE_LENGTH) return field.current!.focus();
-    const sent = await auth.send<User>('/auth/code/verify', { email, code: value });
+    const sent = await auth.send<User>('/auth/code/verify', { email, code: value, locale } satisfies CodeAnswer);
     if ('error' in sent) field.current?.select();
     else onSignedIn(sent.data);
   }
@@ -334,7 +337,7 @@ function CodeStep({
         </AuthField>
         <Button type="submit" variant="primary" size="lg" loading={auth.pending} className="w-full">{t('signIn')}</Button>
       </form>
-      <p className="mt-4 text-sm text-pretty text-soft">{inviteOnly ? t('codeHelpInvite') : t('codeHelp')}</p>
+      <p className="mt-4 text-sm text-pretty text-soft">{strange ? t('codeHelpInvite') : t('codeHelp')}</p>
       <div className="mt-2 flex flex-col items-start gap-0.5">
         <Resend
           key={sentAt}

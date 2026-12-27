@@ -9,6 +9,7 @@ import { isEmail, readDomains } from '@/components/settings/rules';
 import { Input } from '@/components/ui/controls';
 import { toast } from '@/components/ui/toast';
 import { ApiError, api, keys } from '@/lib/client/api';
+import { cn } from '@/lib/cn';
 import { noteText, useT } from '@/lib/i18n';
 import { type Instance, type JoinPolicy, MIN_PASSWORD, type SetupOwner, type SignInMode, type User } from '@/lib/types';
 import { Aside, Page, useKept } from './page';
@@ -17,12 +18,14 @@ import { companyOf } from './steps';
 type Bad = { field: 'name' | 'email' | 'password' | 'workspace' | 'domains'; text: string } | null;
 
 /** Creates the owner. Until then, nothing has been saved. */
-export function Who({ mode, onMode, token, exposed, done, refused }: {
+export function Who({ mode, onMode, token, exposed, openAllowed, done, refused }: {
   mode: SignInMode;
   onMode: (m: SignInMode) => void;
   token: string | null;
   /** The instance can be reached from the network. */
   exposed: boolean;
+  /** The server accepts to run without accounts. */
+  openAllowed: boolean;
   done: (team: boolean) => void;
   refused: () => void;
 }) {
@@ -53,8 +56,9 @@ export function Who({ mode, onMode, token, exposed, done, refused }: {
     big: true,
     id: `setup-${id}`,
     'aria-invalid': !!error(id) || undefined,
-    'aria-describedby': describe(error(id) && `setup-${id}-error`, hint && `setup-${id}-hint`),
-    className: FIELD_TEXT,
+    'aria-describedby': describe(error(id) ? `setup-${id}-error` : hint && `setup-${id}-hint`),
+    // Scrolled to with the line below it: its error must not hide behind the bar.
+    className: cn(FIELD_TEXT, 'scroll-mb-24'),
     onChange: (e: { target: { value: string } }) => {
       set(e.target.value);
       if (bad?.field === id) setBad(null);
@@ -109,7 +113,7 @@ export function Who({ mode, onMode, token, exposed, done, refused }: {
     <Page form title={t('title')} next={{ label: team ? t('createTeam') : undefined, run: () => void submit(), loading: create.isPending }}>
       <fieldset>
         <legend className="sr-only">{t('title')}</legend>
-        <Choice name="mode" checked={!team} onChange={() => (onMode('none'), setBad(null))} label={t('solo')} hint={t('soloHint')} />
+        <Choice name="mode" checked={!team} disabled={!openAllowed} onChange={() => (onMode('none'), setBad(null))} label={t('solo')} hint={t(openAllowed ? 'soloHint' : 'soloRefused')} />
         <Choice name="mode" checked={team} onChange={() => (onMode('email'), setBad(null))} label={t('team')} hint={t('teamHint')} />
       </fieldset>
       {exposed && !team && <Aside className="mt-3">{t('soloExposed')}</Aside>}
@@ -141,7 +145,7 @@ export function Who({ mode, onMode, token, exposed, done, refused }: {
             </AuthField>
             <AuthField id="setup-domains" label={t('domains')} error={error('domains')}>
               <Input {...field('domains', setDomains, true)} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={t('domainsExample')} value={domains ?? company.domain} />
-              <p id="setup-domains-hint" className="mt-1 text-[13px] text-pretty text-soft">{t('domainsHint')}</p>
+              {!error('domains') && <p id="setup-domains-hint" className="mt-1 text-[13px] text-pretty text-soft">{t('domainsHint')}</p>}
             </AuthField>
             <fieldset>
               <legend className="mb-1 text-[13px] font-[550]">{t('join')}</legend>

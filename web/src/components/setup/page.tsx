@@ -1,25 +1,35 @@
 'use client';
 
-import { ArrowLeftIcon } from '@phosphor-icons/react';
-import { motion, useIsPresent } from 'motion/react';
-import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react';
+import { ArrowLeftIcon, CaretDownIcon } from '@phosphor-icons/react';
+import { AnimatePresence, motion, useIsPresent } from 'motion/react';
+import { createContext, type ReactNode, use, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/controls';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { session } from '@/lib/storage';
 
 /** `dir`: 1 when the setup moves forward, -1 when it goes back. */
 export const Nav = createContext<{ back?: () => void; dir: number }>({ dir: 1 });
 
-const kept = new Map<string, unknown>();
-/** What was typed in a step survives going back and forth. In memory only, and never a password. */
-export function useKept<T>(key: string, initial: T) {
-  const [value, set] = useState<T>(() => (kept.has(key) ? (kept.get(key) as T) : initial));
-  return [value, (v: T) => (kept.set(key, v), set(v))] as const;
+// Without storage, what is typed lasts as long as the page.
+let kept = session.read<Record<string, unknown>>('setup', {});
+function keep(next: typeof kept) {
+  kept = next;
+  session.write('setup', kept);
 }
+/** What was typed in a step survives going back and forth, and reloading. In this tab only, and never a password. */
+export function useKept<T>(key: string, initial: T) {
+  const [value, set] = useState<T>(() => (key in kept ? (kept[key] as T) : initial));
+  return [value, (v: T) => (keep({ ...kept, [key]: v }), set(v))] as const;
+}
+/** The setup is over. */
+export const forget = () => keep({});
 
 export interface Action {
   label?: string;
-  run: () => void;
+  run?: () => void;
+  /** Id of a form of the content, sent instead of `run`. */
+  submits?: string;
   loading?: boolean;
   disabled?: boolean;
   /** Not the main action of the screen: the step has a form with its own button. */
@@ -38,7 +48,7 @@ const BUSY = 'form, a, button, input:not([type=radio]), textarea, select, [conte
  * One step: its title, its content, and the bar that moves on. Only the content slides, the bar stays under the pointer.
  * `form`: the content is made of fields, sent by Enter from any of them.
  */
-export function Page({ title, lead, form, next, skip, children }: { title: string; lead?: ReactNode; form?: boolean; next: Action; skip?: Action; children: ReactNode }) {
+export function Page({ title, lead, mark, form, next, skip, children }: { title: string; lead?: ReactNode; /** The first screen shows the logo in full, the others keep it in the corner. */ mark?: boolean; form?: boolean; next: Action; skip?: Action; children: ReactNode }) {
   const t = useT('setup');
   const { back, dir } = use(Nav);
   const present = useIsPresent();
@@ -46,6 +56,7 @@ export function Page({ title, lead, form, next, skip, children }: { title: strin
   const heading = useRef<HTMLHeadingElement>(null);
   const go = useRef<HTMLButtonElement>(null);
   const waiting = next.loading || skip?.loading;
+  const submits = form ? 'setup-page' : next.submits;
 
   // A new step is announced by its title, unless it starts with a field.
   useEffect(() => {
@@ -69,14 +80,16 @@ export function Page({ title, lead, form, next, skip, children }: { title: strin
 
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-x-clip overflow-y-auto">
+      <div className="relative min-h-0 flex-1 overflow-x-clip overflow-y-auto">
+        {!mark && <img src="/logo.svg" alt="" width={20} height={20} className="absolute top-5 left-5 size-5" />}
         <motion.div ref={content} inert={!present} custom={dir} variants={SLIDE} initial="from" animate="here" exit="gone" className="@container mx-auto w-full max-w-[600px] px-5 pt-[9vh] pb-12 sm:pt-[13vh]">
+          {mark && <img src="/logo.svg" alt="" width={40} height={40} className="mb-5 size-10" />}
           <h1 ref={heading} tabIndex={-1} className="text-[26px] leading-tight font-semibold tracking-[-0.015em] text-balance wrap-anywhere outline-none">{title}</h1>
           {lead && <div className="mt-2 text-[15px] text-pretty wrap-anywhere text-soft">{lead}</div>}
           <div className="mt-7">
             {form ? (
               // method="post": a form sent before the page is ready never puts a password in the address.
-              <form id="setup-page" method="post" noValidate onSubmit={(e) => (e.preventDefault(), !waiting && !next.disabled && next.run())}>{children}</form>
+              <form id="setup-page" method="post" noValidate onSubmit={(e) => (e.preventDefault(), !waiting && !next.disabled && next.run?.())}>{children}</form>
             ) : (
               children
             )}
@@ -98,7 +111,10 @@ export function Page({ title, lead, form, next, skip, children }: { title: strin
             size="lg"
             loading={next.loading}
             disabled={waiting || next.disabled}
-            {...(form ? { type: 'submit' as const, form: 'setup-page' } : { onClick: next.run })}
+            type={submits ? 'submit' : 'button'}
+            form={submits}
+            // The bar stays under the pointer: the second half of a double click would press the button of the next step.
+            onClick={(e) => (e.detail > 1 ? e.preventDefault() : !submits && next.run?.())}
             className={cn('min-w-28', skip ? 'max-sm:w-full' : 'ml-auto')}
           >
             {next.label ?? t('continue')}
@@ -113,3 +129,35 @@ export function Page({ title, lead, form, next, skip, children }: { title: strin
 export const Aside = ({ className, children }: { className?: string; children: ReactNode }) => (
   <p role="status" className={cn('animate-fade rounded-md bg-wash px-3 py-2.5 text-sm text-pretty text-soft', className)}>{children}</p>
 );
+
+/** A line that opens on settings which already have a good value: `value` says which. */
+export function Fold({ title, value, children }: { title: string; value: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="border-t border-line">
+      <h2>
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center gap-3 py-2 text-left text-sm">
+          <span className="min-w-0 flex-1 font-[550]">{title}</span>
+          <span className="shrink-0 text-soft tabular-nums">{value}</span>
+          <CaretDownIcon size={12} weight="bold" className={cn('shrink-0 text-faint transition-transform duration-200 ease-out', open && 'rotate-180')} />
+        </button>
+      </h2>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            id={id}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.22, 0.8, 0.24, 1] }}
+            // 4 px on each side: the focus ring of the fields is not cut.
+            className="-mx-1 overflow-clip px-1"
+          >
+            <div className="pt-1 pb-5">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

@@ -18,6 +18,12 @@ export function readAddress(raw: string, domains: string[]): { email: string; ou
   return { email: value, outside: allowed.length > 0 && !allowed.includes(value.slice(value.indexOf('@') + 1)) };
 }
 
+/** A full address that none of the listed domains covers. */
+export function isOutside(email: string, domains: string[]): boolean {
+  const read = readAddress(email, domains);
+  return !('error' in read) && read.outside;
+}
+
 export const CODE_LENGTH = 6;
 /** Digits of a pasted code: "123 456", "Code: 123-456", or the full-width digits of a Japanese keyboard. */
 export const readCode = (raw: string) => raw.normalize('NFKC').replace(/\D/g, '').slice(0, CODE_LENGTH);

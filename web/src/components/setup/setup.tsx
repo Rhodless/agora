@@ -1,58 +1,82 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'motion/react';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocale } from 'use-intl';
 import { AuthColumn, AuthField, describe, FIELD_TEXT } from '@/components/auth/parts';
 import { Down } from '@/components/shell/states';
 import { Button, Input } from '@/components/ui/controls';
 import { Flag } from '@/components/ui/display';
-import { api, keys, useAgents, useInstance, useMail, useMe, useSettings } from '@/lib/client/api';
+import { api, ApiError, keys, useAgents, useInstance, useMail, useMe } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { setLocale, useT } from '@/lib/i18n';
-import { navigate, useSearch } from '@/lib/router';
+import { navigate, useSearchParams } from '@/lib/router';
 import { type Instance, type Locale, LOCALES, type Provider, type SignInMode } from '@/lib/types';
-import { Agents, Debates, First, Mail, Models } from './configure';
+import { First, Mail, Models } from './configure';
 import { How } from './how';
-import { Nav, Page } from './page';
-import { around, readSetupToken, resumeAt, type Step, stepAt } from './steps';
+import { Nav, Page, useKept } from './page';
+import { around, readSetupToken, resumeAt, stepAt } from './steps';
 import { Who } from './who';
 
 /** The step lives in the address: reloading keeps it, and so do the browser's own back and forward. */
-function goTo(step: Step, token?: string | null, replace = false) {
+function goTo(step: string, token?: string | null, replace = false) {
   const query = new URLSearchParams({ step, ...(token && { token }) });
   navigate(`/setup?${query}`, { replace });
 }
+
+/** Whether the server accepts this setup code. Asked once for each code. */
+const checkToken = (token: string) =>
+  queryOptions({ queryKey: ['setup', 'token', token], queryFn: () => api('/setup/token', { body: { token } }).then(() => true), retry: false, staleTime: Infinity, gcTime: Infinity });
+const isRefused = (e: unknown) => e instanceof ApiError && e.note.code === 'setup_token_refused';
 
 /** First run of an instance: its owner, its models, its agents, a first problem. */
 export function Setup() {
   const instance = useInstance().data;
   const owned = !!instance && instance.setup !== 'owner';
   const me = useMe({ enabled: owned });
-  const search = useSearch();
+  const search = useSearchParams();
   const token = search.get('token');
+  const wanted = search.get('step');
+  // A code already in the address: an old link is refused here, not after three steps.
+  const locked = instance?.setup === 'owner' && instance.needsSetupToken;
+  const check = useQuery({ ...checkToken(token ?? ''), enabled: locked && !!token });
 
   if (!instance || instance.setup === 'done') return null;
-  if (!owned) return instance.needsSetupToken && !token ? <MissingToken refused={search.has('refused')} /> : <Flow instance={instance} wanted={search.get('step')} token={token} />;
-  if (me.data) return me.data.role === 'admin' ? <Flow instance={instance} wanted={search.get('step')} token={null} /> : null;
+  if (locked && (!token || isRefused(check.error))) return <MissingToken refused={!!token || search.has('refused')} step={wanted ?? 'language'} />;
+  if (locked && check.isPending) return null;
+  if (!owned) return <Flow instance={instance} wanted={wanted} token={token} />;
+  if (me.data) return me.data.role === 'admin' ? <Flow instance={instance} wanted={wanted} token={null} /> : null;
   return me.isError ? <Down retry={() => me.refetch()} /> : null;
 }
 
 /** Someone else on the network must not claim the instance first. */
-function MissingToken({ refused }: { refused: boolean }) {
+function MissingToken({ refused, step }: { refused: boolean; /** Where the person was going: the answers are still there. */ step: string }) {
   const t = useT('setup.token');
+  const qc = useQueryClient();
+  const [checking, setChecking] = useState(false);
   const [value, setValue] = useState('');
   const [error, setError] = useState(refused ? t('refused') : null);
+  const submit = async () => {
+    const token = readSetupToken(value);
+    if (!token) return setError(t('missing'));
+    setChecking(true);
+    try {
+      // Asked again even if this code was good before: a restart of the server makes a new one.
+      await qc.fetchQuery({ ...checkToken(token), staleTime: 0 });
+      goTo(step, token, true);
+    } catch (e) {
+      setError(isRefused(e) ? t('refused') : (e as Error).message);
+    }
+    setChecking(false);
+  };
   return (
     <AuthColumn title={t('title')} lead={t('lead')}>
       <form
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          const token = readSetupToken(value);
-          // Refused before: the answers are still there, straight back to the step that sends them.
-          return token ? goTo(refused ? 'who' : 'language', token, true) : setError(t('missing'));
+          if (!checking) void submit();
         }}
         className="space-y-4"
       >
@@ -64,7 +88,7 @@ function MissingToken({ refused }: { refused: boolean }) {
             className={cn(FIELD_TEXT, 'font-mono')}
           />
         </AuthField>
-        <Button type="submit" variant="primary" size="lg" className="w-full">{t('open')}</Button>
+        <Button type="submit" variant="primary" size="lg" loading={checking} className="w-full">{t('open')}</Button>
       </form>
     </AuthColumn>
   );
@@ -73,7 +97,8 @@ function MissingToken({ refused }: { refused: boolean }) {
 function Flow({ instance, wanted, token }: { instance: Instance; wanted: string | null; token: string | null }) {
   const t = useT('setup');
   const stage = instance.setup;
-  const [mode, setMode] = useState<SignInMode>(instance.needsSetupToken ? 'email' : 'none');
+  const [chosen, setMode] = useKept<SignInMode>('mode', instance.needsSetupToken ? 'email' : 'none');
+  const mode = instance.openAllowed ? chosen : 'email';
   const team = (stage === 'owner' ? mode : instance.signIn.mode) === 'email';
   const step = stepAt(wanted, stage, team);
   const at = step && around(step, stage, team);
@@ -83,10 +108,12 @@ function Flow({ instance, wanted, token }: { instance: Instance; wanted: string 
   // The direction is read while rendering: the step that leaves must already know which way to go.
   const [last, setLast] = useState({ index, dir: 1 });
   if (at && index !== last.index) setLast({ index, dir: index > last.index ? 1 : -1 });
+  // Without motion, the steps only fade.
+  const dir = useReducedMotion() ? 0 : last.dir;
   const nav = useMemo(() => {
     const back = at?.back;
-    return { dir: last.dir, back: back ? () => goTo(back, token) : undefined };
-  }, [at?.back, last.dir, token]);
+    return { dir, back: back ? () => goTo(back, token) : undefined };
+  }, [at?.back, dir, token]);
 
   useEffect(() => {
     document.title = `${t('documentTitle')} · Agora`;
@@ -101,7 +128,7 @@ function Flow({ instance, wanted, token }: { instance: Instance; wanted: string 
         <motion.div initial={false} animate={{ scaleX: (index + 1) / at.total }} className="h-full origin-left bg-blue" />
       </div>
       <Nav value={nav}>
-        <AnimatePresence mode="wait" custom={last.dir}>
+        <AnimatePresence mode="wait" custom={dir}>
           {step === 'language' && <Language key="language" next={next} />}
           {step === 'how' && <How key="how" next={next} />}
           {step === 'who' && (
@@ -111,15 +138,14 @@ function Flow({ instance, wanted, token }: { instance: Instance; wanted: string 
               onMode={setMode}
               token={token}
               exposed={instance.needsSetupToken}
+              openAllowed={instance.openAllowed}
               // The way back is closed now: the steps before it leave the history too.
               done={(nowTeam) => goTo(nowTeam ? 'mail' : 'models', null, true)}
-              refused={() => navigate('/setup?refused=1', { replace: true })}
+              refused={() => navigate('/setup?step=who&refused=1', { replace: true })}
             />
           )}
           {step === 'mail' && <Mail key="mail" next={next} join={instance.signIn.join} />}
           {step === 'models' && <Models key="models" next={next} {...detection} />}
-          {step === 'agents' && <Agents key="agents" next={next} {...detection} />}
-          {step === 'debates' && <Debates key="debates" next={next} />}
           {step === 'first' && <First key="first" />}
         </AnimatePresence>
       </Nav>
@@ -130,13 +156,12 @@ function Flow({ instance, wanted, token }: { instance: Instance; wanted: string 
 /** Reads what the server kept to come back at the right step. */
 function Resume({ team }: { team: boolean }) {
   const agents = useAgents();
-  const settings = useSettings();
   const mail = useMail();
-  const all = [agents, settings, mail];
+  const all = [agents, mail];
   const failed = all.some((q) => q.isError && q.data === undefined);
   const step =
-    agents.data && settings.data && mail.data !== undefined
-      ? resumeAt({ team, mail: !!mail.data, agents: agents.data.length > 0, context: !!settings.data.context })
+    agents.data && mail.data !== undefined
+      ? resumeAt({ team, mail: !!mail.data, agents: agents.data.length > 0 })
       : null;
   useEffect(() => {
     if (step) goTo(step, null, true);
@@ -188,9 +213,9 @@ function Language({ next }: { next: () => void }) {
   useEffect(() => void qc.setQueryData<Instance>(keys.instance, (i) => i && { ...i, locale }), [qc, locale]);
 
   return (
-    <Page form title={t('title')} lead={t('lead')} next={{ run: next }}>
+    <Page mark form title={t('title')} lead={t('lead')} next={{ run: next }}>
       <fieldset className="grid grid-cols-2 gap-2">
-        <legend className="sr-only">{t('legend')}</legend>
+        <legend className="mb-2 text-[13px] font-[550]">{t('legend')}</legend>
         {(Object.keys(LOCALES) as Locale[]).map((l) => (
           <label
             key={l}

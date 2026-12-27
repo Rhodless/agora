@@ -17,15 +17,21 @@ export const FIELD_TEXT = 'text-base sm:text-[15px]';
  * A new `step` fades in with its title.
  */
 export function AuthColumn({ title, lead, leaving, step, children }: { title: ReactNode; lead?: ReactNode; leaving?: boolean; step?: string; children: ReactNode }) {
-  const name = useInstance().data?.name.trim() || 'Agora';
+  const instance = useInstance().data;
+  const name = instance?.name.trim() || 'Agora';
   useEffect(() => {
     document.title = typeof title === 'string' ? `${title} · Agora` : 'Agora';
   }, [title]);
   return (
     <main className={cn('mx-auto w-full max-w-[380px] px-5 pt-[12vh] pb-12 transition-opacity duration-200 ease-out sm:pt-[18vh]', leaving && 'opacity-0')}>
-      <span aria-hidden className="mb-5 flex size-8 items-center justify-center rounded-md bg-ink text-base font-semibold text-white select-none">
-        {[...name][0].toLocaleUpperCase()}
-      </span>
+      {/* Without an owner, there is no workspace yet: the product stands in for it. */}
+      {instance?.setup === 'owner' ? (
+        <img src="/logo.svg" alt="" width={32} height={32} className="mb-5 size-8" />
+      ) : (
+        <span aria-hidden className="mb-5 flex size-8 items-center justify-center rounded-md bg-ink text-base font-semibold text-white select-none">
+          {[...name][0].toLocaleUpperCase()}
+        </span>
+      )}
       <div key={step} className="animate-fade">
         <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em] text-balance wrap-anywhere">{title}</h1>
         {lead && <div id="auth-lead" className="mt-1.5 text-[15px] text-pretty wrap-anywhere text-soft">{lead}</div>}

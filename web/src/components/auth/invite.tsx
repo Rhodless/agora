@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
+import { useLocale } from 'use-intl';
 import { Down } from '@/components/shell/states';
 import { Button, Input } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/display';
@@ -9,15 +10,8 @@ import { ApiError, api, useInstance, useMe } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { Link } from '@/lib/router';
-import { MIN_PASSWORD } from '@/lib/types';
+import { type Acceptance, type Invitation, MIN_PASSWORD } from '@/lib/types';
 import { AuthColumn, AuthField, FIELD_TEXT, FormError, PasswordField, PasswordLevel, useAuthSend } from './parts';
-
-interface Invitation {
-  email: string | null;
-  name: string;
-  /** The account already exists: the link only changes its password. */
-  active: boolean;
-}
 
 export function Invite({ token }: { token: string }) {
   const t = useT('auth');
@@ -66,6 +60,7 @@ function Loading() {
 
 function InviteForm({ token, invite: { email, name, active: reset }, connected }: { token: string; invite: Invitation; connected?: string }) {
   const t = useT('auth');
+  const locale = useLocale();
   const workspace = useInstance().data?.name || 'Agora';
   const auth = useAuthSend();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -88,7 +83,7 @@ function InviteForm({ token, invite: { email, name, active: reset }, connected }
     setErrors(next);
     if (next.name) return nameRef.current!.focus();
     if (next.password) return passwordRef.current!.focus();
-    const sent = await auth.send(`/auth/invites/${token}`, { name: reset ? null : fullName, password: secret });
+    const sent = await auth.send(`/auth/invites/${token}`, { name: reset ? undefined : fullName, password: secret, locale } satisfies Acceptance);
     if (!('error' in sent)) auth.leave('/');
   }
 

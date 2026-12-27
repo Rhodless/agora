@@ -1,4 +1,4 @@
-import type { NewAgent, Provider, SetupStage, Vendor } from '../../lib/types.gen.ts';
+import type { Agent, NewAgent, Provider, SetupStage, Vendor } from '../../lib/types.gen.ts';
 import { freeName } from '../models/util.ts';
 import { domainOf, isPublicDomain, readDomain } from '../settings/rules.ts';
 
@@ -6,8 +6,8 @@ import { domainOf, isPublicDomain, readDomain } from '../settings/rules.ts';
 
 /** Before anyone owns the instance: nothing is saved, everything can be changed. */
 const OWNER = ['language', 'how', 'who'] as const;
-/** The owner is signed in: each step saves what it holds. */
-const CONFIGURE = ['mail', 'models', 'agents', 'debates', 'first'] as const;
+/** The owner is signed in: each step saves what it holds. The agents are with their models, and the debate with the problem it is about. */
+const CONFIGURE = ['mail', 'models', 'first'] as const;
 export type Step = (typeof OWNER)[number] | (typeof CONFIGURE)[number];
 
 /** Someone alone has no one to write to: no mail server to set. */
@@ -19,9 +19,8 @@ const reachable = (stage: SetupStage): readonly Step[] => (stage === 'owner' ? O
 export const stepAt = (wanted: string | null, stage: SetupStage, team: boolean): Step | null =>
   pathOf(team).find((s) => s === wanted && reachable(stage).includes(s)) ?? (stage === 'owner' ? 'language' : null);
 
-/** Where to come back when the address says nothing: the furthest step the server has a trace of. */
-export const resumeAt = (kept: { team: boolean; mail: boolean; agents: boolean; context: boolean }): Step =>
-  kept.context ? 'first' : kept.agents ? 'agents' : kept.team && !kept.mail ? 'mail' : 'models';
+/** Where to come back when the address says nothing: agents are proposed with the models, so the mail step is behind once there are any. */
+export const resumeAt = (kept: { team: boolean; mail: boolean; agents: boolean }): Step => (kept.team && !kept.mail && !kept.agents ? 'mail' : 'models');
 
 export function around(step: Step, stage: SetupStage, team: boolean): { back: Step | null; next: Step | null; index: number; total: number } {
   const path = pathOf(team);
@@ -48,15 +47,30 @@ export function companyOf(email: string): { domain: string; workspace: string } 
 /** Names people already use for these models. The others go by the label of their provider. */
 const FAMILY: Partial<Record<Vendor, string>> = { anthropic: 'Claude', openai: 'GPT', google: 'Gemini', meta: 'Muse', xai: 'Grok', mistral: 'Mistral' };
 
-/** One agent per provider that answers, on its default model. */
-export function proposeAgents(providers: Provider[]): NewAgent[] {
+/** Opposed roles, in the language of the reader. */
+export interface Roles {
+  simple: string;
+  risks: string;
+  critic: (name: string) => string;
+}
+
+/** One agent per provider that answers, on its default model. With `roles`, a provider alone gets two that disagree: a debate needs two. */
+export function proposeAgents(providers: Provider[], { taken = [], roles }: { taken?: string[]; roles?: Roles } = {}): NewAgent[] {
   const agents: NewAgent[] = [];
-  for (const p of providers.filter((p) => p.state === 'ok')) {
-    const name = freeName(agents.map((a) => a.name), FAMILY[p.vendor] ?? p.label, p.label);
-    agents.push({ name, providerId: p.id, model: null, effort: null, instructions: '' });
-  }
+  const add = (p: Provider, instructions: string, ...names: string[]) =>
+    agents.push({ name: freeName([...taken, ...agents.map((a) => a.name)], ...names), providerId: p.id, model: null, effort: null, instructions });
+  const up = providers.filter((p) => p.state === 'ok');
+  for (const p of up) add(p, up.length === 1 && roles ? roles.simple : '', FAMILY[p.vendor] ?? p.label, p.label);
+  if (up.length === 1 && roles) add(up[0], roles.risks, roles.critic(agents[0].name));
   return agents;
 }
+
+/** Agents still to create. Deleted ones count: whoever removed an agent does not want it back, but a provider added since gets its own. */
+export const missingAgents = (all: Agent[], answering: Provider[], roles: Roles): NewAgent[] =>
+  proposeAgents(answering.filter((p) => !all.some((a) => a.providerId === p.id)), {
+    taken: all.filter((a) => !a.deleted).map((a) => a.name),
+    roles: all.length ? undefined : roles,
+  });
 
 /* The example debate: three agents, three rounds, then the consensus. */
 
