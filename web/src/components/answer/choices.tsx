@@ -7,44 +7,62 @@ import { Fold, Mark } from '@/components/ui/display';
 import { useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
-import { type Debate, type DebateResult, type DecisionInput, MAX_TEXT, type Opt, type StandOf } from '@/lib/types';
+import {
+  type Debate,
+  type DebateResult,
+  type DecisionInput,
+  MAX_TEXT,
+  type Opt,
+  type Question,
+  type StandOf,
+} from '@/lib/types';
 import { STANDS } from './result';
 
 const COLOR = { for: 'text-green', unsure: 'text-soft', against: 'text-red' };
 
-/** What the person could do. `except`: the one that is already chosen. `choose` left out: they can only be read. */
-export const Options = ({
+/** What the person could do. `onlyOthers`: without the one they chose. `choose` left out: they can only be read. */
+export function Options({
+  question: { decisionFrom },
   debate,
   result,
-  except,
+  onlyOthers,
   choose,
 }: {
+  question: Question;
   debate: Debate;
   result: DebateResult;
-  except?: number | null;
+  onlyOthers?: boolean;
   choose?: (decision: DecisionInput) => void;
-}) => (
-  <ul>
-    {result.options.map(
-      (option, i) =>
-        i !== except && (
+}) {
+  const common = useT('common');
+  return (
+    <ul>
+      {result.options.map((option, i) => {
+        const chosen = decisionFrom?.debateId === debate.id && decisionFrom.option === i;
+        if (chosen && onlyOthers) return null;
+        return (
           <Option
             key={option.title}
             option={option}
-            onChoose={choose && (() => choose({ text: '', choice: { debateId: debate.id, option: i } }))}
+            lead={chosen ? common('youDecided') : i === 0 ? common('theirAnswer') : undefined}
+            onChoose={
+              choose && !chosen ? () => choose({ text: '', choice: { debateId: debate.id, option: i } }) : undefined
+            }
           />
-        ),
-    )}
-  </ul>
-);
+        );
+      })}
+    </ul>
+  );
+}
 
-function Option({ option, onChoose }: { option: Opt; onChoose?: () => void }) {
+function Option({ option, lead, onChoose }: { option: Opt; lead?: string; onChoose?: () => void }) {
   const t = useT('answer');
   const title = useId();
   return (
     <li className="grid items-start gap-x-10 gap-y-3 border-t border-line py-5 md:grid-cols-[1fr_auto]">
       <div className="min-w-0">
         <h3 id={title} className="heading wrap-anywhere">
+          {lead && <span className="text-soft">{lead} </span>}
           {option.title}
         </h3>
         <Markdown text={option.detail} className="mt-1 max-w-[680px]" />

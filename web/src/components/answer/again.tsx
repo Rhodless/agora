@@ -37,6 +37,7 @@ export function GoAgain({ question }: { question: Question }) {
     <form onSubmit={send} className="flex flex-wrap items-start justify-end gap-2">
       <Textarea
         aria-label={t('fact')}
+        placeholder={t('factExample')}
         rows={1}
         maxLength={MAX_TEXT}
         enterKeyHint="send"
@@ -45,19 +46,21 @@ export function GoAgain({ question }: { question: Question }) {
         onChange={(e) => setText(e.target.value)}
         onKeyDown={sendOnEnter}
       />
-      <Select
-        aria-label={t('who')}
-        className="max-w-60 max-md:flex-1"
-        value={who}
-        onChange={(e) => setWho(e.target.value)}
-      >
-        <option value="">{t('everyone')}</option>
-        {agents.map((a) => (
-          <option key={a.id} value={a.id}>
-            {t('only', { name: a.name })}
-          </option>
-        ))}
-      </Select>
+      {agents.length > 1 && (
+        <Select
+          aria-label={t('who')}
+          className="max-w-60 max-md:flex-1"
+          value={who}
+          onChange={(e) => setWho(e.target.value)}
+        >
+          <option value="">{t('everyone', { count: agents.length })}</option>
+          {agents.map((a) => (
+            <option key={a.id} value={a.id}>
+              {t('only', { name: a.name })}
+            </option>
+          ))}
+        </Select>
+      )}
       <Button type="submit" loading={again.isPending} disabled={!text.trim()}>
         {t('go')}
       </Button>
@@ -72,7 +75,7 @@ export function Ended({ question, debate }: { question: Question; debate: Debate
   const [title, rest] = text.split(/(?<=[.!?])\s(.*)/s);
   return (
     <>
-      <Headline>{title}</Headline>
+      <Headline second={question.decision !== null}>{title}</Headline>
       <p className="mt-3 mb-5 text-soft">{rest}</p>
       <EndAction question={question} debate={debate} />
       <div className="mt-10">

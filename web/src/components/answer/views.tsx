@@ -15,40 +15,45 @@ import { alone } from './column';
 import { Agreement, Checks, Disagreements, GaveUp, Headline, Support } from './result';
 import { Whole } from './whole';
 
-/** Their answer, what each of them gave up, and what the person can choose. `before`: a decision they can keep. */
+interface Choices {
+  question: Question;
+  debate: Debate;
+  /** They have debated again since the decision. */
+  renewed: boolean;
+  /** Left out: they can only be read. */
+  choose?: (decision: DecisionInput) => void;
+  /** Keeps the decision that is already taken. */
+  keep?: () => void;
+  ownWords: ReactNode;
+}
+
+/** Their answer, what each of them gave up, and what the person can choose. */
 export function Open({
   question,
   debate,
   result,
-  ownWords,
-  before,
+  renewed,
   choose,
-}: {
-  question: Question;
-  debate: Debate;
-  result: DebateResult;
-  ownWords: ReactNode;
-  before?: DecisionInput;
-  choose?: (decision: DecisionInput) => void;
-}) {
+  keep,
+  ownWords,
+}: Choices & { result: DebateResult }) {
   const t = useT('answer');
   const common = useT('common');
-  const again = question.decision !== null;
   return (
     <>
-      <Headline lead={again ? t('newAnswer') : common('theirAnswer')} second={again}>
+      <Headline lead={renewed ? t('newAnswer') : common('theirAnswer')} second={question.decision !== null}>
         {result.answer}
       </Headline>
       <Agreement result={result} />
-      <GaveUp debate={debate} />
-      <section className="mt-8">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          <Choose>{t('choose')}</Choose>
-          {before && choose && <Button onClick={() => choose(before)}>{t('keepDecision')}</Button>}
-        </div>
-        <Options debate={debate} result={result} choose={choose} />
-        <div className="border-t border-line pt-5">{ownWords}</div>
-      </section>
+      {/* On a phone the choice comes first: what they gave up would push it off the screen. */}
+      <div className="flex flex-col max-md:flex-col-reverse">
+        <GaveUp debate={debate} />
+        <section className="mt-8">
+          <Choose title={t('choose')} keep={keep} />
+          <Options question={question} debate={debate} result={result} choose={choose} />
+          <div className="border-t border-line pt-5">{ownWords}</div>
+        </section>
+      </div>
       <Checks checks={result.check} />
       <Lines>
         <Rest question={question} debate={debate} />
@@ -59,7 +64,7 @@ export function Open({
 }
 
 /** One model alone has answered, or the debate ended before its result. */
-export function NoResult({ question, debate, ownWords }: { question: Question; debate: Debate; ownWords: ReactNode }) {
+export function NoResult({ question, debate, keep, ownWords }: Choices) {
   const t = useT('answer');
   const who = useWho();
   const answer = alone(debate);
@@ -67,15 +72,17 @@ export function NoResult({ question, debate, ownWords }: { question: Question; d
     <>
       {answer ? (
         <>
-          <Headline lead={t('answerOf', { name: who(answer.agentId).name })}>{headline(answer)}</Headline>
+          <Headline lead={t('answerOf', { name: who(answer.agentId).name })} second={question.decision !== null}>
+            {headline(answer)}
+          </Headline>
           <Markdown text={answer.text} className="mt-4 max-w-[820px]" />
         </>
       ) : (
         <Ended question={question} debate={debate} />
       )}
       {debate.turns.some((x) => x.text) && (
-        <section className="mt-10 space-y-3">
-          <Choose>{t('decideAlone')}</Choose>
+        <section className="mt-10">
+          <Choose title={t('decideAlone')} keep={keep} />
           {ownWords}
         </section>
       )}
@@ -84,25 +91,25 @@ export function NoResult({ question, debate, ownWords }: { question: Question; d
   );
 }
 
-/** What the person decided, from an option or in their own words. `brief`: they have debated again since. */
-export function Decided({ question, brief, reopen }: { question: Question; brief: boolean; reopen?: () => void }) {
+/** What the person decided, from an option or in their own words. `brief`: there is something to choose under it. */
+export function Decided({ question, brief, onChange }: { question: Question; brief: boolean; onChange?: () => void }) {
   const t = useT('answer');
   const lead = useT('common')('youDecided');
   const { date } = useDates();
   const from = question.decisionFrom;
-  const debate = brief ? undefined : question.debates.find((d) => d.id === from?.debateId);
-  const option = debate?.result?.options[from?.option ?? 0];
+  const options = brief ? [] : (question.debates.find((d) => d.id === from?.debateId)?.result?.options ?? []);
+  const option = options[from?.option ?? 0];
   return (
     <>
       <Headline lead={lead}>{question.decision ?? ''}</Headline>
       {option && <Markdown text={option.detail} className="mt-4 max-w-[820px]" />}
       <p className={cn('mt-4 text-soft', brief && 'mb-12')}>
-        {option && <Support stands={option.stands} />}{' '}
+        {option && <Support options={options} option={option} />}{' '}
         {question.decidedAt && t('decidedOn', { date: date(question.decidedAt) })}
       </p>
-      {reopen && (
-        <Button className="mt-5" onClick={reopen}>
-          {t('reopen')}
+      {onChange && (
+        <Button className="mt-5" onClick={onChange}>
+          {t('change')}
         </Button>
       )}
     </>
@@ -124,14 +131,13 @@ export function Folded({
   const who = useWho();
   const { result } = debate;
   const answer = alone(debate);
-  const chosen = question.decisionFrom?.debateId === debate.id ? question.decisionFrom.option : null;
-  const others = (result?.options.length ?? 0) - (chosen === null ? 0 : 1);
+  const others = (result?.options.length ?? 0) - (question.decisionFrom?.debateId === debate.id ? 1 : 0);
   return (
     <>
       {result && <Checks checks={result.check} />}
       <Lines>
         {result && (
-          <Line title={`${common('theirAnswer')} ${result.answer}`}>
+          <Line title={`${common('theirAnswer')} ${result.answer}`} cut>
             <div className="pb-8">
               <Agreement result={result} />
               <GaveUp debate={debate} />
@@ -139,17 +145,17 @@ export function Folded({
           </Line>
         )}
         {answer && (
-          <Line title={`${t('answerOf', { name: who(answer.agentId).name })} ${headline(answer)}`}>
+          <Line title={`${t('answerOf', { name: who(answer.agentId).name })} ${headline(answer)}`} cut>
             <Markdown text={answer.text} className="max-w-[820px] pb-8" />
           </Line>
         )}
         {result && others > 0 && (
           <Line title={t('notChosen', { count: others })}>
-            <Options debate={debate} result={result} choose={choose} except={chosen} />
+            <Options question={question} debate={debate} result={result} choose={choose} onlyOthers />
           </Line>
         )}
         <Rest question={question} debate={debate} />
-        <Line title={t('again')}>
+        <Line title={t('changed')}>
           <div className="pt-1 pb-8">
             <GoAgain question={question} />
           </div>
@@ -167,19 +173,26 @@ export const Again = ({ question, title }: { question: Question; title: string }
     </section>
   );
 
-/** What the person is asked. "Open again" comes here. */
-const Choose = ({ children }: { children: string }) => (
-  <h2 id="choices" tabIndex={-1} className="scroll-mt-5 text-[26px] font-semibold outline-none">
-    {children}
-  </h2>
-);
+/** What the person is asked. "Change my decision" comes here. */
+function Choose({ title, keep }: { title: string; keep?: () => void }) {
+  const t = useT('answer');
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <h2 id="choices" tabIndex={-1} className="scroll-mt-5 text-[26px] font-semibold">
+        {title}
+      </h2>
+      {keep && <Button onClick={keep}>{t('keepDecision')}</Button>}
+    </div>
+  );
+}
 
 const Lines = ({ children }: { children: ReactNode }) => (
   <div className="mt-10 divide-y divide-line border-y border-line">{children}</div>
 );
 
-const Line = ({ title, children }: { title: string; children: ReactNode }) => (
-  <Fold className="w-full py-4 font-[550]" title={<span className={ONE_LINE}>{title}</span>}>
+/** `cut`: the title is what a model wrote, and holds on one line until it is open. */
+const Line = ({ title, cut, children }: { title: string; cut?: boolean; children: ReactNode }) => (
+  <Fold className="w-full py-4 font-[550]" title={<span className={cut ? ONE_LINE : 'min-w-0'}>{title}</span>}>
     {children}
   </Fold>
 );

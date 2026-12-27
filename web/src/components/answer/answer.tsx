@@ -6,6 +6,7 @@ import { Markdown } from '@/components/markdown';
 import { COLUMN, Page } from '@/components/page';
 import { button, IconButton } from '@/components/ui/controls';
 import { Fold } from '@/components/ui/display';
+import { toast } from '@/components/ui/toast';
 import { exportUrl, useDecide, useDeleteQuestion, useUndecide } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
@@ -23,19 +24,29 @@ import { Again, Decided, Folded, NoResult, Open } from './views';
  */
 export function Answer({ question }: { question: Question }) {
   const t = useT('answer');
+  const common = useT('common');
   const { debates, decision, decisionFrom, decidedAt } = question;
   const decide = useDecide(question);
   const undecide = useUndecide(question);
   const [words, setWords] = useKept(`decision:${question.number}`, '');
-  const [reopened, setReopened] = useState<DecisionInput>();
-  const goTo = useGoTo(decidedAt);
+  /** The decision that the person is changing, by its date. It holds until another one is taken. */
+  const [changing, setChanging] = useState<number | null>(null);
+
+  // The page and the focus go where the person looks next, once the page has changed.
+  const next = useRef<'top' | 'choices' | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: these two change the page.
+  useLayoutEffect(() => {
+    const el = next.current && document.getElementById(next.current);
+    next.current = null;
+    if (el) el.focus({ preventScroll: true }), el.scrollIntoView();
+  }, [decidedAt, changing]);
 
   const debate = shown(debates);
   const last = debates.at(-1);
   // The server was cut between the question and its debate.
   if (!debate || !last)
     return (
-      <Page title={question.title} actions={<More question={question} />}>
+      <Page title={question.title} actions={<Actions question={question} />}>
         <div className={cn(COLUMN, 'pt-2 pb-28')}>
           <Asked question={question} />
           <Again question={question} title={t('againWith')} />
@@ -46,33 +57,54 @@ export function Answer({ question }: { question: Question }) {
   const locked = question.deletedAt !== null;
   const since = decidedAt ?? 0;
   // They may have debated again since the decision: their new answer is then open under it.
-  const settled = decision !== null && !(debate.result && (debate.endedAt ?? 0) > since);
+  const renewed = decision !== null && debate.result !== null && (debate.endedAt ?? 0) > since;
+  const settled = decision !== null && !renewed && changing !== decidedAt;
   // Since then too, one model answered alone, or a debate ended without a result: it comes first.
   const newer = last !== debate && (last.endedAt ?? 0) > since ? last : undefined;
   const others = debates.filter((d) => d !== debate && (d !== newer || !alone(d)));
   const current = decision === null ? undefined : { text: decision, choice: decisionFrom ?? undefined };
 
   const choose = (input: DecisionInput) => {
-    goTo('top');
-    decide.mutate(input, { onSuccess: () => setWords('') });
+    next.current = 'top';
+    const undo = () => {
+      if (!input.choice) setWords(input.text);
+      if (current) decide.mutate(current);
+      else undecide.mutate();
+    };
+    decide.mutate(input, {
+      onSuccess: () => {
+        if (input.text === words) setWords('');
+        toast(t('decided'), { label: common('undo'), onClick: undo });
+      },
+    });
   };
-  const reopen = () => {
-    goTo('choices');
-    setReopened(current);
-    // Their own words are erased with the decision: they go back to the field, which a reload keeps.
-    if (decision && !decisionFrom) setWords(decision);
-    undecide.mutate();
+  const change = () => {
+    next.current = 'choices';
+    if (decision && !decisionFrom && !words) setWords(decision);
+    setChanging(decidedAt);
   };
-  const ownWords = !locked && (
-    <OwnWords
-      label={debate.result ? t('own') : t('ownOnly')}
-      text={words}
-      onText={setWords}
-      onDecide={() => choose({ text: words })}
-    />
-  );
+  const keep = () => {
+    if (renewed && current) return choose(current);
+    next.current = 'top';
+    setChanging(null);
+  };
+  const choices = {
+    question,
+    debate,
+    renewed,
+    choose: locked ? undefined : choose,
+    keep: locked || !current ? undefined : keep,
+    ownWords: !locked && (
+      <OwnWords
+        label={debate.result ? t('own') : t('ownOnly')}
+        text={words}
+        onText={setWords}
+        onDecide={() => choose({ text: words })}
+      />
+    ),
+  };
   return (
-    <Page title={question.title} actions={<More question={question} />}>
+    <Page title={question.title} actions={<Actions question={question} />}>
       <div className={cn(COLUMN, 'pt-2 pb-28')}>
         {newer &&
           (alone(newer) ? (
@@ -82,23 +114,16 @@ export function Answer({ question }: { question: Question }) {
           ) : (
             <EndNotice question={question} debate={newer} />
           ))}
-        <Asked question={question} />
+        <Asked question={question} added={settled ? undefined : debate.text} />
         {decision !== null && (
-          <Decided question={question} brief={!settled} reopen={locked || !settled ? undefined : reopen} />
+          <Decided question={question} brief={!settled} onChange={locked || !settled ? undefined : change} />
         )}
         {settled ? (
-          <Folded question={question} debate={debate} choose={locked ? undefined : choose} />
+          <Folded question={question} debate={debate} choose={choices.choose} />
         ) : debate.result ? (
-          <Open
-            question={question}
-            debate={debate}
-            result={debate.result}
-            ownWords={ownWords}
-            before={current ?? reopened}
-            choose={locked ? undefined : choose}
-          />
+          <Open {...choices} result={debate.result} />
         ) : (
-          <NoResult question={question} debate={debate} ownWords={ownWords} />
+          <NoResult {...choices} />
         )}
         {others.length > 0 && (
           <section className="mt-12">
@@ -115,49 +140,46 @@ export function Answer({ question }: { question: Question }) {
   );
 }
 
-/** After a decision is taken or taken back, puts the page and the focus where the person looks next. */
-function useGoTo(decidedAt: number | null) {
-  const target = useRef<'top' | 'choices' | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the page has changed once the decision has.
-  useLayoutEffect(() => {
-    const el = target.current && document.getElementById(target.current);
-    target.current = null;
-    if (!el) return;
-    el.focus({ preventScroll: true });
-    el.scrollIntoView();
-  }, [decidedAt]);
-  return (id: 'top' | 'choices') => void (target.current = id);
-}
-
-/** The question, and one click away, everything the person told them. */
-function Asked({ question }: { question: Question }) {
+/** The question, and one click away, everything the person told them. `added`: what this answer has taken into account. */
+function Asked({ question, added }: { question: Question; added?: string }) {
   const t = useT('answer');
-  const added = question.debates.filter((d) => d.text);
-  if (!question.context && !added.length) return <p className="py-1.5 text-soft wrap-anywhere">{question.title}</p>;
+  // What one model was asked alone is listed with its answer: the others have not read it.
+  const told = question.debates.filter((d) => d.text && d.agentIds.length > 1);
   return (
-    <Fold
-      className="min-h-10 flex-wrap gap-x-3 text-soft"
-      title={
-        <>
-          <span className="min-w-0 wrap-anywhere">{question.title}</span>
-          <span className="-mr-1 text-ink underline decoration-line-strong underline-offset-4">{t('context')}</span>
-        </>
-      }
-    >
-      <div className="max-w-[820px] space-y-4 pt-2 pb-4">
-        <Markdown text={question.context} />
-        {added.map((d) => (
-          <div key={d.id}>
-            <p className="font-[550]">{t('youAdded')}</p>
-            <Markdown text={d.text} />
+    <div className="text-soft wrap-anywhere">
+      {question.context || told.length ? (
+        <Fold
+          className="min-h-10 flex-wrap gap-x-3"
+          title={
+            <>
+              <span className="min-w-0">{question.title}</span>
+              <span className="-mr-1 text-ink underline decoration-line-strong underline-offset-4">{t('context')}</span>
+            </>
+          }
+        >
+          <div className="max-w-[820px] space-y-4 pt-2 pb-4">
+            <Markdown text={question.context} />
+            {told.map((d) => (
+              <div key={d.id}>
+                <p className="font-[550]">{t('youAdded')}</p>
+                <Markdown text={d.text} />
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-    </Fold>
+        </Fold>
+      ) : (
+        <p className="py-1.5">{question.title}</p>
+      )}
+      {added && (
+        <p className="line-clamp-2">
+          {t('youAdded')} {added}
+        </p>
+      )}
+    </div>
   );
 }
 
-function More({ question }: { question: Question }) {
+function Actions({ question }: { question: Question }) {
   const t = useT('answer');
   const remove = useDeleteQuestion();
   return (

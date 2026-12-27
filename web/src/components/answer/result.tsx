@@ -1,12 +1,11 @@
 'use client';
 
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { Markdown } from '@/components/markdown';
 import { Mark } from '@/components/ui/display';
 import { useNames, useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
-import type { Debate, DebateResult, Disagreement, StandOf } from '@/lib/types';
+import type { Debate, DebateResult, Disagreement, Opt, StandOf } from '@/lib/types';
 
 // What the models answer. Everything here is only read.
 
@@ -35,7 +34,7 @@ export function Headline({ lead, second, children }: { lead?: string; second?: b
       id={second ? undefined : 'top'}
       tabIndex={-1}
       className={cn(
-        'mt-2 scroll-mt-60 animate-rise whitespace-pre-line text-pretty wrap-anywhere outline-none max-md:mt-3',
+        'mt-2 scroll-mt-60 animate-rise whitespace-pre-line text-pretty wrap-anywhere max-md:mt-3',
         // A decision in the person's own words can be a whole text.
         (children?.length ?? 0) > 280 ? 'text-[20px] leading-[1.45] font-[550]' : 'title',
       )}
@@ -46,18 +45,27 @@ export function Headline({ lead, second, children }: { lead?: string; second?: b
   );
 }
 
-/** "GPT and Muse are for it. Claude is against it." */
-export function Support({ stands }: { stands: StandOf[] }) {
+/** "Claude and GPT are for it. Muse prefers “Wait until June”." Nobody is only "not sure" when it is for another option. */
+export function Support({ options, option }: { options: Opt[]; option: Opt }) {
   const t = useT('answer');
   const names = useNames();
+  const prefers = ({ agentId, stand }: StandOf) =>
+    stand === 'unsure'
+      ? options.find((o) => o.stands.some((s) => s.agentId === agentId && s.stand === 'for'))?.title
+      : undefined;
+  const { stands } = option;
   const said = STANDS.flatMap((stand) => {
-    const ids = stands.filter((s) => s.stand === stand).map((s) => s.agentId);
+    const ids = stands.filter((s) => s.stand === stand && !prefers(s)).map((s) => s.agentId);
     return ids.length ? t(`supporters.${stand}`, { names: names(ids), count: ids.length }) : [];
+  });
+  const others = stands.flatMap((s) => {
+    const title = prefers(s);
+    return title ? t('prefers', { name: names([s.agentId]), option: title }) : [];
   });
   return (
     <>
       <Marks ids={stands.map((s) => s.agentId)} />
-      {said.join(' ')}
+      {[...said, ...others].join(' ')}
     </>
   );
 }
@@ -66,54 +74,23 @@ export function Support({ stands }: { stands: StandOf[] }) {
 export function Agreement({ result }: { result: DebateResult }) {
   const t = useT('answer');
   const names = useNames();
-  const stands = result.options[0]?.stands ?? [];
-  const ids = stands.map((s) => s.agentId);
+  const [option] = result.options;
+  if (!option) return null;
+  const ids = option.stands.map((s) => s.agentId);
   return (
     <>
       <p className="mt-3">
-        {stands.every((s) => s.stand === 'for') ? (
+        {option.stands.every((s) => s.stand === 'for') ? (
           <>
             <Marks ids={ids} />
             {t('agree', { names: names(ids), count: result.disagreements.length })}
           </>
         ) : (
-          <Support stands={stands} />
+          <Support options={result.options} option={option} />
         )}
       </p>
-      <ThreeLines>
-        <Markdown text={result.why} />
-      </ThreeLines>
+      <Markdown text={result.why} className="mt-1.5 text-soft" />
     </>
-  );
-}
-
-function ThreeLines({ children }: { children: ReactNode }) {
-  const t = useT('answer');
-  const box = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  const [cut, setCut] = useState(false);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const measure = new ResizeObserver(() => setCut(el.scrollHeight > el.clientHeight + 2));
-    measure.observe(el);
-    return () => measure.disconnect();
-  }, []);
-  return (
-    <div className="mt-1.5 text-soft">
-      <div ref={box} className={open ? undefined : 'line-clamp-3'}>
-        {children}
-      </div>
-      {cut && !open && (
-        <button
-          type="button"
-          className="py-1 font-[500] max-md:py-2.5 text-blue-ink hover:underline"
-          onClick={() => setOpen(true)}
-        >
-          {t('readMore')}
-        </button>
-      )}
-    </div>
   );
 }
 
@@ -162,7 +139,9 @@ export function GaveUp({ debate }: { debate: Debate }) {
                   <p>
                     {d.because}{' '}
                     <span className="text-soft">
-                      {d.movedBy ? common('movedBy', { name: who(d.movedBy).name }) : t('byItself')}
+                      {d.movedBy
+                        ? common('movedBy', { name: who(d.movedBy).name })
+                        : t('byItself', { name: who(turn.agentId).name })}
                     </span>
                   </p>
                 </li>

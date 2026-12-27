@@ -46,7 +46,7 @@ export function Whole({ question, debate }: { question: Question; debate: Debate
         <Button variant="quiet" onClick={() => setFull(!full)}>
           {full ? t('hideTexts') : t('openTexts')}
         </Button>
-        <Link href={`/q/${question.number}?watch=${place}`} className={button('quiet')}>
+        <Link replace href={`/q/${question.number}?watch=${place}`} className={button('quiet')}>
           {t('watch')}
         </Link>
       </div>
@@ -145,7 +145,7 @@ function Said({ turn, full }: { turn: Turn; full: boolean }) {
         <p key={d.what} className="mt-2">
           <s>{d.what}</s> {full && d.because}{' '}
           <span className="text-soft">
-            {d.movedBy ? common('movedBy', { name: who(d.movedBy).name }) : t('byItself')}
+            {d.movedBy ? common('movedBy', { name: who(d.movedBy).name }) : t('byItself', { name })}
           </span>
         </p>
       ))}
@@ -156,12 +156,13 @@ function Said({ turn, full }: { turn: Turn; full: boolean }) {
 
 function Objection({ turn, full }: { turn: Turn; full: boolean }) {
   const t = useT('answer');
-  const { name, vendor } = useWho()(turn.agentId);
+  const who = useWho();
+  const { name, vendor } = who(turn.agentId);
   return (
     <div>
       <p className="font-[550]">
         <Mark vendor={vendor} size={16} className="mr-2 inline align-[-2px]" />
-        {turn.against ? t('objects', { name }) : t('objectsToOthers', { name })}
+        {turn.against ? t('objects', { name, rival: who(turn.against.agentId).name }) : t('objectsToOthers', { name })}
       </p>
       {turn.against?.quote && (
         <p className="mt-1">
