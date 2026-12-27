@@ -1,7 +1,6 @@
 {
   "title": "What are you trying to decide?",
   "how": "AI models from rival companies answer, object to each other, and give up what does not hold. Then you decide.",
-  "question": "Your question",
   "questionHint": "Write your question",
   "context": "What they should know",
   "contextHint": "What should they know? Numbers, dates, what you have already tried.",
@@ -10,8 +9,10 @@
   "startOne": "Ask {name}",
   "onlyOne": "One model alone gives an answer, not a debate.",
   "noneChosen": "Choose at least one model.",
+  "unable": "{name} cannot take part.",
   "looking": "Looking for the models on this computer.",
   "noModel": "No model can answer yet.",
+  "noPlan": "Agora needs an AI plan you already pay for, such as Claude or ChatGPT, or an API key.",
   "setUp": "Set up a model",
   "example": "Fill in an example",
   "exampleQuestion": "Raise our prices, or keep them for another year?",
@@ -24,10 +25,9 @@
     "your_turn": "Ready for your decision",
     "decided": "Decided"
   },
-  "deleted": "Deleted questions",
-  "backToPast": "Back to your questions",
-  "noneDeleted": "There is no deleted question.",
+  "delete": "Delete this question",
+  "deleted": "{count, plural, one {# deleted question} other {# deleted questions}}",
   "erase": "Erase",
-  "eraseTitle": "Erase “{title}”?",
-  "eraseText": "The question, its debates and your decision will be gone for good."
+  "eraseTitle": "Erase this question for good?",
+  "eraseText": "“{title}” will be gone, with its debates and your decision."
 }
