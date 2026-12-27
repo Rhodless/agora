@@ -4,7 +4,7 @@ use agora_types::*;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::headers::{plain, shortened};
+use crate::headers::{plain, shortened, words};
 
 /// How many `{` are tried before giving up on finding the answer.
 const MAX_STARTS: usize = 40;
@@ -152,7 +152,10 @@ pub(crate) fn changed(team: &[Agent], turns: &[Turn]) -> Vec<Changed> {
     let of = |agent: &Agent, kind: Move| turns.iter().find(|turn| turn.agent_id == agent.id && turn.kind == kind);
     let moved = |agent: &Agent| {
         let last = of(agent, Move::LastWord).filter(|last| !last.dropped.is_empty())?;
-        let (before, after) = (of(agent, Move::First)?.claim.clone()?, last.claim.clone()?);
+        let (before, mut after) = (of(agent, Move::First)?.claim.clone()?, last.claim.clone()?);
+        if words(&before) == words(&after) {
+            after.clone_from(&before); // Copied with another comma, it is the same answer.
+        }
         Some(Changed { agent_id: agent.id.clone(), before, after, dropped: last.dropped.clone() })
     };
     let mut changed: Vec<Changed> = team.iter().filter_map(moved).collect();
@@ -242,6 +245,24 @@ mod tests {
         };
         assert_eq!([with("agree", "for"), with("agree", "unsure")], [Agreement::Agree, Agreement::Partly]);
         assert_eq!([with("split", "for"), with("split", "against")], [Agreement::Partly, Agreement::Split]);
+    }
+
+    #[test]
+    fn the_same_answer_with_other_commas_is_the_same_answer() {
+        let turn = |kind: &str, claim: &str| -> Turn {
+            let dropped = json!([{ "what": "The date", "because": "Schools leave", "movedBy": null }]);
+            serde_json::from_value(json!({
+                "id": "t", "debateId": "d", "questionId": "q", "agentId": "a1", "round": 1, "kind": kind, "status": "done",
+                "claim": claim, "against": null, "dropped": dropped, "text": "", "error": null, "createdAt": 0, "endedAt": 0,
+            }))
+            .unwrap()
+        };
+        let after = |last: &str| {
+            let turns = [turn("first", "Raise it by 10 %, that’s all."), turn("last_word", last)];
+            changed(&team(), &turns).remove(0).after
+        };
+        assert_eq!(after("raise it by 10% that's all"), "Raise it by 10 %, that’s all.");
+        assert_eq!(after("Raise it by 20 %, that’s all."), "Raise it by 20 %, that’s all.");
     }
 
     #[test]

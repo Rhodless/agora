@@ -11,7 +11,8 @@ const MAX_CLAIM: usize = 160;
 /// "Let me check the current price." A model that searches says so before it begins.
 const MAX_ASIDE: usize = 200;
 /// Ways to write that a line has nothing to say, in the languages of the app.
-const NOTHING: &[&str] = &["", "nothing", "none", "nobody", "no one", "n/a", "rien", "aucun", "personne"];
+const NOTHING: &[&str] =
+    &["", "nothing", "none", "nobody", "no one", "n/a", "rien", "aucun", "aucune", "neant", "personne"];
 
 /// What a turn says so far.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -105,13 +106,13 @@ impl Floor<'_> {
 
     /// `name | "exact words" | why`
     fn against(&self, value: &str) -> Option<Against> {
-        let parts: Vec<&str> = value.split('|').map(str::trim).collect();
+        let parts: Vec<&str> = value.splitn(3, '|').map(str::trim).collect();
         let rival = self.named(parts[0]).or(self.rival)?;
         let (quote, why) = match &parts[1..] {
             [] => ("", value),
             [quote] if quote.starts_with(is_quote_mark) => (*quote, ""),
             [why] => ("", *why),
-            [quote, why @ ..] => (*quote, why[why.len() - 1]),
+            [quote, why, ..] => (*quote, *why),
         };
         let quote = self.heard.iter().filter(|turn| turn.agent_id == rival.id).find_map(|turn| {
             let why = turn.against.as_ref().map(|against| against.why.as_str());
@@ -127,13 +128,10 @@ impl Floor<'_> {
     /// The rival `said` names: in full, or else by a word that no other has, as in "GPT (round 1)" for "GPT Astra".
     fn named(&self, said: &str) -> Option<&Agent> {
         let said = fold(&plain(said));
-        let words = |text: &str| -> Vec<String> {
-            text.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_owned).collect()
-        };
         let whole = self.rivals().filter(|a| said.contains(&fold(&a.name))).max_by_key(|a| a.name.len());
         whole.or_else(|| {
             let said = words(&said);
-            let mut close = self.rivals().filter(|a| words(&fold(&a.name)).iter().any(|word| said.contains(word)));
+            let mut close = self.rivals().filter(|a| words(&a.name).iter().any(|word| said.contains(word)));
             close.next().filter(|_| close.next().is_none())
         })
     }
@@ -174,8 +172,12 @@ fn is_aside(text: &str) -> bool {
 }
 
 fn is_nothing(text: &str) -> bool {
-    let text = fold(text);
-    NOTHING.contains(&text.trim_matches(|c: char| c.is_whitespace() || ".-–—".contains(c)))
+    NOTHING.contains(&fold(text).trim_matches(|c: char| !c.is_alphanumeric()))
+}
+
+/// Without capitals, accents and punctuation.
+pub(crate) fn words(text: &str) -> Vec<String> {
+    fold(text).split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_owned).collect()
 }
 
 /// On one line and without marks: for sentences shown as they are. Models like to put bold, backticks and links in them.
@@ -348,6 +350,8 @@ mod tests {
         assert_eq!(against("AGAINST: GPT Astra | \"four euros\"").unwrap().2, "");
         let nobody = read(Move::Attack, "AGAINST: everyone | it is wrong\n\nBecause.", true);
         assert_eq!((nobody.against, nobody.text.as_str()), (None, "everyone | it is wrong\n\nBecause."));
+        let piped = against("AGAINST: GPT Astra | \"four euros\" | It is a guess | or a hope.").unwrap();
+        assert_eq!(piped.2, "It is a guess | or a hope.", "nothing is lost");
         let claim = read(Move::Attack, "CLAIM: Raise it.\n\nBecause.", true);
         assert_eq!((claim.claim, claim.text.as_str()), (None, "Raise it.\n\nBecause."));
     }
@@ -363,6 +367,14 @@ mod tests {
             dropped,
             [("the 10 %", "schools leave", Some("m")), ("the date", "", None), ("a doubt", "it was mine", None)]
         );
+    }
+
+    #[test]
+    fn nothing_dropped_is_not_a_change() {
+        for nothing in ["(none)", "None.", "“nothing”", "<none>", "aucune", "Néant", "—"] {
+            let raw = format!("CLAIM: Wait.\nDROPPED: {nothing} | | nobody\n\nStill.");
+            assert_eq!(read(Move::LastWord, &raw, true).dropped, [], "{nothing}");
+        }
     }
 
     #[test]
