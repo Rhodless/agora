@@ -57,14 +57,13 @@ pub(crate) fn parse(text: &str, team: &[Agent]) -> Result<DebateResult, String> 
     let found = find(text).ok_or("There is no readable JSON object with the key \"answer\".")?;
     let draft: Draft = serde_json::from_value(found).map_err(|e| e.to_string())?;
     let mut options = draft.options.into_iter().map(|o| option(o, team)).collect::<Result<Vec<_>, _>>()?;
-    options.retain(|option| option.stands.iter().any(|s| s.stand != Stand::Against));
-    if options.is_empty() {
-        return Err("\"options\" holds nothing that at least one agent is for.".to_owned());
-    }
     options.sort_by_key(|option| (team.len() - count(option, Stand::For), count(option, Stand::Against)));
     options.truncate(MAX_OPTIONS);
+    // The others may have lost everyone on the way: the person sees who is against them, and why.
+    let best = options.first().filter(|best| best.stands.iter().any(|s| s.stand != Stand::Against));
+    let best = best.ok_or("\"options\" holds nothing that at least one agent is for.")?;
     Ok(DebateResult {
-        agreement: agreement(draft.agreement, &options[0], team),
+        agreement: agreement(draft.agreement, best, team),
         answer: filled("answer", &plain(&draft.answer))?,
         why: filled("why", &draft.why)?,
         changed: Vec::new(),
@@ -148,7 +147,7 @@ fn escape_line_breaks(json: &str) -> String {
 }
 
 /// What each agent said first and says now, from the turns alone. An agent moved when it gave something up: the same
-/// position in other words is not a change.
+/// position in other words is not a change. Those who now say something else come first.
 pub(crate) fn changed(team: &[Agent], turns: &[Turn]) -> Vec<Changed> {
     let of = |agent: &Agent, kind: Move| turns.iter().find(|turn| turn.agent_id == agent.id && turn.kind == kind);
     let moved = |agent: &Agent| {
@@ -156,7 +155,9 @@ pub(crate) fn changed(team: &[Agent], turns: &[Turn]) -> Vec<Changed> {
         let (before, after) = (of(agent, Move::First)?.claim.clone()?, last.claim.clone()?);
         Some(Changed { agent_id: agent.id.clone(), before, after, dropped: last.dropped.clone() })
     };
-    team.iter().filter_map(moved).collect()
+    let mut changed: Vec<Changed> = team.iter().filter_map(moved).collect();
+    changed.sort_by_key(|changed| changed.before == changed.after);
+    changed
 }
 
 #[cfg(test)]
@@ -223,10 +224,10 @@ mod tests {
     }
 
     #[test]
-    fn an_option_everyone_is_against_is_dropped() {
+    fn an_option_everyone_is_against_is_kept_but_never_the_first() {
         let mut json = good();
         json["options"][0]["stands"] = json!([stand("Claude", "against"), stand("Codex", "against")]);
-        assert_eq!(read(&json).options.len(), 1);
+        assert_eq!(read(&json).options[1].title, "Wait");
         json["options"].as_array_mut().unwrap().pop();
         assert!(parse(&json.to_string(), &team()).unwrap_err().contains("options"));
     }

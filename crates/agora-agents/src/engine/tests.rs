@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use agora_store::ProviderStatus;
+use agora_store::{ProviderRow, ProviderStatus};
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use serde_json::json;
@@ -160,8 +160,12 @@ fn failure(code: &str) -> Answer {
 
 /// What a model is asked for.
 fn part(ask: &Ask) -> &'static str {
-    let parts =
-        [("Give your answer", "first"), ("Attack.", "attack"), ("Your last word", "last"), ("alone. Answer", "alone")];
+    let parts = [
+        ("Give your answer", "first"),
+        ("Attack the answer of", "attack"),
+        ("Your last word", "last"),
+        ("alone. Answer", "alone"),
+    ];
     let asked = parts.into_iter().find(|(words, _)| ask.prompt.contains(words));
     asked.map_or("result", |(_, part)| part)
 }
@@ -240,6 +244,24 @@ async fn a_whole_debate() {
     assert!(
         heard.iter().all(|p| p.contains("<question>\nRaise the price?\n</question>") && p.contains("We are five."))
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn everyone_is_attacked_once_a_round_and_never_twice_by_the_same() {
+    let stage = Stage::new().await;
+    stage.play(play_along);
+    stage.store.change_settings(SettingsPatch { rounds: Some(4), ..Default::default() }).await.unwrap();
+    stage.debate(&["Claude", "Codex", "Muse"]).await;
+    let asked = stage.asked.lock().unwrap();
+    let attacks: Vec<_> = asked
+        .iter()
+        .filter_map(|(who, ask)| {
+            let (_, rival) = ask.prompt.split_once("Attack the answer of ")?;
+            Some((*who, rival.split('.').next().unwrap()))
+        })
+        .collect();
+    assert_eq!(attacks[..3], [("Claude", "Codex"), ("Codex", "Muse"), ("Muse", "Claude")]);
+    assert_eq!(attacks[3..], [("Claude", "Muse"), ("Codex", "Claude"), ("Muse", "Codex")]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -655,4 +677,51 @@ async fn detection_lists_the_tools_and_keeps_their_labels() {
     assert_eq!(tools[1].label, "Work account");
     assert!(tools.iter().all(|p| p.login_command.is_some() && p.checked_at.is_some()));
     assert_eq!(tools[4].state, ProviderState::Missing, "nobody plays Grok here");
+}
+
+/// `AGORA_QUESTION="…" cargo test -p agora-agents a_real_debate -- --ignored --nocapture`: a debate between the tools
+/// signed in on this machine, to read and judge. Also `AGORA_CONTEXT`, `AGORA_ADD` to go again, and `AGORA_TOOLS`.
+#[tokio::test]
+#[ignore = "spends tokens"]
+async fn a_real_debate() {
+    let var = |name: &str| std::env::var(name).unwrap_or_default();
+    let store = Store::memory().unwrap();
+    let engine = Engine::new(store.clone(), Secrets::ephemeral(), !var("AGORA_NO_WEB").is_empty());
+    let tools = Some(var("AGORA_TOOLS")).filter(|tools| !tools.is_empty());
+    let mut team = HashMap::new();
+    for id in tools.as_deref().unwrap_or("claude-code,codex,muse").split(',') {
+        let tool = cli::TOOLS.iter().find(|tool| tool.id == id).unwrap();
+        let row = ProviderRow {
+            id: id.into(),
+            vendor: tool.vendor,
+            access: Access::Subscription,
+            label: tool.label.into(),
+            base_url: None,
+            key: None,
+            key_hint: None,
+            status: None,
+        };
+        store.put_provider(row).await.unwrap();
+        let name = if id == "codex" { "GPT" } else { tool.label.split(' ').next().unwrap() };
+        let agent = NewAgent { name: name.into(), provider_id: id.into(), model: None, effort: None };
+        team.insert(store.create_agent(agent).await.unwrap().id, name);
+    }
+    let question = store.create_question(&var("AGORA_QUESTION"), &var("AGORA_CONTEXT")).await.unwrap().summary.id;
+    let added = [Some(String::new()), Some(var("AGORA_ADD")).filter(|added| !added.is_empty())];
+    for added in added.into_iter().flatten() {
+        let id = engine.ask(&question, &added, Some(team.keys().cloned().collect())).await.unwrap().id;
+        while store.debate(&id).await.unwrap().ended_at.is_none() {
+            sleep(Duration::from_millis(200)).await;
+        }
+        let debate = store.debate(&id).await.unwrap();
+        let name = |id: &String| team[id];
+        for turn in &debate.turns {
+            let seconds = (turn.ended_at.unwrap() - turn.created_at) / 1000;
+            println!("\n## {}. {} ({}, {seconds} s)", turn.round, name(&turn.agent_id), turn.kind);
+            println!("CLAIM {:?}\nAGAINST {:?}\nDROPPED {:#?}", turn.claim, turn.against, turn.dropped);
+            println!("{}\n[{} words] {:?}", turn.text, turn.text.split_whitespace().count(), turn.error);
+        }
+        println!("\n{:#?}\n{:?}", debate.result, debate.error);
+        println!("{:?}\n{} s", team, (debate.ended_at.unwrap() - debate.created_at) / 1000);
+    }
 }

@@ -66,11 +66,14 @@ impl Session {
         };
         let stop = self.run.token();
         let mut speeches = Vec::new();
-        for agent in speakers {
+        for (place, agent) in speakers.iter().enumerate() {
             let new = NewTurn { debate_id: self.debate.id.clone(), agent_id: agent.id.clone(), round, kind };
             let turn = self.engine.store.create_turn(new).await?;
-            let ask = prompts::turn(&self.topic, agent, &self.team, kind, turns);
-            let floor = Floor { kind, speaker: agent, team: &self.team, heard: turns };
+            // Left to choose, they all go for the same one, and the answer that wins may never have been attacked.
+            let next = || 1 + (usize::from(round) - 2) % (speakers.len() - 1);
+            let rival = (kind == Move::Attack).then(|| &speakers[(place + next()) % speakers.len()]);
+            let ask = prompts::turn(&self.topic, agent, &self.team, rival, kind, turns);
+            let floor = Floor { kind, speaker: agent, team: &self.team, rival, heard: turns };
             speeches.push(async move { self.engine.speak(turn, agent, &ask, &floor, stop).await.ok() });
         }
         let said = join_all(speeches).await.into_iter().flatten().collect();

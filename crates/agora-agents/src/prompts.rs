@@ -187,14 +187,14 @@ fn rules(topic: &Topic) -> String {
         Locale::Fr => "French",
     };
     let web = if topic.web {
-        "You can search the web, three times at most. Do it when the answer hangs on a fact that changes with time or place: a price, a rule, a version. Give the source as a link in the sentence that uses it. Never announce a search."
+        "You can search the web, three times at most. Do it when the answer hangs on a fact that changes with time or place: a price, a rule, a version. Official sources first, and the link in the sentence that uses it. Never announce a search."
     } else {
         "You cannot search the web. When the answer hangs on a fact that may have changed since you learned it, say so."
     };
     let rules = format!(
         "- Write in the language of the question, or in the one it asks for, with its accents and its punctuation. When in doubt, write in {language}. If that language has a polite form of address, use it.
-- Your reader is clever and does not know the field. Everyday words, short sentences, one idea in each. When only a technical word will do, say what it means the first time.
-- Plain sentences: no title, no list, no bold, no table, no emoji, no dash to join two sentences.
+- Your reader is clever and does not know the field. Everyday words, short sentences that follow from each other, as you would say them aloud. When only a technical word will do, say what it means the first time.
+- Plain sentences: no title, no list, no bold, no table, no emoji, no dash to join two sentences. Do not label the parts of what you say (\"the strongest objection is\"): say them.
 - Straight to the substance: no greeting, no compliment, no summary of the question, nothing about what you are about to do, no offer of help.
 - Never invent a figure, a name, a law, a date, a source or a quote, not even as an illustration. Use what the person gave, what you know for certain, and sums you show. When a missing number would settle the matter, say which one and where to find it.
 - {web}
@@ -217,31 +217,32 @@ Then the one reason that decides it, tied to a detail of their situation. Then t
 Begin with this line, then an empty line, then your text:
 CLAIM: <your answer in one sentence of 20 words at most that can be understood alone: what to do, or what is true>
 
-60 to 90 words under it. Do not say the claim again.";
+50 to 80 words under it. Do not say the claim again.";
 
-const ATTACK: &str = "Attack. Read the others as if you were the one who will pay for a mistake. Find the sentence that would do the most harm if the person followed it and it was wrong. Quote it, and break it.
+const ATTACK: &str = "Attack the answer of {rival}. Read it as if you were the one who will pay for a mistake. Find the sentence of {rival} that would do the most harm if the person followed it and it was wrong. Quote it, and break it.
 
 What breaks a sentence: a case in their own situation where it fails, a cost or a consequence it hides, something the person said that contradicts it, a fact that is false. What does not: a missing nuance, a matter of tone, \"this needs more study\".
-If you all reach the same answer, attack the reason it rests on, or what all of you took for granted.
-If the rival is right where you were wrong, say it in one plain sentence. If someone attacked you before, answer that first, in one sentence.
+If you agree with {rival}, all the more reason to look: attack what the answer rests on, or what you both took for granted. Do not make an attack that was already made.
+If {rival} is right where you were wrong, say it in one plain sentence. If someone attacked you before, answer that first, in one sentence.
 End with what the person should do differently if you are right.
 
 Begin with this line, then an empty line, then your text:
-AGAINST: <name of the rival> | \"<4 to 20 words of theirs, copied exactly>\" | <why it breaks, in one sentence of 20 words at most>
+AGAINST: {rival} | \"<4 to 20 words of theirs, copied exactly>\" | <why it breaks, in one sentence of 20 words at most>
 
-50 to 90 words under it. Do not say that line again. You speak to the person, about the rival.";
+50 to 80 words under it. Do not say that line again. You speak to the person, about {rival}.";
 
 const LAST_WORD: &str = "Your last word. Go through every attack on what you said. Give up what no longer holds, keep what does.
 
 Do not move to please anyone. If an attack failed, say which one came closest and why it fails. You may well end up alone with your opinion: a false agreement would mislead the person.
+Do not hide either behind \"find out first, then decide\". If your answer hangs on something unknown, say what to do in the most likely case, and exactly what would turn it over.
 
 Begin with these lines, then an empty line, then your text:
 CLAIM: <your answer now, in one sentence of 20 words at most that can be understood alone>
 DROPPED: <something you said and no longer defend, in a few words> | <the argument that beat it, in one sentence> | <name of the rival who made it, or nobody>
 
-One DROPPED line for each thing you give up, three at most, none if you give up nothing. If your answer is the same, copy your first CLAIM word for word.
+One DROPPED line for each thing you give up that matters to what the person does, three at most, none if there is nothing. If your answer is the same, copy your first CLAIM word for word.
 
-40 to 70 words under them: what decides it for you now, and what you still contest, and in whom.";
+40 to 60 words under them: what decides it for you now, and what you still contest, naming who said it.";
 
 const ANSWER: &str = "They ask you alone. Answer them, from everything that was said before if there is something. Take a position they can act on: not \"it depends\".
 
@@ -263,8 +264,15 @@ fn again(topic: &Topic) -> &'static str {
     }
 }
 
-/// `turns` holds the rounds before this one.
-pub(crate) fn turn(topic: &Topic, agent: &Agent, team: &[Agent], kind: Move, turns: &[Turn]) -> Ask {
+/// `rival`: whom to attack. `turns` holds the rounds before this one.
+pub(crate) fn turn(
+    topic: &Topic,
+    agent: &Agent,
+    team: &[Agent],
+    rival: Option<&Agent>,
+    kind: Move,
+    turns: &[Turn],
+) -> Ask {
     let others: Vec<_> = team.iter().filter(|a| a.id != agent.id).map(|a| a.name.as_str()).collect();
     let name = &agent.name;
     let scene = if others.is_empty() {
@@ -282,6 +290,7 @@ pub(crate) fn turn(topic: &Topic, agent: &Agent, team: &[Agent], kind: Move, tur
         Move::Answer => ANSWER,
     };
     let system = join(&[&quoted(&format!("{scene} Today is {}.", date(now()))), &rules(topic)]);
+    let task = task.replace("{rival}", &quoted(rival.map_or("a rival", |rival| &rival.name)));
     let task = block("your_turn", &format!("{}{task}", again(topic)));
     ask(agent, topic, system, join(&[&matter(topic), &debate(topic, turns), &task]))
 }
@@ -323,15 +332,15 @@ fn format(names: &[&str]) -> String {
   "why": "the argument that won and what it costs, 60 words at most",
   "agreement": "agree | partly | split",
   "options": [
-    {{ "title": "something to do, 12 words at most, starting with a verb", "detail": "how to do it and what it takes, 45 words at most", "stands": [{}] }}
+    {{ "title": "a course to take, 12 words at most, starting with a verb", "detail": "how to do it and what it takes, 45 words at most", "stands": [{}] }}
   ],
   "disagreements": [{{ "about": "what they still disagree on, 10 words at most", "sides": [{{ "agents": ["name"], "view": "20 words at most" }}] }}],
   "check": ["something to verify before acting, starting with a verb, 20 words at most"]
 }}
-- Keys, names, and the values of "agreement" and "stand", stay exactly as written above. Every other text follows the language rule.
+- Keys, names, and the values of "agreement" and "stand", stay exactly as written above. Every other text follows the language rule. Links only in "why" and "detail".
 - The reader has not followed the debate. Each text is understood alone: say things, never allude to them ("this approach", "the second plan", "the risk raised"). No names in "answer", "why", "title" and "detail".
 - answer: the choice of the first option. If they are split, the one with the most support, and what it hangs on.
-- options: what the person chooses between, from one to four, the best supported first. Doing one means not doing the others: the steps of one plan are a single option. Only what someone defended, and that at least one of them is still for.
+- options: the two to four courses the person chooses between, the best supported first. Doing one means not doing the others: the steps of one plan are a single option. Take the course the question asks about, and those someone defended at any moment, even if they gave it up: the person may still prefer it, and sees who is against and why. No middle course that nobody defended, and never "find out more, then decide": what must be found out goes in "check". One option is enough only when nothing else was ever possible.
 - stands: one per name and per option, from what they said last. "for" means they would do it. Someone who said nothing about it is unsure, and the reason says so.
 - agreement: agree when they would all do the same thing, partly when they go the same way but differ on something that changes what is done, split otherwise. Never invent an agreement.
 - disagreements: those still alive at the end that change what the person does, three at most, an empty list when there is none.

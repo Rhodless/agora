@@ -35,6 +35,8 @@ pub(crate) struct Floor<'a> {
     pub kind: Move,
     pub speaker: &'a Agent,
     pub team: &'a [Agent],
+    /// Whom it has to attack.
+    pub rival: Option<&'a Agent>,
     /// Everything the speaker was shown.
     pub heard: &'a [Turn],
 }
@@ -104,7 +106,7 @@ impl Floor<'_> {
     /// `name | "exact words" | why`
     fn against(&self, value: &str) -> Option<Against> {
         let parts: Vec<&str> = value.split('|').map(str::trim).collect();
-        let rival = self.named(parts[0]).or_else(|| self.only_rival())?;
+        let rival = self.named(parts[0]).or(self.rival)?;
         let (quote, why) = match &parts[1..] {
             [] => ("", value),
             [quote] if quote.starts_with(is_quote_mark) => (*quote, ""),
@@ -120,11 +122,6 @@ impl Floor<'_> {
 
     fn rivals(&self) -> impl Iterator<Item = &Agent> {
         self.team.iter().filter(|agent| agent.id != self.speaker.id)
-    }
-
-    fn only_rival(&self) -> Option<&Agent> {
-        let mut rivals = self.rivals();
-        rivals.next().filter(|_| rivals.next().is_none())
     }
 
     /// The rival `said` names: in full, or else by a word that no other has, as in "GPT (round 1)" for "GPT Astra".
@@ -181,10 +178,18 @@ fn is_nothing(text: &str) -> bool {
     NOTHING.contains(&text.trim_matches(|c: char| c.is_whitespace() || ".-–—".contains(c)))
 }
 
-/// On one line and without marks: for sentences shown as they are. Models like to put bold and backticks in them.
+/// On one line and without marks: for sentences shown as they are. Models like to put bold, backticks and links in them.
 pub(crate) fn plain(markdown: &str) -> String {
-    let text = markdown.replace("**", "").replace('`', "");
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    let mut text = String::with_capacity(markdown.len());
+    let mut rest = markdown;
+    while let Some((before, after)) = rest.split_once("](") {
+        let (Some(open), Some(close)) = (before.rfind('['), after.find(')')) else { break };
+        text.push_str(&before[..open]);
+        text.push_str(&before[open + 1..]);
+        rest = &after[close + 1..];
+    }
+    text.push_str(rest);
+    text.replace("**", "").replace('`', "").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// At most `max` characters, cut between two words.
@@ -195,15 +200,16 @@ pub(crate) fn shortened(text: &str, max: usize) -> String {
     format!("{}…", text[..cut].trim_end_matches([',', ';', ':', ' ']))
 }
 
-/// The words of `said` that `quote` repeats, as they are there: spaces, quotation marks, capitals and bold are not words.
+/// The words of `said` that `quote` repeats, as they are there: spaces, quotation marks, capitals and links are not words.
 /// Of a quote with an ellipsis, the longest part.
 fn find(quote: &str, said: &str) -> Option<String> {
+    let (quote, said) = (plain(quote), plain(said));
     let part = quote.split('…').flat_map(|part| part.split("...")).max_by_key(|part| part.len())?;
     let wanted: Vec<char> = letters(part).into_iter().map(|(_, c)| c).collect();
     let edge = |c: &char| !c.is_alphanumeric() && !"%€$£".contains(*c);
     let start = wanted.iter().position(|c| !edge(c))?;
     let end = wanted.iter().rposition(|c| !edge(c))? + 1;
-    let (wanted, text) = (&wanted[start..end], letters(said));
+    let (wanted, text) = (&wanted[start..end], letters(&said));
     let inside = |i: Option<usize>| i.and_then(|i| text.get(i)).is_some_and(|(_, c)| c.is_alphanumeric());
     let at = (0..(text.len() + 1).saturating_sub(wanted.len())).find(|&at| {
         let same = text[at..].iter().map(|(_, c)| c).zip(wanted).all(|(a, b)| a == b);
@@ -211,7 +217,7 @@ fn find(quote: &str, said: &str) -> Option<String> {
     })?;
     let last = text[at + wanted.len() - 1].0;
     let end = last + said[last..].chars().next().map_or(0, char::len_utf8);
-    Some(plain(&said[text[at].0..end]))
+    Some(said[text[at].0..end].to_owned())
 }
 
 /// The characters that count when two texts are compared, with their place.
@@ -219,7 +225,7 @@ fn letters(text: &str) -> Vec<(usize, char)> {
     let mut out: Vec<(usize, char)> = Vec::with_capacity(text.len());
     for (at, c) in text.char_indices() {
         let c = match c {
-            '*' | '`' | '_' => continue,
+            '*' | '_' => continue,
             c if is_quote_mark(c) => continue,
             c if c.is_whitespace() => ' ',
             '’' | '‘' => '\'',
@@ -264,9 +270,13 @@ mod tests {
         let team = [agent("c", "Claude"), agent("g", "GPT Astra"), agent("m", "Muse")];
         let heard = [
             turn("c", "Wait a year.", "It costs nothing."),
-            turn("g", "Raise it by 10 %.", "Nobody leaves over **four euros** a month.\nThat’s “normal”."),
+            turn(
+                "g",
+                "Raise it by 10 %.",
+                "Nobody leaves over [four **euros**](https://a.b/c) a month.\nThat’s “normal”.",
+            ),
         ];
-        Floor { kind, speaker: &team[0], team: &team, heard: &heard }.read(raw, whole)
+        Floor { kind, speaker: &team[0], team: &team, rival: None, heard: &heard }.read(raw, whole)
     }
 
     fn first(raw: &str) -> (Option<String>, String) {
@@ -375,5 +385,9 @@ mod tests {
         assert_eq!(shortened("one two, three", 14), "one two, three");
         assert_eq!(shortened("one two, three", 10), "one two…");
         assert_eq!(shortened("éééééé", 4), "ééé…");
+        assert_eq!(
+            plain("See\n[the `law`](https://a.b) and [x](<https://c.d>), or [1](2"),
+            "See the law and x, or [1](2"
+        );
     }
 }
