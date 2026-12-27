@@ -7,6 +7,7 @@ import { type ChainedCommands, Extension, ReactRenderer } from '@tiptap/react';
 import { Suggestion } from '@tiptap/suggestion';
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
+import { fold } from '@/lib/fold';
 
 interface Block {
   label: string;
@@ -29,8 +30,7 @@ const BLOCKS: Block[] = [
   { label: 'Séparateur', words: 'ligne filet', icon: MinusIcon, apply: (c) => c.setHorizontalRule() },
 ];
 
-const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const find = (query: string) => BLOCKS.filter((b) => plain(`${b.label} ${b.label.replaceAll(' ', '')} ${b.words}`).includes(plain(query)));
+const find = (query: string) => BLOCKS.filter((b) => fold(`${b.label} ${b.label.replaceAll(' ', '')} ${b.words}`).includes(fold(query)));
 
 interface ListHandle {
   onKeyDown: (e: KeyboardEvent) => boolean;
@@ -46,7 +46,7 @@ function BlockList({ items, query, command, ref }: ListProps) {
   const [index, setIndex] = useState(0);
   const active = useRef<HTMLButtonElement>(null);
   useEffect(() => setIndex(0), [query]);
-  useEffect(() => active.current?.scrollIntoView({ block: 'nearest' }), [index]);
+  useEffect(() => void active.current?.scrollIntoView({ block: 'nearest' }), [index]);
   useImperativeHandle(ref, () => ({
     onKeyDown: (e) => {
       // Rien ne correspond : la touche garde son effet normal dans le texte.
@@ -60,7 +60,7 @@ function BlockList({ items, query, command, ref }: ListProps) {
   }));
   if (!items.length) return null;
   return (
-    <div role="listbox" aria-label="Blocs" className="max-h-80 w-60 animate-pop overflow-y-auto rounded-lg bg-paper p-1 shadow-pop">
+    <div role="listbox" aria-label="Blocs" className="max-h-[328px] w-60 animate-pop overflow-y-auto rounded-lg bg-paper p-1 shadow-pop">
       {items.map((b, i) => (
         <button
           key={b.label}

@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/toast';
 import { api, ApiError, keys, saveBody } from '@/lib/client/api';
 import type { ProblemDetail } from '@/lib/types';
 import { SlashMenu } from './blocks';
+import { toRemote } from './edits';
 import { Toolbar } from './toolbar';
 import './editor.css';
 
@@ -43,7 +44,29 @@ const EXTENSIONS = [
   SlashMenu,
 ];
 
-const EDITOR_PROPS = { attributes: { class: 'prose page-body outline-none', 'aria-label': 'Description du problème' } };
+/** La page n'a pas de tableau : chaque rangée collée devient une ligne, ses cellules séparées par « | ». */
+const flattenTables = (html: string) => {
+  if (!/<table/i.test(html)) return html;
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  // Un tableau de mise en page (courriel, site) garde ses blocs.
+  for (const table of page.querySelectorAll<HTMLTableElement>('table:not(:has(table, ul, ol, pre, blockquote, h1, h2, h3))')) {
+    const rows = [...table.rows];
+    if (rows.every((r) => r.cells.length < 2)) continue;
+    if (table.caption) table.before(...table.caption.childNodes);
+    const lines = rows.map((row) => {
+      const line = page.createElement('p');
+      [...row.cells].forEach((cell, i) => {
+        for (const block of cell.querySelectorAll('p, div, br')) block.replaceWith(...block.childNodes, ' ');
+        line.append(i ? ' | ' : '', ...cell.childNodes);
+      });
+      return line;
+    });
+    table.replaceWith(...lines);
+  }
+  return page.body.innerHTML;
+};
+
+const EDITOR_PROPS = { attributes: { class: 'prose page-body outline-none', 'aria-label': 'Description du problème' }, transformPastedHTML: flattenTables };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const contentOf = (e: Editor): Content => (e.isEmpty ? null : e.getJSON());
@@ -53,7 +76,10 @@ const draftKey = (id: string) => `agora:brouillon:${id}`;
 function readDraft(p: ProblemDetail): Draft | null {
   try {
     const d = JSON.parse(localStorage.getItem(draftKey(p.id)) ?? 'null') as Draft | null;
-    return d && !same(d.body, p.body) ? d : null;
+    if (!d || !same(d.body, p.body)) return d;
+    // Déjà enregistrée, mais la page s'est fermée avant la réponse : gardée, elle passerait plus tard pour un conflit.
+    localStorage.removeItem(draftKey(p.id));
+    return null;
   } catch {
     return null;
   }
@@ -98,14 +124,17 @@ export function Body({ problem, onState, ref }: { problem: ProblemDetail; onStat
     onState('saving');
     s.running = send(s.editor).finally(() => {
       s.running = null;
+      sync();
     });
     return s.running;
   };
 
   const send = async (editor: Editor) => {
     const body = contentOf(editor);
+    // Lu dans le document : `getText` échoue quand on a quitté la page et que l'éditeur est détruit.
+    const { doc } = editor.state;
     try {
-      const { bodyVersion } = await saveBody(id, { body, bodyText: editor.getText({ blockSeparator: '\n' }), bodyVersion: s.version });
+      const { bodyVersion } = await saveBody(id, { body, bodyText: doc.textBetween(0, doc.content.size, '\n', '\n'), bodyVersion: s.version });
       s.version = bodyVersion;
       qc.setQueryData<ProblemDetail>(keys.problem(id), (p) => (p && p.bodyVersion < bodyVersion ? { ...p, body, bodyVersion } : p));
       if (s.dirty) return;
@@ -132,12 +161,13 @@ export function Body({ problem, onState, ref }: { problem: ProblemDetail; onStat
     }
   };
 
-  /** Prend la version du serveur, sauf si une saisie est en cours ou attend d'être enregistrée. */
+  /** Prend la version du serveur, même sous un curseur posé, sauf si une saisie attend d'être enregistrée. */
   const sync = () => {
     const { editor } = s;
-    if (!editor || s.dirty || s.running || s.conflict || editor.isFocused || problem.bodyVersion <= s.version) return;
-    s.version = problem.bodyVersion;
-    editor.chain().setMeta('addToHistory', false).setContent((problem.body ?? '') as Content, { emitUpdate: false }).run();
+    const now = qc.getQueryData<ProblemDetail>(keys.problem(id));
+    if (!editor || !now || s.gone || s.dirty || s.running || s.conflict || now.bodyVersion <= s.version) return;
+    s.version = now.bodyVersion;
+    editor.view.dispatch(toRemote(editor.state, now.body).setMeta('addToHistory', false).setMeta('preventUpdate', true));
   };
 
   const editor = useEditor({
@@ -154,7 +184,7 @@ export function Body({ problem, onState, ref }: { problem: ProblemDetail; onStat
     },
     onBlur: ({ event }) => {
       if (event.relatedTarget instanceof Element && event.relatedTarget.closest('[data-editor-menu]')) return;
-      void save().then(sync);
+      void save();
     },
   });
 
@@ -168,10 +198,8 @@ export function Body({ problem, onState, ref }: { problem: ProblemDetail; onStat
   useEffect(() => {
     s.editor = editor;
     if (s.dirty) void save();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(sync, [editor, problem.bodyVersion]);
 
   useEffect(() => {
@@ -188,7 +216,6 @@ export function Body({ problem, onState, ref }: { problem: ProblemDetail; onStat
       s.gone = true;
       leave();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const resolve = async (choice: 'theirs' | 'mine') => {
@@ -206,7 +233,7 @@ export function Body({ problem, onState, ref }: { problem: ProblemDetail; onStat
     editor.commands.setContent((theirs.body ?? '') as Content, { emitUpdate: false });
     localStorage.removeItem(draftKey(id));
     onState('saved');
-    toast.ok('Sa version est chargée.', { label: 'Reprendre la mienne', onClick: () => !s.gone && editor.commands.setContent(mine, { emitUpdate: true }) });
+    toast.ok('Sa version est chargée', { label: 'Reprendre la mienne', onClick: () => !s.gone && editor.commands.setContent(mine, { emitUpdate: true }) });
   };
 
   return (

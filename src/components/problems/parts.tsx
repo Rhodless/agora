@@ -42,7 +42,7 @@ export function NewLine({ status, label = 'Nouveau problème', className }: { st
       aria-busy={pending || undefined}
       disabled={pending}
       onClick={() => create({ status })}
-      className={cn('flex h-9 items-center gap-2 rounded-md px-2 text-left text-sm text-soft transition-colors duration-100 hover:bg-hover hover:text-ink active:bg-active', className)}
+      className={cn('flex h-9 items-center gap-2 rounded-md px-2 text-left text-sm text-soft transition-colors duration-100 hover:bg-hover hover:text-ink active:bg-active pointer-coarse:min-h-10', className)}
     >
       {pending ? <Spinner size={14} /> : <PlusIcon size={14} weight="bold" />}
       {label}

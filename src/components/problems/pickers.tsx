@@ -11,8 +11,8 @@ import { cn } from '@/lib/cn';
 import { PRIORITY, STATUS, tagColor } from '@/lib/labels';
 import { PRIORITIES, PROBLEM_STATUSES, type Priority, type ProblemStatus } from '@/lib/types';
 import { Combo } from './combo';
-import { EMOJIS } from './emojis';
-import { fold } from './view';
+import { type EmojiGroup, EMOJIS } from './emojis';
+import { fold, mergeTags } from './view';
 
 /* ---------- Valeurs ---------- */
 
@@ -51,7 +51,7 @@ export const ValueButton = ({ className, ...p }: ComponentProps<'button'>) => (
   <button
     type="button"
     className={cn(
-      'inline-flex min-h-7 max-w-full min-w-0 items-center gap-1 rounded-md px-1.5 text-left text-sm transition-colors duration-100 hover:bg-hover active:bg-active data-[state=open]:bg-hover',
+      'inline-flex min-h-7 max-w-full min-w-0 items-center gap-1 rounded-md px-1.5 text-left text-sm transition-colors duration-100 hover:bg-hover active:bg-active data-[state=open]:bg-hover pointer-coarse:min-h-10',
       className,
     )}
     {...p}
@@ -128,8 +128,8 @@ function TagsCombo({ value, onChange }: { value: string[]; onChange: (v: string[
         <span key={t} className="flex max-w-full items-center">
           <TagPill value={t} />
           {/* Hors de la tabulation : le champ garde le focus, retour arrière retire la dernière au clavier. */}
-          <button type="button" tabIndex={-1} aria-label={`Retirer ${t}`} onClick={() => onChange(value.filter((x) => x !== t))} className="inline-flex size-5 shrink-0 items-center justify-center rounded text-soft hover:bg-hover hover:text-ink">
-            <XIcon size={10} weight="bold" />
+          <button type="button" tabIndex={-1} aria-label={`Retirer ${t}`} onClick={() => onChange(value.filter((x) => x !== t))} className="inline-flex size-5 shrink-0 items-center justify-center rounded text-soft hover:bg-hover hover:text-ink pointer-coarse:size-8">
+            <XIcon size={12} weight="bold" />
           </button>
         </span>
       ))}
@@ -137,38 +137,56 @@ function TagsCombo({ value, onChange }: { value: string[]; onChange: (v: string[
   );
 }
 
-export const TagsPicker = ({ value, onChange, children }: { value: string[]; onChange: (v: string[]) => void; children?: ReactNode }) => (
-  <Popover
-    className="w-64"
-    trigger={
-      children ?? (
-        <ValueButton aria-label={`Étiquettes : ${value.join(', ') || 'aucune'}`} className="flex-wrap py-1">
-          {value.length ? value.map((t) => <TagPill key={t} value={t} />) : <span className="text-faint">Aucune</span>}
-        </ValueButton>
-      )
-    }
-  >
-    <TagsCombo value={value} onChange={onChange} />
-  </Popover>
-);
+/** Reste ouvert après un choix : tout est enregistré à la fermeture, sinon la ligne triée ou filtrée partirait avec le sélecteur. */
+export function TagsPicker({ value, onChange, children }: { value: string[]; onChange: (v: string[]) => void; children?: ReactNode }) {
+  const [draft, setDraft] = useState<{ base: string[]; tags: string[] } | null>(null);
+  const tags = draft ? mergeTags(draft.base, draft.tags, value) : value;
+  const save = () => {
+    if (tags.length !== value.length || tags.some((t) => !value.includes(t))) onChange(tags);
+  };
+  const latest = useRef(save);
+  useEffect(() => void (latest.current = save));
+  // Page quittée ou ligne disparue avant la fermeture.
+  useEffect(() => () => latest.current(), []);
+  return (
+    <Popover
+      className="w-64"
+      onOpenChange={(open) => {
+        if (open) return;
+        save();
+        setDraft(null);
+      }}
+      trigger={
+        children ?? (
+          <ValueButton aria-label={`Étiquettes : ${tags.join(', ') || 'aucune'}`} className="flex-wrap py-1">
+            {tags.length ? tags.map((t) => <TagPill key={t} value={t} />) : <span className="text-faint">Aucune</span>}
+          </ValueButton>
+        )
+      }
+    >
+      <TagsCombo value={tags} onChange={(next) => setDraft({ base: value, tags: next })} />
+    </Popover>
+  );
+}
 
 /* ---------- Icône ---------- */
 
 const COLS = 8;
 
-function EmojiGrid({ value, onPick }: { value: string; onPick: (v: string) => void }) {
+/** Grille d'emojis avec recherche, à mettre dans un `Popover` de 312 px. Le focus reste dans le champ, les flèches déplacent la sélection. */
+export function EmojiGrid({ value = '', onPick, groups: all = EMOJIS, label = 'Chercher une icône' }: { value?: string; onPick: (v: string) => void; groups?: EmojiGroup[]; label?: string }) {
   const id = useId();
   const [q, setQ] = useState('');
   const [[row, col], setAt] = useState([0, 0]);
   const grid = useRef<HTMLDivElement>(null);
 
   const words = fold(q).split(/\s+/).filter(Boolean);
-  const groups = EMOJIS.map((g) => ({ group: g.group, items: g.items.filter((e) => words.every((w) => fold(`${g.group} ${e.words}`).includes(w))) })).filter((g) => g.items.length);
+  const groups = all.filter((g) => !g.shortcut || !words.length).map((g) => ({ group: g.group, items: g.items.filter((e) => words.every((w) => fold(`${g.group} ${e.words}`).includes(w))) })).filter((g) => g.items.length);
   // Une ligne ne mélange pas deux groupes : les flèches suivent ce que l'on voit.
   const rows = groups.flatMap((g) => Array.from({ length: Math.ceil(g.items.length / COLS) }, (_, i) => ({ group: i ? '' : g.group, items: g.items.slice(i * COLS, (i + 1) * COLS) })));
   const c = Math.min(col, (rows[row]?.items.length ?? 1) - 1);
 
-  useEffect(() => grid.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }), [row, c]);
+  useEffect(() => void grid.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }), [row, c]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing || !rows.length) return;
@@ -189,25 +207,25 @@ function EmojiGrid({ value, onPick }: { value: string; onPick: (v: string) => vo
   };
 
   return (
-    <div>
+    <div className="flex max-h-[calc(var(--radix-popover-content-available-height)-8px)] flex-col">
       <div className="-mx-1 -mt-1 flex items-center gap-2 rounded-t-lg border-b border-line bg-side py-1.5 pr-1.5 pl-2.5">
         <input
           role="combobox"
           aria-expanded
           aria-controls={id}
           aria-activedescendant={rows.length ? `${id}-${row}-${c}` : undefined}
-          aria-label="Chercher une icône"
-          placeholder="Chercher une icône"
+          aria-label={label}
+          placeholder={label}
           value={q}
           onChange={(e) => (setQ(e.target.value), setAt([0, 0]))}
           onKeyDown={onKeyDown}
-          className="h-7 min-w-0 flex-1 bg-transparent text-sm placeholder:text-faint"
+          className="h-7 min-w-0 flex-1 bg-transparent text-sm placeholder:text-faint pointer-coarse:h-9 pointer-coarse:text-base"
         />
         {value && <Button size="sm" variant="ghost" onClick={() => onPick('')}>Retirer</Button>}
       </div>
-      <div ref={grid} id={id} role="grid" aria-label="Icônes" className="h-64 overflow-y-auto pb-1">
+      <div ref={grid} id={id} role="grid" aria-label={label} className="h-64 min-h-0 overflow-y-auto pb-1">
         {rows.map((r, i) => (
-          <div key={r.items[0].char} role="presentation">
+          <div key={i} role="presentation">
             {r.group && <p className="px-1.5 pt-2.5 pb-1 text-xs font-[550] text-faint">{r.group}</p>}
             <div role="row" className="grid grid-cols-8">
               {r.items.map((e, j) => (
@@ -221,7 +239,7 @@ function EmojiGrid({ value, onPick }: { value: string; onPick: (v: string) => vo
                   onMouseMove={() => (i !== row || j !== c) && setAt([i, j])}
                   onMouseDown={(ev) => ev.preventDefault()}
                   onClick={() => onPick(e.char)}
-                  className={cn('flex h-9 cursor-pointer items-center justify-center rounded-md text-[22px] leading-none select-none aria-selected:bg-hover', e.char === value && 'bg-blue-wash aria-selected:bg-blue-wash')}
+                  className={cn('flex h-9 cursor-pointer items-center justify-center rounded-md text-[22px] leading-none select-none aria-selected:bg-hover pointer-coarse:h-10', e.char === value && 'bg-blue-wash aria-selected:bg-blue-wash')}
                 >
                   {e.char}
                 </div>
@@ -229,7 +247,7 @@ function EmojiGrid({ value, onPick }: { value: string; onPick: (v: string) => vo
             </div>
           </div>
         ))}
-        {!rows.length && <p className="px-2 py-3 text-sm text-soft">Aucune icône ne correspond.</p>}
+        {!rows.length && <p className="px-2 py-3 text-sm text-soft">Aucun résultat.</p>}
       </div>
     </div>
   );

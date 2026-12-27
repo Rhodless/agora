@@ -1,3 +1,4 @@
+import { fold } from '../../lib/fold.ts';
 import { PRIORITIES, PROBLEM_STATUSES, type Priority, type ProblemStatus, type ProblemSummary } from '../../lib/types.ts';
 
 // Filtres et tri de la page Problèmes. L'URL en est la seule source : un lien copié rouvre la même liste.
@@ -22,7 +23,7 @@ export interface Sort {
   reverse: boolean;
 }
 
-export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export { fold };
 
 /** Lit l'URL en écartant les valeurs inconnues : une vieille adresse ne doit pas vider la liste. */
 export function readParams(p: Pick<URLSearchParams, 'get' | 'getAll'>): { filters: Filters; sort: Sort } {
@@ -59,3 +60,9 @@ const COMPARE: Record<SortKey, (a: ProblemSummary, b: ProblemSummary) => number>
 
 export const sortProblems = (list: ProblemSummary[], { key, reverse }: Sort): ProblemSummary[] =>
   list.toSorted((a, b) => (key === 'titre' && !a.title !== !b.title ? (a.title ? -1 : 1) : (reverse ? -1 : 1) * COMPARE[key](a, b) || COMPARE.maj(a, b)));
+
+/** Étiquettes modifiées dans un sélecteur resté ouvert : `draft` est parti de `base`, et ce que les autres ont changé depuis dans `now` est gardé. */
+export const mergeTags = (base: string[], draft: string[], now: string[]): string[] => [
+  ...now.filter((t) => draft.includes(t) || !base.includes(t)),
+  ...draft.filter((t) => !base.includes(t) && !now.includes(t)),
+];

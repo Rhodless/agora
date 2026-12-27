@@ -33,7 +33,8 @@ export function Combo({ placeholder, options, onPick, onCreate, before, onBacksp
   const count = shown.length + (creatable ? 1 : 0);
   const at = Math.min(active, count - 1);
 
-  useEffect(() => list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }), [at]);
+  // `void` : scrollIntoView rend une promesse dans les Chromium récents, que React prendrait pour une fonction de nettoyage.
+  useEffect(() => void list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }), [at]);
 
   const pick = (i: number) => {
     if (i < shown.length) onPick(shown[i].id);
@@ -59,11 +60,12 @@ export function Combo({ placeholder, options, onPick, onCreate, before, onBacksp
     onMouseMove: () => i !== at && setActive(i),
     onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
     onClick: () => pick(i),
-    className: 'flex min-h-8 items-center gap-2 rounded-md px-2 py-1 text-sm select-none aria-selected:bg-hover sm:min-h-7',
+    className: 'flex min-h-8 items-center gap-2 rounded-md px-2 py-1 text-sm select-none aria-selected:bg-hover sm:min-h-7 pointer-coarse:min-h-10',
   });
 
   return (
-    <div>
+    // La hauteur libre du `Popover`, moins ses marges : clavier ouvert, la liste raccourcit au lieu de sortir de l'écran.
+    <div className="flex max-h-[calc(var(--radix-popover-content-available-height)-8px)] flex-col">
       <div className="-mx-1 -mt-1 mb-1 flex flex-wrap items-center gap-1 rounded-t-lg border-b border-line bg-side px-2 py-1.5">
         {before}
         <input
@@ -77,10 +79,10 @@ export function Combo({ placeholder, options, onPick, onCreate, before, onBacksp
           maxLength={40}
           onChange={(e) => (setQ(e.target.value), setActive(0))}
           onKeyDown={onKeyDown}
-          className="h-6 min-w-24 flex-1 bg-transparent px-0.5 text-sm placeholder:text-faint"
+          className="h-6 min-w-24 flex-1 bg-transparent px-0.5 text-sm placeholder:text-faint pointer-coarse:h-8 pointer-coarse:text-base"
         />
       </div>
-      <div ref={list} id={id} role="listbox" aria-label={placeholder} className="max-h-[min(300px,45vh)] overflow-y-auto">
+      <div ref={list} id={id} role="listbox" aria-label={placeholder} className="max-h-[300px] min-h-0 overflow-y-auto">
         {shown.map((o, i) => (
           <div key={o.id} role="presentation">
             {o.group && o.group !== shown[i - 1]?.group && <p className="px-2 pt-1.5 pb-1 text-xs font-[550] text-faint">{o.group}</p>}

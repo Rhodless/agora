@@ -38,14 +38,14 @@ function Table({ sort, onSort, children }: { sort?: Sort; onSort?: (s: Sort) => 
             const on = !!key && sort?.key === key;
             const inner = (
               <>
-                <Icon size={14} weight="bold" className="shrink-0 text-faint" />
+                <Icon size={14} weight="fill" className="shrink-0 text-faint" />
                 <span className={short ? 'sr-only' : 'truncate'}>{label}</span>
                 {on && (sort.reverse ? <ArrowUpIcon size={12} weight="bold" className="shrink-0 text-blue" /> : <ArrowDownIcon size={12} weight="bold" className="shrink-0 text-blue" />)}
               </>
             );
-            const box = cn('flex h-8 w-full items-center gap-1.5 px-2 text-[13px] font-normal text-soft', short && 'justify-end');
+            const box = cn('flex h-8 w-full items-center gap-1.5 px-2 text-[13px] font-[400] text-soft pointer-coarse:h-10', short && 'justify-end');
             return (
-              <th key={label} scope="col" title={short ? label : undefined} aria-sort={on ? ((key === 'maj') !== sort.reverse ? 'descending' : 'ascending') : undefined} className={cn(CELL, 'sticky top-0 z-10 border-t bg-paper text-left')}>
+              <th key={label} scope="col" title={short ? label : undefined} aria-sort={on ? ((key === 'maj') !== sort.reverse ? 'descending' : 'ascending') : undefined} className={cn(CELL, 'sticky top-0 z-10 bg-paper text-left')}>
                 {key && onSort ? (
                   <button type="button" onClick={() => onSort({ key, reverse: on && !sort.reverse })} className={cn(box, 'transition-colors duration-100 hover:bg-hover active:bg-active')}>{inner}</button>
                 ) : (
@@ -69,20 +69,20 @@ const Cells = memo(function Cells({ p, onEdit }: { p: ProblemSummary; onEdit: Ed
   return (
     <>
       <td className={CELL}>
-        <div className="flex h-9 items-center gap-1 pr-2 pl-1">
+        <div className="relative isolate flex h-9 items-center gap-1 pr-2 pl-1 pointer-coarse:h-10">
           <IconPicker value={p.icon} onChange={(icon) => onEdit(p.id, { icon })}>
-            <ValueButton aria-label={`Changer l’icône de « ${title} »`} className="shrink-0 px-1"><ProblemIcon icon={p.icon} /></ValueButton>
+            <ValueButton aria-label={`Changer l’icône de « ${title} »`} className="relative shrink-0 px-1 pointer-coarse:after:absolute pointer-coarse:after:inset-y-0 pointer-coarse:after:-right-2 pointer-coarse:after:-left-1"><ProblemIcon icon={p.icon} /></ValueButton>
           </IconPicker>
-          <Link href={`/p/${p.id}`} className={cn('flex h-full min-w-0 flex-1 items-center gap-2 rounded-md', p.unread ? 'font-semibold' : 'font-[550]', !p.title && 'text-faint')}>
+          <Link href={`/p/${p.id}`} title={title} className={cn('flex h-full min-w-0 flex-1 items-center gap-2 rounded-md', p.unread ? 'font-semibold' : 'font-[550]', !p.title && 'text-faint')}>
             <span className="truncate decoration-line-strong underline-offset-[3px] group-hover:underline">{title}</span>
             <Signal p={p} />
           </Link>
-          {/* Même destination que le titre : inutile de s'y arrêter au clavier. */}
+          {/* Posé sur la fin du titre, qui garde sa largeur. Même destination que lui : inutile de s'y arrêter au clavier. */}
           <Link
             href={`/p/${p.id}`}
             tabIndex={-1}
             aria-hidden
-            className="hidden h-6 shrink-0 items-center gap-1 rounded bg-paper px-1.5 text-xs font-[550] text-soft shadow-[inset_0_0_0_1px_var(--color-line-strong)] group-hover:inline-flex hover:bg-hover hover:text-ink"
+            className="absolute top-1.5 right-1.5 z-10 hidden h-6 items-center gap-1 rounded bg-paper px-1.5 text-xs font-[550] text-soft shadow-[inset_0_0_0_1px_var(--color-line-strong)] group-hover:inline-flex hover:bg-hover hover:text-ink"
           >
             <SidebarSimpleIcon size={14} weight="bold" /> Ouvrir
           </Link>
@@ -137,7 +137,7 @@ function useGroups(list: ProblemSummary[], grouped: boolean) {
 }
 
 const GroupToggle = ({ status, count, open, onToggle }: { status: ProblemStatus; count: number; open: boolean; onToggle: () => void }) => (
-  <ValueButton onClick={onToggle} aria-expanded={open} className="gap-2 px-1.5 font-normal">
+  <ValueButton onClick={onToggle} aria-expanded={open} className="gap-2 px-1.5 font-[400]">
     <CaretDownIcon size={12} weight="bold" className={cn('text-soft transition-transform duration-150', !open && '-rotate-90')} />
     <StatusPill value={status} />
     <span className="text-soft tabular-nums">{count}</span>
@@ -184,7 +184,7 @@ export function ProblemList({ list, grouped, onEdit }: ListProps) {
   const settled = useSettled();
   const glide = { layout: 'position' as const, layoutDependency: order, transition: GLIDE, initial: settled.current ? { opacity: 0 } : false, animate: { opacity: 1 } };
   return (
-    <div className="border-t border-line">
+    <div>
       {groups.map((g) => (
         <Fragment key={g.status ?? 'tous'}>
           {g.status && <div className="border-b border-line pt-4 pb-1.5"><GroupToggle status={g.status} count={g.items.length} open={g.open} onToggle={() => toggle(g.status!)} /></div>}
@@ -198,7 +198,8 @@ export function ProblemList({ list, grouped, onEdit }: ListProps) {
                     <Signal p={p} />
                     <span className="ml-auto shrink-0 text-xs text-faint">{formatAgo(p.updatedAt)}</span>
                   </div>
-                  <div className="mt-0.5 -ml-1.5 flex items-center gap-1 overflow-hidden">
+                  {/* Au doigt, le statut fait 40 px de haut : les marges négatives gardent la hauteur de la ligne. */}
+                  <div className="mt-0.5 -ml-1.5 flex items-center gap-1 overflow-hidden pointer-coarse:-mt-1 pointer-coarse:-mb-1.5">
                     <span className="relative z-10 shrink-0"><StatusPicker value={p.status} onChange={(status) => onEdit(p.id, { status })} /></span>
                     <PriorityPill value={p.priority} />
                     <TagList tags={p.tags} />
@@ -222,7 +223,7 @@ export const TableSkeleton = () => (
   <Table>
     {WIDTHS.map((w, i) => (
       <tr key={i}>
-        <td className={CELL}><div className="flex h-9 items-center gap-2 px-2"><Skeleton className="size-4" /><Skeleton className={cn('h-3.5', w)} /></div></td>
+        <td className={CELL}><div className="flex h-9 items-center gap-2 px-2 pointer-coarse:h-10"><Skeleton className="size-4" /><Skeleton className={cn('h-3.5', w)} /></div></td>
         {['h-5 w-20 rounded-full', 'h-5 w-16', 'h-4 w-24', 'h-5 w-28', 'ml-auto h-3.5 w-4', 'ml-auto h-3.5 w-4', 'h-3.5 w-16'].map((c, j) => (
           <td key={j} className={cn(CELL, 'px-2')}><Skeleton className={c} /></td>
         ))}
@@ -232,7 +233,7 @@ export const TableSkeleton = () => (
 );
 
 export const ListSkeleton = () => (
-  <div className="border-t border-line">
+  <div>
     {WIDTHS.map((w, i) => (
       <div key={i} className="flex gap-2.5 border-b border-line py-2.5">
         <Skeleton className="size-5" />

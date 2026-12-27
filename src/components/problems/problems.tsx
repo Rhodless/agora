@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { type FormEvent, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { TopBar } from '@/components/shell/topbar';
 import { useNewProblem } from '@/components/shell/use-new-problem';
+import { useShell } from '@/components/shell/use-shell';
 import { Button, Input } from '@/components/ui/controls';
 import { Empty } from '@/components/ui/display';
 import { useProblems } from '@/lib/client/api';
@@ -31,14 +32,6 @@ function useStored(key: string, fallback: string) {
   };
   return [value, set] as const;
 }
-
-const NARROW = '(max-width: 767px)';
-const onNarrow = (f: () => void) => {
-  const m = matchMedia(NARROW);
-  m.addEventListener('change', f);
-  return () => m.removeEventListener('change', f);
-};
-const useNarrow = () => useSyncExternalStore(onNarrow, () => matchMedia(NARROW).matches, () => false);
 
 /* ---------- Adresse ---------- */
 
@@ -80,15 +73,15 @@ function useQueryText(url: string) {
 
 /* ---------- Page ---------- */
 
-/** Un seul défilement, dans les deux sens : l'en-tête reste à gauche, les noms de colonnes restent en haut. */
+/** Un seul défilement, dans les deux sens : l'en-tête reste à gauche, les noms de colonnes restent en haut. `relative` y retient les textes `sr-only`, qui agrandiraient sinon la colonne de la coquille. */
 function Frame({ minWidth, header, children }: { minWidth?: number; header: ReactNode; children: ReactNode }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TopBar crumbs={[{ label: 'Problèmes', icon: <ListChecksIcon size={16} weight="fill" /> }]} />
-      <motion.div layoutScroll className="@container min-h-0 flex-1 overflow-auto">
+      <motion.div layoutScroll className="@container relative min-h-0 flex-1 overflow-auto">
         <div style={{ minWidth }} className="pb-24">
           <header className="sticky left-0 w-[100cqw] px-4 pt-6 pb-3 md:px-10 md:pt-10">
-            <h1 className="mb-4 text-[28px] leading-tight font-bold tracking-[-0.015em] md:text-[32px]">Problèmes</h1>
+            <h1 className="mb-4 text-[28px] leading-tight font-[700] tracking-[-0.015em] md:text-[32px]">Problèmes</h1>
             {header}
           </header>
           <div className="px-4 md:px-10">{children}</div>
@@ -104,7 +97,7 @@ export function Problems() {
   const [stored, setView] = useStored('agora.vue', 'tableau');
   const [group, setGroup] = useStored('agora.groupe', '');
   const [q, setQ] = useQueryText(params.get('q') ?? '');
-  const narrow = useNarrow();
+  const { mobile: narrow } = useShell();
   const onEdit = useEdit();
 
   const view: View = stored === 'colonnes' ? 'colonnes' : 'tableau';

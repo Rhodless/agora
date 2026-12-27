@@ -5,18 +5,17 @@ import { motion } from 'motion/react';
 import Link from 'next/link';
 import { type DragEvent, Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { IconButton } from '@/components/ui/controls';
-import { ActorAvatar, Skeleton } from '@/components/ui/display';
-import { useDirectory } from '@/lib/client/api';
+import { Skeleton } from '@/components/ui/display';
 import { cn } from '@/lib/cn';
 import { STATUS } from '@/lib/labels';
 import { PROBLEM_STATUSES, type ProblemStatus, type ProblemSummary } from '@/lib/types';
 import { type Edit, GLIDE, NewLine, Signal, titleOf, useSettled } from './parts';
-import { PriorityPill, ProblemIcon, StatusPicker, StatusPill, TagPill } from './pickers';
+import { Owner, PriorityPill, ProblemIcon, StatusPicker, StatusPill, TagPill } from './pickers';
 import { type Sort, sortProblems } from './view';
 
 const Columns = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-5 items-start gap-3">{children}</div>;
 const Head = ({ status, count }: { status: ProblemStatus; count?: number }) => (
-  <h2 className="sticky top-0 z-10 flex h-10 items-center gap-2 bg-inherit px-2 text-sm font-normal">
+  <h2 className="sticky top-0 z-10 flex h-10 items-center gap-2 bg-inherit px-2 text-sm font-[400]">
     <StatusPill value={status} />
     {count !== undefined && <span className="text-soft tabular-nums">{count}</span>}
   </h2>
@@ -25,7 +24,6 @@ const Head = ({ status, count }: { status: ProblemStatus; count?: number }) => (
 const CARD = 'rounded-lg bg-paper shadow-[inset_0_0_0_1px_var(--color-line)]';
 
 function Card({ p, held, onEdit, onHold, refocus }: { p: ProblemSummary; held: boolean; onEdit: Edit; onHold: (id: string | null) => void; refocus: RefObject<string | null> }) {
-  const { name } = useDirectory();
   const box = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLButtonElement>(null);
 
@@ -68,6 +66,7 @@ function Card({ p, held, onEdit, onHold, refocus }: { p: ProblemSummary; held: b
           <ProblemIcon icon={p.icon} />
           <Link
             href={`/p/${p.id}`}
+            title={titleOf(p)}
             draggable={false}
             className={cn('line-clamp-3 min-w-0 text-sm leading-5 break-words after:absolute after:inset-0 after:rounded-lg', p.unread ? 'font-semibold' : 'font-[550]', !p.title && 'text-faint')}
           >
@@ -81,9 +80,7 @@ function Card({ p, held, onEdit, onHold, refocus }: { p: ProblemSummary; held: b
         </div>
         {(p.ownerId || p.solutionCount > 0 || p.messageCount > 0) && (
           <div className="mt-2.5 flex items-center gap-3 text-xs text-soft">
-            {p.ownerId && (
-              <span className="flex min-w-0 items-center gap-1.5"><ActorAvatar kind="user" id={p.ownerId} size={18} /><span className="truncate">{name(p.ownerId)}</span></span>
-            )}
+            {p.ownerId && <Owner id={p.ownerId} />}
             <span className="ml-auto flex shrink-0 items-center gap-2.5 tabular-nums">
               {p.solutionCount > 0 && <span className="flex items-center gap-1"><LightbulbIcon size={14} weight="fill" className="text-faint" aria-label="Solutions" />{p.solutionCount}</span>}
               {p.messageCount > 0 && <span className="flex items-center gap-1"><ChatCircleTextIcon size={14} weight="fill" className="text-faint" aria-label="Messages" />{p.messageCount}</span>}

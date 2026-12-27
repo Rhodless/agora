@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleDashedIcon, ClockIcon, FlagIcon, type Icon, SmileyIcon, TagIcon, UserIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import { CircleHalfIcon, ClockIcon, FlagIcon, type Icon, SmileyIcon, TagIcon, UserIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { IconPicker, OwnerPicker, PriorityPicker, ProblemIcon, StatusPicker, TagsPicker } from '@/components/problems/pickers';
 import { Button } from '@/components/ui/controls';
@@ -23,7 +23,7 @@ export function ProblemDocument({ problem: p, body, asking, onAsk, onState }: { 
       <div className="group/title">
         {p.icon ? (
           <IconPicker value={p.icon} onChange={(icon) => set({ icon })}>
-            <button type="button" aria-label="Changer l’icône" className="-ml-1.5 mb-2 inline-flex rounded-lg p-1.5 transition-colors duration-100 hover:bg-hover">
+            <button type="button" aria-label="Changer l’icône" className="-ml-3 mb-2 inline-flex rounded-lg p-1.5 transition-colors duration-100 hover:bg-hover">
               <ProblemIcon icon={p.icon} size={60} />
             </button>
           </IconPicker>
@@ -42,7 +42,7 @@ export function ProblemDocument({ problem: p, body, asking, onAsk, onState }: { 
       </div>
 
       <div className="mt-4">
-        <Property icon={CircleDashedIcon} label="Statut"><StatusPicker value={p.status} onChange={(status) => set({ status })} /></Property>
+        <Property icon={CircleHalfIcon} label="Statut"><StatusPicker value={p.status} onChange={(status) => set({ status })} /></Property>
         <Property icon={FlagIcon} label="Priorité"><PriorityPicker value={p.priority} onChange={(priority) => set({ priority })} /></Property>
         <Property icon={UserIcon} label="Responsable"><OwnerPicker value={p.ownerId} onChange={(ownerId) => set({ ownerId })} /></Property>
         <Property icon={TagIcon} label="Étiquettes"><TagsPicker value={p.tags} onChange={(tags) => set({ tags })} /></Property>
@@ -60,7 +60,7 @@ export function ProblemDocument({ problem: p, body, asking, onAsk, onState }: { 
       </div>
 
       <Solutions problem={p} onAsk={onAsk} banner={<DebateBanner problem={p} asking={asking} onAsk={onAsk} />} />
-      {(p.status === 'a_trancher' || p.status === 'decide' || p.decision) && <Decision problem={p} />}
+      <Decision problem={p} />
     </div>
   );
 }
@@ -68,7 +68,7 @@ export function ProblemDocument({ problem: p, body, asking, onAsk, onState }: { 
 const Property = ({ icon: I, label, children }: { icon: Icon; label: string; children: ReactNode }) => (
   <div className="flex min-h-8 items-center">
     <span className="flex w-32 shrink-0 items-center gap-2 text-soft sm:w-40">
-      <I size={16} weight="fill" className="shrink-0" /> {label}
+      <I size={16} weight="fill" className="shrink-0 text-faint" /> {label}
     </span>
     <div className="min-w-0 flex-1">{children}</div>
   </div>
@@ -99,12 +99,19 @@ function Title({ problem: p, onEnter }: { problem: ProblemDetail; onEnter: () =>
       },
     );
   };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => flush, []);
+  useEffect(() => {
+    // Un rechargement ou une fermeture ne démonte rien : c'est le dernier évènement garanti.
+    const onHide = () => document.visibilityState === 'hidden' && flush();
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      flush();
+    };
+  }, []);
 
   return (
     // Le double invisible donne sa hauteur au champ, y compris quand la colonne change de largeur.
-    <h1 className="grid text-[32px] leading-[1.2] font-bold tracking-[-0.015em] sm:text-[38px]">
+    <h1 className="grid text-[32px] leading-[1.2] font-[700] tracking-[-0.015em] sm:text-[38px]">
       <span aria-hidden className={`invisible ${TITLE}`}>{value || 'Sans titre'}{' '}</span>
       <textarea
         rows={1}

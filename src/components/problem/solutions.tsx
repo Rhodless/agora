@@ -11,13 +11,16 @@ import { Button, IconButton, Input } from '@/components/ui/controls';
 import { ActorAvatar, Pill } from '@/components/ui/display';
 import { ConfirmDialog, Menu, MenuItem, MenuSeparator, Tip } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
-import { keys, useCreateSolution, useDeleteSolution, useDirectory, useMe, usePatchSolution, useVote } from '@/lib/client/api';
+import { keys, type SolutionInput, useCreateSolution, useDeleteSolution, useDirectory, useMe, usePatchSolution, useVote } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { formatAgo, SOLUTION_STATUS, TAG_CLASS, VOTE } from '@/lib/labels';
 import { type ProblemDetail, type Solution, SOLUTION_STATUSES, type SolutionStatus, VOTE_VALUES, type VoteValue } from '@/lib/types';
+import { changes, type SolutionDraft, valuesOf } from './edits';
+import { useFocusBack, useKept } from './kept';
 import { Reveal } from './reveal';
 import { SolutionForm } from './solution-form';
 
+const NEW = 'nouvelle';
 const RANK: Record<SolutionStatus, number> = { retenue: 0, proposee: 1, compromis: 1, ecartee: 2 };
 const VOTE_ICON = { valide: CheckCircleIcon, reserve: WarningCircleIcon, refuse: XCircleIcon };
 
@@ -34,15 +37,30 @@ export function Solutions({ problem, banner, onAsk }: { problem: ProblemDetail; 
   const create = useCreateSolution();
   const reorder = usePatchSolution();
   const { paint, reload } = usePaint(problem.id);
-  const [adding, setAdding] = useState(false);
+  // Formulaires ouverts, par solution ; NEW pour celle que l'on ajoute.
+  const [drafts, setDrafts] = useKept<Record<string, SolutionDraft>>(`agora:solutions:${problem.id}`, {});
+  // Un brouillon retrouvé au chargement ne prend pas le focus : la page défilerait toute seule.
+  const [fresh, setFresh] = useState(false);
   const add = useRef<HTMLButtonElement>(null);
   const list = [...problem.solutions].sort((a, b) => RANK[a.status] - RANK[b.status] || a.position - b.position || a.createdAt - b.createdAt);
   const order = list.map((s) => s.id).join();
 
-  const close = () => {
-    setAdding(false);
-    add.current?.focus();
+  const adding = NEW in drafts;
+  // Un collègue a supprimé la solution pendant qu'on la modifiait : la saisie peut repartir en nouvelle solution.
+  const orphans = Object.keys(drafts).filter((id) => id !== NEW && !list.some((s) => s.id === id) && Object.keys(changes(drafts[id])).length > 0);
+
+  const write = (id: string, d: SolutionDraft) => setDrafts((all) => ({ ...all, [id]: d }));
+  const open = (id: string, s?: Solution) => {
+    setFresh(true);
+    write(id, { start: valuesOf(s), v: valuesOf(s) });
   };
+  const close = (id: string) => {
+    setDrafts(({ [id]: _, ...rest }) => rest);
+    if (id === NEW) add.current?.focus();
+  };
+  /** mutateAsync : la suite a lieu même si l'on a quitté la page entre-temps. */
+  const submitNew = (id: string, v: SolutionInput) =>
+    void create.mutateAsync({ ...v, problemId: problem.id }).then(() => (close(id), toast.ok('Solution ajoutée')), () => {});
 
   // Le serveur renumérote tout : prendre la place de la voisine suffit, dans les deux sens.
   const move = (s: Solution, to: Solution) => {
@@ -62,21 +80,33 @@ export function Solutions({ problem, banner, onAsk }: { problem: ProblemDetail; 
       <header className="flex min-h-8 items-center gap-2 pb-3">
         <h2 id="solutions" className="text-xl font-[650]">Solutions</h2>
         {list.length > 0 && <span className="text-[15px] text-soft">{list.length}</span>}
-        <Button ref={add} size="sm" variant="ghost" className="ml-auto" aria-expanded={adding} onClick={() => setAdding(true)}>
+        <Button ref={add} size="sm" variant="ghost" className="ml-auto" aria-expanded={adding} onClick={() => adding || open(NEW)}>
           <PlusIcon size={14} weight="bold" /> Ajouter une solution
         </Button>
       </header>
 
       <Reveal open={adding}>
         <div className="border-t border-line pt-4 pb-6">
-          <SolutionForm
-            action="Ajouter la solution"
-            loading={create.isPending}
-            onCancel={close}
-            onSubmit={(v) => create.mutate({ ...v, problemId: problem.id }, { onSuccess: () => (close(), toast.ok('Solution ajoutée.')) })}
-          />
+          {adding && (
+            <SolutionForm draft={drafts[NEW]} action="Ajouter la solution" loading={create.isPending} autoFocus={fresh} onChange={(d) => write(NEW, d)} onCancel={() => close(NEW)} onSubmit={(v) => submitNew(NEW, v)} />
+          )}
         </div>
       </Reveal>
+
+      {orphans.map((id) => (
+        <div key={id} className="border-t border-line pt-4 pb-6">
+          <p role="status" className="mb-3 text-soft">Cette solution a été supprimée pendant que vous la modifiiez. Votre texte est gardé ici.</p>
+          <SolutionForm
+            draft={drafts[id]}
+            action="Ajouter la solution"
+            loading={create.isPending}
+            autoFocus={false}
+            onChange={(d) => write(id, d)}
+            onCancel={() => close(id)}
+            onSubmit={() => submitNew(id, changes({ start: valuesOf(), v: drafts[id].v }))}
+          />
+        </div>
+      ))}
 
       {!list.length && !adding && <p className="border-t border-line py-3 text-soft">Aucune solution pour l’instant.</p>}
       {banner}
@@ -85,6 +115,11 @@ export function Solutions({ problem, banner, onAsk }: { problem: ProblemDetail; 
         <motion.div key={s.id} layout="position" layoutDependency={order}>
           <SolutionBlock
             solution={s}
+            draft={drafts[s.id]}
+            autoFocus={fresh}
+            onEdit={() => open(s.id, s)}
+            onDraft={(d) => write(s.id, d)}
+            onClose={() => close(s.id)}
             onUp={near(i, -1)}
             onDown={near(i, 1)}
             onAsk={onAsk}
@@ -95,14 +130,16 @@ export function Solutions({ problem, banner, onAsk }: { problem: ProblemDetail; 
   );
 }
 
-function SolutionBlock({ solution: s, onUp, onDown, onAsk }: { solution: Solution; onUp?: () => void; onDown?: () => void; onAsk: (text: string) => void }) {
+function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose, onUp, onDown, onAsk }: {
+  solution: Solution; draft?: SolutionDraft; autoFocus: boolean; onEdit: () => void; onDraft: (d: SolutionDraft) => void; onClose: () => void; onUp?: () => void; onDown?: () => void; onAsk: (text: string) => void;
+}) {
   const patch = usePatchSolution();
   const remove = useDeleteSolution();
   const { paint, reload } = usePaint(s.problemId);
   const { name } = useDirectory();
   const { data: me } = useMe();
   const canRemove = me?.role === 'admin' || s.authorKind === 'agent' || s.authorId === me?.id;
-  const [editing, setEditing] = useState(false);
+  const actions = useFocusBack(!!draft);
   const [removing, setRemoving] = useState(false);
   // null : ouverte, sauf si la solution est écartée.
   const [opened, setOpened] = useState<boolean | null>(null);
@@ -124,15 +161,18 @@ function SolutionBlock({ solution: s, onUp, onDown, onAsk }: { solution: Solutio
     patch.mutate({ id: s.id, problemId: s.problemId, status }, { onError: reload });
   };
 
-  if (editing)
+  if (draft)
     return (
       <div className="animate-fade border-t border-line pt-4 pb-6">
         <SolutionForm
-          initial={s}
+          draft={draft}
+          current={s}
           action="Enregistrer"
           loading={patch.isPending}
-          onCancel={() => setEditing(false)}
-          onSubmit={(v) => patch.mutate({ id: s.id, problemId: s.problemId, ...v }, { onSuccess: () => (setEditing(false), toast.ok('Solution enregistrée.')) })}
+          autoFocus={autoFocus}
+          onChange={onDraft}
+          onCancel={onClose}
+          onSubmit={(v) => void patch.mutateAsync({ id: s.id, problemId: s.problemId, ...v }).then(() => (onClose(), toast.ok('Solution enregistrée')), () => {})}
         />
       </div>
     );
@@ -166,8 +206,8 @@ function SolutionBlock({ solution: s, onUp, onDown, onAsk }: { solution: Solutio
             </MenuItem>
           ))}
         </Menu>
-        <Menu align="end" trigger={<IconButton label="Actions sur la solution" size={24}><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
-          <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={() => setEditing(true)}>Modifier</MenuItem>
+        <Menu align="end" trigger={<IconButton ref={actions} label="Actions sur la solution" size={24}><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
+          <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={onEdit}>Modifier</MenuItem>
           <MenuItem
             icon={<UsersThreeIcon size={16} weight="fill" />}
             onSelect={() => onAsk(`Que pensez-vous de la solution « ${s.title} » ? Dites si vous la validez, avec ou sans réserve, et ce qu’il faudrait changer pour qu’elle tienne.`)}
@@ -211,7 +251,7 @@ function SolutionBlock({ solution: s, onUp, onDown, onAsk }: { solution: Solutio
         description={`« ${s.title} » et ses votes seront supprimés pour toute l’équipe.`}
         action="Supprimer"
         loading={remove.isPending}
-        onConfirm={() => remove.mutate({ id: s.id, problemId: s.problemId }, { onSuccess: () => (setRemoving(false), toast.ok('Solution supprimée.')) })}
+        onConfirm={() => remove.mutate({ id: s.id, problemId: s.problemId }, { onSuccess: () => (setRemoving(false), toast.ok('Solution supprimée')) })}
       />
     </article>
   );
@@ -225,7 +265,7 @@ const Points = ({ label, items, icon }: { label: string; items: string[]; icon: 
         {items.map((t, i) => (
           <li key={i} className="flex gap-2 text-[15px]">
             {icon}
-            <span className="min-w-0 [overflow-wrap:anywhere]">{t}</span>
+            <Markdown text={t} className="min-w-0 flex-1" />
           </li>
         ))}
       </ul>

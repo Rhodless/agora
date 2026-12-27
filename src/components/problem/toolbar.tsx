@@ -3,12 +3,9 @@
 import { ArrowSquareOutIcon, CodeIcon, LinkBreakIcon, LinkIcon, TextBIcon, TextItalicIcon, TextStrikethroughIcon } from '@phosphor-icons/react';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus';
-import { useMemo, useState } from 'react';
+import type { Selection } from '@tiptap/pm/state';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Button, IconButton, Input } from '@/components/ui/controls';
-
-const shouldShow: BubbleMenuProps['shouldShow'] = ({ editor, element, view, state, from, to }) =>
-  (view.hasFocus() || element.contains(document.activeElement)) &&
-  (editor.isActive('link') || (!editor.isActive('codeBlock') && state.doc.textBetween(from, to, ' ').trim() !== ''));
 
 const toHref = (raw: string) => {
   const v = raw.trim();
@@ -19,7 +16,10 @@ const toHref = (raw: string) => {
 /** Mise en forme de la sélection, et adresse du lien quand le curseur est dessus. */
 export function Toolbar({ editor }: { editor: Editor }) {
   const [linking, setLinking] = useState(false);
-  const [invalid, setInvalid] = useState(false);
+  // Change à chaque fermeture : le champ repart de l'adresse du lien, jamais d'une saisie abandonnée.
+  const [round, setRound] = useState(0);
+  // Échap ferme le champ d'un lien tant que le curseur ne bouge pas.
+  const dismissed = useRef<Selection | null>(null);
   const on = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -31,45 +31,34 @@ export function Toolbar({ editor }: { editor: Editor }) {
       caret: e.state.selection.empty,
     }),
   });
+  const shouldShow = useCallback<NonNullable<BubbleMenuProps['shouldShow']>>(({ editor: e, element, view, state, from, to }) => {
+    if (dismissed.current?.eq(state.selection)) return false;
+    dismissed.current = null;
+    return (
+      (view.hasFocus() || element.contains(document.activeElement)) &&
+      (e.isActive('link') || (!e.isActive('codeBlock') && state.doc.textBetween(from, to, ' ').trim() !== ''))
+    );
+  }, []);
   const options = useMemo<BubbleMenuProps['options']>(
-    () => ({ placement: 'top', offset: 8, flip: { padding: 8 }, shift: { padding: 8 }, onHide: () => (setLinking(false), setInvalid(false)) }),
+    () => ({ placement: 'top', offset: 8, flip: { padding: 8 }, shift: { padding: 8 }, onHide: () => (setLinking(false), setRound((n) => n + 1)) }),
     [],
   );
-  const link = () => editor.chain().focus().extendMarkRange('link');
 
   return (
     <BubbleMenu editor={editor} shouldShow={shouldShow} options={options} updateDelay={120} className="z-40" data-editor-menu="">
       {linking || on.caret ? (
-        <form
-          key={on.href}
-          className="flex w-[340px] max-w-[calc(100vw-24px)] animate-fade items-center gap-1 rounded-lg bg-paper p-1 shadow-pop"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const href = toHref(String(new FormData(e.currentTarget).get('href')));
-            const ok = href ? link().setLink({ href }).run() : link().unsetLink().run();
-            setInvalid(!ok);
-            if (ok) setLinking(false);
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== 'Escape') return;
-            e.preventDefault();
+        <LinkForm
+          key={`${round} ${on.href}`}
+          editor={editor}
+          href={on.href}
+          autoFocus={linking}
+          onDone={() => setLinking(false)}
+          onEscape={() => {
+            if (on.caret) dismissed.current = editor.state.selection;
             setLinking(false);
             editor.commands.focus();
           }}
-        >
-          <Input name="href" aria-label="Adresse du lien" placeholder="Collez une adresse" defaultValue={on.href} autoFocus={linking} aria-invalid={invalid || undefined} className="h-7 min-w-0 flex-1" />
-          <Button type="submit" size="sm" variant="primary">Appliquer</Button>
-          {on.href && (
-            <>
-              <IconButton label="Ouvrir le lien" side="top" onClick={() => window.open(on.href, '_blank', 'noopener,noreferrer')}>
-                <ArrowSquareOutIcon size={16} weight="bold" />
-              </IconButton>
-              <IconButton label="Retirer le lien" side="top" onClick={() => (link().unsetLink().run(), setLinking(false))}>
-                <LinkBreakIcon size={16} weight="bold" />
-              </IconButton>
-            </>
-          )}
-        </form>
+        />
       ) : (
         // Le bouton ne prend pas le focus : la sélection reste visible.
         <div role="toolbar" aria-label="Mise en forme" className="flex animate-fade gap-0.5 rounded-lg bg-paper p-1 shadow-pop" onMouseDown={(e) => e.preventDefault()}>
@@ -81,5 +70,46 @@ export function Toolbar({ editor }: { editor: Editor }) {
         </div>
       )}
     </BubbleMenu>
+  );
+}
+
+function LinkForm({ editor, href, autoFocus, onDone, onEscape }: { editor: Editor; href: string; autoFocus: boolean; onDone: () => void; onEscape: () => void }) {
+  const [refused, setRefused] = useState(false);
+  const link = () => editor.chain().focus().extendMarkRange('link');
+
+  return (
+    <form
+      className="w-[340px] max-w-[calc(100vw-24px)] animate-fade rounded-lg bg-paper p-1 shadow-pop"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const next = toHref(String(new FormData(e.currentTarget).get('href')));
+        // Vérifiée avant de toucher au texte : un refus laisse le champ et la sélection en place.
+        if (next && !editor.can().setLink({ href: next })) return setRefused(true);
+        if (next) link().setLink({ href: next }).run();
+        else link().unsetLink().run();
+        onDone();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        onEscape();
+      }}
+    >
+      <div className="flex items-center gap-1">
+        <Input name="href" aria-label="Adresse du lien" placeholder="Collez une adresse" defaultValue={href} autoFocus={autoFocus} aria-invalid={refused || undefined} onChange={() => setRefused(false)} className="h-7 min-w-0 flex-1" />
+        <Button type="submit" size="sm" variant="primary">Appliquer</Button>
+        {href && (
+          <>
+            <IconButton label="Ouvrir le lien" side="top" onClick={() => window.open(href, '_blank', 'noopener,noreferrer')}>
+              <ArrowSquareOutIcon size={16} weight="bold" />
+            </IconButton>
+            <IconButton label="Retirer le lien" side="top" onClick={() => (link().unsetLink().run(), onDone())}>
+              <LinkBreakIcon size={16} weight="bold" />
+            </IconButton>
+          </>
+        )}
+      </div>
+      {refused && <p role="alert" className="px-1.5 pt-1 pb-0.5 text-[13px] text-red">Cette adresse n’est pas acceptée.</p>}
+    </form>
   );
 }
