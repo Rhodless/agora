@@ -34,13 +34,13 @@ test('the first to speak takes the stage, whatever the slow ones do', () => {
   assert.equal(listen(p, d), p, 'nothing new: the same object');
 });
 
-test('a voice leaves sooner when another one waits, and stays when nobody is about to speak', () => {
+test('a voice leaves sooner when another one waits, and the stage never looks frozen', () => {
   const slow = debate([writing('b:1'), turn('a:1')]);
   const p = enter(slow);
   const both = debate([writing('b:1'), writing('a:1')]);
   assert.equal(stay(p, slow), 2 * stay(listen(p, both), both)!);
-  // They have all spoken and still write their text: the next round has not begun.
-  assert.equal(stay(move(listen(p, both), 1), both), null);
+  // They have all spoken, and write their text or the result: the stage ends up saying so.
+  assert.equal(stay(move(listen(p, both), 1), both), stay(p, slow));
 });
 
 test('very fast models wait for their turn: nobody is skipped, nor heard before the round before', () => {

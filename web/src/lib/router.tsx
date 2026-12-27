@@ -40,13 +40,21 @@ export const usePath = () => useHref()?.replace(/\?.*/, '') ?? null;
 
 export const useSearchParams = () => new URLSearchParams(useHref()?.split('?')[1]);
 
-/** A real link: opens in a new tab with a modifier or the middle button, can be copied, works from the keyboard. */
-export function Link({ href, onClick, ...p }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
+/**
+ * A real link: opens in a new tab with a modifier or the middle button, can be copied, works from the keyboard.
+ * `replace`: "Back" skips the page it was on.
+ */
+export function Link({
+  href,
+  replace,
+  onClick,
+  ...p
+}: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; replace?: boolean }) {
   const go = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e);
     if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    navigate(href);
+    navigate(href, { replace });
   };
   return <a href={href} onClick={go} {...p} />;
 }

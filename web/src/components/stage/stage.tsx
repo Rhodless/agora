@@ -26,7 +26,6 @@ export function Stage({ question, debate, onLeave }: { question: Question; debat
   const { voices, at, held } = place;
   const voice = debate.turns.find((x) => x.id === voices[at]);
   const running = isRunning(debate);
-  const behind = running && at < voices.length - 1;
 
   const go = (to: number, hold?: boolean) => setPlace((p) => move(p, to, hold));
   const hold = () => go(at, true);
@@ -95,23 +94,28 @@ export function Stage({ question, debate, onLeave }: { question: Question; debat
         )
       }
     >
+      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the space bar holds it too */}
       <div
         className="flex min-h-0 flex-1 flex-col"
+        onClick={(e) => (e.target as Element).closest('a, button') || hold()}
         onTouchStart={(e) => void (from.current = touch(e))}
         onTouchEnd={swipe}
       >
         <Scene question={question} debate={debate} place={place} voice={voice} onHold={hold} />
+        <p role="status" className="sr-only">
+          {debate.result && t('ready')}
+        </p>
       </div>
       <footer className={cn(COLUMN, 'pt-2 pb-6 max-md:pb-4')}>
         <div className="flex min-h-11 items-center justify-between gap-3">
-          {held && (
-            <Button className="animate-fade" onClick={behind ? () => go(voices.length - 1, false) : goOn}>
-              {behind ? t('backToLive') : t('goOn')}
+          {voice && (
+            <Button className="animate-fade" onClick={held ? goOn : hold}>
+              {held ? t('resume') : t('pause')}
             </Button>
           )}
-          {!running && debate.agentIds.length > 1 && (
+          {!running && (
             <Button variant="primary" className="ml-auto animate-fade" onClick={onLeave}>
-              {debate.result ? t('read') : t('happened')}
+              {debate.status === 'done' ? t('read') : t('happened')}
             </Button>
           )}
         </div>

@@ -33,18 +33,19 @@ export function Scene({
   const box = useRef<HTMLElement>(null);
   const id = voice?.id ?? 'thinking';
   const first = voice ? voice.round === 1 : debate.round <= 1;
-  // The next one starts from the top, and the keyboard is not lost with the button that has just left.
-  const cleared = () => {
-    box.current?.scrollTo(0, 0);
-    if (document.activeElement === document.body) box.current?.focus({ preventScroll: true });
-  };
+  // The next one starts from the top.
+  const cleared = () => (box.current?.scrollTo(0, 0), window.scrollTo(0, 0));
   return (
-    <section ref={box} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none">
+    <section ref={box} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto flat:overflow-visible">
       {/* Read out once, when a voice takes the stage. */}
-      <div aria-live="polite" className={cn(COLUMN, 'pt-2 pb-6')}>
+      <div aria-live="polite" className={cn(COLUMN, 'flex flex-col pt-2 pb-6')}>
         <Swap
           id={first ? 'question' : id}
-          className="flex min-h-[26dvh] flex-col justify-end pb-7 max-md:min-h-[20dvh]"
+          className={cn(
+            'flex min-h-[26dvh] flex-col justify-end pb-7 max-md:min-h-[20dvh] short:min-h-0',
+            // What is given up can be long: when there is little room, the sentence comes first.
+            !!voice?.dropped.length && 'short:order-last short:pt-6 short:pb-0',
+          )}
         >
           {first ? (
             <Asked text={debate.text} title={question.title} />
@@ -247,6 +248,7 @@ function Thinking({ place, debate }: { place: Place; debate: Debate }) {
           <Skeleton key={width} className={cn('h-[min(clamp(24px,3.2vw,46px),5.6vh)] rounded-[9px]', width)} />
         ))}
       </div>
+      {!place.voices.length && <p className="mt-8 text-soft">{t('leave')}</p>}
     </>
   );
 }

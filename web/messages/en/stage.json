@@ -1,10 +1,8 @@
 {
-  "stop": "Stop",
-  "read": "Read their answer",
+  "stop": "End the debate",
+  "read": "See the result",
   "happened": "See what happened",
-  "backToLive": "Back to live",
-  "goOn": "Go on",
-  "full": "Read the full answer",
+  "full": "Read the full text",
   "part": "Read what it had written",
   "hide": "Hide the text",
   "asked": "You asked “{text}”",
@@ -16,19 +14,23 @@
     "last_word": "The final answer of <b>{name}</b>",
     "answer": "<b>{name}</b> answers"
   },
-  "gaveUp": "{name} gives up",
+  "gaveUp": "{name} gives up:",
   "thinking": {
-    "first": "<b>{names}</b> {count, plural, one {is thinking, without seeing the others} other {are thinking, without seeing each other}}",
+    "first": "<b>{names}</b> {count, plural, one {is thinking on its own} other {are thinking, each on its own}}",
     "attack": "<b>{names}</b> {count, plural, one {is} other {are}} reading the other answers",
     "last_word": "<b>{names}</b> {count, plural, one {is} other {are}} weighing the objections",
     "answer": "<b>{names}</b> {count, plural, one {is} other {are}} thinking",
     "writing": "<b>{names}</b> {count, plural, one {is} other {are}} still writing"
   },
   "allSpoken": "They have all spoken.",
-  "concluding": "<b>Their answer</b> is being written",
+  "concluding": "<b>The result</b> is being written",
   "failed": "<b>{name}</b> could not answer",
   "unfinished": "{name} could not finish.",
   "othersGoOn": "The others go on without it.",
   "timeline": "The debate, one voice at a time",
-  "step": "{name}, {round}"
+  "step": "{name}, {round}",
+  "ready": "The result is ready.",
+  "pause": "Pause",
+  "resume": "Resume",
+  "leave": "It can take a minute or two, and goes on if you leave this page."
 }

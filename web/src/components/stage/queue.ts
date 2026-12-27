@@ -42,19 +42,19 @@ export function move(p: Place, to: number, held = p.held): Place {
 /** Those who have not said anything yet in this round. */
 export const thinking = (p: Place, d: Debate) => d.turns.filter((t) => t.endedAt === null && !p.voices.includes(t.id));
 
-/** The time to read a voice, in milliseconds, with what it answers and what it gives up. */
+/** The time to read a voice at ease, in milliseconds, with what it answers and what it gives up. */
 export function readingTime(t: Turn): number {
   const read = [headline(t), t.against?.quote, ...t.dropped.flatMap((d) => [d.what, d.because])].join(' ');
-  return Math.min(2200 + 115 * read.split(/\s+/).length, 7000);
+  return Math.min(1500 + 230 * read.split(/\s+/).length, 16_000);
 }
 
-/** How long the voice on the stage stays before the next place takes over. `null`: until something happens. */
+/** How long the voice on the stage stays before the next place takes over. `null`: it is held, or there is none. */
 export function stay(p: Place, d: Debate): number | null {
   const voice = d.turns.find((t) => t.id === p.voices[p.at]);
   if (!voice || p.held) return null;
-  if (p.at < p.voices.length - 1 || d.status !== 'running') return readingTime(voice);
-  // Nobody else has spoken: it may stay longer, but the person should know who is thinking.
-  return thinking(p, d).length ? 2 * readingTime(voice) : null;
+  // Nobody else has spoken: it may stay longer. Then the stage says who is thinking, or still writing.
+  const last = p.at === p.voices.length - 1 && isRunning(d);
+  return (last ? 2 : 1) * readingTime(voice);
 }
 
 /** The bottom line: every round, its voices in their order, then as many empty places as there are models to hear. */

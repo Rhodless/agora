@@ -25,7 +25,7 @@ export function QuestionPage({ number }: { number: number }) {
   const replayed = question?.debates[watch - 1];
   const last = question?.debates.at(-1);
   const [watched, setWatched] = useState<string>();
-  // Whoever started it, a debate that begins takes the screen. When it ends, nothing moves by itself.
+  // Whoever started it, a debate that begins takes the screen, and keeps it once it is over.
   if (last && isRunning(last) && last.id !== watched) setWatched(last.id);
 
   // A question that was erased while it was open no longer exists either.
@@ -40,7 +40,7 @@ export function QuestionPage({ number }: { number: number }) {
   if (!question || !agents.data) return <Loading />;
 
   const debate = replayed ?? question.debates.find((d) => d.id === watched);
-  if (debate) {
+  if (debate && question.deletedAt === null) {
     const leave = () => (setWatched(undefined), navigate(`/q/${number}`, { replace: true }));
     return <Stage key={debate.id} question={question} debate={debate} onLeave={leave} />;
   }
