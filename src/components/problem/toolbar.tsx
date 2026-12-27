@@ -58,7 +58,16 @@ export function Toolbar({ editor }: { editor: Editor }) {
   }, [editor, leave]);
 
   return (
-    <BubbleMenu pluginKey={MENU} editor={editor} shouldShow={shouldShow} options={options} updateDelay={120} className="z-40" data-editor-menu="">
+    <BubbleMenu
+      // Posé par la ref : passé en prop, l'attribut disparaît du build de production (Tiptap 3.35, minification), et ouvrir le champ de lien fermait la barre.
+      ref={(el) => void el?.setAttribute('data-editor-menu', '')}
+      pluginKey={MENU}
+      editor={editor}
+      shouldShow={shouldShow}
+      options={options}
+      updateDelay={120}
+      className="z-40"
+    >
       <div
         // Un bouton ne prend pas le focus au clic : la sélection reste visible, le champ de lien aussi.
         onMouseDown={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}

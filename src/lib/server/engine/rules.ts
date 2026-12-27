@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { plainText } from '../../../components/chat/serialize.ts';
 import { mentionedAgents, mentionIds } from '../../mentions.ts';
 import { AGENT_IDS, type AgentId, type Consensus, VOTE_VALUES } from '../../types.ts';
 
@@ -9,21 +10,23 @@ export function convene(text: string, enabled: readonly AgentId[]): { called: Ag
 }
 
 const line = z.string().trim();
+/** Affiché tel quel, sans rendu markdown : un modèle y met parfois des accents graves ou du gras. */
+const plain = (md: string) => plainText(md, (id) => id);
 const lines = z.array(line).default([]).transform((l) => l.filter(Boolean));
 const schema = z.object({
   outcome: z.enum(['accord', 'compromis', 'desaccord']),
-  headline: line.min(1),
+  headline: line.min(1).transform(plain),
   text: line.min(1),
   disagreements: lines,
   solutions: z
     .array(
       z.object({
-        title: line.min(1),
+        title: line.min(1).transform(plain),
         summary: line.min(1),
         pros: lines,
         cons: lines,
         compromise: line.default(''),
-        votes: z.array(z.object({ agent: line.toLowerCase(), value: z.enum(VOTE_VALUES), comment: line.default('') })),
+        votes: z.array(z.object({ agent: line.toLowerCase(), value: z.enum(VOTE_VALUES), comment: line.default('').transform(plain) })),
       }),
     )
     .min(1)

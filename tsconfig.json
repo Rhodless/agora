@@ -34,13 +34,7 @@
     "next-env.d.ts",
     "**/*.ts",
     "**/*.tsx",
-    ".next/types/**/*.ts",
-    ".next-qa/types/**/*.ts",
-    ".next-qa/dev/types/**/*.ts",
-    ".next-3411/types/**/*.ts",
-    ".next-3411/dev/types/**/*.ts",
-    ".next-verif/types/**/*.ts",
-    ".next-verif/dev/types/**/*.ts"
+    ".next/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
