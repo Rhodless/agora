@@ -1,0 +1,7 @@
+{"payload_type":"run.lifecycle.started","payload":{}}
+{"payload_type":"run.output.delta","payload":{"text":"Searching."}}
+{"payload_type":"tool.result","payload":{"text":"(search results)"}}
+{"payload_type":"run.output.delta","payload":{"text":"Python 3.15.3, released on 8 December — see [Wikip"}}
+{"payload_type":"run.output.delta","payload":{"text":"édia](https://en.wikipedia.org/wiki/Python)."}}
+{"payload_type":"run.usage","payload":{}}
+{"payload_type":"run.terminal.completed","payload":{"terminal":"completed","text":"Python 3.15.3, released on 8 December — see [Wikipédia](https://en.wikipedia.org/wiki/Python)."}}

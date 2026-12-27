@@ -9,9 +9,12 @@ mod cli;
 mod consensus;
 mod debate;
 mod engine;
+mod live;
 mod prompts;
+mod providers;
 mod secrets;
 
 pub use backend::{AgentError, Ask, Backend, Target, TextSink};
+pub use cli::sandbox_name;
 pub use engine::Engine;
 pub use secrets::Secrets;

@@ -1,0 +1,102 @@
+{
+ "about": {
+  "models": [
+   {
+    "value": "default",
+    "resolvedModel": "claude-opus-5-6",
+    "displayName": "Default (recommended)",
+    "description": "Opus 5.6 \u00b7 For complex work and everyday tasks",
+    "supportedEffortLevels": [
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   },
+   {
+    "value": "opus",
+    "resolvedModel": "claude-opus-5-6",
+    "displayName": "Opus 5.6",
+    "description": "For complex work and everyday tasks",
+    "supportedEffortLevels": [
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   },
+   {
+    "value": "fable",
+    "resolvedModel": "claude-fable-5-2",
+    "displayName": "Fable 5.2",
+    "description": "For your toughest challenges",
+    "supportedEffortLevels": [
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   },
+   {
+    "value": "haiku",
+    "resolvedModel": "claude-haiku-5-5",
+    "displayName": "Haiku 5.5",
+    "description": "Fastest for quick answers",
+    "supportedEffortLevels": [
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   },
+   {
+    "value": "claude-opus-5-5",
+    "resolvedModel": "claude-opus-5-5",
+    "displayName": "Opus 5.5",
+    "description": "For complex work and everyday tasks",
+    "overflow": true,
+    "supportedEffortLevels": [
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   },
+   {
+    "value": "claude-haiku-4-5-20251001",
+    "resolvedModel": "claude-haiku-4-5-20251001",
+    "displayName": "Haiku 4.5",
+    "description": "Fastest for quick answers",
+    "overflow": true
+   }
+  ],
+  "account": {
+   "subscriptionType": "Claude Team",
+   "apiProvider": "firstParty"
+  }
+ },
+ "usage": {
+  "subscription_type": "team",
+  "rate_limits_available": true,
+  "rate_limits": {
+   "five_hour": {
+    "utilization": 38,
+    "utilization_precise": 37.8,
+    "resets_at": "2026-12-27T16:00:00+00:00"
+   },
+   "seven_day": {
+    "utilization": 10,
+    "resets_at": "2027-01-02T14:00:00+00:00"
+   },
+   "seven_day_opus": null,
+   "extra_usage": {
+    "is_enabled": false
+   }
+  }
+ }
+}

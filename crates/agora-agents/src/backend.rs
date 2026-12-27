@@ -26,8 +26,7 @@ pub enum AgentError {
     /// Someone asked to stop: not a failure.
     #[error("stopped")]
     Stopped,
-    /// Said to people as is. Codes: agent_limited, agent_signed_out, agent_missing, agent_model_refused, agent_overloaded,
-    /// agent_unreachable, agent_timeout, agent_silent, agent_too_long, agent_empty, agent_failed, agent_unsandboxed.
+    /// Said to people as is. The codes start with `agent_`; what each one means is in `web/messages/en/errors.json`.
     #[error("{}", .0.code)]
     Failed(Note),
 }
