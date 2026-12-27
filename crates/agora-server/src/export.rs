@@ -20,10 +20,12 @@ main { max-width: 680px; margin: 0 auto; padding: 48px 20px 96px; overflow-wrap:
 h1 { margin: 0 0 16px; font-size: 30px; line-height: 1.25 }
 h2 { margin: 48px 0 12px; padding-top: 28px; border-top: 1px solid #e4e2dd; font-size: 22px; line-height: 1.3 }
 h3 { margin: 32px 0 8px; font-size: 17px }
-h4 { margin: 24px 0 4px; font-size: 16px }
+h4 { margin: 24px 0 4px; color: #6b6963; font-size: 15px }
 p, ul, ol, pre, table, blockquote { margin: 0 0 12px }
 ul, ol { padding-left: 22px }
 li > ul { margin-bottom: 0 }
+li:has(ul) { margin-bottom: 16px }
+h2 + p > strong { font-size: 18px; line-height: 1.5 }
 blockquote h1, blockquote h2, blockquote h3 { margin: 12px 0 4px; padding: 0; border: 0; font-size: 16px }
 a { color: #1f5fbf }
 code { font: 14px/1.5 ui-monospace, Menlo, monospace }
@@ -224,8 +226,10 @@ impl Page<'_> {
         if let Some(claim) = &turn.claim {
             self.block(&format!("**{}**", line(claim)));
         }
-        turn.dropped.iter().for_each(|dropped| self.item(0, &self.dropped(dropped)));
-        self.out.push('\n');
+        if !turn.dropped.is_empty() {
+            turn.dropped.iter().for_each(|dropped| self.item(0, &self.dropped(dropped)));
+            self.out.push('\n');
+        }
         self.quote("", &turn.text);
         match turn.status {
             TurnStatus::Error => self.block(self.t("This model could not answer.", "Ce modèle n’a pas pu répondre.")),
