@@ -147,7 +147,7 @@ export function ConfirmDialog({
         <AlertDialog.Overlay className={OVERLAY} />
         <AlertDialog.Content {...focus} className={cn(PANEL, 'top-[24vh] max-w-[440px] p-6')}>
           <AlertDialog.Title className="text-[20px] font-semibold wrap-anywhere">{title}</AlertDialog.Title>
-          <AlertDialog.Description className="mt-2 text-soft">{text}</AlertDialog.Description>
+          <AlertDialog.Description className="mt-2 text-soft wrap-anywhere">{text}</AlertDialog.Description>
           <div className="mt-6 flex flex-wrap justify-end gap-2">
             <AlertDialog.Cancel asChild>
               <Button>{t('cancel')}</Button>
