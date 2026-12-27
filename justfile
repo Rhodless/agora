@@ -6,14 +6,15 @@ default:
 [parallel]
 dev: dev-server dev-web
 
+# On its own port: 3400 may be your own Agora, and the web app would then change it.
 [private]
 dev-server:
-    {{ require("watchexec") }} --restart --watch crates --watch Cargo.toml -- cargo run --bin agora -- --data-dir data/dev
+    {{ require("watchexec") }} --restart --watch crates --watch Cargo.toml -- cargo run --bin agora -- --data-dir data/dev --port 3402
 
 [private]
 [working-directory("web")]
 dev-web: deps
-    bun run dev
+    AGORA_API=http://127.0.0.1:3402 bun run dev
 
 # One binary with the web app inside: target/release/agora
 build: web

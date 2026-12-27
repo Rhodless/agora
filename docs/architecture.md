@@ -35,11 +35,15 @@ the web app cannot drift from the server.
 3. Once the transaction is committed, and never before, the store broadcasts an `Event`.
 4. `GET /api/stream` pushes the event to every open tab as a server-sent event, and the web app reads again what changed.
 
+A request that was received is carried out to the end, even when the browser that sent it is gone: `guard` in `app.rs` runs
+every handler in a task of its own.
+
 A client that is too slow loses its place and is disconnected. It comes back and reads everything again, which is simpler
 than replaying what it missed.
 
 There is one connection to the database, behind a mutex, on blocking threads. Queries take microseconds. When that stops
-being true, readers get a pool.
+being true, readers get a pool. Search already has a connection of its own: it reads every message, and nobody waits for
+it.
 
 ## An answer
 
@@ -65,11 +69,14 @@ people.
 
 A Next.js app exported as static files, with its own small router in `web/src/lib/router.tsx`. The server returns the same
 page for every address outside `/api`. A release build embeds `web/out`; a debug build reads it from the disk.
+Its texts are compressed with gzip in memory, the first time each is asked for, so no proxy needs to do it.
 
 ## Choices worth knowing
 
 - **SQLite, not a server.** A team does not write fast enough to need more, and one file is easier to run, back up and
   move.
+- **Search without an index.** FTS5, the one SQLite comes with, answers sooner but misses what people type: words of two
+  characters, most of them in Chinese or Japanese, with one tokenizer, parts of words with the other.
 - **Server-sent events, not WebSockets.** Traffic goes one way, it passes through every proxy, and browsers reconnect by
   themselves.
 - **One process.** Throttling, live events and work under way are in memory. Running two servers on the same data is

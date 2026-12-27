@@ -1,21 +1,28 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+  <img src="docs/images/logo-light.svg" alt="" width="48" height="48">
+</picture>
+
 # Agora
 
-Agora is a self-hosted app where a team writes down a problem, compares solutions and lets AI agents from different
-vendors debate them before deciding.
+**Ask several AI models the same hard question, make them argue, and decide with your team.**
 
-![A problem in Agora: the page on the left, a debate between three agents and its consensus on the right](docs/images/debate.png)
+Agora is a self-hosted app: one binary, one folder, MIT licence. It works with the Claude, ChatGPT, Gemini, Meta or Grok
+plan you already pay for, with API keys, or with your own models.
 
-[Français](README.fr.md)
+![A problem in Agora: the page on the left, and on the right the consensus of four agents, with their disagreements and their votes](docs/images/debate.png)
+
+*The real app, with example content.* [Français](README.fr.md)
 
 ## Why a debate
 
-Ask one model a hard question and you get one confident answer. You cannot tell from the answer whether it is right.
+One model gives you one confident answer, and nothing in it tells you whether it is right.
 
-In Agora, several models answer without seeing each other. Then each one has to attack the strongest argument of the
-others. Then they converge, or say why they do not. You read a short consensus, the disagreements that remain and who
-holds them. The team votes and decides, on the page of the problem, where the reasons stay.
+In Agora, the models first answer without seeing each other. Then each one attacks the strongest argument of another. Then
+each says what it gives up and what it still refuses. You read a short consensus, with the disagreements that remain and
+who holds them. Your team votes and decides, and the reasons stay on the page.
 
-It is slower and costs more than one answer. Use it for questions where being wrong costs more than that.
+Three agents and three rounds make ten calls. Keep it for the questions where being wrong costs more than that.
 
 ## Start
 
@@ -23,11 +30,12 @@ On macOS or Linux:
 
 ```sh
 curl -fsSL https://github.com/Rhodless/agora/raw/main/install.sh | sh
-agora --open
+~/.local/bin/agora --open
 ```
 
 Your browser opens on `http://localhost:3400` and the app takes you through the rest: alone or as a team, models, agents.
-There is no account to create anywhere, and your data stays in one folder on your machine.
+There is no account to create anywhere, and your data stays in one folder on your machine. To type only `agora`, add
+`~/.local/bin` to your `PATH`.
 
 Prefer a container?
 
@@ -35,6 +43,8 @@ Prefer a container?
 curl -fsSLO https://github.com/Rhodless/agora/raw/main/compose.yaml
 docker compose up -d && docker compose logs agora
 ```
+
+It asks for an email address and a password, [unless you say otherwise](docs/self-hosting.md#docker).
 
 [Getting started](docs/getting-started.md) goes from here to a first debate.
 
@@ -83,15 +93,17 @@ Agora is also an MCP server. Write down a problem, start a debate and get its co
 
 ```sh
 claude mcp add --scope user --transport http agora http://localhost:3400/api/mcp \
-  --header "Authorization: Bearer $(agora token 'Claude Code')"
+  --header "Authorization: Bearer $(~/.local/bin/agora token 'Claude Code')"
 ```
 
 Any MCP client that speaks HTTP works the same way. [The tools](docs/mcp.md)
 
 ## What leaves your machine
 
-- When someone mentions an agent, the vendor of its model receives the page, the conversation and the debate. Nobody else
-  does. Agora also asks your providers for their models and limits. It has no telemetry.
+- When someone mentions an agent, the provider of its model receives the page, the conversation, the debate, your shared
+  context and the names of the people in the workspace. The agent chosen to write the consensus receives the same, even if
+  nobody mentioned it. OpenRouter passes all this on to whoever hosts the model.
+- Agora also asks your providers for their models and limits. It has no telemetry.
 - With agents on a model server of your own, nothing leaves your network.
 - Agents have no access to your files or your terminal. Many can search the web, through their vendor.
 - The tools of your subscriptions run in a sandbox, `sandbox-exec` on macOS and bubblewrap on Linux: they find your home
@@ -121,4 +133,5 @@ Bug reports, translations and code are welcome: [CONTRIBUTING.md](CONTRIBUTING.m
 
 Agora is young. Its data format will be migrated from one version to the next, but back up before you update.
 
-[MIT licence](LICENSE)
+[MIT licence](LICENSE). The licences of the software it contains are in `third-party.txt`, in each release and at
+`/third-party.txt` on your server.

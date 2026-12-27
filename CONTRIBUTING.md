@@ -15,7 +15,7 @@ abstractions for later.
 ## Build and run
 
 You need [Rust](https://rustup.rs) (the version in `Cargo.toml` or later), [Bun](https://bun.sh) and
-[just](https://just.systems). `just dev` also uses [watchexec](https://watchexec.github.io).
+[just](https://just.systems) 1.42 or later. `just dev` also uses [watchexec](https://watchexec.github.io).
 
 ```sh
 git clone https://github.com/Rhodless/agora
@@ -23,7 +23,7 @@ cd agora
 just dev
 ```
 
-The web app is on `http://localhost:3401` and reloads as you type. It passes API calls to the server on port 3400, which
+The web app is on `http://localhost:3401` and reloads as you type. It passes API calls to the server on port 3402, which
 restarts when the Rust code changes.
 
 That server keeps its data in `data/dev`, apart from your own workspace. Delete the folder to start afresh.

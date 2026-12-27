@@ -21,6 +21,8 @@ and answers count against your plan.
 There is nothing to add in Agora: it finds the tools by itself and shows, in the settings, which ones are ready, which
 are signed out and the command that fixes it. `agora doctor` says the same in a terminal.
 
+![Settings, Models: three subscriptions ready, two of them with the quota already used, a fourth signed out with the command that fixes it](images/models.png)
+
 Two conditions:
 
 - Agora runs under the account of the person who signed in to the tool.
@@ -57,7 +59,8 @@ Before it saves a key, Agora asks the vendor for the list of models with it. Thi
 saved.
 
 Keys are [sealed](security.md#what-is-stored-and-how) in the database and never shown again. You can add several for the
-same vendor.
+same vendor. A key only goes to the address it was given for: change the address of a custom server, and Agora forgets
+the key until you type it again.
 
 ## A server of your own
 
@@ -70,7 +73,8 @@ Ollama, vLLM, LM Studio and others speak the OpenAI format. Choose Custom and gi
 | vLLM | `http://localhost:8000/v1` |
 
 The address is seen from the machine that runs Agora. From a container, `localhost` is the container itself: use the
-address of the host.
+address of the host. Everyone in the workspace can read it, so it cannot hold a password: `https://user:password@host` is
+refused.
 
 If every agent uses such a server, no problem ever leaves your network. Mind the context window: a debate on a long page
 can need tens of thousands of tokens, and some servers cut without a word what does not fit.

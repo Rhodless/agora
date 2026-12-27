@@ -5,15 +5,17 @@ start a debate, wait for its consensus and bring it back to you.
 
 ## Connect
 
-In Settings, Connected tools, connect a tool: Agora creates its key, shows it once and gives you what to paste.
+In Settings, MCP, connect a tool: Agora creates its key, shows it once and gives you what to paste.
 
 You can also create it from the command line of the server. The key is alone on the standard output, so for Claude Code
 one command does everything:
 
 ```sh
 claude mcp add --scope user --transport http agora http://localhost:3400/api/mcp \
-  --header "Authorization: Bearer $(agora token 'Claude Code')"
+  --header "Authorization: Bearer $(~/.local/bin/agora token 'Claude Code')"
 ```
+
+With the container, the last part is `$(docker compose exec -T agora agora token 'Claude Code')`.
 
 `agora token` makes a key for the owner of the workspace. For someone else, add `--user ada@example.com`.
 
@@ -38,7 +40,7 @@ Agora answers one JSON-RPC request per `POST` with JSON. It opens no session and
 | --- | --- |
 | `list_problems` | Lists problems, all of them or those with one status |
 | `read_problem` | Returns the page, the solutions and their votes, the decision, the latest messages |
-| `search` | Searches problems, solutions and messages |
+| `search` | Searches problems with their decision, solutions, messages and the consensus of debates |
 | `create_problem` | Creates a problem, with its text and first solutions |
 | `update_problem` | Changes properties, decision or text. The text is added at the end unless `text_mode` is `replace` |
 | `add_solution` | Adds a solution, with its pros, cons and compromise |
@@ -60,12 +62,13 @@ reads or changes settings, members, providers or other keys.
 
 An assistant with a key can start debates, which use your quota or your credit. Agora tells it to do so, and to vote,
 only when you ask. That is an instruction to a model, not a lock: keep the confirmation of your client on for the tools
-that write.
+that write. Agora marks as destructive the ones that replace what is there, without a history to go back to:
+`update_problem`, `update_solution` and `vote`.
 
-Delete a key in Settings, Connected tools. It stops working at once. A person can have 20.
+Delete a key in Settings, MCP. It stops working at once. A person can have 20.
 
 ## When it does not work
 
-- **"This key is missing or was revoked."** The header is absent or the key was deleted. Create another one in Settings, Connected tools.
-- **"Request refused: unknown origin", or an unknown host.** You reach the server by a name it does not know. See
-  [`--public-url` and `--allowed-host`](configuration.md#which-names-the-server-answers-to).
+- **"This key is missing or was deleted."** The header is absent or the key was deleted. Create another one in Settings, MCP.
+- **"Agora does not answer to this address" or "This request came from an address Agora does not know".** You reach the
+  server by a name it does not know. See [`--public-url` and `--allowed-host`](configuration.md#which-names-the-server-answers-to).

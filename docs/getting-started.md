@@ -17,13 +17,14 @@ You would rather [use Docker](self-hosting.md#docker) or [build it yourself](../
 ## 2. Start
 
 ```sh
-agora --open
+~/.local/bin/agora --open
 ```
 
 Your browser opens on `http://localhost:3400`. The server only answers on your machine until you decide otherwise.
 
-`agora` alone does the same without opening the browser. `agora doctor` says what is ready on this machine and what is
-missing.
+To type only `agora`, as the rest of these pages do, add `~/.local/bin` to your `PATH`.
+
+Without `--open`, the browser stays closed. `agora doctor` says what is ready on this machine and what is missing.
 
 ## 3. Set up
 
@@ -45,7 +46,8 @@ Everything here can be changed later in the settings.
 ## 4. Debate something real
 
 1. Create a problem. The title asks a question: "Do we keep the free plan?"
-2. Write the page: the facts, the constraints, what you tried. Agents read nothing else about it.
+2. Write the page: the facts, the constraints, what you tried. Agents know only what is
+   in Agora: this page, its solutions and its conversation.
 3. In the conversation, write `@Agents` and your question.
 
 A card appears with the progress of the debate. Open its thread to read the agents, and write there if they miss

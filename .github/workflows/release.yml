@@ -1,6 +1,7 @@
 name: Release
 
-# To release: set the version in Cargo.toml, give it a section in CHANGELOG.md, then push the tag `v<version>`.
+# To release: set the version in Cargo.toml, run `cargo check` so that Cargo.lock follows, give the version a section in
+# CHANGELOG.md, commit the three, then push the tag `v<version>`.
 on:
   push:
     tags: ["v*"]
@@ -53,7 +54,7 @@ jobs:
           path: web/out
       - run: docker build --target binary --build-context web=web/out --output dist .
       - run: dist/${{ matrix.arch }}/agora --version
-      - run: tar -czf agora-${{ matrix.target }}.tar.gz -C dist/${{ matrix.arch }} agora -C "$PWD" LICENSE README.md
+      - run: tar -czf agora-${{ matrix.target }}.tar.gz -C dist/${{ matrix.arch }} agora -C "$PWD" LICENSE README.md -C web/out third-party.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agora-${{ matrix.target }}
@@ -80,7 +81,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo build --release --locked --bin agora
       - run: target/release/agora --version
-      - run: tar -czf agora-${{ matrix.target }}.tar.gz -C target/release agora -C "$PWD" LICENSE README.md
+      - run: tar -czf agora-${{ matrix.target }}.tar.gz -C target/release agora -C "$PWD" LICENSE README.md -C web/out third-party.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agora-${{ matrix.target }}

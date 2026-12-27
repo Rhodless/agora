@@ -10,6 +10,8 @@ services:
     environment:
       # The address people type. Links in emails use it, and the server refuses requests for any other host name.
       AGORA_PUBLIC_URL: ${AGORA_PUBLIC_URL:-http://localhost:3400}
+      # 1 lets a workspace without sign-in answer. Anyone who reaches the port below is then its owner.
+      AGORA_ALLOW_OPEN: ${AGORA_ALLOW_OPEN:-}
     ports:
       # This machine only. Put a reverse proxy with HTTPS in front to open it to your team.
       - 127.0.0.1:3400:3400

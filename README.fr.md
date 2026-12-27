@@ -1,22 +1,28 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+  <img src="docs/images/logo-light.svg" alt="" width="48" height="48">
+</picture>
+
 # Agora
 
-Agora est une application à héberger soi-même, où une équipe pose un problème, compare des solutions et laisse des agents
-IA de plusieurs fournisseurs en débattre avant de trancher.
+**Posez la même question difficile à plusieurs modèles d'IA, faites-les débattre, et tranchez en équipe.**
 
-![Un problème dans Agora : la page à gauche, un débat entre trois agents et son consensus à droite](docs/images/debate.png)
+Agora est une application à héberger soi-même : un seul programme, un seul dossier, licence MIT. Elle fonctionne avec
+l'abonnement Claude, ChatGPT, Gemini, Meta ou Grok que vous payez déjà, avec des clés d'API, ou avec vos propres modèles.
 
-[English](README.md)
+![Un problème dans Agora : la page à gauche et, à droite, le consensus de quatre agents, avec leurs désaccords et leurs votes](docs/images/debate.png)
+
+*La vraie application, avec un contenu d'exemple.* [English](README.md)
 
 ## Pourquoi un débat
 
-Posez une question difficile à un seul modèle : vous obtenez une seule réponse, pleine d'assurance. Rien dans cette
-réponse ne vous dit si elle est juste.
+Un seul modèle vous donne une seule réponse, pleine d'assurance, et rien dans cette réponse ne vous dit si elle est juste.
 
-Dans Agora, plusieurs modèles répondent sans se voir. Chacun doit ensuite attaquer l'argument le plus fort des autres.
-Puis ils convergent, ou disent pourquoi ils ne le font pas. Vous lisez un consensus court, les désaccords qui restent et
-qui les porte. L'équipe vote et tranche sur la page du problème, où les raisons restent écrites.
+Dans Agora, les modèles répondent d'abord sans se voir. Puis chacun attaque l'argument le plus fort d'un autre. Puis chacun
+dit ce qu'il cède et ce qu'il refuse encore. Vous lisez un consensus court, avec les désaccords qui restent et qui les
+porte. Votre équipe vote et tranche, et les raisons restent sur la page.
 
-C'est plus lent et plus cher qu'une réponse. Gardez-le pour les questions où se tromper coûte davantage.
+Trois agents et trois tours font dix appels. Gardez le débat pour les questions où se tromper coûte davantage.
 
 ## Démarrer
 
@@ -24,11 +30,12 @@ Sur macOS ou Linux :
 
 ```sh
 curl -fsSL https://github.com/Rhodless/agora/raw/main/install.sh | sh
-agora --open
+~/.local/bin/agora --open
 ```
 
 Votre navigateur s'ouvre sur `http://localhost:3400` et l'application vous guide pour la suite : seul ou en équipe,
 modèles, agents. Vous n'avez de compte à créer nulle part, et vos données restent dans un dossier de votre machine.
+Pour taper seulement `agora`, ajoutez `~/.local/bin` à votre `PATH`.
 
 Vous préférez un conteneur ?
 
@@ -36,6 +43,8 @@ Vous préférez un conteneur ?
 curl -fsSLO https://github.com/Rhodless/agora/raw/main/compose.yaml
 docker compose up -d && docker compose logs agora
 ```
+
+Il demande une adresse e-mail et un mot de passe, [sauf si vous en décidez autrement](docs/self-hosting.md#docker).
 
 [Premiers pas](docs/getting-started.md) vous mène d'ici à un premier débat. La documentation est en anglais.
 
@@ -85,16 +94,17 @@ terminal :
 
 ```sh
 claude mcp add --scope user --transport http agora http://localhost:3400/api/mcp \
-  --header "Authorization: Bearer $(agora token 'Claude Code')"
+  --header "Authorization: Bearer $(~/.local/bin/agora token 'Claude Code')"
 ```
 
 Tout client MCP qui parle HTTP se branche de la même façon. [Les outils](docs/mcp.md)
 
 ## Ce qui quitte votre machine
 
-- Quand quelqu'un mentionne un agent, le fournisseur de son modèle reçoit la page, la conversation et le débat. Personne
-  d'autre ne les reçoit. Agora demande aussi à vos fournisseurs leurs modèles et leurs limites. Il n'y a pas de
-  télémétrie.
+- Quand quelqu'un mentionne un agent, le fournisseur de son modèle reçoit la page, la conversation, le débat, votre
+  contexte partagé et les noms des membres de l'espace. L'agent choisi pour écrire le consensus reçoit la même chose, même
+  si personne ne l'a mentionné. OpenRouter transmet le tout à l'hébergeur du modèle.
+- Agora demande aussi à vos fournisseurs leurs modèles et leurs limites. Il n'y a pas de télémétrie.
 - Si vos agents utilisent votre propre serveur de modèles, rien ne quitte votre réseau.
 - Les agents n'ont accès ni à vos fichiers ni à votre terminal. Beaucoup peuvent chercher sur le web, par leur
   fournisseur.
@@ -111,4 +121,5 @@ un problème de sécurité, passez par [un signalement privé](SECURITY.md).
 
 Agora est jeune. Ses données seront migrées d'une version à l'autre, mais sauvegardez-les avant chaque mise à jour.
 
-[Licence MIT](LICENSE)
+[Licence MIT](LICENSE). Les licences des logiciels qu'elle contient sont dans `third-party.txt`, dans chaque version publiée
+et à l'adresse `/third-party.txt` de votre serveur.

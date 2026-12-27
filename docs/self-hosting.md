@@ -28,6 +28,10 @@ The port is published on `127.0.0.1` only. The data is in the volume `data`. Run
 docker compose exec agora agora login-link
 ```
 
+In a container, Agora asks for an email address and a password. To use it alone without them, put `AGORA_ALLOW_OPEN=1` in a
+file named `.env` next to `compose.yaml`, then run `docker compose up -d` again. Whoever reaches the port is then the owner:
+leave it published on your machine only.
+
 ## Open it to your team
 
 Two things are needed: a sign-in, and an address.
@@ -82,6 +86,9 @@ With Compose, put the address in a file named `.env` next to `compose.yaml`, the
 AGORA_PUBLIC_URL=https://agora.example.com
 ```
 
+The proxy does more than HTTPS: it holds back clients that open connections and send nothing. A server open to the internet
+needs one.
+
 **On a local network without a proxy**, `agora --host 0.0.0.0` works, and prints the address to share. Traffic is then in
 clear, passwords included. Keep that for a network you trust.
 
@@ -90,9 +97,10 @@ Before you share an instance that uses your own subscriptions, read
 
 ## Mail server
 
-In Settings, Sign-in, give the host, port, user name, password and sender of any SMTP account, then send yourself a test.
+In Settings, Sign-in, the owner gives the host, port, user name, password and sender of any SMTP account, then sends a test.
 Port 465 uses TLS from the start. Any other port must accept STARTTLS, or Agora refuses to send. Only a relay on the same
-machine may go without.
+machine may go without. The certificate is checked against the authorities the machine trusts: to use your company's own,
+install it there.
 
 ## Keep it running
 
@@ -115,6 +123,9 @@ WantedBy=default.target
 systemctl --user enable --now agora
 loginctl enable-linger        # keeps it running when you sign out
 ```
+
+A new instance prints its setup link in the journal: `journalctl --user -u agora`. Each restart makes a new one, until
+someone has used it.
 
 Agora stops cleanly on `SIGTERM`: it stops the agents, then closes. An answer that was cut says so and can be asked
 again.

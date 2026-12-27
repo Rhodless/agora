@@ -39,18 +39,23 @@ You can write in the thread while the debate runs: the next round reads it and a
 
 A clerk then reads the whole debate and writes:
 
-- the **outcome**: `agreement`, `compromise` or `disagreement`;
+- the **outcome**: `agreement` when the final answers lead to the same decision, even if arguments or details changed on
+  the way, `compromise` when an agent gave up its own answer for another, `disagreement` otherwise;
 - the answer in one sentence, and a short text;
 - up to three **disagreements** that remain, with the name of who holds them;
 - one to three **proposals**, each with its pros, its cons, what had to be given up, and the vote of every agent.
 
-The clerk is one of the agents. Choose it in Settings, Debates, or leave it to the first one available. It is told to report,
-not to add its opinion, and never to invent an agreement. It is still a model: when a decision matters, open the thread
-and read the last round.
+The clerk is one of the agents. Choose it in Settings, Debates, or leave it to the first one available. The one you choose
+writes even when it took no part in the debate: its provider then receives the page, the conversation and every turn.
+
+It is told to report, not to add its opinion, and never to invent an agreement. It is still a model: when a decision
+matters, open the thread and read the last round.
 
 Agora checks the form of the consensus. Every agent that spoke must have a vote on every proposal, votes from anyone else
 are dropped, and so is a proposal that everyone rejects. A clerk that gets it wrong is told why and tries once more. Then
 another agent takes over, also for two tries. If nobody manages, the card shows the last position of each agent instead.
+
+Agents you ask later, in the conversation or in the thread, read the outcome and its proposals.
 
 ## Nothing is decided for you
 
@@ -83,7 +88,8 @@ Agora does not count tokens or money. Your provider does: look there before you 
 
 ## Better debates
 
-- **Write the page first.** Constraints, numbers, what you already tried. Agents read nothing else about your problem.
+- **Write the page first.** Constraints, numbers, what you already tried. Agents know only what is in Agora: this page,
+  its solutions and its conversation.
 - **Fill in the workspace context**, in the settings: who you are, what you make, what never changes. It goes with every
   call, up to 8,000 characters.
 - **Mix vendors.** Models from the same family tend to share their blind spots.
