@@ -218,7 +218,7 @@ test('réouverture : une base d’avant done_at est mise à niveau, un débat co
     } else console.log(JSON.stringify([all('SELECT status FROM problems ORDER BY id'), all('SELECT status, done_at > 0 AS fini FROM messages'), all('PRAGMA user_version')]));`;
   const node = (step: string) => execFileSync(process.execPath, ['--input-type=module', '-e', script, step], { env: { ...process.env, AGORA_DB: file }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   node('avant');
-  const after = [[{ status: 'ouvert' }, { status: 'debat' }, { status: 'a_trancher' }, { status: 'ouvert' }], [{ status: 'error', fini: 1 }], [{ user_version: 1 }]];
+  const after = [[{ status: 'ouvert' }, { status: 'debat' }, { status: 'a_trancher' }, { status: 'ouvert' }], [{ status: 'error', fini: 1 }], [{ user_version: 2 }]];
   assert.deepEqual(JSON.parse(node('apres')), after);
   assert.deepEqual(JSON.parse(node('encore')), after);
 });

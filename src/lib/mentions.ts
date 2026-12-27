@@ -18,3 +18,16 @@ export function mentionedAgents(text: string, enabled: readonly AgentId[]): Agen
 export function readableMentions(text: string, nameOf: (id: string) => string | undefined): string {
   return text.replace(MENTION, (_, id: string) => `@${id === ALL_AGENTS ? 'Agents' : (nameOf(id) ?? 'inconnu')}`);
 }
+
+/** « @Claude », « @Agents », « @Hugo » deviennent de vraies mentions. Un prénom porté par deux personnes reste du texte. */
+export function withMentions(text: string, people: { id: string; name: string }[]): string {
+  const names = new Map<string, string | null>([['agents', 'agents']]);
+  for (const p of people) {
+    for (const n of new Set([p.name, p.name.split(' ')[0]].map((x) => x.toLowerCase()))) names.set(n, names.has(n) ? null : p.id);
+  }
+  const known = [...names.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return text.replace(new RegExp(`(?<![\\p{L}\\d<@._-])@(${known.join('|')})(?![\\p{L}\\d_-])`, 'giu'), (all, n: string) => {
+    const id = names.get(n.toLowerCase());
+    return id ? `<@${id}>` : all;
+  });
+}

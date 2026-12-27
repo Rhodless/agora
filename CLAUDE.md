@@ -19,6 +19,7 @@ Application interne de l’équipe : on y pose un problème, on le débat avec d
 | `src/lib/server/http.ts` | `route({ body, admin, public }, fn)` : session, droits, origine, validation, erreurs |
 | `src/lib/server/auth.ts` | Mots de passe, sessions, invitations, restriction @example.com |
 | `src/lib/server/engine/` | Agents : adaptateurs de CLI, bac à sable, prompts, débat |
+| `src/lib/server/mcp.ts` | Serveur MCP (`POST /api/mcp`) : chaque outil appelle la route de l'app au nom du porteur de la clé |
 | `src/lib/client/api.ts` | Tous les hooks de lecture et d'écriture, cache, temps réel |
 | `src/components/ui/` | Kit : `controls`, `overlay`, `display`, `toast` |
 
@@ -30,6 +31,7 @@ Application interne de l’équipe : on y pose un problème, on le débat avec d
 - **Deux agents ou plus, ou `@Agents`** : un débat. Une carte `kind: 'debate'` apparaît là où le message a été envoyé ; les prises de parole (`kind: 'position'`, avec `round`) vont dans le fil de cette carte, ou dans le fil courant si le débat est lancé depuis un fil. La conversation ne reçoit que le consensus.
 - Un agent qui échoue le dit dans le fil et le débat continue avec les autres.
 - Une solution proposée par un débat n'entre dans la page que si quelqu'un clique « Ajouter à la page ».
+- Une clé MCP agit au nom de son propriétaire, n'ouvre que `/api/mcp`, et n'y trouve ni membres ni réglages.
 - Les agents ne voient que ce qu'on leur donne : ni fichiers, ni shell, ni navigateur. Tout CLI est lancé par `engine/sandbox`.
 
 ## Règles d'interface

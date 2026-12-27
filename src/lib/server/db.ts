@@ -86,6 +86,10 @@ const MIGRATIONS = [
   `ALTER TABLE messages ADD COLUMN done_at INTEGER;
    CREATE INDEX messages_live ON messages(problem_id, created_at, done_at, author_id) WHERE deleted_at IS NULL;
    CREATE INDEX messages_busy ON messages(problem_id) WHERE status IN ('pending', 'streaming') AND deleted_at IS NULL;`,
+  `CREATE TABLE IF NOT EXISTS tokens (
+     id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     name TEXT NOT NULL, created_at INTEGER NOT NULL, last_used_at INTEGER
+   ) STRICT;`,
 ];
 
 function migrate(db: DatabaseSync) {

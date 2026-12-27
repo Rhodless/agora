@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import type { User } from '../types.ts';
@@ -61,7 +62,25 @@ export function revokeSessions(userId: string, keep?: string) {
   run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', userId, keep ? hashToken(keep) : '');
 }
 
+// Le serveur MCP appelle les routes de l'app au nom du porteur d'une clé. Sur globalThis : Next duplique les modules par route.
+const g = globalThis as unknown as { __agoraActing?: AsyncLocalStorage<User> };
+const acting = (g.__agoraActing ??= new AsyncLocalStorage<User>());
+export const actAs = <T>(user: User, fn: () => T): T => acting.run(user, fn);
+
+/** Porteur d'une clé MCP. Une clé n'ouvre que /api/mcp, jamais les autres routes. */
+export function tokenUser(secret: string): User | null {
+  const row = get<UserRow & { token_id: string }>(
+    `SELECT u.*, t.id AS token_id FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND u.status != 'disabled'`,
+    hashToken(secret),
+  );
+  if (!row) return null;
+  run('UPDATE tokens SET last_used_at = ? WHERE id = ?', Date.now(), row.token_id);
+  return toUser(row);
+}
+
 export async function currentUser(): Promise<User | null> {
+  const actor = acting.getStore();
+  if (actor) return actor;
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const now = Date.now();
