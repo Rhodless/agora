@@ -1,15 +1,16 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import { useId } from 'react';
-import { LoadError, PageHead, ReadOnlyNote, Row, SaveMark, useSave } from '@/components/settings/parts';
+import { LoadError, PageHead, ReadOnlyNote, Row, SaveMark, useSettingField } from '@/components/settings/parts';
 import { ActorAvatar, Skeleton } from '@/components/ui/display';
 import { Menu, MenuItem } from '@/components/ui/overlay';
-import { keys, useAgents, useMe, usePatchSettings, useSettings } from '@/lib/client/api';
+import { useAgents, useMe, useSettings } from '@/lib/client/api';
+import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { Link } from '@/lib/router';
 import { type Agent, MAX_ROUNDS, type Settings } from '@/lib/types';
-import { Select } from './select';
+import { LINK, Select } from './select';
 import { alive, callsOf, stepsOf } from './util';
 
 const EASE = [0.22, 0.8, 0.24, 1] as const;
@@ -37,22 +38,10 @@ export function DebatesPanel() {
   );
 }
 
-function useSettingField(settings: Settings) {
-  const qc = useQueryClient();
-  const patch = usePatchSettings();
-  const { state, run } = useSave();
-  const save = async <K extends 'debateRounds' | 'synthesizer'>(key: K, value: Settings[K]) => {
-    const write = (v: Settings[K]) => qc.setQueryData<Settings>(keys.settings, (s) => s && { ...s, [key]: v });
-    await qc.cancelQueries({ queryKey: keys.settings });
-    return run(() => write(value), () => write(settings[key]), () => patch.mutateAsync({ [key]: value }));
-  };
-  return { state, save };
-}
-
 function Debates({ settings, agents, admin }: { settings: Settings; agents: Agent[]; admin: boolean }) {
   const t = useT('models.debates');
-  const rounds = useSettingField(settings);
-  const writer = useSettingField(settings);
+  const rounds = useSettingField();
+  const writer = useSettingField();
   const active = agents.filter((a) => a.enabled);
   const current = agents.find((a) => a.id === settings.synthesizer);
   const name = current?.name ?? t('firstAvailable');
@@ -61,16 +50,16 @@ function Debates({ settings, agents, admin }: { settings: Settings; agents: Agen
     <>
       <Row stack label={t('rounds')} mark={<SaveMark state={rounds.state} />} hint={t('roundsHint')}>
         <fieldset disabled={!admin} className="min-w-0">
-          <RoundsPicker value={settings.debateRounds} onChange={(n) => void rounds.save('debateRounds', n)} />
+          <RoundsPicker value={settings.debateRounds} onChange={(n) => void rounds.save({ debateRounds: n })} linked />
         </fieldset>
       </Row>
 
       <Row label={t('writer')} mark={<SaveMark state={writer.state} />} hint={current && !current.available ? <span className="text-red">{t('writerOff', { name: current.name })}</span> : t('writerHint')}>
         {admin ? (
           <Menu align="end" trigger={<Select label={t('writer')} value={name} icon={current && <ActorAvatar kind="agent" id={current.id} size={18} />} className="@lg:w-56" />}>
-            <MenuItem checked={!current} onSelect={() => current && void writer.save('synthesizer', null)}>{t('firstAvailable')}</MenuItem>
+            <MenuItem checked={!current} onSelect={() => current && void writer.save({ synthesizer: null })}>{t('firstAvailable')}</MenuItem>
             {active.map((a) => (
-              <MenuItem key={a.id} icon={<ActorAvatar kind="agent" id={a.id} size={18} />} checked={a.id === current?.id} onSelect={() => a.id !== current?.id && void writer.save('synthesizer', a.id)}>
+              <MenuItem key={a.id} icon={<ActorAvatar kind="agent" id={a.id} size={18} />} checked={a.id === current?.id} onSelect={() => a.id !== current?.id && void writer.save({ synthesizer: a.id })}>
                 {a.name}
               </MenuItem>
             ))}
@@ -86,9 +75,10 @@ function Debates({ settings, agents, admin }: { settings: Settings; agents: Agen
   );
 }
 
-/** How many rounds, and what happens in each of them for the chosen number: told while choosing, not in a manual. */
-export function RoundsPicker({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+/** How many rounds, and what happens in each of them for the chosen number: told while choosing, not in a manual. `linked`: the agents have a page to go to. */
+export function RoundsPicker({ value, onChange, linked }: { value: number; onChange: (n: number) => void; linked?: boolean }) {
   const t = useT('models.debates');
+  const p = useT('models.providers');
   const { data } = useAgents();
   const name = useId();
   const agents = alive(data ?? []).filter((a) => a.available).length;
@@ -136,6 +126,7 @@ export function RoundsPicker({ value, onChange }: { value: number; onChange: (n:
       {data ? (
         <div aria-live="polite" className="border-t border-line pt-3 text-[13px] text-soft tabular-nums">
           <p className="max-w-[72ch]">{agents > 1 ? t('cost', { agents, calls: callsOf(agents, value) }) : t('costNone', { agents })}</p>
+          {agents < 2 && linked && <Link href="/settings/agents" className={cn(LINK, 'mt-1 inline-block')}>{p('seeAgents')}</Link>}
         </div>
       ) : (
         <div className="border-t border-line pt-3"><Skeleton className="my-[2px] w-full max-w-md" /></div>

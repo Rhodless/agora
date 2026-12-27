@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Model } from '../../lib/types.gen.ts';
-import { backAt, callsOf, effortsOf, findModels, freeName, standing, stepsOf, typedId, windowOf } from './util.ts';
+import type { Model, ProviderState } from '../../lib/types.gen.ts';
+import { backAt, byState, callsOf, effortsOf, findModels, freeName, moved, needsModel, standing, stepsOf, typedId, wayIn, windowOf } from './util.ts';
 
 const model = (id: string, name: string, rest: Partial<Model> = {}): Model => ({ id, name, description: '', efforts: [], defaultEffort: null, legacy: false, ...rest });
 const now = new Date(2027, 0, 1, 9).getTime();
@@ -17,6 +17,30 @@ test('a provider says what the reader can expect', () => {
   const full = (resetsAt: number) => ({ windowMinutes: 300, usedPercent: 100, resetsAt });
   assert.deepEqual(standing({ ...p, state: 'limited', limits: [full(now + HOUR)] }, now), { key: 'limitedUntilToday', at: now + HOUR });
   assert.equal(standing({ ...p, state: 'limited', limits: [full(now + 48 * HOUR)] }, now).key, 'limitedUntil');
+});
+
+test('the way offered first is the one that works', () => {
+  const tool = (state: ProviderState) => ({ access: 'subscription' as const, state });
+  const key = { access: 'api_key' as const, state: 'ok' as const };
+  assert.equal(wayIn([tool('missing'), tool('ok'), key]), 'subscription');
+  assert.equal(wayIn([tool('unchecked'), key]), 'subscription', 'its answer may still come');
+  assert.equal(wayIn([tool('signed_out'), key]), 'api_key');
+  assert.equal(wayIn([tool('signed_out'), tool('missing')]), 'subscription');
+  assert.equal(wayIn([tool('missing')]), 'api_key');
+  assert.equal(wayIn([]), 'api_key');
+  assert.deepEqual(byState([tool('missing'), tool('signed_out'), tool('limited'), tool('ok')]).map((p) => p.state), ['ok', 'limited', 'signed_out', 'missing']);
+});
+
+test('only an API without a default has to be told a model', () => {
+  assert.equal(needsModel({ access: 'api_key', defaultModel: null }), true);
+  assert.equal(needsModel({ access: 'api_key', defaultModel: 'a' }), false);
+  assert.equal(needsModel({ access: 'subscription', defaultModel: null }), false);
+  assert.equal(needsModel(undefined), false);
+});
+
+test('one item moves, the others keep their order', () => {
+  assert.deepEqual(moved(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b']);
+  assert.deepEqual(moved(['a', 'b', 'c'], 0, 1), ['b', 'a', 'c']);
 });
 
 test('quota comes back when the last full window reopens', () => {

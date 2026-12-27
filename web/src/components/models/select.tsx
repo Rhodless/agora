@@ -8,7 +8,9 @@ import { Menu, MenuItem, Popover } from '@/components/ui/overlay';
 import { cn } from '@/lib/cn';
 import { useLabels, useT } from '@/lib/i18n';
 import type { Provider } from '@/lib/types';
-import { effortsOf, findModels, modelOf, typedId } from './util';
+import { effortsOf, findModels, modelOf, needsModel, typedId } from './util';
+
+export const LINK = 'text-blue-ink underline decoration-[#a9cbea] underline-offset-2 hover:decoration-current';
 
 /** A caption above a control that is not a plain input. `form`: drawn like the `Field`s around it. */
 export const Labelled = ({ label, hint, form, children }: { label: string; hint?: ReactNode; form?: boolean; children: ReactNode }) => (
@@ -41,7 +43,7 @@ export function Select({ label, value, ready = true, icon, className, ...p }: Om
     >
       {ready && icon}
       <span className="min-w-0 flex-1 truncate">{ready ? value : <Skeleton className="w-28" />}</span>
-      <CaretDownIcon size={12} weight="bold" className="shrink-0 text-faint" />
+      <CaretDownIcon size={12} weight="bold" className="shrink-0 text-icon" />
     </button>
   );
 }
@@ -49,15 +51,17 @@ export function Select({ label, value, ready = true, icon, className, ...p }: Om
 /** Says the choice in words. A default says what it is worth when the provider tells. */
 export function useChoiceNames() {
   const c = useT('common');
+  const t = useT('models.pick');
   const { effort: effortName } = useLabels();
   return {
     model(p: Provider | undefined, id: string | null) {
       const name = modelOf(p, id)?.name ?? id ?? p?.defaultModel;
       if (id) return name!;
-      return name ? c('defaultOf', { value: name }) : c('default');
+      return name ? c('defaultOf', { value: name }) : needsModel(p) ? t('choose') : c('default');
     },
     effort(p: Provider | undefined, model: string | null, effort: string | null) {
       if (effort) return effortName(effort);
+      if (!effortsOf(p, model).length) return t('noEffort');
       const usual = modelOf(p, model)?.defaultEffort;
       return usual ? c('defaultOf', { value: effortName(usual) }) : c('default');
     },
@@ -104,7 +108,8 @@ function ModelList({ provider, value, onPick }: { provider: Provider | undefined
     if (typed) found.push({ id: typed, name: t('pick.use', { id: typed }), typed: true });
     if (q.trim()) return found;
     const byHand: Line[] = value && !models.some((m) => m.id === value) ? [{ id: value, name: value, text: t('pick.typed') }] : [];
-    return [{ id: null, name: names.model(provider, null), text: t('pick.defaultHint') } as Line, ...byHand, ...found];
+    const usual: Line[] = needsModel(provider) ? [] : [{ id: null, name: names.model(provider, null), text: t('pick.defaultHint') }];
+    return [...usual, ...byHand, ...found];
     // `names` is left out: it is made of the same translations as `t`.
   }, [provider, q, value, t]);
 
@@ -162,7 +167,7 @@ function ModelList({ provider, value, onPick }: { provider: Provider | undefined
             </div>
           </div>
         ))}
-        {!lines.length && <p className="px-2 py-1.5 text-sm text-soft">{t(/\s/.test(q.trim()) ? 'pick.noneSpace' : 'pick.none')}</p>}
+        {!lines.length && q && <p className="px-2 py-1.5 text-sm text-soft">{t(/\s/.test(q.trim()) ? 'pick.noneSpace' : 'pick.none')}</p>}
         {!q && !provider?.models.length && <p className="px-2 py-1.5 text-[13px] text-soft">{t('pick.empty')}</p>}
       </div>
     </div>
@@ -181,10 +186,9 @@ export const ModelText = ({ name, code, text }: { name: string; code?: string; t
 );
 
 export function EffortPicker({ label, provider, model, value, ready = true, onPick }: { label: string; provider: Provider | undefined; model: string | null; value: string | null; ready?: boolean; onPick: (effort: string | null) => void }) {
-  const t = useT('models.pick');
   const names = useChoiceNames();
   const levels = effortsOf(provider, model);
-  if (ready && !levels.length && !value) return <p className="flex h-8 items-center text-sm text-soft pointer-coarse:h-10">{t('noEffort')}</p>;
+  if (ready && !levels.length && !value) return <p className="flex h-8 items-center text-sm text-soft pointer-coarse:h-10">{names.effort(provider, model, value)}</p>;
   return (
     <Menu className="w-(--radix-dropdown-menu-trigger-width)" trigger={<Select label={label} ready={ready} value={names.effort(provider, model, value)} />}>
       {[null, ...levels].map((e) => (

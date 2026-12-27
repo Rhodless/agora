@@ -1,30 +1,30 @@
 'use client';
 
-import { ArrowDownIcon, ArrowUpIcon, CaretDownIcon, DotsThreeIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
-import { useQueryClient } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'motion/react';
+import { ArrowDownIcon, ArrowUpIcon, CaretDownIcon, DotsSixVerticalIcon, DotsThreeIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import { AnimatePresence, motion, Reorder, useDragControls } from 'motion/react';
 import { type FormEvent, useId, useState } from 'react';
 import { AutoField, LoadError, PageHead, ReadOnlyNote, Row, SaveMark, useSave } from '@/components/settings/parts';
 import { proposeAgents } from '@/components/setup/steps';
 import { Button, Field, IconButton, Input, Switch, Textarea } from '@/components/ui/controls';
 import { ActorAvatar, Empty, Skeleton, VendorMark } from '@/components/ui/display';
-import { ConfirmDialog, Dialog, Menu, MenuItem, MenuSeparator } from '@/components/ui/overlay';
+import { ConfirmDialog, Dialog, Menu, MenuItem, MenuSeparator, Tip } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
-import { keys, useAgents, useCreateAgent, useDeleteAgent, useMe, usePatchAgent, useProviders } from '@/lib/client/api';
+import { useAgents, useCreateAgent, useDeleteAgent, useMe, useMoveAgent, usePatchAgent, useProviders } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { noteText, useLabels, useT } from '@/lib/i18n';
 import { Link, navigate } from '@/lib/router';
 import type { Agent, AgentPatch, Provider } from '@/lib/types';
-import { StateLine } from './providers';
-import { EffortPicker, Labelled, ModelPicker, Select, useChoiceNames, Value } from './select';
-import { alive, effortsOf, freeName, modelOf } from './util';
+import { useRowFocus } from './focus';
+import { StateLine, useOrigin } from './providers';
+import { EffortPicker, Labelled, LINK, ModelPicker, Select, useChoiceNames, Value } from './select';
+import { alive, effortsOf, freeName, modelOf, moved, needsModel } from './util';
 
 const TIMEOUTS = [60, 120, 180, 300, 600, 900];
 const IDEAS = ['simple', 'risks', 'customer', 'numbers', 'opposite'] as const;
 const NAME_MAX = 40;
 const ROLE_MAX = 4000;
 const EASE = [0.22, 0.8, 0.24, 1] as const;
-const FIELDS = 'mt-3 grid gap-3 @lg:grid-cols-[minmax(0,1fr)_minmax(0,180px)] @lg:items-end @lg:pl-11 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,200px)_auto]';
+const FIELDS = 'mt-3 grid gap-3 @lg:grid-cols-[minmax(0,1fr)_minmax(0,220px)] @lg:items-end @lg:pl-11 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,220px)_auto]';
 
 /** Who can speak: any number of agents, each with a model, a reasoning level and a role. */
 export function AgentsPanel({ compact }: { compact?: boolean }) {
@@ -32,26 +32,26 @@ export function AgentsPanel({ compact }: { compact?: boolean }) {
   const me = useMe();
   const agents = useAgents();
   const providers = useProviders();
-  const patch = usePatchAgent();
-  const qc = useQueryClient();
+  const place = useMoveAgent();
+  /** Ids in the order drawn while a row is dragged. */
+  const [dragged, setDragged] = useState<string[] | null>(null);
   const [adding, setAdding] = useState(false);
   const admin = me.data?.role === 'admin';
   const ready = agents.data && me.data;
   const error = agents.error ?? me.error;
-  const list = alive(agents.data ?? []);
+  const saved = alive(agents.data ?? []);
+  const list = dragged ? dragged.flatMap((id) => saved.find((a) => a.id === id) ?? []) : saved;
+  const ids = list.map((a) => a.id);
+  const box = useRowFocus(saved.map((a) => a.id));
   const usable = (providers.data ?? []).filter((p) => p.state !== 'missing');
 
-  const move = async (from: number, to: number) => {
-    const next = [...list];
-    next.splice(to, 0, ...next.splice(from, 1));
-    await qc.cancelQueries({ queryKey: keys.agents });
-    qc.setQueryData<Agent[]>(keys.agents, (l) => l?.map((a) => (a.deleted ? a : { ...a, position: next.findIndex((n) => n.id === a.id) })));
-    try {
-      // One after the other: positions given at the same time could cross.
-      for (const [position, a] of next.entries()) if (a.position !== position) await patch.mutateAsync({ id: a.id, position });
-    } catch {
-      void qc.invalidateQueries({ queryKey: keys.agents });
-    }
+  const move = (from: number, to: number) => place.mutate({ id: ids[from], order: moved(ids, from, to) });
+  const drop = (id: string) => {
+    if (!dragged) return;
+    // The order drawn stays until the saved one is the same.
+    const done = () => setDragged((now) => (now === dragged ? null : now));
+    if (dragged.join() === saved.map((a) => a.id).join()) done();
+    else place.mutate({ id, order: dragged }, { onSettled: done });
   };
 
   const add = admin && usable.length > 0 && (
@@ -62,7 +62,7 @@ export function AgentsPanel({ compact }: { compact?: boolean }) {
   );
 
   return (
-    <>
+    <div ref={box}>
       {!compact && <PageHead title={t('title')} action={list.length > 0 && add}>{t('intro')}</PageHead>}
       {me.data && !admin && <ReadOnlyNote />}
       {providers.error && !providers.data && (
@@ -77,7 +77,7 @@ export function AgentsPanel({ compact }: { compact?: boolean }) {
         <AgentsSkeleton />
       ) : list.length ? (
         <>
-          <ul className="border-t border-line">
+          <Reorder.Group axis="y" values={ids} onReorder={setDragged} className="border-t border-line">
             {list.map((a, i) => (
               <AgentRow
                 key={a.id}
@@ -86,12 +86,14 @@ export function AgentsPanel({ compact }: { compact?: boolean }) {
                 providers={providers.data}
                 admin={admin}
                 compact={compact}
-                onUp={i > 0 ? () => void move(i, i - 1) : undefined}
-                onDown={i < list.length - 1 ? () => void move(i, i + 1) : undefined}
+                onDrop={admin && list.length > 1 ? () => drop(a.id) : undefined}
+                onUp={i > 0 ? () => move(i, i - 1) : undefined}
+                onDown={i < list.length - 1 ? () => move(i, i + 1) : undefined}
               />
             ))}
-          </ul>
-          {!compact && list.filter((a) => a.available).length < 2 && <p className="mt-4 max-w-[62ch] text-[13px] text-soft">{t('needTwo')}</p>}
+          </Reorder.Group>
+          {!compact && list.length > 1 && <p className="mt-4 max-w-[62ch] text-[13px] text-soft">{t('orderHint')}</p>}
+          {!compact && list.filter((a) => a.available).length < 2 && <p className="mt-2 max-w-[62ch] text-[13px] text-soft">{t('needTwo')}</p>}
           {compact && add && <div className="mt-4">{add}</div>}
         </>
       ) : usable.length || !admin ? (
@@ -100,7 +102,7 @@ export function AgentsPanel({ compact }: { compact?: boolean }) {
         !compact && <Empty title={t('noProviderTitle')} action={<Button variant="primary" onClick={() => navigate('/settings/models')}>{t('goProviders')}</Button>}>{t('noProviderText')}</Empty>
       )}
       <AddAgent open={adding} onClose={() => setAdding(false)} providers={usable} taken={list.map((a) => a.name)} />
-    </>
+    </div>
   );
 }
 
@@ -135,7 +137,7 @@ function NoAgent({ admin, providers, onAdd }: { admin: boolean; providers: Provi
         admin && (
           <div className="flex flex-wrap justify-center gap-2">
             {up.length > 1 && <Button variant="primary" loading={busy} onClick={() => void addEach()}>{t('addEach', { count: up.length })}</Button>}
-            <Button variant={up.length > 1 ? 'secondary' : 'primary'} disabled={busy} onClick={onAdd}>{t('add')}</Button>
+            <Button data-add variant={up.length > 1 ? 'secondary' : 'primary'} disabled={busy} onClick={onAdd}>{t('add')}</Button>
           </div>
         )
       }
@@ -146,33 +148,26 @@ function NoAgent({ admin, providers, onAdd }: { admin: boolean; providers: Provi
 }
 
 function useAgentField(agent: Agent) {
-  const qc = useQueryClient();
   const patch = usePatchAgent();
   const { state, run } = useSave();
-  /** `also`: what the server will change with it, shown at once. */
-  const save = async (v: AgentPatch, also: Partial<Agent> = {}) => {
-    const next = { ...v, ...also } as Partial<Agent>;
-    const before = Object.fromEntries(Object.keys(next).map((k) => [k, agent[k as keyof Agent]])) as Partial<Agent>;
-    const write = (p: Partial<Agent>) => qc.setQueryData<Agent[]>(keys.agents, (l) => l?.map((a) => (a.id === agent.id ? { ...a, ...p } : a)));
-    // A read already on its way would bring the old value back over the new one.
-    await qc.cancelQueries({ queryKey: keys.agents });
-    return run(() => write(next), () => write(before), () => patch.mutateAsync({ id: agent.id, ...v }));
-  };
-  return { state, save };
+  return { state, save: (v: AgentPatch) => run(() => patch.mutateAsync({ id: agent.id, ...v })) };
 }
 
-function AgentRow({ agent, others, providers, admin, compact, onUp, onDown }: {
+function AgentRow({ agent, others, providers, admin, compact, onDrop, onUp, onDown }: {
   agent: Agent;
   others: Agent[];
   /** Missing while they load. */
   providers: Provider[] | undefined;
   admin: boolean;
   compact?: boolean;
+  /** The row can be dragged, and was just let go. */
+  onDrop?: () => void;
   onUp?: () => void;
   onDown?: () => void;
 }) {
   const t = useT('models.agents');
   const names = useChoiceNames();
+  const drag = useDragControls();
   const { effort: effortName } = useLabels();
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -187,7 +182,7 @@ function AgentRow({ agent, others, providers, admin, compact, onUp, onDown }: {
   const rename = () => {
     setOpen(true);
     // The field exists once the panel is drawn.
-    setTimeout(() => document.getElementById(panel)?.querySelector<HTMLInputElement>('input')?.select(), 50);
+    setTimeout(() => document.getElementById(`${panel}-name`)?.querySelector('input')?.select(), 50);
   };
   const pickModel = async (model: string | null) => {
     setNote('');
@@ -197,7 +192,27 @@ function AgentRow({ agent, others, providers, admin, compact, onUp, onDown }: {
   };
 
   return (
-    <motion.li layout="position" transition={{ duration: 0.24, ease: EASE }} className="border-b border-line bg-paper py-4">
+    <Reorder.Item
+      value={agent.id}
+      layout="position"
+      dragListener={false}
+      dragControls={drag}
+      onDragEnd={onDrop}
+      transition={{ duration: 0.24, ease: EASE }}
+      className="group/agent relative border-b border-line bg-paper py-4"
+    >
+      {/* With the keyboard or a finger, the menu moves it. */}
+      {onDrop && (
+        <Tip label={t('drag')}>
+          <span
+            aria-hidden
+            onPointerDown={(e) => drag.start(e)}
+            className="absolute top-5 -left-5 flex h-6 w-5 cursor-grab touch-none items-center justify-center rounded text-faint opacity-0 transition-opacity duration-150 select-none group-hover/agent:opacity-100 hover:bg-hover active:cursor-grabbing pointer-coarse:hidden"
+          >
+            <DotsSixVerticalIcon size={16} weight="bold" />
+          </span>
+        </Tip>
+      )}
       <div className="flex items-center gap-3">
         <ActorAvatar kind="agent" id={agent.id} size={32} />
         <div className="min-w-0 flex-1">
@@ -207,7 +222,7 @@ function AgentRow({ agent, others, providers, admin, compact, onUp, onDown }: {
         {admin ? (
           <>
             <Switch label={t('toggle', { name: agent.name })} checked={agent.enabled} onCheckedChange={(enabled) => void save({ enabled })} />
-            <Menu align="end" trigger={<IconButton label={t('menu', { name: agent.name })}><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
+            <Menu align="end" trigger={<IconButton data-menu label={t('menu', { name: agent.name })}><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
               {onUp && <MenuItem icon={<ArrowUpIcon size={14} weight="bold" />} onSelect={onUp}>{t('moveUp')}</MenuItem>}
               {onDown && <MenuItem icon={<ArrowDownIcon size={14} weight="bold" />} onSelect={onDown}>{t('moveDown')}</MenuItem>}
               <MenuItem icon={<PencilSimpleIcon size={14} weight="fill" />} onSelect={rename}>{t('rename')}</MenuItem>
@@ -252,7 +267,7 @@ function AgentRow({ agent, others, providers, admin, compact, onUp, onDown }: {
             className="-mx-1 -mb-4 overflow-hidden px-1"
           >
             <div className="mt-4 border-t border-line @lg:ml-11">
-              <AgentDetails agent={agent} others={others} providers={providers ?? []} admin={admin} />
+              <AgentDetails id={panel} agent={agent} others={others} providers={providers ?? []} admin={admin} />
             </div>
           </motion.div>
         )}
@@ -266,7 +281,7 @@ function AgentRow({ agent, others, providers, admin, compact, onUp, onDown }: {
         loading={remove.isPending}
         onConfirm={() => remove.mutate(agent.id, { onSuccess: () => toast.ok(t('deleted', { name: agent.name })), onSettled: () => setDeleting(false) })}
       />
-    </motion.li>
+    </Reorder.Item>
   );
 }
 
@@ -281,7 +296,7 @@ function AgentState({ agent, provider, ready, fixable }: { agent: Agent; provide
     <div className="flex flex-wrap items-baseline gap-x-3 text-[13px] text-soft">
       {provider && <span className="min-w-0 truncate">{provider.label}</span>}
       {own ? <span className="min-w-0 text-red">{noteText(agent.unavailable!)}</span> : provider && <StateLine provider={provider} brief />}
-      {broken && fixable && <Link href="/settings/models" className="text-blue-ink underline decoration-[#a9cbea] underline-offset-2 hover:decoration-current">{t('fix')}</Link>}
+      {broken && fixable && <Link href="/settings/models" className={LINK}>{t('fix')}</Link>}
     </div>
   );
 }
@@ -291,7 +306,7 @@ function useDuration() {
   return (s: number) => (s % 60 ? t('seconds', { count: s }) : t('minutes', { count: s / 60 }));
 }
 
-function AgentDetails({ agent, others, providers, admin }: { agent: Agent; others: Agent[]; providers: Provider[]; admin: boolean }) {
+function AgentDetails({ id, agent, others, providers, admin }: { id: string; agent: Agent; others: Agent[]; providers: Provider[]; admin: boolean }) {
   const t = useT('models.agents');
   const duration = useDuration();
   const name = useAgentField(agent);
@@ -311,41 +326,44 @@ function AgentDetails({ agent, others, providers, admin }: { agent: Agent; other
   }
   return (
     <>
-      <Row label={t('role')} hint={t('roleHint')} mark={<SaveMark state={role.state} />} stack>
-        <AutoField multiline aria-label={t('roleOf', { name: agent.name })} placeholder={t('rolePlaceholder')} maxLength={ROLE_MAX} value={agent.instructions} onSave={(instructions) => role.save({ instructions })} />
-        {!agent.instructions && <Ideas onPick={(instructions) => void role.save({ instructions })} />}
-      </Row>
-      <Row label={t('timeout')} hint={t('timeoutHint')} mark={<SaveMark state={timeout.state} />}>
-        <Menu align="end" trigger={<Select label={t('timeoutOf', { name: agent.name })} value={duration(agent.timeoutS)} className="@lg:w-40" />}>
-          {times.map((s) => <MenuItem key={s} checked={s === agent.timeoutS} onSelect={() => s !== agent.timeoutS && void timeout.save({ timeoutS: s })}>{duration(s)}</MenuItem>)}
-        </Menu>
-      </Row>
-      <Row label={t('name')} hint={t('nameHint')} mark={<SaveMark state={name.state} />}>
-        <AutoField
-          required
-          aria-label={t('name')}
-          maxLength={NAME_MAX}
-          autoComplete="off"
-          value={agent.name}
-          // Two agents with one name cannot be told apart in a mention: the second takes a number.
-          onSave={(v) => name.save({ name: freeName(others.filter((a) => a.id !== agent.id).map((a) => a.name), v) })}
-          className="@lg:w-56"
-        />
-      </Row>
       <Row label={t('provider')} hint={t('providerHint')} mark={<SaveMark state={via.state} />}>
         <ProviderPicker
           label={t('providerOf', { name: agent.name })}
           providers={providers.filter((p) => p.state !== 'missing' || p === provider)}
           value={provider}
           className="@lg:w-56"
-          onPick={(p) => void via.save({ providerId: p.id, model: null, effort: null }, { vendor: p.vendor })}
+          onPick={(p) => void via.save({ providerId: p.id, model: null, effort: null })}
         />
       </Row>
+      <Row label={t('role')} hint={t('roleHint')} mark={<SaveMark state={role.state} />} stack>
+        <AutoField multiline aria-label={t('roleOf', { name: agent.name })} placeholder={t('rolePlaceholder')} maxLength={ROLE_MAX} value={agent.instructions} onSave={(instructions) => role.save({ instructions })} />
+        <Ideas value={agent.instructions} onPick={(instructions) => void role.save({ instructions })} />
+      </Row>
+      <Row label={t('timeout')} hint={t('timeoutHint')} mark={<SaveMark state={timeout.state} />}>
+        <Menu align="end" trigger={<Select label={t('timeoutOf', { name: agent.name })} value={duration(agent.timeoutS)} className="@lg:w-40" />}>
+          {times.map((s) => <MenuItem key={s} checked={s === agent.timeoutS} onSelect={() => s !== agent.timeoutS && void timeout.save({ timeoutS: s })}>{duration(s)}</MenuItem>)}
+        </Menu>
+      </Row>
+      <div id={`${id}-name`}>
+        <Row label={t('name')} hint={t('nameHint')} mark={<SaveMark state={name.state} />}>
+          <AutoField
+            required
+            aria-label={t('name')}
+            maxLength={NAME_MAX}
+            autoComplete="off"
+            value={agent.name}
+            // Two agents with one name cannot be told apart in a mention: the second takes a number.
+            onSave={(v) => name.save({ name: freeName(others.filter((a) => a.id !== agent.id).map((a) => a.name), v) })}
+            className="@lg:w-56"
+          />
+        </Row>
+      </div>
     </>
   );
 }
 
 function ProviderPicker({ label, providers, value, onPick, className }: { label: string; providers: Provider[]; value: Provider | undefined; onPick: (p: Provider) => void; className?: string }) {
+  const originOf = useOrigin();
   return (
     <Menu
       className="w-(--radix-dropdown-menu-trigger-width) min-w-72"
@@ -353,7 +371,7 @@ function ProviderPicker({ label, providers, value, onPick, className }: { label:
     >
       {providers.map((p) => (
         <MenuItem key={p.id} icon={<VendorMark vendor={p.vendor} size={16} />} checked={p.id === value?.id} onSelect={() => p.id !== value?.id && onPick(p)}>
-          <span className="block truncate">{p.label}</span>
+          <span className="block truncate">{p.label}{originOf(p).slice(0, 1).map((x) => <span key={x} className="ml-2 text-[13px] text-soft">{x}</span>)}</span>
           <StateLine provider={p} />
         </MenuItem>
       ))}
@@ -361,14 +379,18 @@ function ProviderPicker({ label, providers, value, onPick, className }: { label:
   );
 }
 
-/** Ready-made roles, to start from: each one fills the field, which stays editable. */
-function Ideas({ onPick }: { onPick: (text: string) => void }) {
+/** Ready-made roles, to start from: each one fills the field, which stays editable. They leave once someone writes their own. */
+function Ideas({ value, onPick }: { value: string; onPick: (text: string) => void }) {
   const t = useT('models');
+  const chosen = value.trim();
+  if (chosen && !IDEAS.some((i) => t(`ideas.${i}`) === chosen)) return null;
   return (
     <div role="group" aria-label={t('agents.ideas')} className="mt-2 flex flex-wrap gap-1.5">
-      {IDEAS.map((i) => (
-        <Button key={i} size="sm" className="h-auto min-h-7 max-w-full py-1 text-left font-[400] whitespace-normal" onClick={() => onPick(t(`ideas.${i}`))}>{t(`ideas.${i}`)}</Button>
-      ))}
+      {IDEAS.map((i) => {
+        const text = t(`ideas.${i}`);
+        const on = text === chosen;
+        return <Button key={i} size="sm" aria-pressed={on} className={cn('h-auto min-h-7 max-w-full py-1 text-left font-[400] whitespace-normal', on && 'bg-blue-wash text-blue-ink shadow-[inset_0_0_0_1px_var(--color-blue)] hover:bg-blue-wash')} onClick={() => onPick(on ? '' : text)}>{text}</Button>;
+      })}
     </div>
   );
 }
@@ -393,6 +415,7 @@ function AddAgentForm({ open, onClose, providers, taken }: AddProps) {
   const [typed, setTyped] = useState<string | null>(null);
   const [instructions, setInstructions] = useState('');
   const provider = providers.find((p) => p.id === providerId) ?? providers.find((p) => p.state === 'ok') ?? providers[0];
+  const incomplete = needsModel(provider) && !model;
   const chosen = model ? (modelOf(provider, model)?.name ?? model) : '';
   // Follows the choices until someone writes a name.
   const usual = provider ? proposeAgents([{ ...provider, state: 'ok' }])[0].name : '';
@@ -401,7 +424,7 @@ function AddAgentForm({ open, onClose, providers, taken }: AddProps) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!provider || !name.trim() || create.isPending) return;
+    if (!provider || incomplete || !name.trim() || create.isPending) return;
     const final = freeName(taken, name.trim());
     try {
       await create.mutateAsync({ name: final, providerId: provider.id, model, effort, instructions: instructions.trim() });
@@ -420,7 +443,7 @@ function AddAgentForm({ open, onClose, providers, taken }: AddProps) {
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>{c('cancel')}</Button>
-          <Button type="submit" form={id} variant="primary" disabled={!provider || !name.trim()} loading={create.isPending}>{t('add')}</Button>
+          <Button type="submit" form={id} variant="primary" disabled={!provider || incomplete || !name.trim()} loading={create.isPending}>{t('add')}</Button>
         </>
       }
     >
@@ -438,7 +461,7 @@ function AddAgentForm({ open, onClose, providers, taken }: AddProps) {
           />
         </Labelled>
         <div className="grid gap-4 @sm:grid-cols-[minmax(0,1fr)_minmax(0,160px)]">
-          <Labelled form label={t('model')}>
+          <Labelled form label={t('model')} hint={incomplete && t('modelRequired')}>
             <ModelPicker
               label={t('model')}
               provider={provider}
@@ -460,7 +483,7 @@ function AddAgentForm({ open, onClose, providers, taken }: AddProps) {
           <Field label={t('role')} hint={t('roleOptional')}>
             <Textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder={t('rolePlaceholder')} maxLength={ROLE_MAX} />
           </Field>
-          {!instructions.trim() && <Ideas onPick={setInstructions} />}
+          <Ideas value={instructions} onPick={setInstructions} />
         </div>
       </form>
     </Dialog>

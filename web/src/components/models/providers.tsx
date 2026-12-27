@@ -2,20 +2,23 @@
 
 import { ArrowClockwiseIcon, CaretDownIcon, CheckIcon, CopyIcon, DotsThreeIcon, PencilSimpleIcon, PlusIcon, SwapIcon, TrashIcon } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useFormatter } from 'use-intl';
-import { LoadError, PageHead, PasswordInput, ReadOnlyNote } from '@/components/settings/parts';
+import { Choice, LoadError, PageHead, PasswordInput, ReadOnlyNote } from '@/components/settings/parts';
 import { Button, Field, IconButton, Input } from '@/components/ui/controls';
 import { Skeleton, VendorMark } from '@/components/ui/display';
 import { ConfirmDialog, Dialog, Menu, MenuItem, MenuSeparator, Popover } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
+import { useCopy } from '@/components/ui/use-copy';
 import { api, ApiError, keys, useAgents, useDeleteProvider, useMe, useProviders, useRefreshProvider, useRefreshProviders } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { noteText, useDates, useT } from '@/lib/i18n';
 import { navigate } from '@/lib/router';
-import type { Agent, Limit, NewProvider, Provider, ProviderState, Vendor } from '@/lib/types';
-import { Labelled, ModelText, Select } from './select';
-import { alive, findModels, standing, windowOf } from './util';
+import type { Access, Agent, Limit, NewProvider, Provider, ProviderState, Vendor } from '@/lib/types';
+import { refocus, useRowFocus } from './focus';
+import { Labelled, LINK, ModelText, Select } from './select';
+import { alive, byState, findModels, standing, wayIn, windowOf } from './util';
 
 /** Where each vendor hands out keys. `custom` has no such place. */
 const KEY_PAGE: Partial<Record<Vendor, string>> = {
@@ -43,12 +46,25 @@ export function useNow(every = 30_000) {
   return now;
 }
 
-/** Up or down, in a sentence. `brief` leaves the number of models out. */
-export function StateLine({ provider, brief, children }: { provider: Provider; brief?: boolean; children?: (words: string) => ReactNode }) {
+/** Up or down, in a few words. `brief` leaves the number of models out. */
+function useStanding() {
   const t = useT('models.state');
   const now = useNow();
-  const s = standing(provider, now);
-  const words = 'count' in s ? (brief ? t('readyBare') : t('ready', { count: s.count })) : 'at' in s ? t(s.key, { at: s.at }) : t(s.key);
+  return (provider: Provider, brief?: boolean) => {
+    const s = standing(provider, now);
+    return 'count' in s ? (brief ? t('readyBare') : t('ready', { count: s.count })) : 'at' in s ? t(s.key, { at: s.at }) : t(s.key);
+  };
+}
+
+/** What tells two providers of one vendor apart: an address, the end of a key. */
+export function useOrigin() {
+  const t = useT('models.providers');
+  return (p: Provider): string[] =>
+    p.access === 'subscription' ? [] : [p.baseUrl, p.keyHint ? t('keyHint', { hint: p.keyHint }) : p.vendor === 'custom' ? t('noKey') : null].filter((x) => x !== null);
+}
+
+export function StateLine({ provider, brief, children }: { provider: Provider; brief?: boolean; children?: (words: string) => ReactNode }) {
+  const words = useStanding()(provider, brief);
   return (
     <span className="flex min-w-0 items-baseline gap-1.5 text-[13px] text-soft">
       <span aria-hidden className={cn('size-2 shrink-0 rounded-full transition-colors duration-200', DOT[provider.state])} />
@@ -57,7 +73,7 @@ export function StateLine({ provider, brief, children }: { provider: Provider; b
   );
 }
 
-/** Command line tools and API keys: what each one offers, and whether it answers. */
+/** Command line tools and API keys: what each one offers, and whether it answers. `compact`: in the setup, one way at a time. */
 export function ProvidersPanel({ compact }: { compact?: boolean }) {
   const t = useT('models');
   const me = useMe();
@@ -66,60 +82,102 @@ export function ProvidersPanel({ compact }: { compact?: boolean }) {
   const refresh = useRefreshProviders();
   const dates = useDates();
   const now = useNow();
+  const group = useId();
   const [adding, setAdding] = useState(false);
+  const [picked, setPicked] = useState<Access | null>(null);
   const admin = me.data?.role === 'admin';
+  const all = providers.data ?? [];
   const ready = providers.data && me.data;
   const error = providers.error ?? me.error;
-  const tools = (providers.data ?? []).filter((p) => p.access === 'subscription').sort((a, b) => Number(a.state === 'missing') - Number(b.state === 'missing'));
-  const apiKeys = (providers.data ?? []).filter((p) => p.access === 'api_key');
-  const checked = Math.min(...(providers.data ?? []).flatMap((p) => p.checkedAt ?? []));
+  const tools = byState(all.filter((p) => p.access === 'subscription'));
+  const present = tools.filter((p) => p.state !== 'missing');
+  const missing = tools.filter((p) => p.state === 'missing');
+  const apiKeys = all.filter((p) => p.access === 'api_key');
+  const checked = Math.min(...all.flatMap((p) => p.checkedAt ?? []));
+  const keyRows = useRowFocus(apiKeys.map((p) => p.id));
 
-  return (
+  const refreshing = admin && (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {Number.isFinite(checked) && <span className="text-[13px] text-soft">{t('providers.lastCheck', { when: dates.ago(checked, Math.max(now, checked)) })}</span>}
+      <Button size="sm" loading={refresh.isPending} disabled={!ready} onClick={() => refresh.mutate()}>
+        <ArrowClockwiseIcon size={14} weight="bold" className="text-soft" />
+        {t('providers.refresh')}
+      </Button>
+    </div>
+  );
+  const add = admin && <Button data-add size="sm" onClick={() => setAdding(true)}><PlusIcon size={14} weight="bold" className="text-soft" />{t('providers.add')}</Button>;
+
+  const toolList = !ready ? (
+    <RowsSkeleton count={3} limits={!compact} />
+  ) : tools.length ? (
+    <>
+      {present.map((p) => <ToolRow key={p.id} tool={p} compact={compact} />)}
+      {missing.length > 0 && <MissingTools key={compact && !present.length ? 'only' : 'rest'} tools={missing} opened={compact && !present.length} />}
+    </>
+  ) : (
+    <Nothing>{t('providers.noTools')}</Nothing>
+  );
+  const keyList = !ready ? <RowsSkeleton count={1} /> : apiKeys.length ? apiKeys.map((p) => <KeyRow key={p.id} provider={p} admin={admin} agents={agents.data ?? []} compact={compact} />) : <Nothing>{t('providers.noKeys')}</Nothing>;
+
+  if (!ready && error) return (
     <>
       {!compact && <PageHead title={t('providers.title')}>{t('providers.intro')}</PageHead>}
+      <LoadError error={error} retry={() => void Promise.all([providers.refetch(), me.refetch()])} busy={providers.isFetching || me.isFetching} />
+    </>
+  );
+
+  if (compact) {
+    const way = picked ?? (ready ? wayIn(all) : 'subscription');
+    const working = tools.filter((p) => p.state === 'ok').length;
+    // Each way says what it already gives: going to the other one loses nothing.
+    const choice = (access: Access, label: string, hint: string, done: string | false) => (
+      <Choice name={group} checked={way === access} onChange={() => setPicked(access)} label={label} hint={<>{hint}{done && <span className="block text-green">{done}</span>}</>} />
+    );
+    return (
+      <>
+        <div role="radiogroup" aria-label={t('providers.title')} className="space-y-1">
+          {choice('subscription', t('providers.useSubscriptions'), t('providers.useSubscriptionsHint'), working > 0 && t('providers.toolsReady', { count: working }))}
+          {choice('api_key', t('providers.useKeys'), t('providers.useKeysHint'), apiKeys.length > 0 && t('providers.keysAdded', { count: apiKeys.length }))}
+        </div>
+        <div ref={keyRows} key={way} className="mt-5 animate-fade">
+          {way === 'subscription' ? (
+            <>
+              <div className="flex justify-end border-b border-line pb-3">{refreshing}</div>
+              <ul>{toolList}</ul>
+            </>
+          ) : apiKeys.length ? (
+            <>
+              <ul className="border-t border-line">{keyList}</ul>
+              <div className="mt-3">{add}</div>
+            </>
+          ) : (
+            <div className="border-t border-line pt-5"><KeyForm inline mode="add" onClose={() => refocus(keyRows, 'add')} compact /></div>
+          )}
+        </div>
+        <KeyDialog mode={adding ? 'add' : null} onClose={() => setAdding(false)} compact />
+      </>
+    );
+  }
+
+  const sections = [
+    <Section key="tools" title={t('providers.subscription')} intro={t('providers.subscriptionIntro')} action={refreshing}>{toolList}</Section>,
+    <div key="keys" ref={keyRows}><Section title={t('providers.api')} intro={t('providers.apiIntro')} action={add}>{keyList}</Section></div>,
+  ];
+  return (
+    <>
+      <PageHead title={t('providers.title')}>{t('providers.intro')}</PageHead>
       {me.data && !admin && <ReadOnlyNote />}
-      {!ready && error ? (
-        <LoadError error={error} retry={() => void Promise.all([providers.refetch(), me.refetch()])} busy={providers.isFetching || me.isFetching} />
-      ) : (
-        <>
-          <Section
-            compact={compact}
-            title={t('providers.subscription')}
-            intro={t('providers.subscriptionIntro')}
-            action={
-              admin && (
-                <div className="flex items-center gap-3">
-                  {Number.isFinite(checked) && <span className="text-[13px] text-soft">{t('providers.lastCheck', { when: dates.ago(checked, Math.max(now, checked)) })}</span>}
-                  <Button size="sm" loading={refresh.isPending} disabled={!ready} onClick={() => refresh.mutate()}>
-                    <ArrowClockwiseIcon size={14} weight="bold" className="text-soft" />
-                    {t('providers.refresh')}
-                  </Button>
-                </div>
-              )
-            }
-          >
-            {!ready ? <RowsSkeleton count={3} limits /> : tools.length ? tools.map((p) => <ToolRow key={p.id} tool={p} />) : <Nothing>{t('providers.noTools')}</Nothing>}
-          </Section>
-          <Section
-            compact={compact}
-            title={t('providers.api')}
-            intro={t('providers.apiIntro')}
-            action={admin && <Button size="sm" onClick={() => setAdding(true)}><PlusIcon size={14} weight="bold" className="text-soft" />{t('providers.add')}</Button>}
-          >
-            {!ready ? <RowsSkeleton count={1} /> : apiKeys.length ? apiKeys.map((p) => <KeyRow key={p.id} provider={p} admin={admin} agents={agents.data ?? []} compact={compact} />) : <Nothing>{t('providers.noKeys')}</Nothing>}
-          </Section>
-        </>
-      )}
-      <KeyDialog mode={adding ? 'add' : null} onClose={() => setAdding(false)} compact={compact} />
+      {/* Without any tool on the host, a key is the shortest way. */}
+      <div className="space-y-8">{ready && !present.length ? sections.reverse() : sections}</div>
+      <KeyDialog mode={adding ? 'add' : null} onClose={() => setAdding(false)} />
     </>
   );
 }
 
-const Section = ({ title, intro, action, compact, children }: { title: string; intro: string; action?: ReactNode; compact?: boolean; children: ReactNode }) => (
-  <section className="mt-8 first-of-type:mt-0">
+const Section = ({ title, intro, action, children }: { title: string; intro: string; action?: ReactNode; children: ReactNode }) => (
+  <section>
     <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-line pb-3">
-      {/* The column of the setup is too narrow for both: the text keeps the whole line. */}
-      <div className={cn('min-w-0 flex-1', compact ? 'basis-full' : 'basis-72')}>
+      <div className="min-w-0 flex-1 basis-72">
         <h2 className="text-[15px] font-semibold">{title}</h2>
         <p className="mt-0.5 max-w-[62ch] text-[13px] text-soft">{intro}</p>
       </div>
@@ -187,25 +245,60 @@ function Models({ provider, children }: { provider: Provider; children: string }
   );
 }
 
-function ToolRow({ tool }: { tool: Provider }) {
+function ToolRow({ tool, compact }: { tool: Provider; compact?: boolean }) {
   const t = useT('models.providers');
-  const command = tool.state === 'missing' ? tool.installCommand : tool.state === 'signed_out' ? tool.loginCommand : null;
+  const command = tool.state === 'signed_out' ? tool.loginCommand : null;
   const why = tool.state === 'unreachable' || (tool.state === 'signed_out' && !command) ? tool.detail : null;
   return (
     <ProviderLine provider={tool} about={tool.plan && t('plan', { plan: tool.plan })}>
       {why && <Why>{noteText(why)}</Why>}
       {command && (
         <>
-          <Why>{t(tool.state === 'missing' ? 'installWith' : 'signInWith')}</Why>
+          <Why>{t('signInWith')}</Why>
           <Command text={command} />
         </>
       )}
-      {(tool.state === 'ok' || tool.state === 'limited') && <Limits limits={tool.limits} />}
+      {/* The setup only shows a quota about to run out. */}
+      {(tool.state === 'ok' || tool.state === 'limited') && <Limits limits={compact ? tool.limits.filter((l) => l.usedPercent >= FULL) : tool.limits} />}
     </ProviderLine>
   );
 }
 
+/** The tools nobody installed, in one line that opens on how to install them. */
+function MissingTools({ tools, opened = false }: { tools: Provider[]; opened?: boolean }) {
+  const t = useT('models.providers');
+  const [open, setOpen] = useState(opened);
+  const panel = useId();
+  return (
+    <li>
+      <button type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)} className="-mx-2 my-1 flex min-h-10 w-[calc(100%+16px)] items-center gap-3 rounded-md px-2 text-left text-sm text-soft transition-colors duration-100 hover:bg-hover hover:text-ink">
+        <span className="flex shrink-0 gap-1.5">{tools.map((p) => <VendorMark key={p.id} vendor={p.vendor} size={16} />)}</span>
+        <span className="min-w-0 flex-1">{t('missingCount', { count: tools.length })}</span>
+        <CaretDownIcon size={12} weight="bold" className={cn('shrink-0 text-faint transition-transform duration-200 ease-out', open && 'rotate-180')} />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div id={panel} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: [0.22, 0.8, 0.24, 1] }} className="overflow-hidden">
+            <Why>{t('installWith')}</Why>
+            <ul className="mt-2 space-y-2 pb-2">
+              {tools.map((p) => (
+                <li key={p.id} className="@2xl:flex @2xl:items-center @2xl:gap-3">
+                  <span className="flex w-28 shrink-0 items-center gap-2 text-sm"><VendorMark vendor={p.vendor} size={16} />{p.label}</span>
+                  {p.installCommand && <Command text={p.installCommand} />}
+                </li>
+              ))}
+            </ul>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </li>
+  );
+}
+
 const Why = ({ children }: { children: ReactNode }) => <p className="mt-1 max-w-[62ch] text-[13px] text-soft">{children}</p>;
+
+/** Percent of a quota from which it is about to run out. */
+const FULL = 90;
 
 /** Thin bars: how much of each window of the plan is used. */
 function Limits({ limits }: { limits: Limit[] }) {
@@ -226,7 +319,7 @@ function Limits({ limits }: { limits: Limit[] }) {
               {l.resetsAt !== null && l.resetsAt > now && <span className="text-faint">{t(today ? 'resetsToday' : 'resetsOn', { at: l.resetsAt })}</span>}
             </p>
             <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used * 100)} className="mt-1 h-1 overflow-hidden rounded-full bg-active">
-              <div style={{ width: `${used * 100}%` }} className={cn('h-full rounded-full transition-[width,background-color] duration-[280ms] ease-out', used >= 0.9 ? DOT.limited : 'bg-blue')} />
+              <div style={{ width: `${used * 100}%` }} className={cn('h-full rounded-full transition-[width,background-color] duration-[280ms] ease-out', used * 100 >= FULL ? DOT.limited : 'bg-blue')} />
             </div>
           </div>
         );
@@ -240,15 +333,7 @@ function Command({ text }: { text: string }) {
   const t = useT('models.providers');
   const c = useT('common');
   const code = useRef<HTMLElement>(null);
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    getSelection()?.selectAllChildren(code.current!);
-    const ok = navigator.clipboard ? await navigator.clipboard.writeText(text).then(() => true, () => false) : document.execCommand('copy');
-    if (!ok) return toast.error(c('copyFailed'));
-    getSelection()?.removeAllRanges();
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+  const { copied, copy } = useCopy(code);
   return (
     <div className="mt-1.5 flex w-fit max-w-full items-start gap-1 rounded-md bg-wash py-1 pr-1 pl-2.5">
       <code ref={code} className="min-w-0 py-0.5 font-mono text-[13px] leading-5 wrap-anywhere select-all">{text}</code>
@@ -269,25 +354,41 @@ function KeyRow({ provider, admin, agents, compact }: { provider: Provider; admi
   const [mode, setMode] = useState<Mode | null>(null);
   const [removing, setRemoving] = useState(false);
   const users = alive(agents).filter((a) => a.providerId === provider.id);
-  const about = [provider.baseUrl, provider.keyHint ? t('keyHint', { hint: provider.keyHint }) : provider.vendor === 'custom' && t('noKey')].filter(Boolean);
+  const about = useOrigin()(provider);
+  const standingOf = useStanding();
+  const row = useRef<HTMLDivElement>(null);
+  const check = () => {
+    if (again.isPending) return;
+    again.mutate(provider.id, {
+      onSuccess: (p) => (p.state === 'ok' ? toast.ok : toast.error)(t('checked', { provider: p.label, state: standingOf(p) })),
+      // The button that asked leaves the row once the provider answers.
+      onSettled: () => refocus(row, 'menu'),
+    });
+  };
+  const change = t(provider.vendor === 'custom' ? 'address' : 'replace');
+  const broken = provider.state === 'unreachable' || provider.state === 'unchecked';
 
   return (
     <ProviderLine
       provider={provider}
-      about={about.map((x) => <span key={String(x)} className="mr-3 last:mr-0">{x}</span>)}
+      about={about.map((x) => <span key={x} className="mr-3 last:mr-0">{x}</span>)}
       action={
         admin && (
-          <Menu align="end" trigger={<IconButton label={t('menu', { provider: provider.label })} disabled={again.isPending} aria-busy={again.isPending || undefined}>{again.isPending ? <ArrowClockwiseIcon size={16} weight="bold" className="animate-spin" /> : <DotsThreeIcon size={18} weight="bold" />}</IconButton>}>
-            <MenuItem icon={<ArrowClockwiseIcon size={14} weight="bold" />} onSelect={() => again.mutate(provider.id)}>{t('check')}</MenuItem>
-            <MenuItem icon={<SwapIcon size={14} weight="bold" />} onSelect={() => setMode('key')}>{t(provider.vendor === 'custom' ? 'address' : 'replace')}</MenuItem>
-            <MenuItem icon={<PencilSimpleIcon size={14} weight="fill" />} onSelect={() => setMode('name')}>{t('rename')}</MenuItem>
-            <MenuSeparator />
-            <MenuItem danger icon={<TrashIcon size={14} weight="fill" />} onSelect={() => setRemoving(true)}>{t('remove')}</MenuItem>
-          </Menu>
+          <div ref={row}>
+            <Menu align="end" trigger={<IconButton data-menu label={t('menu', { provider: provider.label })} aria-busy={again.isPending || undefined}>{again.isPending ? <ArrowClockwiseIcon size={16} weight="bold" className="animate-spin" /> : <DotsThreeIcon size={18} weight="bold" />}</IconButton>}>
+              <MenuItem icon={<ArrowClockwiseIcon size={14} weight="bold" />} onSelect={check}>{t('check')}</MenuItem>
+              <MenuItem icon={<SwapIcon size={14} weight="bold" />} onSelect={() => setMode('key')}>{change}</MenuItem>
+              <MenuItem icon={<PencilSimpleIcon size={14} weight="fill" />} onSelect={() => setMode('name')}>{t('rename')}</MenuItem>
+              <MenuSeparator />
+              <MenuItem danger icon={<TrashIcon size={14} weight="fill" />} onSelect={() => setRemoving(true)}>{t('remove')}</MenuItem>
+            </Menu>
+          </div>
         )
       }
     >
       {provider.state === 'signed_out' ? <Why>{t('refused')}</Why> : provider.state === 'unreachable' && provider.detail && <Why>{noteText(provider.detail)}</Why>}
+      {admin && provider.state === 'signed_out' && <Button size="sm" className="mt-2" onClick={() => setMode('key')}>{change}</Button>}
+      {admin && broken && <Button size="sm" className="mt-2" loading={again.isPending} onClick={check}>{t('check')}</Button>}
       <KeyDialog mode={mode} provider={provider} onClose={() => setMode(null)} compact={compact} />
       {/* The server refuses to remove a provider in use: say it before the person confirms, with the way out. */}
       <Dialog
@@ -322,7 +423,8 @@ function KeyDialog({ mode, provider, onClose, compact }: { mode: Mode | null; pr
   return <KeyForm key={last.run} open={open} mode={last.mode} provider={provider} onClose={onClose} compact={compact} />;
 }
 
-function KeyForm({ open, mode, provider, onClose, compact }: { open: boolean; mode: Mode; provider?: Provider; onClose: () => void; compact?: boolean }) {
+/** In a dialog, or `inline`: drawn in the page with its own button. */
+function KeyForm({ open = false, inline, mode, provider, onClose, compact }: { open?: boolean; inline?: boolean; mode: Mode; provider?: Provider; onClose: () => void; compact?: boolean }) {
   const t = useT('models.key');
   const c = useT('common');
   const qc = useQueryClient();
@@ -333,9 +435,21 @@ function KeyForm({ open, mode, provider, onClose, compact }: { open: boolean; mo
   const [error, setError] = useState<{ on: 'key' | 'address' | 'name'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const custom = vendor === 'custom';
-  const form = `key-form-${provider?.id ?? 'new'}`;
+  const form = useId();
+  const fields = useRef<HTMLFormElement>(null);
+  const asking = useRef<AbortController>(null);
   const page = KEY_PAGE[vendor];
   const errorOn = (field: 'key' | 'address' | 'name') => (error?.on === field ? error.text : null);
+
+  useEffect(() => {
+    if (error) fields.current?.querySelector<HTMLElement>('[aria-invalid]')?.focus();
+  }, [error]);
+
+  // A server can take 20 seconds not to answer. The check stops with the dialog, and nothing is saved.
+  const close = () => {
+    asking.current?.abort();
+    onClose();
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -348,21 +462,24 @@ function KeyForm({ open, mode, provider, onClose, compact }: { open: boolean; mo
     if (mode !== 'name' && !custom && !key.trim()) return setError({ on: 'key', text: t('keyRequired') });
     setError(null);
     setBusy(true);
+    const { signal } = (asking.current = new AbortController());
     try {
       let saved: Provider;
       if (mode === 'add') {
         const body: NewProvider = { vendor, label: (custom && name.trim()) || null, key: key.trim() || null, baseUrl: custom ? baseUrl : null };
-        saved = await api<Provider>('/providers', { body });
-        toast.ok(t('added', { provider: saved.label, count: saved.models.length }), compact ? undefined : { label: t('addAgent'), onClick: () => navigate('/settings/agents') });
+        saved = await api<Provider>('/providers', { body, signal });
+        if (saved.state === 'limited') toast.error(t('addedLimited', { provider: saved.label }));
+        else toast.ok(t('added', { provider: saved.label, count: saved.models.length }), compact ? undefined : { label: t('addAgent'), onClick: () => navigate('/settings/agents') });
       } else {
         const body = mode === 'name' ? { label: name.trim() } : { ...(key.trim() && { key: key.trim() }), ...(custom && { baseUrl }) };
-        saved = await api<Provider>(`/providers/${provider!.id}`, { method: 'PATCH', body });
+        saved = await api<Provider>(`/providers/${provider!.id}`, { method: 'PATCH', body, signal });
         toast.ok(mode === 'key' && !custom ? t('replaced') : t('saved', { provider: saved.label }));
       }
       qc.setQueryData<Provider[]>(keys.providers, (l) => l && (l.some((p) => p.id === saved.id) ? l.map((p) => (p.id === saved.id ? saved : p)) : [...l, saved]));
       void qc.invalidateQueries({ queryKey: keys.agents });
       onClose();
     } catch (e) {
+      if (signal.aborted) return;
       // Said here and not in a toast: it is about what was just typed.
       const refused = e instanceof ApiError && e.note.code === 'agent_signed_out';
       setError({ on: mode === 'name' ? 'name' : custom && !refused ? 'address' : 'key', text: refused ? t('refused') : (e as Error).message });
@@ -378,53 +495,59 @@ function KeyForm({ open, mode, provider, onClose, compact }: { open: boolean; mo
     setError(null);
   };
   const label = provider?.label ?? '';
+  const button = <Button type="submit" form={form} variant={inline ? 'secondary' : 'primary'} loading={busy}>{mode === 'add' ? t('add') : mode === 'name' ? t('rename') : custom ? c('save') : t('replace')}</Button>;
+  const content = (
+    <form ref={fields} id={form} onSubmit={(e) => void submit(e)} noValidate className="space-y-4">
+      {mode === 'add' && (
+        <Labelled form label={t('vendor')} hint={custom && t('customHint')}>
+          <Menu className="w-(--radix-dropdown-menu-trigger-width)" trigger={<Select label={t('vendor')} value={c(`vendor.${vendor}`)} icon={<VendorMark vendor={vendor} size={16} />} />}>
+            {VENDORS.map((v) => (
+              <MenuItem key={v} icon={<VendorMark vendor={v} size={16} />} checked={v === vendor} onSelect={() => pickVendor(v)}>{c(`vendor.${v}`)}</MenuItem>
+            ))}
+          </Menu>
+        </Labelled>
+      )}
+      {mode !== 'name' && custom && (
+        <Field label={t('address')} hint={t('addressHint')} error={errorOn('address')}>
+          <Input autoFocus={mode === 'key'} type="url" inputMode="url" value={address} onChange={(e) => (setAddress(e.target.value), setError(null))} placeholder="http://localhost:11434/v1" aria-invalid={!!errorOn('address') || undefined} spellCheck={false} autoCapitalize="none" autoComplete="off" />
+        </Field>
+      )}
+      {mode !== 'name' && (
+        <Field
+          label={t('key')}
+          error={errorOn('key')}
+          hint={
+            custom ? t(provider?.keyHint ? 'keyKept' : 'keyOptional')
+            : page && t.rich('keyWhere', { site: new URL(page).host, link: (text) => <a href={page} target="_blank" rel="noreferrer" className={LINK}>{text}</a> })
+          }
+        >
+          <PasswordInput autoFocus={!custom && !inline} value={key} onChange={(e) => (setKey(e.target.value), setError(null))} aria-invalid={!!errorOn('key') || undefined} autoComplete="off" data-1p-ignore data-lpignore="true" />
+        </Field>
+      )}
+      {(mode === 'name' || (mode === 'add' && custom)) && (
+        <Field label={t('name')} hint={mode === 'add' && t('nameHint')} error={errorOn('name')}>
+          <Input autoFocus={mode === 'name'} value={name} onChange={(e) => (setName(e.target.value), setError(null))} placeholder={mode === 'add' ? t('namePlaceholder') : undefined} maxLength={60} aria-invalid={!!errorOn('name') || undefined} autoComplete="off" />
+        </Field>
+      )}
+      {mode !== 'name' && <p className="text-[13px] text-soft">{t(custom ? 'safeAddress' : 'safe')}</p>}
+      {inline && button}
+    </form>
+  );
+  if (inline) return content;
   return (
     <Dialog
       open={open}
-      onOpenChange={(o) => !o && !busy && onClose()}
+      onOpenChange={(o) => !o && close()}
       title={mode === 'add' ? t('addTitle') : mode === 'name' ? t('renameTitle', { provider: label }) : t(custom ? 'addressTitle' : 'replaceTitle', { provider: label })}
       className="max-w-[440px]"
       footer={
         <>
-          <Button variant="ghost" disabled={busy} onClick={onClose}>{c('cancel')}</Button>
-          <Button type="submit" form={form} variant="primary" loading={busy}>{mode === 'add' ? t('add') : mode === 'name' ? t('rename') : custom ? c('save') : t('replace')}</Button>
+          <Button variant="ghost" onClick={close}>{c('cancel')}</Button>
+          {button}
         </>
       }
     >
-      <form id={form} onSubmit={(e) => void submit(e)} noValidate className="space-y-4">
-        {mode === 'add' && (
-          <Labelled form label={t('vendor')} hint={custom && t('customHint')}>
-            <Menu className="w-(--radix-dropdown-menu-trigger-width)" trigger={<Select label={t('vendor')} value={c(`vendor.${vendor}`)} icon={<VendorMark vendor={vendor} size={16} />} />}>
-              {VENDORS.map((v) => (
-                <MenuItem key={v} icon={<VendorMark vendor={v} size={16} />} checked={v === vendor} onSelect={() => pickVendor(v)}>{c(`vendor.${v}`)}</MenuItem>
-              ))}
-            </Menu>
-          </Labelled>
-        )}
-        {mode !== 'name' && custom && (
-          <Field label={t('address')} hint={t('addressHint')} error={errorOn('address')}>
-            <Input autoFocus={mode === 'key'} type="url" inputMode="url" value={address} onChange={(e) => (setAddress(e.target.value), setError(null))} placeholder="http://localhost:11434/v1" aria-invalid={!!errorOn('address') || undefined} spellCheck={false} autoCapitalize="none" autoComplete="off" />
-          </Field>
-        )}
-        {mode !== 'name' && (
-          <Field
-            label={t('key')}
-            error={errorOn('key')}
-            hint={
-              custom ? t(provider?.keyHint ? 'keyKept' : 'keyOptional')
-              : page && t.rich('keyWhere', { site: new URL(page).host, link: (text) => <a href={page} target="_blank" rel="noreferrer" className="text-blue-ink underline decoration-[#a9cbea] underline-offset-2 hover:decoration-current">{text}</a> })
-            }
-          >
-            <PasswordInput autoFocus={!custom} value={key} onChange={(e) => (setKey(e.target.value), setError(null))} aria-invalid={!!errorOn('key') || undefined} autoComplete="off" data-1p-ignore data-lpignore="true" />
-          </Field>
-        )}
-        {(mode === 'name' || (mode === 'add' && custom)) && (
-          <Field label={t('name')} hint={mode === 'add' && t('nameHint')} error={errorOn('name')}>
-            <Input autoFocus={mode === 'name'} value={name} onChange={(e) => (setName(e.target.value), setError(null))} placeholder={mode === 'add' ? t('namePlaceholder') : undefined} maxLength={60} aria-invalid={!!errorOn('name') || undefined} autoComplete="off" />
-          </Field>
-        )}
-        {mode !== 'name' && <p className="text-[13px] text-soft">{t(custom ? 'safeAddress' : 'safe')}</p>}
-      </form>
+      {content}
     </Dialog>
   );
 }

@@ -1,5 +1,5 @@
 import { fold } from '../../lib/fold.ts';
-import type { Agent, Limit, Model, Provider } from '../../lib/types.gen.ts';
+import type { Access, Agent, Limit, Model, Provider, ProviderState } from '../../lib/types.gen.ts';
 
 /** The state of a provider in words the reader can act on. Everything that says "up or down" goes through here. */
 export type Standing =
@@ -20,6 +20,28 @@ export function standing(p: Pick<Provider, 'state' | 'access' | 'models' | 'limi
     default:
       return { key: p.state };
   }
+}
+
+const ORDER: Record<ProviderState, number> = { ok: 0, limited: 1, unchecked: 2, signed_out: 3, unreachable: 4, missing: 5 };
+/** What works first, then what one gesture repairs. */
+export const byState = <P extends Pick<Provider, 'state'>>(list: P[]): P[] => [...list].sort((a, b) => ORDER[a.state] - ORDER[b.state]);
+
+/** The way to reach models offered first: a tool that answers, or may still, then the keys already there, then a tool to sign in. */
+export function wayIn(list: Pick<Provider, 'access' | 'state'>[]): Access {
+  const tool = (...states: ProviderState[]) => list.some((p) => p.access === 'subscription' && states.includes(p.state));
+  if (tool('ok', 'limited', 'unchecked')) return 'subscription';
+  if (list.some((p) => p.access === 'api_key')) return 'api_key';
+  return tool('signed_out', 'unreachable') ? 'subscription' : 'api_key';
+}
+
+/** An API without a default model has to be told which one. A command line tool knows its own. */
+export const needsModel = (p: Pick<Provider, 'access' | 'defaultModel'> | undefined) => p?.access === 'api_key' && !p.defaultModel;
+
+/** The same list with one item in another place. */
+export function moved<T>(list: T[], from: number, to: number): T[] {
+  const next = [...list];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
 }
 
 /** When every used-up window has reopened, or `null` when nobody said. */
