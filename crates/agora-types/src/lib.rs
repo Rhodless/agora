@@ -11,13 +11,9 @@ use ts_rs::TS;
 /// Milliseconds since the Unix epoch.
 pub type Millis = i64;
 
-/// Mention id that summons every available agent and opens a debate: `<@agents>`.
-pub const ALL_AGENTS: &str = "agents";
-/// Longest debate, in rounds.
-pub const MAX_ROUNDS: u8 = 6;
-pub const MIN_PASSWORD: usize = 10;
-/// Messages returned by one page of a conversation.
-pub const MESSAGE_PAGE: usize = 60;
+/// Rounds of a debate: first answers, attacks, last word. Without a round of attacks there is no debate.
+pub const MIN_ROUNDS: u8 = 2;
+pub const MAX_ROUNDS: u8 = 5;
 
 macro_rules! wire_enum {
     ($($(#[$meta:meta])* pub enum $name:ident { $($variant:ident = $text:literal),+ $(,)? })*) => {$(
@@ -66,98 +62,51 @@ wire_enum! {
     pub enum Locale {
         En = "en",
         Fr = "fr",
-        Es = "es",
-        De = "de",
-        It = "it",
-        Pt = "pt",
-        Ja = "ja",
-        Zh = "zh",
     }
 
-    /// Stage of a problem: what Agora understands of a [`Status`], whose name and look belong to the workspace.
-    pub enum StatusKind {
-        Open = "open",
+    /// Computed from the debates and the decision: nobody sets it, and it is never stored.
+    pub enum QuestionState {
         Debating = "debating",
-        ToDecide = "to_decide",
+        YourTurn = "your_turn",
         Decided = "decided",
-        Dropped = "dropped",
     }
 
-    pub enum SolutionStatus {
-        Proposed = "proposed",
-        Compromise = "compromise",
-        Chosen = "chosen",
-        Rejected = "rejected",
-    }
-
-    pub enum VoteValue {
-        Approve = "approve",
-        Reserve = "reserve",
-        Reject = "reject",
-    }
-
-    pub enum Role {
-        Admin = "admin",
-        Member = "member",
-    }
-
-    pub enum UserStatus {
-        Invited = "invited",
-        Active = "active",
-        Disabled = "disabled",
-    }
-
-    pub enum ActorKind {
-        User = "user",
-        Agent = "agent",
-        System = "system",
-    }
-
-    pub enum MessageStatus {
-        Pending = "pending",
-        Streaming = "streaming",
-        Done = "done",
-        Error = "error",
-        Stopped = "stopped",
-    }
-
-    /// `text`: a message or a direct answer. `position`: an agent speaking in a debate. `debate`: the debate card, then
-    /// its consensus.
-    pub enum MessageKind {
-        Text = "text",
-        Position = "position",
-        Debate = "debate",
-    }
-
+    /// `concluding`: every model has spoken, the result is being written.
     pub enum DebateStatus {
         Running = "running",
-        Synthesizing = "synthesizing",
+        Concluding = "concluding",
         Done = "done",
         Stopped = "stopped",
         Error = "error",
     }
 
-    /// `agreement`: the final answers lead to the same decision. `compromise`: someone gave up its own answer for another.
-    /// `disagreement`: no common position.
-    pub enum Outcome {
-        Agreement = "agreement",
-        Compromise = "compromise",
-        Disagreement = "disagreement",
-    }
-
-    pub enum NotificationKind {
-        Mention = "mention",
-        Reply = "reply",
-        Debate = "debate",
-        Answer = "answer",
-        Assigned = "assigned",
-    }
-
-    pub enum DraftStatus {
+    pub enum TurnStatus {
+        Pending = "pending",
         Writing = "writing",
         Done = "done",
         Stopped = "stopped",
         Error = "error",
+    }
+
+    /// `first`: without seeing the others. `last_word`: what is left after the attacks. `answer`: one model asked alone.
+    pub enum Move {
+        First = "first",
+        Attack = "attack",
+        LastWord = "last_word",
+        Answer = "answer",
+    }
+
+    pub enum Stand {
+        For = "for",
+        Unsure = "unsure",
+        Against = "against",
+    }
+
+    /// Where the models ended up.
+    pub enum Agreement {
+        Agree = "agree",
+        Partly = "partly",
+        Split = "split",
     }
 
     /// Who makes the models. `custom` is any OpenAI-compatible server (Ollama, vLLM, LM Studio…).
@@ -188,25 +137,6 @@ wire_enum! {
         Missing = "missing",
         Unreachable = "unreachable",
     }
-
-    /// `none`: a single person on this machine, no account. `email`: a team that signs in with its company email.
-    pub enum SignInMode {
-        None = "none",
-        Email = "email",
-    }
-
-    /// Who may join a team: people with an invitation, or anyone who proves an address in one of its domains.
-    pub enum JoinPolicy {
-        Invite = "invite",
-        Domain = "domain",
-    }
-
-    /// `owner`: nobody owns this instance yet. `configure`: the owner is still going through the setup. `done`: ready.
-    pub enum SetupStage {
-        Owner = "owner",
-        Configure = "configure",
-        Done = "done",
-    }
 }
 
 /// A sentence for people, kept as a code and its values so every reader sees it in their own language.
@@ -229,117 +159,27 @@ pub struct ApiError {
     pub message: String,
 }
 
-/* ---------- Instance and setup ---------- */
+/* ---------- Settings ---------- */
 
-/// What anyone may know before signing in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
 pub struct Instance {
-    pub name: String,
     pub version: String,
     pub locale: Locale,
-    pub setup: SetupStage,
-    /// The setup link printed by the server must be used: the instance is reachable from the network.
-    pub needs_setup_token: bool,
-    /// The server accepts to run without sign-in for this caller: "Just me" can be offered.
-    pub open_allowed: bool,
-    pub sign_in: SignIn,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct SignIn {
-    pub mode: SignInMode,
-    /// Company domains, without the `@`. New members need an address in one of them; people already in keep theirs.
-    pub domains: Vec<String>,
-    pub join: JoinPolicy,
-    /// Sign-in codes can be sent by email. Otherwise people use a password.
-    pub email_codes: bool,
-}
-
-/// Checks the code of the setup link before asking for anything else.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct SetupToken {
-    pub token: String,
-}
-
-/// First step of the setup: names the workspace and creates its owner, who is signed in at once.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct SetupOwner {
-    #[serde(default)]
-    pub token: Option<String>,
-    pub locale: Locale,
-    pub workspace_name: String,
-    pub mode: SignInMode,
-    #[serde(default)]
-    pub domains: Vec<String>,
-    #[serde(default)]
-    pub join: Option<JoinPolicy>,
-    pub name: String,
-    /// Required when `mode` is `email`.
-    #[serde(default)]
-    pub email: Option<String>,
-    #[serde(default)]
-    pub password: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct SignInUpdate {
-    pub mode: SignInMode,
-    #[serde(default)]
-    pub domains: Vec<String>,
-    pub join: JoinPolicy,
-    /// Needed when the owner has none yet: turning a personal instance into a team.
-    #[serde(default)]
-    pub email: Option<String>,
-    #[serde(default)]
-    pub password: Option<String>,
-}
-
-/// Outgoing mail server. The password is write-only.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct MailSettings {
-    pub host: String,
-    pub port: u16,
-    pub username: String,
-    pub from: String,
-    pub has_password: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct MailUpdate {
-    pub host: String,
-    pub port: u16,
-    pub username: String,
-    pub from: String,
-    #[serde(default)]
-    pub password: Option<String>,
+    /// At least one enabled agent is available: a question can be asked.
+    pub ready: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
-    pub workspace_name: String,
     pub locale: Locale,
-    /// Rounds before the consensus is written, 1 to 6.
-    pub debate_rounds: u8,
-    /// Agent that writes the consensus. `null`: the first available one.
-    pub synthesizer: Option<String>,
-    /// What every agent should know about the team, sent with each call.
-    pub context: String,
+    /// From 2 to 5.
+    pub rounds: u8,
+    /// What every model should know about the person, sent with each question.
+    pub about: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -347,199 +187,9 @@ pub struct Settings {
 #[serde(rename_all = "camelCase", default)]
 #[ts(optional_fields)]
 pub struct SettingsPatch {
-    pub workspace_name: Option<String>,
     pub locale: Option<Locale>,
-    pub debate_rounds: Option<u8>,
-    #[serde(deserialize_with = "present")]
-    #[ts(optional = nullable, as = "Option<String>")]
-    pub synthesizer: Option<Option<String>>,
-    pub context: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct MailTest {
-    pub to: String,
-}
-
-/* ---------- Signing in ---------- */
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct Login {
-    pub email: String,
-    pub password: String,
-}
-
-/// Asks for a sign-in code by email.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct CodeRequest {
-    pub email: String,
-    /// Language on the screen, for people who have not chosen one yet.
-    #[serde(default)]
-    #[ts(optional)]
-    pub locale: Option<Locale>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct CodeAnswer {
-    pub email: String,
-    pub code: String,
-    /// Language on the screen, kept on an account that has none yet.
-    #[serde(default)]
-    #[ts(optional)]
-    pub locale: Option<Locale>,
-}
-
-/// What someone sees before choosing a password.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct Invitation {
-    pub email: Option<String>,
-    pub name: String,
-    /// The account already exists: the link only changes its password.
-    pub active: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct Acceptance {
-    #[serde(default)]
-    #[ts(optional)]
-    pub name: Option<String>,
-    pub password: String,
-    /// Language on the screen, kept on an account that has none yet.
-    #[serde(default)]
-    #[ts(optional)]
-    pub locale: Option<Locale>,
-}
-
-/* ---------- People ---------- */
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct User {
-    pub id: String,
-    /// `null` for the only person of an instance without sign-in.
-    pub email: Option<String>,
-    pub name: String,
-    pub role: Role,
-    pub status: UserStatus,
-    /// Tag color key: gray, brown, orange, yellow, green, blue, purple, pink, red.
-    pub color: String,
-    /// Address of their picture, new each time it changes. `null`: their initial on their color.
-    pub avatar: Option<String>,
-    /// `null`: follows the workspace.
-    pub locale: Option<Locale>,
-    /// The first account. Nobody else can edit it.
-    pub owner: bool,
-    /// Otherwise this person signs in with a code sent by email, and cannot without a mail server.
-    pub has_password: bool,
-    pub created_at: Millis,
-    pub last_seen_at: Option<Millis>,
-}
-
-/// What people change about themselves.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase", default)]
-#[ts(optional_fields)]
-pub struct MePatch {
-    pub name: Option<String>,
-    pub color: Option<String>,
-    /// `null` follows the workspace again.
-    #[serde(deserialize_with = "present")]
-    #[ts(optional = nullable, as = "Option<Locale>")]
-    pub locale: Option<Option<Locale>>,
-    pub password: Option<PasswordChange>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct PasswordChange {
-    /// Left out by someone who has no password yet: they need to have signed in recently, or get `sign_in_again`.
-    #[serde(default)]
-    #[ts(optional)]
-    pub current: Option<String>,
-    pub next: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct NewMember {
-    pub email: String,
-    pub name: String,
-    pub role: Role,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase", default)]
-#[ts(optional_fields)]
-pub struct MemberPatch {
-    pub name: Option<String>,
-    pub role: Option<Role>,
-    pub status: Option<UserStatus>,
-}
-
-/// Page where someone chooses a password. Works once.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct InviteLink {
-    /// A path: the browser of the admin knows the address of the server better than the server does.
-    pub link: String,
-    /// Sent by email too. Otherwise the admin passes the link on.
-    pub emailed: bool,
-    /// Why the mail server did not send it. `null` when it did, or when there is none.
-    pub email_error: Option<Note>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct Invited {
-    pub user: User,
-    #[serde(flatten)]
-    pub link: InviteLink,
-}
-
-/// Key used by an outside tool (Claude Code, Codex…) through the MCP server.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct ApiToken {
-    pub id: String,
-    pub name: String,
-    pub created_at: Millis,
-    pub last_used_at: Option<Millis>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct NewToken {
-    pub name: String,
-}
-
-/// The only answer that holds the key itself.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct CreatedToken {
-    pub token: ApiToken,
-    pub secret: String,
+    pub rounds: Option<u8>,
+    pub about: Option<String>,
 }
 
 /* ---------- Models ---------- */
@@ -621,7 +271,7 @@ pub struct ProviderPatch {
     pub base_url: Option<String>,
 }
 
-/// A participant: a model, how hard it thinks, and the part it plays.
+/// A participant: a model, and how hard it thinks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
@@ -633,15 +283,12 @@ pub struct Agent {
     /// `null`: the provider's default.
     pub model: Option<String>,
     pub effort: Option<String>,
-    /// Its role in debates, added to the workspace context.
-    pub instructions: String,
-    pub timeout_s: u32,
     pub enabled: bool,
     pub position: u32,
     /// Enabled, and its provider answers.
     pub available: bool,
     pub unavailable: Option<Note>,
-    /// Removed from the workspace. Still listed so that old messages keep their author.
+    /// Removed. Still listed, so that the debates it took part in keep its name.
     pub deleted: bool,
 }
 
@@ -655,8 +302,6 @@ pub struct NewAgent {
     pub model: Option<String>,
     #[serde(default)]
     pub effort: Option<String>,
-    #[serde(default)]
-    pub instructions: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -672,462 +317,106 @@ pub struct AgentPatch {
     #[serde(deserialize_with = "present")]
     #[ts(optional = nullable, as = "Option<String>")]
     pub effort: Option<Option<String>>,
-    pub instructions: Option<String>,
-    pub timeout_s: Option<u32>,
     pub enabled: Option<bool>,
     pub position: Option<u32>,
 }
 
-/* ---------- Statuses and priorities ---------- */
+/* ---------- Questions ---------- */
 
-/// Where a problem stands, in the words of the workspace.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
-pub struct Status {
-    /// The built-in ones are called after their kind: `open`, `debating`…
+pub struct QuestionSummary {
     pub id: String,
-    /// `null`: a built-in one never renamed. The web app translates it, from its id.
-    pub name: Option<String>,
-    pub kind: StatusKind,
-    /// Tag color key, as in [`User::color`].
-    pub color: String,
-    /// Name of a glyph (`ICONS` in `web/src/lib/labels.tsx`), one emoji, or empty for none. An unknown name is a dot.
-    pub icon: String,
-    /// Place among all statuses, from 0. They are always grouped by kind, in the order of [`StatusKind`].
-    pub position: u32,
-    /// Problems that have it, archived ones included.
-    pub count: u32,
-}
-
-/// Most urgent first.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct Priority {
-    /// Built in: `urgent`, `high`, `medium`, `low`.
-    pub id: String,
-    /// `null`: a built-in one never renamed.
-    pub name: Option<String>,
-    pub color: String,
-    pub icon: String,
-    pub position: u32,
-    /// Given to new problems. Exactly one is.
-    pub default: bool,
-    pub count: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct Labels {
-    pub statuses: Vec<Status>,
-    pub priorities: Vec<Priority>,
-}
-
-/// Added at the end of its kind.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct NewStatus {
-    pub name: String,
-    pub kind: StatusKind,
-    pub color: String,
-    pub icon: String,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase", default)]
-#[ts(optional_fields)]
-pub struct StatusPatch {
-    /// `null` gives a built-in one its own words back.
-    #[serde(deserialize_with = "present")]
-    #[ts(optional = nullable, as = "Option<String>")]
-    pub name: Option<Option<String>>,
-    pub kind: Option<StatusKind>,
-    pub color: Option<String>,
-    pub icon: Option<String>,
-    /// Place wanted among all statuses, itself taken out. Kept inside its kind. Without it, a new kind means its end.
-    pub position: Option<u32>,
-}
-
-/// Added at the end: the least urgent.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct NewPriority {
-    pub name: String,
-    pub color: String,
-    pub icon: String,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase", default)]
-#[ts(optional_fields)]
-pub struct PriorityPatch {
-    #[serde(deserialize_with = "present")]
-    #[ts(optional = nullable, as = "Option<String>")]
-    pub name: Option<Option<String>>,
-    pub color: Option<String>,
-    pub icon: Option<String>,
-    pub position: Option<u32>,
-    /// `true` takes it from the current one. `false` changes nothing: there is always one.
-    pub default: Option<bool>,
-}
-
-/* ---------- Problems ---------- */
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct ProblemSummary {
-    pub id: String,
+    /// Its address: `/q/12`. Never given twice.
     pub number: i64,
     pub title: String,
-    /// An emoji, or empty.
-    pub icon: String,
-    /// Id of a [`Status`].
-    pub status: String,
-    /// Id of a [`Priority`].
-    pub priority: String,
-    pub tags: Vec<String>,
-    pub owner_id: Option<String>,
-    pub created_by: String,
-    pub created_at: Millis,
-    pub updated_at: Millis,
-    /// Out of the lists, and read-only until it is restored. Only `GET /api/problems?archived=true` lists these.
-    pub archived_at: Option<Millis>,
-    pub solution_count: u32,
-    pub message_count: u32,
-    pub favorite: bool,
-    pub unread: bool,
-    /// An agent is answering, debating or writing the page.
-    pub busy: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct ProblemDetail {
-    #[serde(flatten)]
-    pub summary: ProblemSummary,
-    /// TipTap document, or `null` when the page is empty.
-    #[ts(type = "unknown")]
-    pub body: serde_json::Value,
-    pub body_version: i64,
-    /// Final decision, markdown.
-    pub decision: String,
-    pub decided_at: Option<Millis>,
-    pub solutions: Vec<Solution>,
-    /// Latest page an agent was asked to write here. It outlives its questions, for the way back.
-    pub draft: Option<Draft>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase", default)]
-#[ts(optional_fields)]
-pub struct ProblemPatch {
-    pub title: Option<String>,
-    pub icon: Option<String>,
-    pub status: Option<String>,
-    pub priority: Option<String>,
-    pub tags: Option<Vec<String>>,
-    #[serde(deserialize_with = "present")]
-    #[ts(optional = nullable, as = "Option<String>")]
-    pub owner_id: Option<Option<String>>,
+    pub state: QuestionState,
+    /// Where the last debate with a result ended up, in one sentence.
+    pub answer: Option<String>,
     pub decision: Option<String>,
-    /// Texts the person had on screen when saving, by field: refuses to overwrite a change they never saw (409).
-    #[ts(optional, type = "Record<string, unknown>")]
-    pub seen: Option<BTreeMap<String, serde_json::Value>>,
-}
-
-/// Saves the page. 409 `page_changed` when `bodyVersion` is not the current one.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct BodyUpdate {
-    #[ts(type = "unknown")]
-    pub body: serde_json::Value,
-    pub body_text: String,
-    pub body_version: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct BodySaved {
-    pub body_version: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct Vote {
-    pub voter_kind: ActorKind,
-    pub voter_id: String,
-    pub value: VoteValue,
-    pub comment: String,
-    pub created_at: Millis,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct FavoriteInput {
-    pub on: bool,
-}
-
-/// `value: null` takes the vote back. Leaving it out is an error, so that nobody loses a vote to a typo.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct VoteInput {
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub value: Option<VoteValue>,
-    #[serde(default)]
-    pub comment: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct Solution {
-    pub id: String,
-    pub problem_id: String,
-    pub title: String,
-    /// Markdown.
-    pub summary: String,
-    pub pros: Vec<String>,
-    pub cons: Vec<String>,
-    /// What had to be given up for the solution to pass.
-    pub compromise: String,
-    pub status: SolutionStatus,
-    pub author_kind: ActorKind,
-    pub author_id: String,
-    pub debate_id: Option<String>,
-    pub position: u32,
-    pub votes: Vec<Vote>,
     pub created_at: Millis,
     pub updated_at: Millis,
+    /// Out of the list, and read-only until it is restored.
+    pub deleted_at: Option<Millis>,
 }
 
-/// Creates a solution (`title` required) or changes one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct Question {
+    #[serde(flatten)]
+    pub summary: QuestionSummary,
+    /// Markdown, or empty.
+    pub context: String,
+    /// The option the decision was taken from. `null`: the person's own words.
+    pub decision_from: Option<Choice>,
+    pub decided_at: Option<Millis>,
+    /// Oldest first.
+    pub debates: Vec<Debate>,
+}
+
+/// An option of a result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct Choice {
+    pub debate_id: String,
+    /// Its place in `result.options`, from 0.
+    pub option: usize,
+}
+
+/// Creates a question and starts its first debate.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct NewQuestion {
+    /// 300 characters at most.
+    pub title: String,
+    /// Markdown, 24,000 characters at most.
+    #[serde(default)]
+    pub context: String,
+    /// Left out: every agent that is enabled and available.
+    #[serde(default)]
+    #[ts(optional)]
+    pub agent_ids: Option<Vec<String>>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase", default)]
 #[ts(optional_fields)]
-pub struct SolutionPatch {
+pub struct QuestionPatch {
     pub title: Option<String>,
-    pub summary: Option<String>,
-    pub pros: Option<Vec<String>>,
-    pub cons: Option<Vec<String>>,
-    pub compromise: Option<String>,
-    pub status: Option<SolutionStatus>,
-    pub position: Option<u32>,
-    #[ts(optional, type = "Record<string, unknown>")]
-    pub seen: Option<BTreeMap<String, serde_json::Value>>,
+    pub context: Option<String>,
 }
 
-/* ---------- A page written by an agent ---------- */
-
-/// A page being written by an agent, then what is left of it: its questions, and the way back.
+/// Starts again with what was said so far. A single agent answers alone, without a result.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
-pub struct Draft {
-    pub agent_id: String,
-    pub status: DraftStatus,
-    /// What the person asked for, kept when the agent fails.
-    pub prompt: String,
-    /// Title and markdown written so far. Empty once they are on the page. They stay when the page could not take them:
-    /// the agent was cut, or someone edited meanwhile. The app then offers to add `text` at the end.
-    pub title: String,
-    pub text: String,
-    /// Three at most, empty once answered or skipped. With an `error`, those whose answers were not used: the page is as
-    /// it was, and they can be sent again.
-    pub questions: Vec<DraftQuestion>,
-    pub error: Option<Note>,
-    pub started_by: String,
-    /// Nobody has changed what the agent wrote since: `POST …/draft/undo` puts back what was there.
-    pub undoable: bool,
-    pub created_at: Millis,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct DraftQuestion {
-    /// One line of markdown: it may link to a problem that looks the same.
-    pub question: String,
-    /// Two to four short answers to choose from.
-    pub suggestions: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct NewDraft {
-    pub agent_id: String,
-    pub prompt: String,
-    /// Two or three starting solutions are wanted too.
-    pub solutions: bool,
-    /// Answers to the questions of the draft before this one: the page is written again with them.
+pub struct GoAgain {
+    /// A fact or an objection. It may be empty.
     #[serde(default)]
-    pub answers: Vec<DraftAnswer>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct DraftAnswer {
-    pub question: String,
-    pub answer: String,
-}
-
-/* ---------- Conversation ---------- */
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct Reaction {
-    pub emoji: String,
-    pub user_ids: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct ReactionInput {
-    pub emoji: String,
-    /// Whether the reaction is there afterwards: the same request twice changes nothing more.
-    pub on: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct Actor {
-    pub kind: ActorKind,
-    pub id: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct ThreadSummary {
-    pub count: u32,
-    pub last_at: Millis,
-    pub participants: Vec<Actor>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct Message {
-    pub id: String,
-    pub problem_id: String,
-    /// Root message of the thread, or `null` in the main conversation.
-    pub thread_id: Option<String>,
-    pub author_kind: ActorKind,
-    /// User id, agent id, or `agents` for a debate card.
-    pub author_id: String,
-    pub kind: MessageKind,
-    pub status: MessageStatus,
-    /// Markdown with `<@id>` mentions. Empty once deleted.
-    pub text: String,
-    pub error: Option<Note>,
-    /// Debate round, from 1, when `kind` is `position`.
-    pub round: Option<u8>,
-    pub debate: Option<Debate>,
-    /// Message being answered: used to retry.
-    pub reply_to: Option<String>,
-    pub reactions: Vec<Reaction>,
-    pub thread: Option<ThreadSummary>,
-    pub created_at: Millis,
-    pub edited_at: Option<Millis>,
-    pub deleted: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct NewMessage {
     pub text: String,
     #[serde(default)]
-    pub thread_id: Option<String>,
+    #[ts(optional)]
+    pub agent_ids: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
-pub struct MessageEdit {
-    pub text: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct TypingInput {
-    pub problem_id: String,
+pub struct DecisionInput {
+    /// Empty with a `choice`: the title of the option is the decision.
     #[serde(default)]
-    pub thread_id: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct Thread {
-    pub root: Message,
-    pub replies: Vec<Message>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct AgentVote {
-    pub agent_id: String,
-    pub value: VoteValue,
-    pub comment: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct Proposal {
-    pub title: String,
-    pub summary: String,
-    pub pros: Vec<String>,
-    pub cons: Vec<String>,
-    pub compromise: String,
-    pub votes: Vec<AgentVote>,
-    /// Solution created on the page once adopted.
-    pub adopted_id: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct AdoptInput {
-    /// Place of the proposal in the consensus, from 0.
-    pub index: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct Consensus {
-    pub outcome: Outcome,
-    /// The answer in one sentence.
-    pub headline: String,
-    /// Short markdown.
     pub text: String,
-    /// What stays open, one line each, naming who holds the position.
-    pub disagreements: Vec<String>,
-    pub proposals: Vec<Proposal>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub choice: Option<Choice>,
 }
+
+/* ---------- Debates ---------- */
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
@@ -1142,21 +431,20 @@ pub struct SkippedAgent {
 #[serde(rename_all = "camelCase")]
 pub struct Debate {
     pub id: String,
-    pub problem_id: String,
-    /// The debate card in the conversation.
-    pub message_id: String,
-    pub question: String,
+    pub question_id: String,
+    /// What the person added. Empty for the first debate.
+    pub text: String,
     pub agent_ids: Vec<String>,
-    /// Agents left out of `@Agents` because they could not answer.
+    /// Agents left out because they could not answer.
     pub skipped: Vec<SkippedAgent>,
     pub rounds: u8,
     /// Current round, from 1.
     pub round: u8,
     pub status: DebateStatus,
-    pub synthesizer: Option<String>,
-    pub consensus: Option<Consensus>,
+    /// In the order they were started.
+    pub turns: Vec<Turn>,
+    pub result: Option<DebateResult>,
     pub error: Option<Note>,
-    pub started_by: String,
     pub created_at: Millis,
     pub ended_at: Option<Millis>,
 }
@@ -1164,76 +452,112 @@ pub struct Debate {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
-pub struct Notification {
+pub struct Turn {
     pub id: String,
-    pub kind: NotificationKind,
-    pub problem_id: String,
-    pub problem_title: String,
-    pub problem_icon: String,
-    pub message_id: Option<String>,
-    pub thread_id: Option<String>,
-    pub actor_kind: ActorKind,
-    pub actor_id: String,
-    /// Plain text.
-    pub preview: String,
+    pub debate_id: String,
+    pub question_id: String,
+    pub agent_id: String,
+    /// From 1.
+    pub round: u8,
+    pub kind: Move,
+    pub status: TurnStatus,
+    /// The position in one sentence. Not for an `attack`.
+    pub claim: Option<String>,
+    /// Only for an `attack`.
+    pub against: Option<Against>,
+    /// Only for a `last_word`.
+    pub dropped: Vec<Dropped>,
+    /// Markdown.
+    pub text: String,
+    pub error: Option<Note>,
     pub created_at: Millis,
-    pub read_at: Option<Millis>,
+    pub ended_at: Option<Millis>,
 }
-
-/// `ids: null` marks everything.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
-pub struct MarkRead {
-    pub ids: Option<Vec<String>>,
-}
-
-/* ---------- Search ---------- */
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
-pub struct ProblemHit {
-    pub id: String,
+pub struct Against {
+    pub agent_id: String,
+    /// Exact words of an earlier turn of that agent. `null` when they were not found there.
+    pub quote: Option<String>,
+    /// Why it breaks, in one sentence.
+    pub why: String,
+}
+
+/// Something a model no longer defends.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct Dropped {
+    pub what: String,
+    pub because: String,
+    /// The agent whose attack did it.
+    pub moved_by: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct DebateResult {
+    pub agreement: Agreement,
+    /// One sentence.
+    pub answer: String,
+    /// Short markdown.
+    pub why: String,
+    /// Read from the turns, not written by a model. Only the agents who moved.
+    pub changed: Vec<Changed>,
+    /// One to four, the best supported first.
+    pub options: Vec<Opt>,
+    pub disagreements: Vec<Disagreement>,
+    /// What to verify before acting, three at most.
+    pub check: Vec<String>,
+}
+
+/// What an agent said first, and what it says now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct Changed {
+    pub agent_id: String,
+    pub before: String,
+    pub after: String,
+    pub dropped: Vec<Dropped>,
+}
+
+/// Something the person could do.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct Opt {
     pub title: String,
-    pub icon: String,
-    /// Id of a [`Status`].
-    pub status: String,
-    pub excerpt: String,
+    pub detail: String,
+    pub stands: Vec<StandOf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
-pub struct SolutionHit {
-    pub id: String,
-    pub problem_id: String,
-    pub problem_title: String,
-    pub title: String,
-    pub status: SolutionStatus,
+pub struct StandOf {
+    pub agent_id: String,
+    pub stand: Stand,
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
-pub struct MessageHit {
-    pub id: String,
-    pub problem_id: String,
-    pub problem_title: String,
-    pub thread_id: Option<String>,
-    pub author_kind: ActorKind,
-    pub author_id: String,
-    pub excerpt: String,
-    pub created_at: Millis,
+pub struct Disagreement {
+    pub about: String,
+    pub sides: Vec<Side>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
-pub struct SearchResults {
-    pub problems: Vec<ProblemHit>,
-    pub solutions: Vec<SolutionHit>,
-    pub messages: Vec<MessageHit>,
+pub struct Side {
+    pub agent_ids: Vec<String>,
+    pub view: String,
 }
 
 /* ---------- Live events ---------- */
@@ -1243,52 +567,36 @@ pub struct SearchResults {
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(tag = "type", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum Event {
-    Hello,
-    Message {
-        message: Box<Message>,
+    /// Created or changed. With `deletedAt`, it left the list and can be restored.
+    Question {
+        question: QuestionSummary,
     },
-    /// Text appended to a message being written.
+    /// Erased for good.
+    Gone {
+        id: String,
+    },
+    /// Started or changed, with its turns.
+    Debate {
+        debate: Box<Debate>,
+    },
+    Turn {
+        turn: Box<Turn>,
+    },
+    /// The next words of a turn being written: `text` follows what the client has when `at` is its length.
     Delta {
-        id: String,
-        problem_id: String,
-        thread_id: Option<String>,
+        turn_id: String,
+        debate_id: String,
+        question_id: String,
+        /// Length of the text before it, in UTF-16 units: what `length` says in a browser.
+        at: usize,
         text: String,
     },
-    /// The page an agent writes: sent when it starts, twice a second with everything written so far, and at its end.
-    /// `null`: it was dismissed.
-    Draft {
-        problem_id: String,
-        draft: Option<Box<Draft>>,
-    },
-    /// Text appended to `draft.text`.
-    DraftDelta {
-        problem_id: String,
-        text: String,
-    },
-    MessageRemoved {
-        id: String,
-        problem_id: String,
-        thread_id: Option<String>,
-    },
-    /// Statuses or priorities changed.
-    Labels,
-    /// The list of problems changed.
-    Problems,
-    Problem {
-        id: String,
-    },
-    Notification {
-        user_id: String,
-    },
-    Typing {
-        problem_id: String,
-        thread_id: Option<String>,
-        user_id: String,
-    },
-    Users,
-    /// Agents or providers changed.
+    /// Agents changed, or whether they are available.
     Agents,
+    Providers,
     Settings,
+    /// Events may have been missed: read everything again.
+    Resync,
 }
 
 impl Note {
@@ -1318,27 +626,30 @@ mod tests {
 
     #[test]
     fn a_patch_tells_absent_from_null() {
-        let absent: ProblemPatch = serde_json::from_str("{}").unwrap();
-        let null: ProblemPatch = serde_json::from_str(r#"{"ownerId":null}"#).unwrap();
-        assert_eq!(absent.owner_id, None);
-        assert_eq!(null.owner_id, Some(None));
+        let absent: AgentPatch = serde_json::from_str("{}").unwrap();
+        let null: AgentPatch = serde_json::from_str(r#"{"model":null}"#).unwrap();
+        assert_eq!((absent.model, null.model), (None, Some(None)));
     }
 
     #[test]
     fn events_are_tagged_and_camel_cased() {
-        let event = Event::Delta { id: "m".into(), problem_id: "p".into(), thread_id: None, text: "hi".into() };
-        assert_eq!(
-            serde_json::to_string(&event).unwrap(),
-            r#"{"type":"delta","id":"m","problemId":"p","threadId":null,"text":"hi"}"#
-        );
+        let event = Event::Delta {
+            turn_id: "t".into(),
+            debate_id: "d".into(),
+            question_id: "q".into(),
+            at: 3,
+            text: "hi".into(),
+        };
+        let json = r#"{"type":"delta","turnId":"t","debateId":"d","questionId":"q","at":3,"text":"hi"}"#;
+        assert_eq!(serde_json::to_string(&event).unwrap(), json);
     }
 
     #[test]
     fn enums_round_trip_through_text() {
-        for status in StatusKind::ALL {
-            assert_eq!(status.as_str().parse::<StatusKind>().unwrap(), *status);
-            assert_eq!(serde_json::to_string(status).unwrap(), format!("\"{status}\""));
+        for kind in Move::ALL {
+            assert_eq!(kind.as_str().parse::<Move>().unwrap(), *kind);
+            assert_eq!(serde_json::to_string(kind).unwrap(), format!("\"{kind}\""));
         }
-        assert!("nope".parse::<StatusKind>().is_err());
+        assert!("nope".parse::<Move>().is_err());
     }
 }
