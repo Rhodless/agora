@@ -103,7 +103,7 @@ export function Decided({ question, brief, onChange }: { question: Question; bri
     <>
       <Headline lead={lead}>{question.decision ?? ''}</Headline>
       {option && <Markdown text={option.detail} className="mt-4 max-w-[820px]" />}
-      <p className={cn('mt-4 text-soft', brief && 'mb-12')}>
+      <p className={cn('mt-4 text-soft wrap-anywhere', brief && 'mb-12')}>
         {option && <Support options={options} option={option} />}{' '}
         {question.decidedAt && t('decidedOn', { date: date(question.decidedAt) })}
       </p>

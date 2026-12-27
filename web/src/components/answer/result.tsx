@@ -79,7 +79,7 @@ export function Agreement({ result }: { result: DebateResult }) {
   const ids = option.stands.map((s) => s.agentId);
   return (
     <>
-      <p className="mt-3">
+      <p className="mt-3 wrap-anywhere">
         {option.stands.every((s) => s.stand === 'for') ? (
           <>
             <Marks ids={ids} />

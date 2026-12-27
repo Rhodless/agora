@@ -141,7 +141,7 @@ export function Choice<T extends string | number>({
       {options.map((o) => (
         <label
           key={o.value}
-          className="relative flex min-h-11 items-center gap-2 rounded-[9px] border border-line-strong px-3.5 text-[16px] font-[500] text-soft transition-colors duration-140 select-none hover:text-ink has-checked:border-ink has-checked:bg-wash has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue"
+          className="relative flex min-h-11 max-w-full items-center gap-2 rounded-[9px] border border-line-strong px-3.5 text-[16px] font-[500] text-soft wrap-anywhere transition-colors duration-140 select-none hover:text-ink has-checked:border-ink has-checked:bg-wash has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue"
         >
           <input
             type="radio"
