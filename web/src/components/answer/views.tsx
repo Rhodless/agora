@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Markdown } from '@/components/markdown';
 import { Button } from '@/components/ui/controls';
 import { Fold, ONE_LINE } from '@/components/ui/display';
-import { useNames, useWho } from '@/lib/client/api';
+import { useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { headline } from '@/lib/debate';
 import { useDates, useT } from '@/lib/i18n';
@@ -12,7 +12,7 @@ import type { Debate, DebateResult, DecisionInput, Question } from '@/lib/types'
 import { Ended, GoAgain } from './again';
 import { Options } from './choices';
 import { alone } from './column';
-import { Agreement, Checks, Disagreements, GaveUp, Headline, Marks } from './result';
+import { Agreement, Checks, Disagreements, GaveUp, Headline, Support } from './result';
 import { Whole } from './whole';
 
 /** Their answer, what each of them gave up, and what the person can choose. `before`: a decision they can keep. */
@@ -39,7 +39,7 @@ export function Open({
       <Headline lead={again ? t('newAnswer') : common('theirAnswer')} second={again}>
         {result.answer}
       </Headline>
-      <Agreement debate={debate} result={result} />
+      <Agreement result={result} />
       <GaveUp debate={debate} />
       <section className="mt-8">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -89,23 +89,16 @@ export function Decided({ question, brief, reopen }: { question: Question; brief
   const t = useT('answer');
   const lead = useT('common')('youDecided');
   const { date } = useDates();
-  const names = useNames();
   const from = question.decisionFrom;
   const debate = brief ? undefined : question.debates.find((d) => d.id === from?.debateId);
   const option = debate?.result?.options[from?.option ?? 0];
-  const stands = (['for', 'unsure', 'against'] as const).flatMap((stand) => {
-    const ids = option?.stands.filter((s) => s.stand === stand).map((s) => s.agentId) ?? [];
-    return ids.length ? t(`supporters.${stand}`, { names: names(ids), count: ids.length }) : [];
-  });
   return (
     <>
       <Headline lead={lead}>{question.decision ?? ''}</Headline>
       {option && <Markdown text={option.detail} className="mt-4 max-w-[820px]" />}
       <p className={cn('mt-4 text-soft', brief && 'mb-12')}>
-        {option && <Marks ids={option.stands.map((s) => s.agentId)} />}
-        {[...stands, question.decidedAt && t('decidedOn', { date: date(question.decidedAt) })]
-          .filter(Boolean)
-          .join(' ')}
+        {option && <Support stands={option.stands} />}{' '}
+        {question.decidedAt && t('decidedOn', { date: date(question.decidedAt) })}
       </p>
       {reopen && (
         <Button className="mt-5" onClick={reopen}>
@@ -140,7 +133,7 @@ export function Folded({
         {result && (
           <Line title={`${common('theirAnswer')} ${result.answer}`}>
             <div className="pb-8">
-              <Agreement debate={debate} result={result} />
+              <Agreement result={result} />
               <GaveUp debate={debate} />
             </div>
           </Line>

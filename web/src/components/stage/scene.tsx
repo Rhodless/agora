@@ -140,7 +140,7 @@ function About({ turn, debate, still }: { turn: Turn; debate: Debate; still: boo
       <ul className="mt-2 grid gap-x-7 gap-y-2 md:grid-cols-[fit-content(44%)_minmax(0,1fr)]">
         {turn.dropped.map((d, i) => (
           <li key={d.what} className="grid items-baseline wrap-anywhere md:col-span-2 md:grid-cols-subgrid">
-            <p className="text-[clamp(18px,1.6vw,23px)] leading-[1.4]">
+            <p className="text-[clamp(17px,min(1.6vw,2.4vh),23px)] leading-[1.4]">
               <s className={still ? undefined : 'animate-draw'} style={{ animationDelay: `${500 + i * 250}ms` }}>
                 {d.what}
               </s>
@@ -164,7 +164,9 @@ function Voice({ turn, debate, still, onHold }: { turn: Turn; debate: Debate; st
   const who = useWho();
   const { name, vendor } = who(turn.agentId);
   const said = headline(turn);
-  const move = turn.kind === 'last_word' && !turn.dropped.length ? 'same' : turn.kind;
+  // Whoever gives up an argument may well keep its answer.
+  const before = debate.turns.find((x) => x.agentId === turn.agentId);
+  const kept = turn.kind === 'last_word' && (!turn.dropped.length || (before && headline(before) === said));
   const failed = turn.error && noteText(turn.error);
   // At least two of them can still answer each other.
   const others = debate.agentIds.length - debate.turns.filter((x) => x.status === 'error').length > 1;
@@ -172,7 +174,7 @@ function Voice({ turn, debate, still, onHold }: { turn: Turn; debate: Debate; st
     <>
       <p className={LINE}>
         <Mark vendor={vendor} size={32} className="mr-3 inline-block align-[-0.36em]" />
-        {t.rich(said ? `voice.${move}` : 'failed', { name, b })}
+        {t.rich(!said ? 'failed' : kept ? 'voice.same' : `voice.${turn.kind}`, { name, b })}
       </p>
       {said && <Sentence text={said} delay={turn.against?.quote ? 360 : 160} still={still} />}
       {failed && (
@@ -224,9 +226,11 @@ function Thinking({ place, debate }: { place: Place; debate: Debate }) {
   const silent = thinking(place, debate);
   const unfinished = debate.turns.filter((x) => x.endedAt === null);
   const busy = (silent.length ? silent : unfinished).map((x) => x.agentId);
+  // Nobody has begun: they all will.
   const ids = busy.length ? busy : debate.agentIds;
   // They may have said their sentence, and not have finished their text.
-  const what = silent.length || !busy.length ? (debate.turns.at(-1)?.kind ?? 'answer') : 'writing';
+  const what =
+    silent.length || !busy.length ? (debate.turns.at(-1)?.kind ?? (ids.length > 1 ? 'first' : 'answer')) : 'writing';
   return (
     <>
       <p className={LINE}>

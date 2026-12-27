@@ -6,12 +6,12 @@ import { Mark } from '@/components/ui/display';
 import { useNames, useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
-import type { Debate, DebateResult, Disagreement } from '@/lib/types';
+import type { Debate, DebateResult, Disagreement, StandOf } from '@/lib/types';
 
 // What the models answer. Everything here is only read.
 
 /** The marks of some models, before a sentence that names them. */
-export function Marks({ ids }: { ids: string[] }) {
+function Marks({ ids }: { ids: string[] }) {
   const who = useWho();
   return (
     <span className="mr-2.5 inline-flex gap-1.5 align-[-4px]">
@@ -44,20 +44,39 @@ export function Headline({ lead, second, children }: { lead?: string; second?: b
   );
 }
 
-/** How far they agree, then why they say so. */
-export function Agreement({ debate, result }: { debate: Debate; result: DebateResult }) {
+/** "GPT and Muse are for it. Claude is against it." */
+export function Support({ stands }: { stands: StandOf[] }) {
   const t = useT('answer');
   const names = useNames();
-  const last = debate.turns.filter((x) => x.kind === 'last_word' && x.status === 'done').map((x) => x.agentId);
-  // The debate can end before the final answers: then, everyone who has answered once.
-  const ids = last.length > 1 ? last : (result.options[0]?.stands.map((s) => s.agentId) ?? []);
-  const count = result.disagreements.length;
-  const how = result.agreement === 'split' ? 'split' : result.agreement === 'agree' && !count ? 'agree' : 'partly';
+  const said = (['for', 'unsure', 'against'] as const).flatMap((stand) => {
+    const ids = stands.filter((s) => s.stand === stand).map((s) => s.agentId);
+    return ids.length ? t(`supporters.${stand}`, { names: names(ids), count: ids.length }) : [];
+  });
+  return (
+    <>
+      <Marks ids={stands.map((s) => s.agentId)} />
+      {said.join(' ')}
+    </>
+  );
+}
+
+/** How far they agree, then why they say so. The first option is their answer: they agree when they are all for it. */
+export function Agreement({ result }: { result: DebateResult }) {
+  const t = useT('answer');
+  const names = useNames();
+  const stands = result.options[0]?.stands ?? [];
+  const ids = stands.map((s) => s.agentId);
   return (
     <>
       <p className="mt-3">
-        <Marks ids={ids} />
-        {t(how, { names: names(ids), count })}
+        {stands.every((s) => s.stand === 'for') ? (
+          <>
+            <Marks ids={ids} />
+            {t('agree', { names: names(ids), count: result.disagreements.length })}
+          </>
+        ) : (
+          <Support stands={stands} />
+        )}
       </p>
       <ThreeLines>
         <Markdown text={result.why} />
@@ -131,7 +150,7 @@ export function GaveUp({ debate }: { debate: Debate }) {
               {turn.dropped.map((d) => (
                 <li
                   key={d.what}
-                  className="grid gap-x-6 wrap-anywhere not-first:mt-1 md:grid-cols-[minmax(0,264px)_1fr] max-md:mt-1.5"
+                  className="grid gap-x-6 wrap-anywhere not-first:mt-1 md:grid-cols-[5fr_6fr] max-md:mt-1.5"
                 >
                   <p>
                     <s className="animate-draw" style={{ animationDelay: `${240 + 90 * drawn++}ms` }}>
