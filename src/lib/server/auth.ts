@@ -1,34 +1,13 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
-import { promisify } from 'node:util';
-import { EMAIL_DOMAIN, type User } from '../types.ts';
+import type { User } from '../types.ts';
 import { get, run } from './db.ts';
+import { hashToken, SESSION_COOKIE } from './password.ts';
 
-export const SESSION_COOKIE = 'agora_session';
+export { hashPassword, hashToken, teamEmail, SESSION_COOKIE, verifyPassword } from './password.ts';
+
 const SESSION_MS = 30 * 24 * 3600_000;
 const INVITE_MS = 7 * 24 * 3600_000;
-
-const derive = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
-export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
-
-export async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16);
-  return `${salt.toString('hex')}:${(await derive(password, salt, 64)).toString('hex')}`;
-}
-
-// Même coût de calcul quand le compte n'existe pas : le temps de réponse ne révèle pas les adresses inscrites.
-const DUMMY = `${'00'.repeat(16)}:${'00'.repeat(64)}`;
-export async function verifyPassword(password: string, stored: string | null | undefined): Promise<boolean> {
-  const [salt, hash] = (stored ?? DUMMY).split(':');
-  const ok = timingSafeEqual(await derive(password, Buffer.from(salt, 'hex'), 64), Buffer.from(hash, 'hex'));
-  return ok && !!stored;
-}
-
-/** Adresse normalisée, ou null si elle n'est pas en @example.com. */
-export function teamEmail(raw: string): string | null {
-  const email = raw.trim().toLowerCase();
-  return /^[a-z0-9._%+-]+$/.test(email.slice(0, email.lastIndexOf('@'))) && email.endsWith(`@${EMAIL_DOMAIN}`) ? email : null;
-}
 
 export interface UserRow {
   id: string;

@@ -87,8 +87,11 @@ L'équipe est petite et livre vite. Une bonne réponse est tranchée, chiffrée 
 /** Identifiant court, sûr dans une URL et dans une mention `<@id>`. */
 export const newId = () => randomBytes(9).toString('base64url');
 
+// turbopackIgnore : sans lui, le build croit que l'app lit tout le projet et l'embarque.
+export const dbFile = () => resolve(/* turbopackIgnore: true */ process.env.AGORA_DB ?? 'data/agora.db');
+
 function open(): DatabaseSync {
-  const file = process.env.AGORA_DB ?? resolve(process.cwd(), 'data/agora.db');
+  const file = dbFile();
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;');

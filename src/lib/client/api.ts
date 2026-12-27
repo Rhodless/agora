@@ -39,7 +39,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   }
   const data = await res.json().catch(() => null);
   if (res.status === 401 && !location.pathname.startsWith('/connexion') && !location.pathname.startsWith('/invitation')) {
-    location.href = `/connexion?retour=${encodeURIComponent(location.pathname)}`;
+    location.href = `/connexion?retour=${encodeURIComponent(location.pathname + location.search)}`;
   }
   if (!res.ok) throw new ApiError(data?.error ?? 'Une erreur est survenue. Réessayez.', res.status);
   return data as T;
@@ -67,7 +67,15 @@ export const useProblems = () => useQuery({ queryKey: keys.problems, queryFn: ()
 export const useProblem = (id: string) => useQuery({ queryKey: keys.problem(id), queryFn: () => api<ProblemDetail>(`/problems/${id}`) });
 /** Les 60 derniers messages de la conversation principale. Charger plus ancien : `loadOlder`. */
 export const useMessages = (problemId: string) =>
-  useQuery({ queryKey: keys.messages(problemId), queryFn: () => api<Message[]>(`/problems/${problemId}/messages`) });
+  useQuery({
+    queryKey: keys.messages(problemId),
+    queryFn: async ({ client }) => {
+      const recent = await api<Message[]>(`/problems/${problemId}/messages`);
+      // Une relecture ne rend que les 60 derniers : on garde les plus anciens déjà chargés, sinon la page remonte d'un coup.
+      const loaded = recent.length < 60 ? [] : (client.getQueryData<Message[]>(keys.messages(problemId)) ?? []);
+      return [...loaded.filter((m) => m.createdAt < recent[0].createdAt), ...recent];
+    },
+  });
 export interface Thread {
   root: Message;
   replies: Message[];
@@ -85,13 +93,15 @@ export const useSearch = (q: string) =>
 
 /** Nom, couleur et logo de n'importe quel auteur : utilisateur, agent, ou carte de débat (`agents`). */
 export function useDirectory() {
-  const { data: users = [] } = useUsers();
-  const { data: agents = [] } = useAgents();
+  const { data: users = [], isSuccess: usersReady } = useUsers();
+  const { data: agents = [], isSuccess: agentsReady } = useAgents();
+  // Tant que l'annuaire charge, on ne sait pas encore si un compte a disparu.
+  const unknown = usersReady && agentsReady ? 'Compte supprimé' : '…';
   return {
     users,
     agents,
     user: (id: string | null) => users.find((u) => u.id === id),
-    name: (id: string) => (id === 'agents' ? 'Agents' : (agents.find((a) => a.id === id)?.name ?? users.find((u) => u.id === id)?.name ?? 'Compte supprimé')),
+    name: (id: string) => (id === 'agents' ? 'Agents' : (agents.find((a) => a.id === id)?.name ?? users.find((u) => u.id === id)?.name ?? unknown)),
   };
 }
 
@@ -121,6 +131,9 @@ export function usePatchProblem() {
   return useMutation({
     mutationFn: ({ id, ...patch }: ProblemPatch & { id: string }) => api<ProblemDetail>(`/problems/${id}`, { method: 'PATCH', body: patch }),
     onMutate: ({ id, ...patch }) => {
+      // Une relecture partie avant cette modification ramènerait l'ancienne valeur ; l'évènement du serveur en relance une.
+      void qc.cancelQueries({ queryKey: keys.problem(id) });
+      void qc.cancelQueries({ queryKey: keys.problems });
       const before = { one: qc.getQueryData(keys.problem(id)), list: qc.getQueryData(keys.problems) };
       qc.setQueryData<ProblemDetail>(keys.problem(id), (p) => p && { ...p, ...patch });
       qc.setQueryData<ProblemSummary[]>(keys.problems, (l) => l?.map((p) => (p.id === id ? { ...p, ...patch } : p)));
@@ -129,6 +142,8 @@ export function usePatchProblem() {
     onError: (e, { id }, before) => {
       qc.setQueryData(keys.problem(id), before?.one);
       qc.setQueryData(keys.problems, before?.list);
+      void qc.invalidateQueries({ queryKey: keys.problem(id) });
+      void qc.invalidateQueries({ queryKey: keys.problems });
       fail(e);
     },
   });
@@ -140,6 +155,12 @@ export const saveBody = (id: string, v: { body: unknown; bodyText: string; bodyV
 
 export const useDeleteProblem = () =>
   useWrite((id: string) => api(`/problems/${id}`, { method: 'DELETE' }), (qc) => void qc.invalidateQueries({ queryKey: keys.problems }));
+
+export const useRestoreProblem = () =>
+  useWrite((id: string) => api(`/problems/${id}/restore`, { body: {} }), (qc, id) => {
+    void qc.invalidateQueries({ queryKey: keys.problem(id) });
+    void qc.invalidateQueries({ queryKey: keys.problems });
+  });
 
 export function useFavorite() {
   const qc = useQueryClient();
@@ -186,7 +207,8 @@ export function useSendMessage(problemId: string, threadId: string | null = null
   return useMutation({
     mutationFn: ({ text }: { text: string }) => api<Message>(`/problems/${problemId}/messages`, { body: { text, threadId } }),
     onMutate: ({ text }) => {
-      const id = `tmp-${crypto.randomUUID()}`;
+      // Pas de crypto.randomUUID : il n'existe pas en http sur le réseau local.
+      const id = `tmp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const me = qc.getQueryData<User>(keys.me);
       upsertMessage(qc, {
         id, problemId, threadId, text, authorKind: 'user', authorId: me?.id ?? '', kind: 'text', status: 'done', error: null, round: null,
@@ -219,7 +241,10 @@ export const useMarkNotifications = () =>
 export const useInvite = () =>
   useWrite((v: { email: string; name: string; role: User['role'] }) => api<{ user: User; link: string }>('/users', { body: v }), (qc) => void qc.invalidateQueries({ queryKey: keys.users }));
 export const usePatchUser = () =>
-  useWrite(({ id, ...v }: { id: string } & Partial<Pick<User, 'name' | 'role' | 'status'>>) => api<User>(`/users/${id}`, { method: 'PATCH', body: v }), (qc) => void qc.invalidateQueries({ queryKey: keys.users }));
+  useWrite(({ id, ...v }: { id: string } & Partial<Pick<User, 'name' | 'role' | 'status'>>) => api<User>(`/users/${id}`, { method: 'PATCH', body: v }), (qc, _, u) => {
+    qc.setQueryData<User[]>(keys.users, (l) => l?.map((x) => (x.id === u.id ? u : x)));
+    void qc.invalidateQueries({ queryKey: keys.users });
+  });
 export const useDeleteUser = () => useWrite((id: string) => api(`/users/${id}`, { method: 'DELETE' }), (qc) => void qc.invalidateQueries({ queryKey: keys.users }));
 export const useUserLink = () => useWrite((id: string) => api<{ link: string }>(`/users/${id}/link`, { body: {} }));
 export const usePatchMe = () =>
@@ -244,7 +269,9 @@ export const usePatchSettings = () =>
 const put = (list: Message[], m: Message) => {
   const i = list.findIndex((x) => x.id === m.id);
   if (i >= 0) return list.with(i, m);
-  return [...list, m].sort((a, b) => a.createdAt - b.createdAt);
+  // Mon message peut revenir par le flux avant la réponse à son envoi : il prend la place du provisoire au lieu de s'afficher deux fois.
+  const mine = m.id.startsWith('tmp-') ? -1 : list.findIndex((x) => x.id.startsWith('tmp-') && x.authorId === m.authorId && x.text.trim() === m.text);
+  return [...(mine < 0 ? list : list.toSpliced(mine, 1)), m].sort((a, b) => a.createdAt - b.createdAt);
 };
 
 export function upsertMessage(qc: QueryClient, m: Message) {

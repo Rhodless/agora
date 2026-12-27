@@ -29,7 +29,8 @@ interface Options<B> {
 
 function sameOrigin(req: Request) {
   const origin = req.headers.get('origin');
-  return !origin || new URL(origin).host === (req.headers.get('x-forwarded-host') ?? req.headers.get('host'));
+  // Un cadre isolé envoie « null », qui n'est pas une adresse.
+  return !origin || (URL.canParse(origin) && new URL(origin).host === (req.headers.get('x-forwarded-host') ?? req.headers.get('host')));
 }
 
 /**

@@ -355,7 +355,9 @@ export function insertMessage(m: {
   replyTo?: string | null;
 }): Message {
   const id = newId();
-  const now = Date.now();
+  // Une date par message : la pagination coupe sur la date, deux messages de la même milliseconde en perdraient un.
+  const { last } = get<{ last: number }>('SELECT coalesce(max(created_at), 0) AS last FROM messages WHERE problem_id = ?', m.problemId)!;
+  const now = Math.max(Date.now(), last + 1);
   run(
     `INSERT INTO messages (id, problem_id, thread_id, author_kind, author_id, kind, status, text, round, debate_id, reply_to, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
