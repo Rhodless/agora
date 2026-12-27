@@ -5,6 +5,7 @@ mod common;
 
 use std::collections::HashMap;
 use std::pin::pin;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use agora_agents::{Engine, Secrets};
@@ -292,6 +293,18 @@ async fn a_tab_that_reconnects_is_told_to_read_again() {
     assert_eq!(within("the news", back.next()).await, Some(Event::Resync));
     let _: Settings = me.patch("/settings", json!({ "rounds": 2 })).await;
     assert_eq!(within("the change", first.next()).await, Some(Event::Settings), "nothing to read again the first time");
+}
+
+#[tokio::test]
+async fn an_export_nobody_reads_to_the_end_is_not_a_crash() {
+    let dir = tempfile::tempdir().unwrap();
+    Store::open(&dir.path().join("questions.db")).unwrap().create_question("Which database?", "").await.unwrap();
+    let mut agora = Command::new(env!("CARGO_BIN_EXE_agora"));
+    let agora = agora.args(["export", "1", "--data-dir"]).arg(dir.path()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut running = agora.spawn().unwrap();
+    drop(running.stdout.take());
+    let said = String::from_utf8(running.wait_with_output().unwrap().stderr).unwrap();
+    assert!(said.starts_with("agora: Broken pipe"), "{said}");
 }
 
 #[tokio::test]

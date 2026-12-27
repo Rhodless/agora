@@ -2,7 +2,7 @@
 
 use std::env;
 use std::fs::{DirBuilder, File, OpenOptions, TryLockError};
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, UdpSocket};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -153,8 +153,8 @@ async fn print_question(cli: &Cli, number: &str, md: bool) -> anyhow::Result<()>
     let question = store.question(number.trim_start_matches('#')).await?;
     let (agents, locale) = (store.agents().await?, store.settings().await?.locale);
     let page = if md { export::markdown } else { export::html };
-    print!("{}", page(&question, &agents, locale));
-    Ok(())
+    // Not `print!`, which panics when the other command stops reading.
+    Ok(std::io::stdout().write_all(page(&question, &agents, locale).as_bytes())?)
 }
 
 async fn doctor(cli: &Cli) -> anyhow::Result<()> {
