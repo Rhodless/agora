@@ -140,7 +140,7 @@ async fn initialize(app: &App, params: &Map<String, Value>) -> Result<Value, Err
              with debates between AI agents. Agents who can answer: {agents}.\n\
              Search before creating a problem: it may already exist. A problem is designated by its number. \
              Write in the language of the workspace ({}), short and concrete, and end by giving the link of the page.\n\
-             Only start a debate or vote when the person asks for it. \
+             Only start a debate, vote or remove something when the person asks for it. \
              Agents run on outside services: never send them confidential data.",
             settings.workspace_name, settings.locale
         ),
@@ -180,6 +180,7 @@ fn tools() -> Vec<Value> {
             &[],
             json!({
                 "status": text("Name of a status of the workspace. A wrong one is answered with the list"),
+                "archived": { "type": "boolean", "description": "true lists the archived problems instead" },
             }),
         ),
         tool(
@@ -304,6 +305,47 @@ fn tools() -> Vec<Value> {
                 "number": { "type": "integer", "minimum": 1, "description": "Number of the proposal" },
             }),
         ),
+        tool(
+            "archive_problem",
+            "Archive a problem",
+            Effect::Removes,
+            "Deletes a problem from the lists and the search, and stops its agents. Nothing is erased: restore_problem \
+             brings it back. Only its author or an admin may do it.",
+            &["problem"],
+            json!({ "problem": problem }),
+        ),
+        tool(
+            "restore_problem",
+            "Restore a problem",
+            Effect::Adds,
+            "Brings an archived problem back.",
+            &["problem"],
+            json!({ "problem": problem }),
+        ),
+        tool(
+            "delete_solution",
+            "Delete a solution",
+            Effect::Removes,
+            "Deletes a solution with its votes, for good.",
+            &["solution"],
+            json!({ "solution": text("Id of the solution, given by read_problem") }),
+        ),
+        tool(
+            "delete_message",
+            "Delete a message",
+            Effect::Removes,
+            "Deletes a message for good, and stops the agent or the debate behind it.",
+            &["message"],
+            json!({ "message": text("Id of the message, given by read_conversation") }),
+        ),
+        tool(
+            "stop_agents",
+            "Stop the agents",
+            Effect::Removes,
+            "Stops every answer, debate and page being written on a problem. What is already written stays.",
+            &["problem"],
+            json!({ "problem": problem }),
+        ),
     ]
 }
 
@@ -314,6 +356,8 @@ enum Effect {
     Adds,
     /// The previous version is lost: nothing keeps a history.
     Replaces,
+    /// Something people see goes away.
+    Removes,
 }
 
 fn tool(name: &str, title: &str, effect: Effect, description: &str, required: &[&str], properties: Value) -> Value {
@@ -324,7 +368,7 @@ fn tool(name: &str, title: &str, effect: Effect, description: &str, required: &[
         "inputSchema": schema(required, properties),
         "annotations": {
             "readOnlyHint": effect == Effect::Reads,
-            "destructiveHint": effect == Effect::Replaces,
+            "destructiveHint": matches!(effect, Effect::Replaces | Effect::Removes),
             // The agents it calls run at outside vendors.
             "openWorldHint": name == "send_message",
         },
@@ -378,6 +422,11 @@ async fn call(app: App, user: User, origin: String, name: &str, args: Value) -> 
         "send_message" => desk.send_message(serde_json::from_value(args)?).await,
         "read_conversation" => desk.read_conversation(serde_json::from_value(args)?).await,
         "adopt_proposal" => desk.adopt_proposal(serde_json::from_value(args)?).await,
+        "archive_problem" => desk.archive_problem(serde_json::from_value(args)?).await,
+        "restore_problem" => desk.restore_problem(serde_json::from_value(args)?).await,
+        "delete_solution" => desk.delete_solution(serde_json::from_value(args)?).await,
+        "delete_message" => desk.delete_message(serde_json::from_value(args)?).await,
+        "stop_agents" => desk.stop_agents(serde_json::from_value(args)?).await,
         _ => return Err(Refusal::UnknownTool),
     }?)
 }
@@ -385,10 +434,13 @@ async fn call(app: App, user: User, origin: String, name: &str, args: Value) -> 
 #[derive(Deserialize)]
 struct ListProblems {
     status: Option<String>,
+    #[serde(default)]
+    archived: bool,
 }
 
+/// Arguments of the tools that only need to know which problem.
 #[derive(Deserialize)]
-struct ReadProblem {
+struct OneProblem {
     problem: Ref,
 }
 
@@ -487,6 +539,16 @@ struct AdoptProposal {
     number: usize,
 }
 
+#[derive(Deserialize)]
+struct DeleteSolution {
+    solution: String,
+}
+
+#[derive(Deserialize)]
+struct DeleteMessage {
+    message: String,
+}
+
 /// How a problem is designated: `12`, `"#12"` or its id.
 #[derive(Deserialize)]
 #[serde(untagged, expecting = "a problem is designated by its number or its id")]
@@ -509,9 +571,11 @@ struct Desk {
 }
 
 impl Desk {
-    async fn list_problems(&self, ListProblems { status }: ListProblems) -> Answer {
+    async fn list_problems(&self, ListProblems { status, archived }: ListProblems) -> Answer {
         let status = status.map(|s| self.status(&s)).transpose()?;
-        let problems = self.app.store.problems(&self.user.id).await?;
+        let store = &self.app.store;
+        let me = &self.user.id;
+        let problems = if archived { store.archived_problems(me).await? } else { store.problems(me).await? };
         let wanted = problems.iter().filter(|p| status.as_ref().is_none_or(|s| p.status == *s));
         Ok(wanted
             .map(|p| {
@@ -525,7 +589,7 @@ impl Desk {
             .collect())
     }
 
-    async fn read_problem(&self, ReadProblem { problem }: ReadProblem) -> Answer {
+    async fn read_problem(&self, OneProblem { problem }: OneProblem) -> Answer {
         let problem = self.problem(&problem).await?;
         let id = &problem.summary.id;
         let text = self.app.store.problem_text(id).await?;
@@ -656,6 +720,36 @@ impl Desk {
         let index = number.checked_sub(1).ok_or_else(|| Error::not_found("proposal_not_found"))?;
         let solution = self.app.store.adopt_proposal(&debate, index).await?;
         Ok(json!({ "added": self.show_solution(&solution) }))
+    }
+
+    async fn archive_problem(&self, OneProblem { problem }: OneProblem) -> Answer {
+        let problem = self.problem(&problem).await?.summary;
+        self.app.store.archive_problem(&problem.id, &self.user).await?;
+        self.app.engine.stop_problem(&problem.id).await?;
+        Ok(json!({ "archived": self.show_problem(&problem) }))
+    }
+
+    async fn restore_problem(&self, OneProblem { problem }: OneProblem) -> Answer {
+        let id = self.problem(&problem).await?.summary.id;
+        let problem = self.app.store.restore_problem(&id, &self.user).await?;
+        Ok(json!({ "restored": self.show_problem(&problem.summary) }))
+    }
+
+    async fn delete_solution(&self, DeleteSolution { solution }: DeleteSolution) -> Answer {
+        self.app.store.delete_solution(&solution, &self.user).await?;
+        Ok(json!({ "deleted": solution }))
+    }
+
+    async fn delete_message(&self, DeleteMessage { message }: DeleteMessage) -> Answer {
+        self.app.store.delete_message(&message, &self.user).await?;
+        self.app.engine.stop(&message);
+        Ok(json!({ "deleted": message }))
+    }
+
+    async fn stop_agents(&self, OneProblem { problem }: OneProblem) -> Answer {
+        let problem = self.problem(&problem).await?.summary;
+        self.app.engine.stop_problem(&problem.id).await?;
+        Ok(json!({ "stopped": self.show_problem(&problem) }))
     }
 
     /* ---------- Steps ---------- */

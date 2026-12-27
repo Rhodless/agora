@@ -38,7 +38,7 @@ Agora answers one JSON-RPC request per `POST` with JSON. It opens no session and
 
 | Tool | What it does |
 | --- | --- |
-| `list_problems` | Lists problems, all of them or those with one status |
+| `list_problems` | Lists problems, all of them, those with one status, or the archived ones |
 | `read_problem` | Returns the page, the solutions and their votes, the decision, the latest messages |
 | `search` | Searches problems with their decision, solutions, messages and the consensus of debates |
 | `create_problem` | Creates a problem, with its text and first solutions |
@@ -49,9 +49,12 @@ Agora answers one JSON-RPC request per `POST` with JSON. It opens no session and
 | `send_message` | Writes in the conversation. `@Name` asks one agent, `@Agents` starts a debate |
 | `read_conversation` | Returns the latest messages, or a thread with the answer or the debate its message started. With `wait`, waits up to 50 seconds for the agents |
 | `adopt_proposal` | Adds a proposal of the consensus to the page |
+| `archive_problem`, `restore_problem` | Takes a problem out of the lists and stops its agents, or brings it back |
+| `delete_solution`, `delete_message` | Deletes for good, with the same rights as in the app |
+| `stop_agents` | Stops the answers, debates and pages being written on a problem |
 
-A problem goes by its number: `12` or `#12`. An archived one is in neither the list nor the search. It can still be read by
-its number, and changes again only once someone restores it in the app.
+A problem goes by its number: `12` or `#12`. There is no way to erase one: deleting archives it. An archived problem is in
+neither the usual list nor the search. It can still be read by its number, and changes again only once it is restored.
 
 A status or a priority goes by the name your workspace gave it, in any case and with or without its accents: `to decide`
 is `To decide`. A name that does not exist is answered with the ones that do.
@@ -64,10 +67,11 @@ A debate lasts longer than one call may. `send_message` returns at once and says
 A key acts as the person who made it: messages and votes carry their name. It opens `/api/mcp` and nothing else. No tool
 reads or changes settings, members, providers or other keys.
 
-An assistant with a key can start debates, which use your quota or your credit. Agora tells it to do so, and to vote,
-only when you ask. That is an instruction to a model, not a lock: keep the confirmation of your client on for the tools
-that write. Agora marks as destructive the ones that replace what is there, without a history to go back to:
-`update_problem`, `update_solution` and `vote`.
+An assistant with a key can start debates, which use your quota or your credit. Agora tells it to do so, to vote and to
+remove things only when you ask. That is an instruction to a model, not a lock: keep the confirmation of your client on
+for the tools that write. Agora marks as destructive the ones that replace what is there without a history to go back to
+(`update_problem`, `update_solution`, `vote`) and the ones that take something away (`archive_problem`, `delete_solution`,
+`delete_message`, `stop_agents`).
 
 Delete a key in Settings, MCP. It stops working at once. A person can have 20.
 

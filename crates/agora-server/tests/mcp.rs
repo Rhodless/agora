@@ -68,18 +68,20 @@ async fn mcp_follows_the_protocol() {
     // Everything listed runs, and refuses arguments that miss what its schema requires.
     let list = tool.rpc("tools/list", json!({})).await;
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 11);
+    assert_eq!(tools.len(), 16);
     for listed in tools {
         let answer = tool.rpc("tools/call", json!({ "name": listed["name"], "arguments": {} })).await;
         let requires = !listed["inputSchema"]["required"].as_array().unwrap().is_empty();
         assert_eq!(answer["result"]["isError"], requires, "{answer}");
     }
 
-    // Clients ask before a tool that replaces what is written, or that reaches outside.
+    // Clients ask before a tool that replaces or removes what is written, or that reaches outside.
     let hinted = |hint: &str| -> Vec<&str> {
         tools.iter().filter(|t| t["annotations"][hint] == true).filter_map(|t| t["name"].as_str()).collect()
     };
-    assert_eq!(hinted("destructiveHint"), ["update_problem", "update_solution", "vote"]);
+    let replaces = ["update_problem", "update_solution", "vote"];
+    let removes = ["archive_problem", "delete_solution", "delete_message", "stop_agents"];
+    assert_eq!(hinted("destructiveHint"), [&replaces[..], &removes[..]].concat());
     assert_eq!(hinted("openWorldHint"), ["send_message"]);
 }
 
@@ -242,4 +244,31 @@ async fn a_tool_uses_the_words_of_the_workspace() {
     assert!(failed && text.contains("À trier") && text.contains("En ligne"), "{text}");
     let (text, failed) = tool.say("update_problem", json!({ "problem": number, "priority": "vite" })).await;
     assert!(failed && text.contains("Haute"), "{text}");
+}
+
+#[tokio::test]
+async fn an_assistant_takes_things_away_and_brings_a_problem_back() {
+    let server = Server::new().await;
+    let ada = server.solo().await;
+    let tool = Tool::of(&ada).await;
+
+    let made =
+        tool.call("create_problem", json!({ "title": "Slow search", "solutions": [{ "title": "Cache" }] })).await;
+    let number = made["created"]["number"].as_i64().unwrap();
+    let page = tool.call("read_problem", json!({ "problem": number })).await;
+    let cache = page["solutions"][0]["id"].as_str().unwrap();
+    tool.call("delete_solution", json!({ "solution": cache })).await;
+    let sent = tool.call("send_message", json!({ "problem": number, "text": "Too early" })).await;
+    tool.call("delete_message", json!({ "message": sent["sent"] })).await;
+    let page = tool.call("read_problem", json!({ "problem": number })).await;
+    assert_eq!((&page["solutions"], &page["latest_messages"]), (&json!([]), &json!([])));
+    tool.call("stop_agents", json!({ "problem": number })).await;
+
+    tool.call("archive_problem", json!({ "problem": format!("#{number}") })).await;
+    assert_eq!(tool.call("list_problems", json!({})).await, json!([]));
+    assert_eq!(tool.call("list_problems", json!({ "archived": true })).await[0]["number"], number);
+    let (said, failed) = tool.say("archive_problem", json!({ "problem": number })).await;
+    assert!(failed, "{said}");
+    tool.call("restore_problem", json!({ "problem": number })).await;
+    assert_eq!(tool.call("list_problems", json!({})).await[0]["number"], number);
 }
