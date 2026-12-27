@@ -1,12 +1,20 @@
-# Agora
+<p align="center">
+  <img src="docs/images/logo.svg" alt="" width="112" height="112">
+</p>
 
-**Marre de parler à un seul modèle et d’avoir un avis biaisé ? Faites-les débattre.**
+<h1 align="center">Agora</h1>
+
+<p align="center"><strong>Marre de parler à un seul modèle et d’avoir un avis biaisé ? Faites-les débattre.</strong></p>
+
+<p align="center">
+  <a href="#lancer-agora">Lancer Agora</a> · <a href="docs/getting-started.md">Documentation</a> · <a href="docs/mcp.md">Depuis Claude Code</a> · <a href="README.md">English</a>
+</p>
 
 Exposez votre problème à une IA : elle a tendance à vous donner raison. Reposez-lui la question, elle vous donne encore
 raison. Agora interroge des modèles d’entreprises différentes, leur fait attaquer le meilleur argument des autres, et
 laisse votre équipe trancher.
 
-Open source, sur votre machine. [Lancez-le](#lancer-agora), ou regardez d’abord un débat. ([English](README.md))
+Open source, sur votre machine.
 
 ## Votre associé et vous n’arrivez pas à vous mettre d’accord ?
 

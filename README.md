@@ -1,11 +1,19 @@
-# Agora
+<p align="center">
+  <img src="docs/images/logo.svg" alt="" width="112" height="112">
+</p>
 
-**Tired of one model and one biased opinion? Make several argue.**
+<h1 align="center">Agora</h1>
+
+<p align="center"><strong>Tired of one model and one biased opinion? Make several argue.</strong></p>
+
+<p align="center">
+  <a href="#run-it">Run it</a> · <a href="docs/getting-started.md">Docs</a> · <a href="docs/mcp.md">From Claude Code</a> · <a href="README.fr.md">Français</a>
+</p>
 
 Ask an AI about your problem and it tends to agree with you. Ask again and it agrees again. Agora puts the question to
 models from different companies, has them attack each other's best argument, and lets your team decide.
 
-Open source, on your own machine. [Run it](#run-it), or watch a debate first. ([Français](README.fr.md))
+Open source, on your own machine.
 
 ## You and your co-founder can't agree?
 
