@@ -332,7 +332,7 @@ pub struct QuestionSummary {
     pub number: i64,
     pub title: String,
     pub state: QuestionState,
-    /// Where the last debate with a result ended up, in one sentence.
+    /// Where the last debate with a result ended up, in one sentence. Without any, what a model asked alone said last.
     pub answer: Option<String>,
     pub decision: Option<String>,
     pub created_at: Millis,

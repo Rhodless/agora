@@ -158,10 +158,15 @@ impl Store {
     }
 }
 
+/// answer: of the last debate, or else of the last model asked alone.
 const SUMMARY: &str = "SELECT q.*,
   EXISTS (SELECT 1 FROM debates d WHERE d.question_id = q.id AND d.ended_at IS NULL) AS debating,
-  (SELECT d.result ->> 'answer' FROM debates d WHERE d.question_id = q.id AND d.result IS NOT NULL
-   ORDER BY d.rowid DESC LIMIT 1) AS answer
+  coalesce(
+    (SELECT d.result ->> 'answer' FROM debates d WHERE d.question_id = q.id AND d.result IS NOT NULL
+     ORDER BY d.rowid DESC LIMIT 1),
+    (SELECT t.claim FROM turns t JOIN debates d ON d.id = t.debate_id
+     WHERE d.question_id = q.id AND t.kind = 'answer' AND t.status = 'done' ORDER BY t.rowid DESC LIMIT 1)
+  ) AS answer
   FROM questions q";
 
 /// Everything people read in a question. Of a result, not the names of its fields nor the ids it holds.
@@ -169,7 +174,7 @@ const TEXTS: &str = "SELECT concat_ws(char(10), q.title, q.context, q.decision,
     (SELECT group_concat(concat_ws(char(10), d.text, d.result ->> 'answer', d.result ->> 'why',
        (SELECT group_concat(concat_ws(char(10), o.value ->> 'title', o.value ->> 'detail'), char(10))
         FROM json_each(d.result, '$.options') o)), char(10)) FROM debates d WHERE d.question_id = q.id),
-    (SELECT group_concat(concat_ws(char(10), t.claim, t.text), char(10))
+    (SELECT group_concat(concat_ws(char(10), t.claim, t.against ->> 'why', t.text), char(10))
      FROM turns t JOIN debates d ON d.id = t.debate_id WHERE d.question_id = q.id))
   FROM questions q WHERE q.id = ?";
 
@@ -377,7 +382,8 @@ mod tests {
         store.create_question("Un prix plus élevé ?", "").await.unwrap();
         let debate = ask(&store, &by_text).await;
         let turn = say(&store, &debate, "claude", 1, "Le prix des serveurs").await;
-        let claim = TurnChange { claim: Some("Louer".into()), ..Default::default() };
+        let against = Against { agent_id: "codex".into(), quote: None, why: "Trop cher en août".into() };
+        let claim = TurnChange { claim: Some("Louer".into()), against: Some(against), ..Default::default() };
         store.change_turn(&turn.id, claim).await.unwrap();
         end(&store, &debate, agreed("Garder un kumquat")).await;
         store.decide(&by_text, DecisionInput { text: "Chez Mirabelle".into(), choice: None }).await.unwrap();
@@ -386,7 +392,7 @@ mod tests {
         assert_eq!(found("PRIX").await, ["Un prix plus élevé ?", "Hébergement"]);
         assert_eq!(found("eleve prix").await, ["Un prix plus élevé ?"]);
         // Words can come from different places. A part of a word is enough.
-        for words in ["l'ete 100", "louer hebergement", "kumquat", "mirab", "raise", "new fact"] {
+        for words in ["l'ete 100", "louer hebergement", "aout", "kumquat", "mirab", "raise", "new fact"] {
             assert_eq!(found(words).await, ["Hébergement"], "{words}");
         }
         for words in ["absent prix", "agreement", debate.id.as_str(), "claude"] {

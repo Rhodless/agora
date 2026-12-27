@@ -262,7 +262,7 @@ debates: Array<Debate>, id: string,
  */
 number: number, title: string, state: QuestionState, 
 /**
- * Where the last debate with a result ended up, in one sentence.
+ * Where the last debate with a result ended up, in one sentence. Without any, what a model asked alone said last.
  */
 answer: string | null, decision: string | null, createdAt: number, updatedAt: number, 
 /**
@@ -283,7 +283,7 @@ export type QuestionSummary = { id: string,
  */
 number: number, title: string, state: QuestionState, 
 /**
- * Where the last debate with a result ended up, in one sentence.
+ * Where the last debate with a result ended up, in one sentence. Without any, what a model asked alone said last.
  */
 answer: string | null, decision: string | null, createdAt: number, updatedAt: number, 
 /**

@@ -125,6 +125,22 @@ async fn going_again_starts_from_what_was_said() {
 }
 
 #[tokio::test]
+async fn a_question_for_one_model_shows_its_answer() {
+    let models = Models::new(debating).await;
+    let server = Server::new().await;
+    let me = server.person();
+    let agents = me.hire(&models, ["Alpha", "Beta"]).await;
+    let asked: Question = me.post("/questions", json!({ "title": "Which?", "agentIds": [agents[1].id] })).await;
+    let question = me.settled(&asked.summary.id).await;
+    assert_eq!(
+        (question.summary.answer.as_deref(), question.debates[0].result.is_none()),
+        (Some("SQLite it is."), true)
+    );
+    let _: Debate = me.post(&format!("/questions/{}/debates", asked.summary.id), json!({})).await;
+    assert_eq!(me.settled(&asked.summary.id).await.summary.answer.as_deref(), Some("Keep SQLite."));
+}
+
+#[tokio::test]
 async fn a_deleted_question_comes_back_until_it_is_erased() {
     let models = Models::new(silent).await;
     let server = Server::new().await;
