@@ -64,8 +64,7 @@ export function rounds(p: Place, d: Debate): { kind: Move; places: (Turn | null)
     const said = p.voices.flatMap((id) => d.turns.find((t) => t.id === id && t.round === round) ?? []);
     const left = d.turns.filter((t) => t.round < round && t.status === 'error').length;
     const missing = isRunning(d) ? Math.max(0, d.agentIds.length - left - said.length) : 0;
-    const kind: Move =
-      d.agentIds.length === 1 ? 'answer' : round === 1 ? 'first' : round === d.rounds ? 'last_word' : 'attack';
+    const kind: Move = round === 1 ? 'first' : round === d.rounds ? 'last_word' : 'attack';
     return { kind, places: [...said, ...Array<null>(missing).fill(null)] };
   });
   return all.filter((r) => r.places.length);

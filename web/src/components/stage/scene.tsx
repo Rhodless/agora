@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Fragment, type ReactNode, useRef, useState } from 'react';
 import { Markdown } from '@/components/markdown';
 import { COLUMN } from '@/components/page';
@@ -164,9 +164,6 @@ function Voice({ turn, debate, still, onHold }: { turn: Turn; debate: Debate; st
   const who = useWho();
   const { name, vendor } = who(turn.agentId);
   const said = headline(turn);
-  // Whoever gives up an argument may well keep its answer.
-  const before = debate.turns.find((x) => x.agentId === turn.agentId);
-  const kept = turn.kind === 'last_word' && (!turn.dropped.length || (before && headline(before) === said));
   const failed = turn.error && noteText(turn.error);
   // At least two of them can still answer each other.
   const others = debate.agentIds.length - debate.turns.filter((x) => x.status === 'error').length > 1;
@@ -174,7 +171,7 @@ function Voice({ turn, debate, still, onHold }: { turn: Turn; debate: Debate; st
     <>
       <p className={LINE}>
         <Mark vendor={vendor} size={32} className="mr-3 inline-block align-[-0.36em]" />
-        {t.rich(!said ? 'failed' : kept ? 'voice.same' : `voice.${turn.kind}`, { name, b })}
+        {t.rich(said ? `voice.${turn.kind}` : 'failed', { name, b })}
       </p>
       {said && <Sentence text={said} delay={turn.against?.quote ? 360 : 160} still={still} />}
       {failed && (
@@ -259,13 +256,14 @@ function FullText({ turn, still, onHold }: { turn: Turn; still: boolean; onHold:
   const t = useT('stage');
   const [open, setOpen] = useState(false);
   const text = useRef<HTMLDivElement>(null);
+  const behavior = useReducedMotion() ? 'instant' : 'smooth';
   const cut = turn.status === 'error' || turn.status === 'stopped';
   const toggle = () => {
     setOpen(!open);
     if (open) return;
     onHold();
     // The voice goes to the top, to leave room for its text.
-    requestAnimationFrame(() => text.current?.parentElement?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    requestAnimationFrame(() => text.current?.parentElement?.scrollIntoView({ block: 'start', behavior }));
   };
   return (
     // It is written piece by piece: not to be read out as it comes.

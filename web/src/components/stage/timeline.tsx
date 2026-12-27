@@ -21,7 +21,6 @@ const THINKS =
  */
 export function Timeline({
   debate,
-  place: { voices, at, held },
   place,
   onGo,
   onLeave,
@@ -31,16 +30,17 @@ export function Timeline({
   onGo: (to: number) => void;
   onLeave: () => void;
 }) {
+  const { voices, at, held } = place;
   const t = useT('stage');
   const round = useT('common');
   const who = useWho();
   const voice = debate.turns.find((x) => x.id === voices[at]);
   const concluding = !voice && debate.status === 'concluding';
-  const now = concluding ? null : (voice ?? debate.turns.at(-1))?.kind;
+  const now = concluding ? 'result' : ((voice ?? debate.turns.at(-1))?.kind ?? 'first');
   const all = rounds(place, debate);
   return (
     <nav aria-label={t('timeline')} className="mt-2">
-      <p className={cn(LABEL, tone(true), 'md:hidden')}>{round(`round.${now ?? 'result'}`)}</p>
+      <p className={cn(LABEL, tone(true), 'md:hidden')}>{round(`round.${now}`)}</p>
       <div className="flex gap-[18px] max-md:gap-2.5">
         {all.map(({ kind, places }, r) => {
           const start = places[0] ? voices.indexOf(places[0].id) : -1;

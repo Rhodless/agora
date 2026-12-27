@@ -13,8 +13,7 @@
   "voice": {
     "first": "<b>{name}</b> answers",
     "attack": "<b>{name}</b> objects",
-    "last_word": "<b>{name}</b> now says",
-    "same": "<b>{name}</b> still says",
+    "last_word": "The final answer of <b>{name}</b>",
     "answer": "<b>{name}</b> answers"
   },
   "gaveUp": "{name} gives up",
