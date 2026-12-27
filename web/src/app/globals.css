@@ -41,6 +41,8 @@
   /* Draws a `mark` or an `s` as somebody would, from left to right. Delay it with `animation-delay`. */
   --animate-draw: draw 280ms var(--ease-out) backwards;
   --animate-shimmer: shimmer 1.5s linear infinite;
+  /* A segment of the timeline. Its duration is the time to read the voice. */
+  --animate-fill: fill linear;
 
   @keyframes rise {
     from {
@@ -71,6 +73,11 @@
   @keyframes draw {
     from {
       background-size: 0 var(--thick);
+    }
+  }
+  @keyframes fill {
+    from {
+      transform: scaleX(0);
     }
   }
   @keyframes shimmer {

@@ -1,4 +1,3 @@
-import { motion } from 'motion/react';
 import { Mark } from '@/components/ui/display';
 import { useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
@@ -86,17 +85,16 @@ export function Timeline({
                             : 'bg-active',
                       )}
                     >
-                      <motion.span
-                        key={String(held)} // Held, it is full at once: there is nothing to wait for.
-                        initial={{ scaleX: turn && (held ? start + n <= at : start + n < at) ? 1 : 0 }}
-                        animate={{ scaleX: turn && start + n <= at ? 1 : 0 }}
-                        transition={
-                          turn && turn === voice && !held
-                            ? { duration: readingTime(turn) / 1000, ease: 'linear' }
-                            : { duration: 0.14 }
-                        }
-                        className="absolute inset-0 origin-left bg-ink"
-                      />
+                      {turn && start + n <= at && (
+                        <span
+                          key={String(start + n < at || held)} // It fills while it is read, and is full at once after that.
+                          className={cn(
+                            'absolute inset-0 origin-left bg-ink',
+                            start + n === at && !held && 'animate-fill',
+                          )}
+                          style={{ animationDuration: `${readingTime(turn)}ms` }}
+                        />
+                      )}
                     </span>
                     <span className="h-4 max-md:hidden">
                       {turn && <Mark vendor={who(turn.agentId).vendor} size={16} className="animate-fade" />}
