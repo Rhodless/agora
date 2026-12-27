@@ -1,7 +1,4 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
-  <img src="docs/images/logo-light.svg" alt="" width="48" height="48">
-</picture>
+<img src="docs/images/logo.svg" alt="" width="48" height="48">
 
 # Agora
 
