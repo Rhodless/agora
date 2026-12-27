@@ -43,7 +43,7 @@ export const LoadError = ({ error, retry, busy }: { error: Error; retry: () => v
 
 export type SaveState = 'saving' | 'saved' | null;
 
-/** Montre la valeur tout de suite, puis enregistre. En cas d'échec, l'ancienne revient et l'API affiche son erreur en toast. */
+/** Montre la valeur tout de suite, puis enregistre. En cas d'échec, l'ancienne revient, l'API affiche son erreur en toast et `run` rend `false`. */
 export function useSave() {
   const [state, setState] = useState<SaveState>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -56,16 +56,18 @@ export function useSave() {
       await send();
       setState('saved');
       timer.current = setTimeout(() => setState(null), 2200);
+      return true;
     } catch {
       undo();
       setState(null);
+      return false;
     }
   };
   return { state, run };
 }
 
 export const SaveMark = ({ state }: { state: SaveState }) => (
-  <span role="status" className="inline-flex text-xs font-normal text-soft">
+  <span role="status" className="inline-flex text-xs font-[400] text-soft">
     <AnimatePresence mode="wait" initial={false}>
       {state && (
         <motion.span key={state} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.14 }} className="inline-flex items-center gap-1">
@@ -77,19 +79,23 @@ export const SaveMark = ({ state }: { state: SaveState }) => (
   </span>
 );
 
-/** Champ enregistré à la perte de focus ou avec Entrée ; Échap abandonne la saisie. */
+/** Champ enregistré à la perte de focus ou avec Entrée ; Échap abandonne la saisie. Si l'enregistrement échoue, un texte long reste dans le champ, marqué en rouge. */
 export function AutoField({
   value, onSave, multiline, required, ...p
-}: { value: string; onSave: (v: string) => Promise<unknown>; multiline?: boolean; required?: boolean } & Pick<ComponentProps<'input'>, 'aria-label' | 'placeholder' | 'maxLength' | 'className' | 'spellCheck' | 'autoComplete'>) {
+}: { value: string; onSave: (v: string) => Promise<boolean>; multiline?: boolean; required?: boolean } & Pick<ComponentProps<'input'>, 'aria-label' | 'placeholder' | 'maxLength' | 'className' | 'spellCheck' | 'autoComplete'>) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const cancelled = useRef(false);
   const commit = async () => {
     const next = draft?.trim();
     if (cancelled.current || next === undefined || next === value || (required && !next)) {
       cancelled.current = false;
+      setFailed(false);
       return setDraft(null);
     }
-    await onSave(next);
+    const kept = !(await onSave(next)) && !!multiline;
+    setFailed(kept);
+    if (kept) return;
     // Une saisie reprise pendant l'enregistrement ne doit pas être effacée.
     setDraft((d) => (d === draft ? null : d));
   };
@@ -98,7 +104,7 @@ export function AutoField({
     if (e.key === 'Escape') cancelled.current = true;
     if (e.key === 'Escape' || (e.key === 'Enter' && (!multiline || e.metaKey || e.ctrlKey))) e.currentTarget.blur();
   };
-  const shared = { ...p, value: draft ?? value, onBlur: () => void commit(), onKeyDown };
+  const shared = { ...p, 'aria-invalid': failed || undefined, value: draft ?? value, onBlur: () => void commit(), onKeyDown };
   return multiline ? (
     <Textarea {...(shared as ComponentProps<'textarea'>)} onChange={(e) => setDraft(e.target.value)} />
   ) : (

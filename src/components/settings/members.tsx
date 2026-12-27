@@ -10,6 +10,7 @@ import { ActorAvatar, Pill, Skeleton } from '@/components/ui/display';
 import { ConfirmDialog, Dialog, Menu, MenuItem, MenuSeparator, Tip } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
 import { useDeleteUser, useMe, usePatchUser, useUserLink, useUsers } from '@/lib/client/api';
+import { fold } from '@/lib/fold';
 import { formatAgo, type TagColor } from '@/lib/labels';
 import { ADMIN_EMAIL, type Role, type User, type UserStatus } from '@/lib/types';
 import { InviteDialog, LinkDialog } from './invite';
@@ -21,7 +22,6 @@ const STATE: Record<UserStatus, { label: string; color: TagColor }> = {
   invited: { label: 'Invité', color: 'yellow' },
   disabled: { label: 'Désactivé', color: 'gray' },
 };
-const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 type Action = 'rename' | 'disable' | 'enable' | 'remove';
 
@@ -40,7 +40,7 @@ export function MembersSettings() {
   const remove = useDeleteUser();
 
   const list = users.data ?? [];
-  const shown = list.filter((u) => plain(`${u.name} ${u.email}`).includes(plain(q.trim())));
+  const shown = list.filter((u) => fold(`${u.name} ${u.email}`).includes(fold(q.trim())));
   const is = (a: Action) => open && target?.action === a;
   const name = target?.user.name ?? '';
   const act = (action: Action, user: User) => {
@@ -76,7 +76,7 @@ export function MembersSettings() {
       ) : (
         <table className="w-full text-left text-sm" aria-busy={!ready}>
           <thead>
-            <tr className="border-b border-line text-[13px] text-soft [&>th]:py-2 [&>th]:pr-3 [&>th]:font-normal">
+            <tr className="border-b border-line text-[13px] text-soft [&>th]:py-2 [&>th]:pr-3 [&>th]:font-[400] [&>th]:whitespace-nowrap">
               <th>Nom</th>
               <th className="hidden @2xl:table-cell">Adresse</th>
               <th>Rôle</th>
@@ -148,7 +148,7 @@ function MemberRow({ user, me, onAction, onLink }: { user: User; me: User; onAct
           <div className="min-w-0">
             <p className="truncate font-[550]">
               {user.name}
-              {user.id === me.id && <span className="font-normal text-soft"> (vous)</span>}
+              {user.id === me.id && <span className="font-[400] text-soft"> (vous)</span>}
             </p>
             <p className="truncate text-[13px] text-soft @2xl:hidden">{user.email}</p>
             {user.status !== 'active' && <p className="text-[13px] text-soft @md:hidden">{state.label}</p>}
@@ -179,9 +179,9 @@ function RoleCell({ user, me }: { user: User; me: User }) {
   return (
     <Menu
       trigger={
-        <Button variant="ghost" size="sm" loading={patch.isPending} aria-label={`Rôle de ${user.name} : ${ROLE[user.role]}`} className="-ml-2 px-2 text-sm font-normal">
+        <Button variant="ghost" size="sm" loading={patch.isPending} aria-label={`Rôle de ${user.name} : ${ROLE[user.role]}`} className="-ml-2 px-2 text-sm font-[400]">
           {ROLE[user.role]}
-          <CaretDownIcon size={11} weight="bold" className="text-faint" />
+          <CaretDownIcon size={12} weight="bold" className="text-faint" />
         </Button>
       }
     >
@@ -247,7 +247,10 @@ const SkeletonRow = () => (
     <td className="w-full @2xl:w-auto">
       <div className="flex items-center gap-2.5">
         <Skeleton className="size-7 shrink-0" />
-        <Skeleton className="w-32" />
+        <div className="space-y-2">
+          <Skeleton className="w-32" />
+          <Skeleton className="w-40 @2xl:hidden" />
+        </div>
       </div>
     </td>
     <td className="hidden @2xl:table-cell"><Skeleton className="w-40" /></td>

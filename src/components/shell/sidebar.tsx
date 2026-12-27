@@ -8,23 +8,22 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { ProblemIcon } from '@/components/problems/pickers';
-import { Button, IconButton, Kbd, Spinner } from '@/components/ui/controls';
+import { IconButton, Kbd, Spinner } from '@/components/ui/controls';
 import { ActorAvatar, Skeleton } from '@/components/ui/display';
-import { ConfirmDialog, Menu, MenuItem, MenuSeparator } from '@/components/ui/overlay';
-import { toast } from '@/components/ui/toast';
-import { api, useAgents, useDeleteProblem, useFavorite, useMe, useNotifications, useProblems } from '@/lib/client/api';
+import { Menu, MenuItem, MenuSeparator } from '@/components/ui/overlay';
+import { signOut, useAgents, useFavorite, useMe, useNotifications, useProblems } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import type { ProblemStatus, ProblemSummary } from '@/lib/types';
-import { copyText } from './links';
+import type { ProblemSummary } from '@/lib/types';
+import { ArchiveDialog } from './archive-dialog';
+import { copyAndSay } from './links';
 import { openPalette } from './palette';
-import { clampWidth, SIDE_MAX, SIDE_MIN } from './prefs';
+import { clampWidth, isCurrent, SIDE_MAX, SIDE_MIN } from './prefs';
 import { useNewProblem } from './use-new-problem';
 import { useShell } from './use-shell';
 
-const OPEN_STATUSES: ProblemStatus[] = ['ouvert', 'debat', 'a_trancher'];
 const MAX_ROWS = 12;
 
-export function Sidebar() {
+export function Sidebar({ initial }: { initial: ProblemSummary[] }) {
   const { prefs, mobile, drawer, setDrawer, peek, setPeek } = useShell();
   const panel = useRef<HTMLElement>(null);
   // La forme flottante survit à la fin du survol : la barre garde son contour pendant qu'elle glisse hors de l'écran.
@@ -63,7 +62,7 @@ export function Sidebar() {
         style={{ width: prefs.open ? 'var(--side-w)' : 0 }}
       />
       {!prefs.open && (
-        <div aria-hidden className="fixed inset-y-0 left-0 z-30 w-2 max-md:hidden" onPointerEnter={(e) => e.pointerType === 'mouse' && setPeek(true)} />
+        <div aria-hidden className="fixed inset-y-0 left-0 z-30 w-2 max-md:hidden" onPointerMove={(e) => e.pointerType === 'mouse' && setPeek(true)} />
       )}
       <div
         aria-hidden
@@ -88,7 +87,7 @@ export function Sidebar() {
       >
         <Header />
         <PrimaryNav />
-        <Problems />
+        <Problems initial={initial} />
         <Footer />
         {prefs.open && <Resizer />}
       </aside>
@@ -102,26 +101,15 @@ function Header() {
   const { create, pending } = useNewProblem();
   const router = useRouter();
 
-  const signOut = async () => {
-    try {
-      await api('/auth/logout', { body: {} });
-      // Rechargement complet : rien du cache de ce compte ne reste en mémoire.
-      location.href = '/connexion';
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-  };
-
   return (
     <div className="flex h-11 shrink-0 items-center gap-0.5 px-2">
       <Menu
         className="w-64"
         trigger={
           <button type="button" className="flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm font-semibold transition-colors duration-100 hover:bg-hover aria-expanded:bg-hover">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo.svg" alt="" width={20} height={19} className="shrink-0" />
             <span className="truncate">Agora</span>
-            <CaretDownIcon size={10} weight="bold" className="shrink-0 text-faint" />
+            <CaretDownIcon size={12} weight="bold" className="shrink-0 text-faint" />
           </button>
         }
       >
@@ -158,12 +146,20 @@ const rowTone = (active: boolean) => (active ? 'bg-active text-ink' : 'text-soft
 
 function PrimaryNav() {
   const path = usePathname();
-  const { mobile } = useShell();
+  const { mobile, setDrawer } = useShell();
   const { data } = useNotifications();
   const unread = data?.filter((n) => !n.readAt).length ?? 0;
   return (
     <nav aria-label="Principal" className="flex shrink-0 flex-col gap-px px-2 pt-1 pb-2">
-      <button type="button" onClick={openPalette} className={cn(ROW, rowTone(false))}>
+      <button
+        type="button"
+        onClick={() => {
+          // Le résultat choisi peut être sur la page déjà ouverte : rien d'autre ne fermerait le tiroir.
+          setDrawer(false);
+          openPalette();
+        }}
+        className={cn(ROW, rowTone(false))}
+      >
         <MagnifyingGlassIcon size={18} weight="bold" className="shrink-0 text-soft" />
         <span className="flex-1">Rechercher</span>
         {!mobile && <Kbd>⌘K</Kbd>}
@@ -186,11 +182,12 @@ function PrimaryNav() {
   );
 }
 
-function Problems() {
-  const { data, isPending, isError, error, refetch, isFetching } = useProblems();
+function Problems({ initial }: { initial: ProblemSummary[] }) {
+  // Les lignes viennent avec la page : pas de squelette, et « En cours » ne descend pas quand les favoris arrivent.
+  const { data = initial } = useProblems();
   const { create, pending } = useNewProblem();
-  const favorites = data?.filter((p) => p.favorite) ?? [];
-  const current = data?.filter((p) => OPEN_STATUSES.includes(p.status)).sort((a, b) => b.updatedAt - a.updatedAt) ?? [];
+  const favorites = data.filter((p) => p.favorite);
+  const current = data.filter(isCurrent).sort((a, b) => b.updatedAt - a.updatedAt);
 
   return (
     <nav aria-label="Pages" className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
@@ -200,36 +197,18 @@ function Problems() {
         </Section>
       )}
       <Section id="en-cours" label="En cours">
-        {isPending ? (
-          <div role="status" aria-label="Chargement des problèmes">
-            {[62, 78, 48, 70, 55, 66].map((w) => (
-              <div key={w} className="flex h-[30px] items-center gap-2 px-2">
-                <Skeleton className="size-[18px] shrink-0" />
-                <div style={{ width: `${w}%` }}><Skeleton className="h-3" /></div>
-              </div>
-            ))}
-          </div>
-        ) : isError && !data ? (
-          <div role="alert" className="px-2 py-1 text-[13px] text-soft">
-            <p>{error.message}</p>
-            <Button size="sm" className="mt-2" loading={isFetching} onClick={() => void refetch()}>Réessayer</Button>
-          </div>
-        ) : (
-          <>
-            {current.slice(0, MAX_ROWS).map((p) => <ProblemRow key={p.id} problem={p} />)}
-            {current.length > MAX_ROWS && (
-              <Link href="/" className={cn(ROW, 'text-faint hover:bg-hover hover:text-ink')}>
-                <DotsThreeIcon size={18} weight="bold" className="shrink-0" />
-                Tout voir
-              </Link>
-            )}
-            {!current.length && (
-              <button type="button" disabled={pending} onClick={() => create()} className={cn(ROW, 'text-faint hover:bg-hover hover:text-ink')}>
-                {pending ? <Spinner size={18} /> : <PlusIcon size={18} weight="bold" className="shrink-0" />}
-                Nouveau problème
-              </button>
-            )}
-          </>
+        {current.slice(0, MAX_ROWS).map((p) => <ProblemRow key={p.id} problem={p} />)}
+        {current.length > MAX_ROWS && (
+          <Link href="/" className={cn(ROW, 'text-faint hover:bg-hover hover:text-ink')}>
+            <DotsThreeIcon size={18} weight="bold" className="shrink-0" />
+            Tout voir
+          </Link>
+        )}
+        {!current.length && (
+          <button type="button" disabled={pending} onClick={() => create()} className={cn(ROW, 'text-faint hover:bg-hover hover:text-ink')}>
+            {pending ? <Spinner size={18} /> : <PlusIcon size={18} weight="bold" className="shrink-0" />}
+            Nouveau problème
+          </button>
         )}
       </Section>
     </nav>
@@ -251,7 +230,7 @@ function Section({ id, label, children }: { id: string; label: string; children:
       >
         {label}
         <CaretRightIcon
-          size={10}
+          size={12}
           weight="bold"
           className={cn('transition-[rotate,opacity] duration-150 group-hover/titre:opacity-100 group-focus-visible/titre:opacity-100', open && 'rotate-90 opacity-0 max-md:opacity-100')}
         />
@@ -265,25 +244,15 @@ function Section({ id, label, children }: { id: string; label: string; children:
 
 function ProblemRow({ problem: p }: { problem: ProblemSummary }) {
   const path = usePathname();
-  const router = useRouter();
   const { data: me } = useMe();
   const favorite = useFavorite();
-  const archive = useDeleteProblem();
   const [confirm, setConfirm] = useState(false);
   const href = `/p/${p.id}`;
   const active = path === href;
   const title = p.title || 'Sans titre';
 
-  const copy = async () => ((await copyText(location.origin + href)) ? toast.ok('Lien copié') : toast.error('Le lien n’a pas pu être copié.'));
-  const doArchive = () =>
-    archive.mutateAsync(p.id).then(
-      () => {
-        setConfirm(false);
-        toast.ok('Problème archivé');
-        if (location.pathname === href) router.push('/');
-      },
-      () => setConfirm(false),
-    );
+  // Règle du serveur.
+  const canArchive = me?.role === 'admin' || me?.id === p.createdBy;
 
   return (
     <div className={cn('group/ligne flex h-[30px] shrink-0 items-center rounded-md pr-1 transition-colors duration-100', active ? 'bg-active' : 'hover:bg-hover has-[[aria-expanded=true]]:bg-hover')}>
@@ -314,24 +283,11 @@ function ProblemRow({ problem: p }: { problem: ProblemSummary }) {
         >
           {p.favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
         </MenuItem>
-        <MenuItem icon={<LinkIcon size={16} weight="bold" />} onSelect={() => void copy()}>Copier le lien</MenuItem>
-        {/* Le serveur réserve l'archivage à l'auteur et aux administrateurs. */}
-        {me && (me.role === 'admin' || me.id === p.createdBy) && (
-          <>
-            <MenuSeparator />
-            <MenuItem danger icon={<ArchiveIcon size={16} weight="fill" />} onSelect={() => setConfirm(true)}>Archiver</MenuItem>
-          </>
-        )}
+        <MenuItem icon={<LinkIcon size={16} weight="bold" />} onSelect={() => void copyAndSay(location.origin + href)}>Copier le lien</MenuItem>
+        <MenuSeparator />
+        <MenuItem danger={canArchive} disabled={!canArchive} hint={canArchive ? undefined : 'Réservé à l’auteur'} icon={<ArchiveIcon size={16} weight="fill" />} onSelect={() => setConfirm(true)}>Archiver</MenuItem>
       </Menu>
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        title={`Archiver « ${title} » ?`}
-        description="La page, ses solutions et sa conversation quittent les listes et la recherche pour toute l’équipe. Les réponses en cours sont arrêtées."
-        action="Archiver"
-        loading={archive.isPending}
-        onConfirm={() => void doArchive()}
-      />
+      <ArchiveDialog problem={p} open={confirm} onOpenChange={setConfirm} />
     </div>
   );
 }

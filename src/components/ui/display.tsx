@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn';
 import { TAG_CLASS, type TagColor } from '@/lib/labels';
 import type { ActorKind, AgentId } from '@/lib/types';
 
-export const AGENT_LOGO: Record<AgentId, string> = {
+const AGENT_LOGO: Record<AgentId, string> = {
   claude: '/agents/claude.svg',
   codex: '/agents/codex.svg',
   muse: '/agents/muse.png',
@@ -21,7 +21,6 @@ export function ActorAvatar({ kind, id, size = 20, className }: { kind: ActorKin
   if (id in AGENT_LOGO) {
     return (
       <span style={box} className={cn('inline-flex shrink-0 items-center justify-center bg-paper shadow-[inset_0_0_0_1px_var(--color-line-strong)]', className)}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={AGENT_LOGO[id as AgentId]} alt="" width={size * 0.62} height={size * 0.62} className="object-contain" style={{ width: size * 0.62, height: size * 0.62 }} />
       </span>
     );

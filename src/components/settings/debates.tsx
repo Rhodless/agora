@@ -12,6 +12,8 @@ import type { Agent, Settings } from '@/lib/types';
 import { LoadError, PageHead, ReadOnlyNote, Row, SaveMark, useSave } from './parts';
 
 const CONTEXT_MAX = 8000;
+/** Contexte modifié mais pas enregistré : gardé ici pour survivre à un changement de page. */
+let unsaved: string | null = null;
 const ROUNDS: Record<number, string> = {
   1: 'Chaque agent donne sa position sans lire les autres, puis le consensus est rédigé.',
   2: 'Chacun donne sa position, puis répond à celles des autres.',
@@ -95,7 +97,7 @@ function Debates({ settings, agents, admin }: { settings: Settings; agents: Agen
           <Menu
             align="end"
             trigger={
-              <Button aria-label={`Rédacteur du consensus : ${current?.name ?? 'aucun'}`} className="font-normal">
+              <Button aria-label={`Rédacteur du consensus : ${current?.name ?? 'aucun'}`} className="font-[400]">
                 {current && <ActorAvatar kind="agent" id={current.id} size={18} />}
                 {current?.name ?? 'Choisir un agent'}
                 <CaretDownIcon size={12} weight="bold" className="text-faint" />
@@ -124,7 +126,8 @@ function Debates({ settings, agents, admin }: { settings: Settings; agents: Agen
 function ContextRow({ settings, admin }: { settings: Settings; admin: boolean }) {
   const patch = usePatchSettings();
   const { state, run } = useSave();
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, show] = useState(unsaved);
+  const setDraft = (d: string | null) => show((unsaved = d));
   const text = draft ?? settings.context;
   const dirty = text !== settings.context;
   const tooLong = text.length > CONTEXT_MAX;
@@ -132,7 +135,7 @@ function ContextRow({ settings, admin }: { settings: Settings; admin: boolean })
   // Pas d'écriture anticipée ici : si l'enregistrement échoue, le texte saisi doit rester dans le champ.
   const save = () => run(() => {}, () => {}, async () => {
     await patch.mutateAsync({ context: text });
-    setDraft((d) => (d === text ? null : d));
+    if (unsaved === text) setDraft(null);
   });
 
   return (
@@ -153,7 +156,7 @@ function ContextRow({ settings, admin }: { settings: Settings; admin: boolean })
             aria-label="Contexte commun donné aux agents"
             aria-invalid={tooLong || undefined}
             value={text}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => setDraft(e.target.value === settings.context ? null : e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && dirty && !tooLong && !patch.isPending) void save();
             }}
@@ -176,8 +179,8 @@ function ContextRow({ settings, admin }: { settings: Settings; admin: boolean })
 
 const DebatesSkeleton = () => (
   <div aria-busy>
-    {['h-8 w-56', 'h-8 w-28'].map((c) => (
-      <div key={c} className="flex flex-col gap-2 border-b border-line py-4 @lg:flex-row @lg:items-center @lg:justify-between">
+    {[['h-8 w-56', '@lg:min-h-[95px]'], ['h-8 w-28', '@lg:min-h-[75px]']].map(([c, row]) => (
+      <div key={c} className={cn('flex flex-col gap-2 border-b border-line py-4 @lg:flex-row @lg:items-center @lg:justify-between', row)}>
         <div className="space-y-2">
           <Skeleton className="w-36" />
           <Skeleton className="h-3.5 w-72 max-w-full" />
@@ -187,8 +190,12 @@ const DebatesSkeleton = () => (
     ))}
     <div className="space-y-2 py-4">
       <Skeleton className="w-36" />
-      <Skeleton className="h-3.5 w-80 max-w-full" />
+      {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-3.5 w-80 max-w-full" />)}
       <Skeleton className="h-40 w-full" />
+      <div className="flex h-8 items-center justify-between">
+        <Skeleton className="w-40" />
+        <Skeleton className="h-8 w-24" />
+      </div>
     </div>
   </div>
 );

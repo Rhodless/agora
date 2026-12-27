@@ -25,7 +25,7 @@
   --color-green: #3f8f63;
 
   /* Paires de la palette Notion pour les étiquettes : fond et encre. */
-  --color-tag-gray: #ebeae7;
+  --color-tag-gray: #e3e2de;
   --color-tag-gray-ink: #4d4b46;
   --color-tag-brown: #f0e4dc;
   --color-tag-brown-ink: #6a4732;
@@ -49,30 +49,35 @@
 
   --ease-out: cubic-bezier(0.22, 0.8, 0.24, 1);
   --animate-pop: pop 140ms var(--ease-out);
-  --animate-pop-out: pop 100ms var(--ease-out) reverse forwards;
+  --animate-pop-out: pop-out 100ms var(--ease-out) forwards;
   --animate-fade: fade 140ms var(--ease-out);
-  --animate-fade-out: fade 110ms var(--ease-out) reverse forwards;
+  --animate-fade-out: fade-out 110ms var(--ease-out) forwards;
   --animate-dialog: dialog 200ms var(--ease-out);
-  --animate-dialog-out: dialog 120ms var(--ease-out) reverse forwards;
+  --animate-dialog-out: dialog-out 120ms var(--ease-out) forwards;
   --animate-shimmer: shimmer 1.5s linear infinite;
-  --animate-caret: caret 1s steps(2, jump-none) infinite;
 
   @keyframes pop {
     from { opacity: 0; transform: translateY(-4px) scale(0.985); }
   }
+  /* Une sortie porte son propre nom : Radix compare les noms, et retire l'élément sans attendre quand c'est celui de l'entrée. */
+  @keyframes pop-out {
+    to { opacity: 0; transform: translateY(-4px) scale(0.985); }
+  }
   @keyframes fade {
     from { opacity: 0; }
+  }
+  @keyframes fade-out {
+    to { opacity: 0; }
   }
   @keyframes dialog {
     from { opacity: 0; transform: translateY(8px) scale(0.985); }
   }
+  @keyframes dialog-out {
+    to { opacity: 0; transform: translateY(8px) scale(0.985); }
+  }
   @keyframes shimmer {
     from { background-position: 180% 0; }
     to { background-position: -80% 0; }
-  }
-  @keyframes caret {
-    from { opacity: 1; }
-    to { opacity: 0; }
   }
 }
 
@@ -131,7 +136,7 @@
   .prose pre code { background: none; color: inherit; padding: 0; }
   .prose hr { margin: 1em 0; border: 0; border-top: 1px solid var(--color-line-strong); }
   .prose table { margin: 0.6em 0; border-collapse: collapse; display: block; overflow-x: auto; }
-  .prose th, .prose td { border: 1px solid var(--color-line-strong); padding: 0.35em 0.6em; text-align: left; vertical-align: top; }
+  .prose th, .prose td { border: 1px solid var(--color-line-strong); padding: 0.35em 0.6em; text-align: left; vertical-align: top; min-width: 5em; overflow-wrap: break-word; }
   .prose th { background: var(--color-side); font-weight: 600; }
 
   .mention { background: var(--color-blue-wash); color: var(--color-blue-ink); border-radius: 4px; padding: 1px 4px; font-weight: 550; white-space: nowrap; }

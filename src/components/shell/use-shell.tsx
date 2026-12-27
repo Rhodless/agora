@@ -1,7 +1,8 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useMedia } from '@/lib/client/use-media';
 import { SHELL_COOKIE, type ShellPrefs } from './prefs';
 import { useNewProblem } from './use-new-problem';
 
@@ -27,18 +28,6 @@ export function useShell(): Shell {
   return shell;
 }
 
-const MOBILE = '(max-width: 767px)';
-const useMobile = () =>
-  useSyncExternalStore(
-    (f) => {
-      const m = matchMedia(MOBILE);
-      m.addEventListener('change', f);
-      return () => m.removeEventListener('change', f);
-    },
-    () => matchMedia(MOBILE).matches,
-    () => false,
-  );
-
 /** Vrai quand une touche seule doit rester du texte, ou qu'une fenêtre est ouverte. */
 const isBusy = (el: EventTarget | null) =>
   (el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) ||
@@ -48,7 +37,7 @@ export function ShellProvider({ initial, children }: { initial: ShellPrefs; chil
   const [prefs, set] = useState(initial);
   const [drawer, setDrawer] = useState(false);
   const [peek, setPeek] = useState(false);
-  const mobile = useMobile();
+  const mobile = useMedia('(max-width: 767px)');
   const pathname = usePathname();
   const { create } = useNewProblem();
 

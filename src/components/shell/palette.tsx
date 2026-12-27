@@ -5,7 +5,7 @@ import {
 } from '@phosphor-icons/react';
 import { useRouter } from 'next/navigation';
 import { Dialog } from 'radix-ui';
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { ProblemIcon } from '@/components/problems/pickers';
 import { Kbd, Spinner } from '@/components/ui/controls';
 import { ActorAvatar, Pill, Skeleton } from '@/components/ui/display';
@@ -14,6 +14,7 @@ import { cn } from '@/lib/cn';
 import { formatAgo, SOLUTION_STATUS, STATUS } from '@/lib/labels';
 import { fold, highlight } from './highlight';
 import { messageHref } from './links';
+import { canNavigate } from './stream';
 import { useNewProblem } from './use-new-problem';
 
 const OPEN = 'agora:palette';
@@ -53,6 +54,7 @@ export function Palette() {
   );
 }
 
+const CREATE = 'nouveau-titre';
 interface Item {
   id: string;
   icon: ReactNode;
@@ -61,7 +63,7 @@ interface Item {
   /** Titre fixe d'une action : pas de surlignage. */
   plain?: boolean;
   aside?: ReactNode;
-  run: () => void;
+  run: () => unknown;
 }
 
 function Body({ close }: { close: () => void }) {
@@ -83,7 +85,7 @@ function Body({ close }: { close: () => void }) {
 
   const query = text.trim();
   const searching = query.length > 1;
-  const go = (href: string) => () => router.push(href);
+  const go = (href: string) => () => canNavigate() && router.push(href);
   const data = searching ? search.data : undefined;
   // Résultats d'une frappe précédente : affichés, mais ni « aucun résultat » ni Entrée ne s'y fient.
   const stale = searching && !search.isError && (term !== query || search.isPlaceholderData || !data);
@@ -137,7 +139,7 @@ function Body({ close }: { close: () => void }) {
           items: [
             ...actions.filter((a) => a.id !== 'nouveau' && fold(a.title).includes(fold(query))),
             {
-              id: 'nouveau-titre',
+              id: CREATE,
               icon: <PlusIcon size={16} weight="bold" />,
               title: `Nouveau problème « ${query} »`,
               plain: true,
@@ -177,8 +179,17 @@ function Body({ close }: { close: () => void }) {
     close();
     item.run();
   };
+  // Entrée tapée avant la réponse : on ouvre le premier résultat dès qu'il arrive. Sans résultat, on ne crée rien à la place de la personne.
+  const queued = useRef(false);
+  useEffect(() => {
+    if (!queued.current || stale) return;
+    queued.current = false;
+    const item = items[index];
+    if (data && item && item.id !== CREATE) run(item);
+  });
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
+    queued.current = e.key === 'Enter' && stale;
     if (e.key === 'ArrowDown') move(index + 1);
     else if (e.key === 'ArrowUp') move(index - 1);
     else if (e.key === 'Enter') !stale && run(items[index]);

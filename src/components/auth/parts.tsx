@@ -12,7 +12,6 @@ export const FIELD_TEXT = 'text-base sm:text-[15px]';
 /** Colonne commune aux pages sans session. Calée en haut plutôt que centrée : une erreur qui apparaît ne fait pas sauter la page. */
 export const AuthColumn = ({ title, lead, leaving, children }: { title: ReactNode; lead?: ReactNode; leaving?: boolean; children: ReactNode }) => (
   <main className={cn('mx-auto w-full max-w-[380px] px-5 pt-[12vh] pb-12 transition-opacity duration-200 ease-out sm:pt-[18vh]', leaving && 'opacity-0')}>
-    {/* eslint-disable-next-line @next/next/no-img-element */}
     <img src="/logo.svg" alt="Agora" width={34} height={32} className="mb-5 h-8 w-auto" />
     <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em]">{title}</h1>
     {lead && <p className="mt-1.5 text-[15px] text-soft">{lead}</p>}

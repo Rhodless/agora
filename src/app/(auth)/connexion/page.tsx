@@ -7,6 +7,7 @@ import { currentUser } from '@/lib/server/auth';
 export const metadata: Metadata = { title: 'Connexion' };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ retour?: string | string[] }> }) {
-  if (await currentUser()) redirect('/');
-  return <LoginForm to={safeReturn((await searchParams).retour)} />;
+  const to = safeReturn((await searchParams).retour);
+  if (await currentUser()) redirect(to);
+  return <LoginForm to={to} />;
 }

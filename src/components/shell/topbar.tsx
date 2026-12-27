@@ -23,8 +23,11 @@ export function TopBar({ crumbs, children }: { crumbs: Crumb[]; children?: React
         label="Ouvrir la barre latérale"
         keys={mobile ? undefined : '⌘\\'}
         onClick={toggle}
-        onPointerEnter={(e) => e.pointerType === 'mouse' && !mobile && setPeek(true)}
-        className={cn('animate-fade', prefs.open && 'md:hidden')}
+        // Pas pointerenter : quand la barre se ferme, le bouton glisse sous une souris immobile et la rouvrirait.
+        onPointerMove={(e) => e.pointerType === 'mouse' && !mobile && setPeek(true)}
+        // Il cède sa place au même rythme que la barre, pour que le fil d'Ariane ne saute pas.
+        inert={!mobile && prefs.open}
+        className={cn('overflow-hidden transition-[width,margin,opacity] duration-240 ease-out', prefs.open && 'md:-mr-1 md:w-0! md:opacity-0')}
       >
         <ListIcon size={16} weight="bold" />
       </IconButton>

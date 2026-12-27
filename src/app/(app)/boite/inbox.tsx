@@ -3,7 +3,8 @@
 import { CheckIcon, ChecksIcon, TrayIcon } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
-import { type ReactNode, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import type { ReactNode } from 'react';
 import { ProblemIcon } from '@/components/problems/pickers';
 import { messageHref } from '@/components/shell/links';
 import { TopBar } from '@/components/shell/topbar';
@@ -23,7 +24,9 @@ export function Inbox() {
   const { data, isPending, error, refetch, isFetching } = useNotifications();
   const users = useUsers();
   const markAll = useMarkNotifications();
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('non-lues');
+  // Dans l'adresse : le retour arrière depuis une notification retrouve la même liste.
+  const filter = useSearchParams().get('voir') === 'toutes' ? 'toutes' : 'non-lues';
+  const setFilter = (f: typeof filter) => history.replaceState(null, '', f === 'toutes' ? '/boite?voir=toutes' : '/boite');
 
   const unread = data?.filter((n) => !n.readAt).length ?? 0;
   const list = data?.filter((n) => filter === 'toutes' || !n.readAt) ?? [];
@@ -44,8 +47,8 @@ export function Inbox() {
         )}
       </TopBar>
       <main className="mx-auto w-full max-w-[720px] px-3 pt-4 pb-20 sm:px-6 md:pt-8">
-        <h1 className="px-2 text-[26px] leading-tight font-[650] tracking-[-0.01em]">Boîte de réception</h1>
-        <div className="mt-4 flex gap-1 border-b border-line px-1">
+        <h1 className="px-2 text-[28px] leading-tight font-[700] tracking-[-0.015em] md:text-[32px]">Boîte de réception</h1>
+        <div className="mx-2 mt-4 flex gap-1 border-b border-line">
           {FILTERS.map((f) => (
             <button
               key={f.id}
@@ -107,7 +110,7 @@ function Row({ n }: { n: Notification }) {
   const verb = n.actorId === 'agents' ? 'ont' : 'a';
   const where = (
     <span className="font-semibold">
-      {n.problemIcon && <span className="mr-1 inline-flex align-[-3px]"><ProblemIcon icon={n.problemIcon} size={14} /></span>}
+      {n.problemIcon && <span className="mr-0.5 inline-flex align-[-1px]"><ProblemIcon icon={n.problemIcon} size={14} /></span>}
       {n.problemTitle || 'Sans titre'}
     </span>
   );

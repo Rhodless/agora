@@ -3,11 +3,15 @@
 import { type FormEvent, useRef, useState } from 'react';
 import { Button, Input } from '@/components/ui/controls';
 import { cn } from '@/lib/cn';
+import { PASSWORD_MIN } from '@/lib/types';
 import { AuthColumn, AuthField, FIELD_TEXT, FormError, PasswordField, useAuthSend } from './parts';
-import { PASSWORD_MIN, passwordLevel } from './rules';
+import { passwordLevel } from './rules';
 
-/** `reset` : le compte est déjà actif, le lien sert seulement à changer le mot de passe. */
-export function InviteForm({ token, email, name, reset }: { token: string; email: string; name: string; reset: boolean }) {
+/**
+ * `reset` : le compte est déjà actif, le lien sert seulement à changer le mot de passe.
+ * `connected` : nom de la personne dont la session sera remplacée.
+ */
+export function InviteForm({ token, email, name, reset, connected }: { token: string; email: string; name: string; reset: boolean; connected?: string }) {
   const { send, pending, leaving, error, clear } = useAuthSend();
   const nameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -40,6 +44,11 @@ export function InviteForm({ token, email, name, reset }: { token: string; email
       leaving={leaving}
     >
       <form method="post" noValidate onSubmit={submit} className="space-y-4">
+        {connected && (
+          <p className="rounded-md bg-wash px-3 py-2 text-sm text-soft">
+            Vous êtes connecté en tant que {connected}. {reset ? 'Enregistrer ce mot de passe' : 'Créer ce compte'} vous déconnectera.
+          </p>
+        )}
         <AuthField id="adresse" label="Adresse">
           <Input big id="adresse" name="username" autoComplete="username" readOnly value={email} className={cn(FIELD_TEXT, 'bg-wash text-soft')} />
         </AuthField>
@@ -79,7 +88,7 @@ export function InviteForm({ token, email, name, reset }: { token: string; email
               <span key={n} className={cn('h-1 flex-1 rounded-full transition-colors duration-150', n <= level ? 'bg-ink' : 'bg-active')} />
             ))}
           </div>
-          <p id="mot-de-passe-niveau" role="status" className="mt-1.5 text-[13px] text-soft">{text}</p>
+          <p id="mot-de-passe-niveau" role="status" hidden={!!errors.password} className="mt-1.5 text-[13px] text-soft">{text}</p>
         </PasswordField>
         <FormError>{error?.message}</FormError>
         <Button type="submit" variant="primary" size="lg" loading={pending} className="w-full">

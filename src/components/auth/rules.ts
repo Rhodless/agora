@@ -1,6 +1,4 @@
-import { EMAIL_DOMAIN } from '../../lib/types.ts';
-
-export const PASSWORD_MIN = 10;
+import { EMAIL_DOMAIN, PASSWORD_MIN } from '../../lib/types.ts';
 
 const SUFFIX = `@${EMAIL_DOMAIN}`;
 
@@ -24,7 +22,6 @@ export function readAddress(raw: string): { email: string } | { error: string } 
  * « /⇥/site.com » deviendrait « //site.com ».
  */
 export const safeReturn = (raw: unknown) =>
-  // eslint-disable-next-line no-control-regex
   typeof raw === 'string' && /^\/(?!\/)[^\\\u0000-\u001f]*$/.test(raw) ? raw : '/';
 
 /** 0 vide, 1 insuffisant, 2 correct, 3 solide. Le texte ne change qu'avec le niveau, pour ne pas être annoncé à chaque touche. */

@@ -1,22 +1,21 @@
 'use client';
 
 import { EyeIcon, EyeSlashIcon } from '@phosphor-icons/react';
-import { useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useRef, useState } from 'react';
 import { Button, Field, IconButton, Input } from '@/components/ui/controls';
 import { ActorAvatar, Skeleton } from '@/components/ui/display';
 import { Dialog } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
-import { api, keys, useMe, usePatchMe, useUsers } from '@/lib/client/api';
+import { type ApiError, api, keys, useMe, usePatchMe, useUsers } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { TAG_CLASS, TAG_COLORS, type TagColor } from '@/lib/labels';
-import type { User } from '@/lib/types';
+import { PASSWORD_MIN, type User } from '@/lib/types';
 import { AutoField, LoadError, PageHead, Row, SaveMark, useSave } from './parts';
 
 const COLOR_NAME: Record<TagColor, string> = {
   gray: 'Gris', brown: 'Marron', orange: 'Orange', yellow: 'Jaune', green: 'Vert', blue: 'Bleu', purple: 'Violet', pink: 'Rose', red: 'Rouge',
 };
-const PASSWORD_MIN = 10;
 
 export function AccountSettings() {
   const me = useMe();
@@ -125,41 +124,62 @@ function PasswordDialog({ open, onOpenChange, email }: { open: boolean; onOpenCh
 }
 
 function PasswordForm({ email, onDone }: { email: string; onDone: () => void }) {
-  const patch = usePatchMe();
+  const currentRef = useRef<HTMLInputElement>(null);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [visible, setVisible] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<{ current?: string; next?: string }>({});
+  // Hors de `usePatchMe`, qui dit toute erreur en toast : un mot de passe refusé se corrige dans son champ.
+  const change = useMutation({
+    mutationFn: () => api('/me', { method: 'PATCH', body: { password: { current, next } } }),
+    onSuccess: () => {
+      toast.ok('Mot de passe changé');
+      onDone();
+    },
+    onError: (e: ApiError) => {
+      if (e.status !== 400) return toast.error(e.message);
+      setErrors({ current: e.message });
+      currentRef.current?.focus();
+      currentRef.current?.select();
+    },
+  });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (next.length < PASSWORD_MIN) return setError(`Choisissez au moins ${PASSWORD_MIN} caractères.`);
-    if (next === current) return setError('Choisissez un mot de passe différent de l’actuel.');
-    patch.mutate({ password: { current, next } }, {
-      onSuccess: () => {
-        toast.ok('Mot de passe changé');
-        onDone();
-      },
-    });
+    if (next.length < PASSWORD_MIN) return setErrors({ next: `Choisissez au moins ${PASSWORD_MIN} caractères.` });
+    if (next === current) return setErrors({ next: 'Choisissez un mot de passe différent de l’actuel.' });
+    change.mutate();
   };
 
   return (
     <form onSubmit={submit} className="space-y-4 pb-1">
       <input type="text" name="username" autoComplete="username" value={email} readOnly hidden />
-      <Field label="Mot de passe actuel">
-        <Input type="password" autoComplete="current-password" autoFocus required value={current} onChange={(e) => setCurrent(e.target.value)} />
+      <Field label="Mot de passe actuel" error={errors.current}>
+        <Input
+          ref={currentRef}
+          type="password"
+          autoComplete="current-password"
+          autoFocus
+          required
+          aria-invalid={!!errors.current || undefined}
+          value={current}
+          onChange={(e) => {
+            setCurrent(e.target.value);
+            setErrors({});
+          }}
+        />
       </Field>
-      <Field label="Nouveau mot de passe" hint={`Au moins ${PASSWORD_MIN} caractères.`} error={error}>
+      <Field label="Nouveau mot de passe" hint={`Au moins ${PASSWORD_MIN} caractères.`} error={errors.next}>
         <span className="relative block">
           <Input
             type={visible ? 'text' : 'password'}
             autoComplete="new-password"
             required
-            aria-invalid={!!error || undefined}
+            aria-invalid={!!errors.next || undefined}
             value={next}
             onChange={(e) => {
               setNext(e.target.value);
-              setError(null);
+              setErrors({});
             }}
             className="pr-9"
           />
@@ -170,7 +190,7 @@ function PasswordForm({ email, onDone }: { email: string; onDone: () => void }) 
       </Field>
       <div className="flex justify-end gap-2 pt-1">
         <Button onClick={onDone}>Annuler</Button>
-        <Button type="submit" variant="primary" loading={patch.isPending} disabled={!current || !next}>Changer le mot de passe</Button>
+        <Button type="submit" variant="primary" loading={change.isPending} disabled={!current || !next}>Changer le mot de passe</Button>
       </div>
     </form>
   );
@@ -179,7 +199,7 @@ function PasswordForm({ email, onDone }: { email: string; onDone: () => void }) 
 const AccountSkeleton = () => (
   <div aria-busy>
     {['w-64 h-8', 'w-72 h-10', 'w-44', 'w-28', 'w-48 h-8', 'w-32 h-8'].map((c, i) => (
-      <div key={i} className="flex flex-col gap-2 border-b border-line py-4 last:border-b-0 @lg:flex-row @lg:items-center @lg:justify-between">
+      <div key={i} className="flex flex-col gap-2 border-b border-line py-4 last:border-b-0 @lg:min-h-[75px] @lg:flex-row @lg:items-center @lg:justify-between">
         <div className="space-y-2">
           <Skeleton className="w-24" />
           <Skeleton className="h-3.5 w-60" />

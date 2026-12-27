@@ -9,13 +9,18 @@ import { Button } from './controls';
 const POP =
   'z-50 rounded-lg bg-paper shadow-pop outline-none origin-(--radix-popper-transform-origin) data-[state=open]:animate-pop data-[state=closed]:animate-pop-out';
 
+/** Le menu quitte la page après son fondu : si le focus est déjà parti ailleurs (champ ouvert par le menu, dialogue), il ne le reprend pas. */
+const keepFocus = (e: Event) => {
+  if (document.activeElement && document.activeElement !== document.body) e.preventDefault();
+};
+
 /** Infobulle sombre. `<TooltipProvider>` est posé une fois, dans providers.tsx. */
 export function Tip({ label, keys, side = 'bottom', children }: { label: string; keys?: string; side?: 'top' | 'bottom' | 'left' | 'right'; children: ReactNode }) {
   return (
     <Tooltip.Root>
       <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Content side={side} sideOffset={6} collisionPadding={8} className="z-[60] max-w-60 rounded-md bg-ink px-2 py-1 text-xs font-medium text-white data-[state=closed]:animate-fade-out data-[state=delayed-open]:animate-fade">
+        <Tooltip.Content side={side} sideOffset={6} collisionPadding={8} className="z-[60] max-w-60 rounded-md bg-ink px-2 py-1 text-xs font-[500] text-white data-[state=closed]:animate-fade-out data-[state=delayed-open]:animate-fade">
           {label}
           {keys && <span className="ml-1.5 text-[#b5b3ad]">{keys}</span>}
         </Tooltip.Content>
@@ -32,22 +37,21 @@ export function Popover({
     <RPopover.Root open={open} onOpenChange={onOpenChange}>
       <RPopover.Trigger asChild>{trigger}</RPopover.Trigger>
       <RPopover.Portal>
-        <RPopover.Content align={align} side={side} sideOffset={5} collisionPadding={10} className={cn(POP, 'p-1', className)}>{children}</RPopover.Content>
+        <RPopover.Content align={align} side={side} sideOffset={5} collisionPadding={10} onCloseAutoFocus={keepFocus} className={cn(POP, 'p-1', className)}>{children}</RPopover.Content>
       </RPopover.Portal>
     </RPopover.Root>
   );
 }
-export const PopoverClose = RPopover.Close;
 
 /** Menu déroulant : `<Menu trigger={<IconButton …/>}><MenuItem onSelect>…</MenuItem></Menu>` */
 export function Menu({
-  trigger, children, align = 'start', side = 'bottom', className, open, onOpenChange,
-}: { trigger: ReactNode; children: ReactNode; align?: 'start' | 'center' | 'end'; side?: 'top' | 'bottom' | 'left' | 'right'; className?: string; open?: boolean; onOpenChange?: (o: boolean) => void }) {
+  trigger, children, align = 'start', className,
+}: { trigger: ReactNode; children: ReactNode; align?: 'start' | 'center' | 'end'; className?: string }) {
   return (
-    <DropdownMenu.Root modal={false} open={open} onOpenChange={onOpenChange}>
+    <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align={align} side={side} sideOffset={5} collisionPadding={10} className={cn(POP, 'max-h-(--radix-dropdown-menu-content-available-height) min-w-48 overflow-y-auto p-1', className)}>
+        <DropdownMenu.Content align={align} sideOffset={5} collisionPadding={10} onCloseAutoFocus={keepFocus} className={cn(POP, 'max-h-(--radix-dropdown-menu-content-available-height) min-w-48 overflow-y-auto p-1', className)}>
           {children}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

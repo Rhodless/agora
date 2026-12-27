@@ -2,6 +2,7 @@
 
 import { CheckIcon, CopyIcon } from '@phosphor-icons/react';
 import { type FormEvent, useRef, useState } from 'react';
+import { readAddress, stripDomain } from '@/components/auth/rules';
 import { Button, Field, Input } from '@/components/ui/controls';
 import { Dialog } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
@@ -49,16 +50,17 @@ function InviteForm({ members, onCancel, onSent }: { members: User[]; onCancel: 
 
   const type = (raw: string) => {
     // Une adresse collée en entier perd son suffixe, déjà affiché à droite du champ.
-    const v = raw.trim().toLowerCase().replace(`@${EMAIL_DOMAIN}`, '');
+    const v = stripDomain(raw).toLowerCase();
+    const read = readAddress(v);
     setLocal(v);
-    setError(v.includes('@') ? `Seules les adresses @${EMAIL_DOMAIN} peuvent être invitées.` : null);
+    setError(v.includes('@') && 'error' in read ? read.error : null);
     if (!named) setName(nameFrom(v.split('@')[0]));
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const email = `${local}@${EMAIL_DOMAIN}`;
-    if (local.includes('@')) return;
-    if (!/^[a-z0-9._%+-]+$/.test(local)) return setError('Cette adresse contient un caractère interdit.');
+    const read = readAddress(local);
+    if ('error' in read) return setError(read.error);
+    const { email } = read;
     if (members.some((m) => m.email.toLowerCase() === email)) return setError(`${email} a déjà un compte.`);
     invite.mutate({ email, name: name.trim(), role }, { onSuccess: onSent });
   };

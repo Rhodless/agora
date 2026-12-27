@@ -9,7 +9,7 @@ import { ActorAvatar, Skeleton } from '@/components/ui/display';
 import { Menu, MenuItem, MenuSeparator } from '@/components/ui/overlay';
 import { keys, useAgents, useCheckAgent, useMe, usePatchAgent } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { formatAgo } from '@/lib/labels';
+import { agoInSentence } from '@/lib/labels';
 import type { Agent, AgentId } from '@/lib/types';
 import { AutoField, LoadError, PageHead, ReadOnlyNote, Row, SaveMark, useSave } from './parts';
 
@@ -67,7 +67,7 @@ export function AgentsSettings() {
       ) : (
         <div className="border-t border-line" aria-busy>
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="flex items-center gap-3 border-b border-line py-3 pl-7">
+            <div key={i} className="flex h-21 items-center gap-3 border-b border-line pl-[30px]">
               <Skeleton className="size-8 shrink-0" />
               <div className="flex-1 space-y-1.5">
                 <Skeleton className="w-20" />
@@ -171,9 +171,9 @@ function CheckStatus({ agent, check }: { agent: Agent; check?: Check }) {
     );
   }
   if (!agent.lastCheckAt) return <span className="block text-[13px] text-soft">Jamais vérifié</span>;
-  const ago = formatAgo(agent.lastCheckAt, Math.max(now, agent.lastCheckAt));
+  const ago = agoInSentence(agent.lastCheckAt, Math.max(now, agent.lastCheckAt));
   return agent.lastCheckOk ? (
-    <span className="block text-[13px] text-green">Répond, vérifié {/^\d+:/.test(ago) ? `à ${ago}` : /^\d/.test(ago) ? `le ${ago}` : ago}</span>
+    <span className="block text-[13px] text-green">Répond, vérifié {ago}</span>
   ) : (
     <span className="line-clamp-3 text-[13px] break-words text-red">{agent.lastCheckError || 'La dernière vérification a échoué.'}</span>
   );
@@ -219,7 +219,7 @@ function AgentFields({ agent, admin }: { agent: Agent; admin: boolean }) {
         <Choice label={`Délai maximal de ${agent.name}`} value={agent.timeoutS} options={times} format={duration} onChange={(v) => void timeout.save({ timeoutS: v })} />
       </Row>
       <Row label="Son rôle dans les débats" hint="Une consigne pour lui seul, ajoutée au contexte commun." mark={<SaveMark state={role.state} />} stack>
-        <AutoField multiline aria-label={`Rôle de ${agent.name} dans les débats`} placeholder="Ex. Tu défends la version la plus simple." maxLength={4000} value={agent.instructions} onSave={(v) => role.save({ instructions: v })} />
+        <AutoField multiline aria-label={`Rôle de ${agent.name} dans les débats`} placeholder="Ex. Vous défendez la version la plus simple." maxLength={4000} value={agent.instructions} onSave={(v) => role.save({ instructions: v })} />
       </Row>
     </>
   );
@@ -230,7 +230,7 @@ function Choice<T extends string | number>({ label, value, options, format, onCh
     <Menu
       align="end"
       trigger={
-        <Button aria-label={`${label} : ${format(value)}`} className="font-normal">
+        <Button aria-label={`${label} : ${format(value)}`} className="font-[400]">
           {format(value)}
           <CaretDownIcon size={12} weight="bold" className="text-faint" />
         </Button>

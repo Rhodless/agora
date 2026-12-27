@@ -8,6 +8,7 @@ interface Toast {
   id: number;
   tone: 'ok' | 'error';
   text: string;
+  timer: number;
   action?: { label: string; onClick: () => void };
 }
 
@@ -19,11 +20,13 @@ const set = (l: Toast[]) => {
   subs.forEach((f) => f());
 };
 const close = (id: number) => set(list.filter((t) => t.id !== id));
-const push = (t: Omit<Toast, 'id'>) => {
-  const id = next++;
-  // Un même message répété remplace le précédent au lieu de s'empiler.
-  set([...list.filter((x) => x.text !== t.text), { ...t, id }].slice(-3));
-  setTimeout(() => close(id), t.tone === 'error' ? 7000 : 4000);
+const push = (t: Omit<Toast, 'id' | 'timer'>) => {
+  // Un même message répété garde sa ligne et repart pour un tour, au lieu de s'empiler.
+  const same = list.find((x) => x.text === t.text);
+  window.clearTimeout(same?.timer);
+  const id = same?.id ?? next++;
+  const line = { ...t, id, timer: window.setTimeout(() => close(id), t.tone === 'error' ? 7000 : 4000) };
+  set(same ? list.map((x) => (x === same ? line : x)) : [...list, line].slice(-3));
 };
 
 export const toast = {
@@ -39,7 +42,8 @@ export function Toaster() {
     () => EMPTY,
   );
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-5 z-[70] flex flex-col items-center gap-2 px-3">
+    // Assez haut pour ne couvrir ni le champ de saisie du chat ni « Revenir en bas ».
+    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-40 z-[70] flex flex-col items-center gap-2 px-3">
       <AnimatePresence initial={false}>
         {items.map((t) => (
           <motion.div
@@ -51,7 +55,7 @@ export function Toaster() {
             transition={{ duration: 0.2, ease: [0.22, 0.8, 0.24, 1] }}
             className="pointer-events-auto flex max-w-md items-center gap-2 rounded-lg bg-ink py-2 pr-2 pl-3 text-sm text-white shadow-dialog"
           >
-            {t.tone === 'ok' ? <CheckCircleIcon size={17} weight="fill" className="shrink-0 text-[#7fd0a2]" /> : <WarningCircleIcon size={17} weight="fill" className="shrink-0 text-[#ff9a92]" />}
+            {t.tone === 'ok' ? <CheckCircleIcon size={18} weight="fill" className="shrink-0 text-[#7fd0a2]" /> : <WarningCircleIcon size={18} weight="fill" className="shrink-0 text-[#ff9a92]" />}
             <span className="min-w-0">{t.text}</span>
             {t.action && (
               <button type="button" className="rounded px-1.5 py-0.5 font-semibold text-[#8cc4fa] hover:bg-[#45433e]" onClick={() => (t.action!.onClick(), close(t.id))}>

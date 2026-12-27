@@ -1,3 +1,5 @@
+import { toast } from '@/components/ui/toast';
+
 /** Adresse d'un message : ouvre la conversation, et le fil s'il y en a un. */
 export function messageHref(problemId: string, messageId: string | null, threadId: string | null) {
   const q = new URLSearchParams();
@@ -18,3 +20,7 @@ export async function copyText(text: string): Promise<boolean> {
   el.remove();
   return ok;
 }
+
+/** Copie et le dit : même phrase partout, en cas de réussite comme de refus. */
+export const copyAndSay = async (text: string, done = 'Lien copié') =>
+  (await copyText(text)) ? toast.ok(done) : toast.error('La copie a échoué. Votre navigateur la bloque.');

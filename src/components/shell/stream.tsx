@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { WifiSlashIcon } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { toast } from '@/components/ui/toast';
 import { api, applyEvent, keys, useNotifications } from '@/lib/client/api';
 import type { StreamEvent, User } from '@/lib/types';
 
@@ -45,9 +46,32 @@ export function sendTyping(problemId: string, threadId: string | null) {
 
 /* ---------- Flux ---------- */
 
+let down = false;
+/** Serveur injoignable : Next remplacerait l'app par la page d'erreur du navigateur. On reste ici et on le dit. */
+export function canNavigate(): boolean {
+  if (down) toast.error('Le serveur ne répond pas. Réessayez dans un instant.');
+  return !down;
+}
+
 export function StreamProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const [offline, setOffline] = useState(false);
+
+  useEffect(() => {
+    if (!offline) return;
+    down = true;
+    // Sur window et en capture : avant les liens de Next.
+    const hold = (e: MouseEvent) => {
+      if (!(e.target as Element).closest?.('a[href^="/"]') || canNavigate()) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('click', hold, true);
+    return () => {
+      down = false;
+      window.removeEventListener('click', hold, true);
+    };
+  }, [offline]);
 
   useEffect(() => {
     let source: EventSource;

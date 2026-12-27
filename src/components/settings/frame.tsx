@@ -19,7 +19,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
   const current = TABS.find((t) => t.href === path) ?? TABS[0];
   const nav = useRef<HTMLElement>(null);
   // Sur mobile, les onglets débordent : celui qui est ouvert doit être entier.
-  useEffect(() => nav.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }), [path]);
+  useEffect(() => void nav.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }), [path]);
   return (
     // Requêtes de conteneur et non d'écran : la largeur utile dépend de la barre latérale, ouverte ou non.
     <div className="@container flex h-full min-h-0 flex-col">
