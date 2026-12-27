@@ -1,20 +1,25 @@
 'use client';
 
 import {
-  CheckSquareIcon, CodeBlockIcon, type Icon, ListBulletsIcon, ListNumbersIcon, MinusIcon, QuotesIcon, TextHOneIcon, TextHThreeIcon, TextHTwoIcon, TextTIcon,
+  ArrowDownIcon, ArrowsClockwiseIcon, ArrowUpIcon, CheckSquareIcon, CodeBlockIcon, CopyIcon, type Icon, ListBulletsIcon, ListNumbersIcon, MinusIcon, QuotesIcon, TextHOneIcon, TextHThreeIcon,
+  TextHTwoIcon, TextTIcon, TrashIcon,
 } from '@phosphor-icons/react';
-import { type ChainedCommands, Extension, ReactRenderer } from '@tiptap/react';
+import { type ChainedCommands, type Editor, Extension, ReactRenderer } from '@tiptap/react';
+import type { Transaction } from '@tiptap/pm/state';
 import { Suggestion } from '@tiptap/suggestion';
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { MenuItem, MenuLabel, MenuSeparator, SubMenu } from '@/components/ui/overlay';
 import { cn } from '@/lib/cn';
 import { fold } from '@/lib/fold';
 import { useT } from '@/lib/i18n';
+import { MOD } from '@/lib/platform';
 import en from '../../../messages/en/problem.json';
+import { blocksAt, canTurn, duplicate, type Kind, kindOf, type Range, remove, step, turnInto } from './blocks-move';
 
 export type Words = ReturnType<typeof useT<'problem'>>;
 
 interface Block {
-  id: Exclude<keyof typeof en.blocks, 'label' | 'filter'>;
+  id: Kind | 'divider';
   icon: Icon;
   apply: (c: ChainedCommands) => ChainedCommands;
 }
@@ -108,7 +113,12 @@ export const slashMenu = (words: () => Words) => Extension.create({
           return state.doc.resolve(range.from).parent.type.name !== 'codeBlock' && !/^\s/.test(query) && find(query, words()).length > 0;
         },
         items: ({ query }) => find(query, words()),
-        command: ({ editor, range, props }) => void props.apply(editor.chain().focus().deleteRange(range)).run(),
+        command: ({ editor, range, props: { id, apply } }) => {
+          const chain = editor.chain().focus().deleteRange(range);
+          // In a quote, only the line changes. Elsewhere the block does, and it leaves its list if it must.
+          if (id === 'divider' || editor.isActive('blockquote')) apply(chain).run();
+          else chain.command(({ tr }) => turnInto(tr, blocksAt(tr.selection)!, id)).run();
+        },
         render: () => {
           let list: ReactRenderer<ListHandle, ListProps> | null = null;
           let unmount: (() => void) | undefined;
@@ -131,3 +141,51 @@ export const slashMenu = (words: () => Words) => Extension.create({
     ];
   },
 });
+
+/** Gives the keyboard back to the text, then changes blocks: the menu must not disappear with the focus inside. */
+function act(editor: Editor, range: Range | null, change: (tr: Transaction, range: Range) => boolean) {
+  editor.view.focus();
+  const { tr } = editor.state;
+  if (range && change(tr, range) && tr.docChanged) editor.view.dispatch(tr.scrollIntoView());
+}
+
+const ACTIONS = { up: (tr, r) => step(tr, r, -1), down: (tr, r) => step(tr, r, 1), duplicate, remove } satisfies Record<string, (tr: Transaction, r: Range) => boolean>;
+
+/** The shortcuts of Notion. Always handled: at the edge of the page, they must not select its text or bookmark it. */
+export const blockKeys = Extension.create({
+  name: 'blockKeys',
+  addKeyboardShortcuts() {
+    const run = (action: keyof typeof ACTIONS) => () => (act(this.editor, blocksAt(this.editor.state.selection), ACTIONS[action]), true);
+    return { 'Mod-Shift-ArrowUp': run('up'), 'Mod-Shift-ArrowDown': run('down'), 'Mod-d': run('duplicate') };
+  },
+});
+
+/** What can be done with blocks. `flat` shows the kinds at once instead of in a second menu. */
+export function BlockItems({ editor, range, flat }: { editor: Editor; range: Range; flat?: boolean }) {
+  const t = useT('problem');
+  const c = useT('common');
+  const { doc } = editor.state;
+  const run = (change: (tr: Transaction, r: Range) => boolean) => () => act(editor, range, change);
+  const can = (action: keyof typeof ACTIONS) => ACTIONS[action](editor.state.tr, range);
+  const now = kindOf(doc, range);
+  const kinds = BLOCKS.map(({ id, icon: I }) =>
+    id === 'divider' ? null : (
+      <MenuItem key={id} icon={<I size={16} weight="bold" />} checked={id === now} onSelect={run((tr, r) => turnInto(tr, r, id))}>{t(`blocks.${id}.name`)}</MenuItem>
+    ),
+  );
+  return (
+    <>
+      {canTurn(doc, range) &&
+        (flat ? (
+          <><MenuLabel>{t('block.turnInto')}</MenuLabel>{kinds}<MenuSeparator /></>
+        ) : (
+          <SubMenu icon={<ArrowsClockwiseIcon size={16} weight="bold" />} label={t('block.turnInto')}>{kinds}</SubMenu>
+        ))}
+      <MenuItem icon={<CopyIcon size={16} weight="fill" />} hint={`${MOD}D`} onSelect={run(ACTIONS.duplicate)}>{t('block.duplicate')}</MenuItem>
+      <MenuItem icon={<ArrowUpIcon size={16} weight="bold" />} hint={`${MOD}⇧↑`} disabled={!can('up')} onSelect={run(ACTIONS.up)}>{t('block.up')}</MenuItem>
+      <MenuItem icon={<ArrowDownIcon size={16} weight="bold" />} hint={`${MOD}⇧↓`} disabled={!can('down')} onSelect={run(ACTIONS.down)}>{t('block.down')}</MenuItem>
+      <MenuSeparator />
+      <MenuItem danger icon={<TrashIcon size={16} weight="fill" />} onSelect={run(ACTIONS.remove)}>{c('delete')}</MenuItem>
+    </>
+  );
+}

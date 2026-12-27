@@ -1,27 +1,17 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { session } from '@/lib/storage';
 
 /** `useState` kept in the tab: text being typed survives a change of page and a reload. */
-export function useKept<T>(key: string, initial: T) {
-  const [value, setValue] = useState<T>(() => {
-    try {
-      return JSON.parse(sessionStorage.getItem(key) ?? 'null') ?? initial;
-    } catch {
-      return initial;
-    }
-  });
+export function useDraft<T>(key: string, initial: T) {
+  const [value, setValue] = useState<T>(() => session.read(key, initial));
   // A save can finish after the page is gone: clearing the draft must not depend on a render.
   const latest = useRef(value);
   const set = (next: (v: T) => T) => {
     latest.current = next(latest.current);
     setValue(latest.current);
-    try {
-      if (JSON.stringify(latest.current) === JSON.stringify(initial)) sessionStorage.removeItem(key);
-      else sessionStorage.setItem(key, JSON.stringify(latest.current));
-    } catch {
-      // Storage full or refused: the text stays on screen.
-    }
+    session.write(key, JSON.stringify(latest.current) === JSON.stringify(initial) ? null : latest.current);
   };
   return [value, set] as const;
 }

@@ -1,19 +1,18 @@
 'use client';
 
-import { ArrowSquareOutIcon, CodeIcon, LinkBreakIcon, LinkIcon, TextBIcon, TextItalicIcon, TextStrikethroughIcon } from '@phosphor-icons/react';
+import { ArrowSquareOutIcon, CaretDownIcon, CodeIcon, LinkBreakIcon, LinkIcon, TextBIcon, TextItalicIcon, TextStrikethroughIcon } from '@phosphor-icons/react';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus';
 import type { Selection } from '@tiptap/pm/state';
+import { DropdownMenu } from 'radix-ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, IconButton, Input } from '@/components/ui/controls';
+import { MENU as MENU_LOOK } from '@/components/ui/overlay';
+import { toHref } from '@/lib/href';
 import { useT } from '@/lib/i18n';
 import { MOD } from '@/lib/platform';
-
-const toHref = (raw: string) => {
-  const v = raw.trim();
-  if (!v || /^[a-z][a-z0-9+.-]*:/i.test(v) || v.startsWith('/')) return v;
-  return /^[^\s/@]+@[^\s/@]+$/.test(v) ? `mailto:${v}` : `https://${v}`;
-};
+import { BlockItems } from './blocks';
+import { blocksAt, kindOf } from './blocks-move';
 
 const MENU = 'formatting';
 
@@ -21,6 +20,11 @@ const MENU = 'formatting';
 export function Toolbar({ editor }: { editor: Editor }) {
   const t = useT('problem');
   const [linking, setLinking] = useState(false);
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  const mount = useCallback((el: HTMLElement | null) => {
+    el?.setAttribute('data-editor-menu', '');
+    setBar(el);
+  }, []);
   // Changes at each closing: the field starts again from the address of the link, never from an abandoned text.
   const [round, setRound] = useState(0);
   // Escape closes the field of a link until the cursor moves.
@@ -34,8 +38,10 @@ export function Toolbar({ editor }: { editor: Editor }) {
       code: e.isActive('code'),
       href: (e.getAttributes('link').href as string | undefined) ?? '',
       caret: e.state.selection.empty,
+      range: blocksAt(e.state.selection),
     }),
   });
+  const kind = on.range && kindOf(editor.state.doc, on.range);
   const shouldShow = useCallback<NonNullable<BubbleMenuProps['shouldShow']>>(({ editor: e, element, view, state, from, to }) => {
     if (dismissed.current?.eq(state.selection)) return false;
     dismissed.current = null;
@@ -59,11 +65,24 @@ export function Toolbar({ editor }: { editor: Editor }) {
     editor.on('blur', onBlur);
     return () => void editor.off('blur', onBlur);
   }, [editor, leave]);
+  useEffect(() => {
+    // Without a selection, or in code where there are no links, ⌘K stays the search.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'k' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || editor.state.selection.empty || editor.isActive('codeBlock')) return;
+      e.preventDefault();
+      // The bar may still be waiting for the end of the selection.
+      editor.view.dispatch(editor.state.tr.setMeta(MENU, 'show'));
+      setLinking(true);
+    };
+    const { dom } = editor.view;
+    dom.addEventListener('keydown', onKey);
+    return () => dom.removeEventListener('keydown', onKey);
+  }, [editor]);
 
   return (
     <BubbleMenu
       // Set by the ref: passed as a prop, the attribute vanishes from the production build (Tiptap 3.35, minification), and opening the link field closed the bar.
-      ref={(el) => void el?.setAttribute('data-editor-menu', '')}
+      ref={mount}
       pluginKey={MENU}
       editor={editor}
       shouldShow={shouldShow}
@@ -91,12 +110,27 @@ export function Toolbar({ editor }: { editor: Editor }) {
             }}
           />
         ) : (
-          <div role="toolbar" aria-label={t('format.label')} className="flex animate-fade gap-0.5 rounded-lg bg-paper p-1 shadow-pop pointer-coarse:gap-0 pointer-coarse:*:size-10!">
+          <div role="toolbar" aria-label={t('format.label')} className="flex animate-fade gap-0.5 rounded-lg bg-paper p-1 shadow-pop pointer-coarse:gap-0 pointer-coarse:*:h-10! pointer-coarse:*:min-w-10">
+            {on.range && (
+              <DropdownMenu.Root modal={false}>
+                <DropdownMenu.Trigger asChild>
+                  <Button size="sm" variant="ghost" aria-label={t('block.actions')} className="px-2 text-soft">
+                    {kind ? t(`blocks.${kind}.name`) : t('block.mixed')} <CaretDownIcon size={12} weight="bold" />
+                  </Button>
+                </DropdownMenu.Trigger>
+                {/* Inside the bar, which closes when the focus leaves it. */}
+                <DropdownMenu.Portal container={bar}>
+                  <DropdownMenu.Content align="start" sideOffset={8} collisionPadding={10} collisionBoundary={editor.view.dom.closest('section')} onCloseAutoFocus={(e) => (e.preventDefault(), editor.view.focus())} className={MENU_LOOK}>
+                    <BlockItems editor={editor} range={on.range} flat />
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            )}
             <IconButton label={t('format.bold')} keys={`${MOD}B`} side="top" active={on.bold} onClick={() => editor.chain().focus().toggleBold().run()}><TextBIcon size={16} weight="bold" /></IconButton>
             <IconButton label={t('format.italic')} keys={`${MOD}I`} side="top" active={on.italic} onClick={() => editor.chain().focus().toggleItalic().run()}><TextItalicIcon size={16} weight="bold" /></IconButton>
             <IconButton label={t('format.strike')} keys={`${MOD}⇧S`} side="top" active={on.strike} onClick={() => editor.chain().focus().toggleStrike().run()}><TextStrikethroughIcon size={16} weight="bold" /></IconButton>
             <IconButton label={t('format.code')} keys={`${MOD}E`} side="top" active={on.code} onClick={() => editor.chain().focus().toggleCode().run()}><CodeIcon size={16} weight="bold" /></IconButton>
-            <IconButton label={t('format.link')} side="top" active={!!on.href} onClick={() => setLinking(true)}><LinkIcon size={16} weight="bold" /></IconButton>
+            <IconButton label={t('format.link')} keys={`${MOD}K`} side="top" active={!!on.href} onClick={() => setLinking(true)}><LinkIcon size={16} weight="bold" /></IconButton>
           </div>
         )}
       </div>

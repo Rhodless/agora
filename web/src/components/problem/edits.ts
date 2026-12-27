@@ -1,3 +1,4 @@
+import { hashKey } from '@tanstack/react-query';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { Solution, SolutionPatch } from '../../lib/types.ts';
 
@@ -30,6 +31,34 @@ export function changes({ start, v }: SolutionDraft): SolutionPatch {
 /** Fields changed here that a colleague also changed, differently. */
 export const clashes = ({ start, v }: SolutionDraft, now: Values) =>
   FIELDS.filter((k) => v[k] !== start[k] && now[k] !== start[k] && now[k].trim() !== v[k].trim());
+
+/** Same page, whatever the order of the keys: the server sorts them. */
+export const same = (a: unknown, b: unknown) => hashKey([a]) === hashKey([b]);
+
+const blocksIn = (body: unknown) => (body as { content?: unknown[] } | null)?.content ?? [];
+
+/** The page with the changes of both sides, when they are in different blocks. `null` when they meet in one. */
+export function merge(base: unknown, theirs: unknown, mine: unknown): { body: unknown } | null {
+  const [was, t, m] = [base, theirs, mine].map((body) => blocksIn(body).map((block) => hashKey([block])));
+  /** The blocks of `base` that a side replaced, from the first difference to the last. */
+  const changed = (now: string[]) => {
+    const most = Math.min(was.length, now.length);
+    let from = 0;
+    while (from < most && was[from] === now[from]) from++;
+    let kept = 0;
+    while (kept < most - from && was.at(-1 - kept) === now.at(-1 - kept)) kept++;
+    return { from, to: was.length - kept };
+  };
+  const [a, b] = [changed(t), changed(m)];
+  const join = (first: unknown, end: number, second: unknown) => {
+    const head = blocksIn(first);
+    const content = [...head.slice(0, head.length - (was.length - end)), ...blocksIn(second).slice(end)];
+    return { body: content.length ? { type: 'doc', content } : null };
+  };
+  if (a.to <= b.from) return join(theirs, a.to, mine);
+  if (b.to <= a.from) return join(mine, b.to, theirs);
+  return null;
+}
 
 /** Brings the editor to the server's document, replacing only what differs: the cursor and the undo history stay right. */
 export function toRemote(state: EditorState, body: unknown): Transaction {
