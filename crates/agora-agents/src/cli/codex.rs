@@ -11,8 +11,7 @@ use crate::{AgentError, Ask};
 
 pub(super) struct Codex;
 
-/// Everything in Codex that acts on the machine or loads tools of others. `code_mode_host` stays: web search goes
-/// through it, and its JavaScript has neither files nor terminal.
+/// Everything in Codex that acts on the machine or loads tools of others.
 const OFF: &[&str] = &[
     "shell_tool",
     "unified_exec",
@@ -65,14 +64,15 @@ impl Tool for Codex {
         empty_home: None,
     };
 
-    fn call(ask: &Ask, _prompt_file: &Path) -> Call {
+    fn call(ask: &Ask, prompt_file: &Path) -> Call {
+        let catalog = format!("model_catalog_json={}", Value::from(prompt_file.to_string_lossy()));
         let web = if ask.web { "web_search=\"live\"" } else { "web_search=\"disabled\"" };
         let effort =
             ask.effort.as_ref().map(|effort| format!("model_reasoning_effort={}", Value::from(effort.as_str())));
         let args = [
             owned(&["exec", "--json", "--skip-git-repo-check", "-s", "read-only", "--ephemeral"]),
             owned(&["--ignore-user-config", "--ignore-rules", "-c", "approval_policy=\"never\""]),
-            owned(&["-c", web, "-c", "agents.enabled=false"]),
+            owned(&["-c", web, "-c", "agents.enabled=false", "-c", &catalog]),
             option("-c", effort.as_deref()),
             OFF.iter().flat_map(|feature| owned(&["--disable", feature])).collect(),
             option("-m", ask.model.as_deref()),
@@ -98,8 +98,17 @@ impl Tool for Codex {
             Some("turn.completed") => speech.end(&aside),
             Some("turn.failed") => Step::failed(event["error"]["message"].as_str().unwrap_or("turn.failed")),
             Some("error") => Step { incident: Some(text(&event["message"])), ..Step::default() },
+            Some("item.started" | "item.completed") => {
+                let kind = event["item"]["type"].as_str().unwrap_or_default();
+                Step { tool: !["agent_message", "reasoning", "error"].contains(&kind), ..Step::default() }
+            }
             _ => Step::default(),
         }
+    }
+
+    async fn file(host: &Host) -> Result<Option<String>, AgentError> {
+        let (catalog, errors) = host.output(&["debug", "models"]).await?;
+        direct(&catalog).map(Some).ok_or_else(|| host.gave_up(&errors, None))
     }
 
     async fn status(host: &Host) -> Result<ProviderStatus, AgentError> {
@@ -116,6 +125,19 @@ impl Tool for Codex {
         let of = |id: u64| answers.iter().find(|answer| answer["id"] == id).unwrap_or(&Value::Null);
         Ok(read_status(&of(2)["result"], &of(3)["result"], of(4)))
     }
+}
+
+/// The catalog of the tool, with models that answer by themselves: it offers them a JavaScript interpreter and a dozen
+/// tools that no flag takes away. Web search stays when it is asked for.
+fn direct(catalog: &str) -> Option<String> {
+    let mut catalog: Value = serde_json::from_str(catalog).ok()?;
+    for model in catalog["models"].as_array_mut()? {
+        model["tool_mode"] = "direct".into();
+        model["apply_patch_tool_type"] = Value::Null;
+        model["experimental_supported_tools"] = json!([]);
+        model["supports_search_tool"] = false.into();
+    }
+    Some(catalog.to_string())
 }
 
 fn read_status(catalog: &Value, account: &Value, usage: &Value) -> ProviderStatus {
@@ -198,6 +220,18 @@ mod tests {
         assert!(args.windows(2).any(|args| args == ["-c", "model_reasoning_effort=\"max\""]));
         assert!(args.windows(2).any(|args| args == ["-m", "gpt-6-luna"]));
         assert!(args.windows(2).any(|args| args == ["--disable", "shell_tool"]));
+    }
+
+    #[test]
+    fn a_model_keeps_no_tool_of_its_own() {
+        let args = Codex::call(&ask(None, None), Path::new("/work/prompt.txt")).args;
+        assert!(args.windows(2).any(|args| args == ["-c", "model_catalog_json=\"/work/prompt.txt\""]));
+        let catalog = r#"{"models":[{"slug":"a","tool_mode":"code_mode_only","apply_patch_tool_type":"freeform"}]}"#;
+        let catalog: Value = serde_json::from_str(&direct(catalog).unwrap()).unwrap();
+        let model = &catalog["models"][0];
+        assert_eq!((&model["slug"], &model["tool_mode"]), (&json!("a"), &json!("direct")));
+        assert!(model["apply_patch_tool_type"].is_null());
+        assert_eq!(direct("no catalog"), None);
     }
 
     #[test]

@@ -45,7 +45,8 @@ impl Tool for Muse {
     fn call(ask: &Ask, prompt_file: &Path) -> Call {
         let args = [
             owned(&ALONE),
-            owned(if ask.web { &["--json"] } else { &["--json", "--disable-web-tools"] }),
+            // The empty preset leaves no tool at all. With the web, the cage keeps the others away from files.
+            owned(if ask.web { &["--json"] } else { &["--json", "--preset", "empty"] }),
             option("--model", ask.model.as_deref()),
             option("--reasoning-effort", ask.effort.as_deref()),
             owned(&["--prompt-file", &prompt_file.to_string_lossy()]),
@@ -60,7 +61,7 @@ impl Tool for Muse {
             match event["payload_type"].as_str() {
                 Some("tool.result") => {
                     speech.pause();
-                    Step::default()
+                    Step { tool: true, ..Step::default() }
                 }
                 Some("run.output.delta") => speech.say(&text(&payload["text"])),
                 Some("run.terminal.completed") => speech.end(&text(&payload["text"])),

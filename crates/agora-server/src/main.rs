@@ -37,7 +37,7 @@ struct Cli {
     /// Answer other machines too. There is no password: whoever reaches it can read everything and use your plans.
     #[arg(long, env = "AGORA_ALLOW_OPEN", value_parser = FalseyValueParser::new())]
     allow_open: bool,
-    /// Keep the models off the web: they answer from what they know and what you tell them.
+    /// Keep the models off the web, without any tool: they answer from what they know and what you tell them.
     #[arg(long)]
     no_web: bool,
 }

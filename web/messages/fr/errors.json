@@ -61,6 +61,7 @@
   "agent_timeout": "Pas de réponse complète après {seconds} secondes. Réessayez, ou baissez le niveau de réflexion dans les réglages.",
   "agent_silent": "Rien reçu pendant {seconds} secondes. Réessayez.",
   "agent_too_long": "La réponse ne finissait pas. Réessayez, ou choisissez un autre modèle.",
+  "agent_used_tool": "Le modèle a utilisé un outil, ce que --no-web interdit. Relancez le débat, ou désactivez ce modèle dans les réglages.",
   "agent_context_full": "C’est trop long pour ce modèle. Raccourcissez le contexte, ou choisissez un modèle qui lit davantage.",
   "agent_empty": "La réponse est arrivée vide. Réessayez.",
   "agent_declined": "Le modèle a refusé de répondre. Reformulez la question.",

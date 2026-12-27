@@ -61,6 +61,7 @@
   "agent_timeout": "No complete answer after {seconds} seconds. Try again, or choose a lower thinking level in the settings.",
   "agent_silent": "Nothing received for {seconds} seconds. Try again.",
   "agent_too_long": "The answer never ended. Try again, or choose another model.",
+  "agent_used_tool": "The model used a tool, which --no-web forbids. Go again, or turn this model off in the settings.",
   "agent_context_full": "This is too long for this model. Shorten the context, or choose a model that can read more.",
   "agent_empty": "The answer came back empty. Try again.",
   "agent_declined": "The model declined to answer this. Rephrase the question.",

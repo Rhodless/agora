@@ -91,6 +91,10 @@ pub(super) fn messages() -> impl FnMut(&Value) -> Step + Send {
             (Some("stream_event"), Some("content_block_delta")) if event["delta"]["type"] == "text_delta" => {
                 speech.say(&text(&event["delta"]["text"]))
             }
+            (Some("stream_event"), Some("content_block_start")) => {
+                let kind = event["content_block"]["type"].as_str().unwrap_or_default();
+                Step { tool: kind.ends_with("tool_use"), ..Step::default() }
+            }
             (Some("result"), _) if line["is_error"] == true => Step::failed(reason(line)),
             (Some("result"), _) => speech.end(&text(&line["result"])),
             _ => Step::default(),

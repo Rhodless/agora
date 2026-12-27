@@ -46,6 +46,8 @@ pub(super) enum Exit {
     Timeout,
     Silent,
     TooLong,
+    /// The model used a tool, and may not.
+    UsedTool,
     /// The tool gave up. Holds what it said about it.
     Ended(String),
 }

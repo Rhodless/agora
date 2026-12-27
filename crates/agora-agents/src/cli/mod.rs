@@ -121,6 +121,10 @@ trait Tool: Send + Sync + 'static {
     fn default_model(_host: &Host) -> impl Future<Output = Result<Option<String>, AgentError>> + Send {
         async { Ok(None) }
     }
+    /// What to write in [`Call::file`] when only the tool knows it.
+    fn file(_host: &Host) -> impl Future<Output = Result<Option<String>, AgentError>> + Send {
+        async { Ok(None) }
+    }
     /// Never spends tokens.
     fn status(host: &Host) -> impl Future<Output = Result<ProviderStatus, AgentError>> + Send;
 }
@@ -274,22 +278,29 @@ async fn answer<T: Tool>(
     // No program can be started with a null character in its arguments.
     let clean = |text: &str| text.replace('\0', "");
     let mut ask = Ask { system: clean(&ask.system), prompt: clean(&ask.prompt), ..ask.clone() };
-    if ask.model.is_none() {
-        ask.model = tokio::select! {
-            () = cancel.cancelled() => return Err(AgentError::Stopped),
-            model = T::default_model(host) => model?,
-        };
-    }
+    let ready = async {
+        if ask.model.is_none() {
+            ask.model = T::default_model(host).await?;
+        }
+        T::file(host).await
+    };
+    let file = tokio::select! {
+        () = cancel.cancelled() => return Err(AgentError::Stopped),
+        file = ready => file?,
+    };
     let failed = |e: std::io::Error| host.gave_up(&e.to_string(), None);
     let work = host.workdir().map_err(failed)?;
     let call = T::call(&ask, &work.prompt());
-    std::fs::write(work.prompt(), &call.file).map_err(failed)?;
+    std::fs::write(work.prompt(), file.as_ref().unwrap_or(&call.file)).map_err(failed)?;
     let limits = Limits { total: Duration::from_secs(ask.timeout_s.into()), idle: T::IDLE };
     let mut read = T::reader();
     let (mut text, mut incident) = (String::new(), String::new());
     let on_line = |line: &str| {
         let Ok(event) = serde_json::from_str(line) else { return ControlFlow::Continue(()) };
         let step = read(&event);
+        if step.tool && !ask.web {
+            return ControlFlow::Break(Err(Exit::UsedTool));
+        }
         if !step.text.is_empty() {
             text.push_str(&step.text);
             let _ = sink.send(step.text); // Nobody listens any more: the answer is still wanted.
@@ -314,6 +325,7 @@ async fn answer<T: Tool>(
         Err(Exit::Timeout) => Note::new("agent_timeout").with("seconds", ask.timeout_s),
         Err(Exit::Silent) => Note::new("agent_silent").with("seconds", T::IDLE.unwrap_or_default().as_secs()),
         Err(Exit::TooLong) => Note::new("agent_too_long"),
+        Err(Exit::UsedTool) => Note::new("agent_used_tool"),
         Err(Exit::Ended(trace)) => return Err(host.gave_up(&format!("{incident}\n{trace}"), ask.model.as_deref())),
     };
     Err(AgentError::Failed(note))
@@ -327,6 +339,8 @@ struct Step {
     end: Option<Result<(), String>>,
     /// Something went wrong, perhaps for a moment: only useful if the tool dies afterwards.
     incident: Option<String>,
+    /// The model used a tool: only a search on the web is one it may use.
+    tool: bool,
 }
 
 impl Step {
@@ -470,6 +484,20 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn off_the_web_a_tool_ends_the_turn() {
+        async fn code<T: Tool>(output: &str) -> String {
+            let dir = tempfile::tempdir().unwrap();
+            let question = Ask { prompt: output.to_owned(), web: false, ..ask(Some("one"), None) };
+            let (host, never) = (host(dir.path(), "cat"), CancellationToken::new());
+            let said = answer::<Replay<T>>(&host, &question, mpsc::unbounded_channel().0, &never).await;
+            said.unwrap_err().to_string()
+        }
+        assert_eq!(code::<claude::Claude>(include_str!("fixtures/claude.jsonl")).await, "agent_used_tool");
+        assert_eq!(code::<codex::Codex>(include_str!("fixtures/codex.jsonl")).await, "agent_used_tool");
+        assert_eq!(code::<muse::Muse>(include_str!("fixtures/muse.jsonl")).await, "agent_used_tool");
+    }
+
     #[test]
     fn failures_have_their_own_sentence() {
         let code = |script: &str, input: &str| match replay::<claude::Claude>(script, input).0 {
@@ -522,7 +550,7 @@ mod tests {
             [
                 (args::<claude::Claude>(web), "--tools WebSearch", "--tools  --strict"),
                 (args::<codex::Codex>(web), "web_search=\"live\"", "web_search=\"disabled\""),
-                (args::<muse::Muse>(web), "--json", "--disable-web-tools"),
+                (args::<muse::Muse>(web), "--json", "--preset empty"),
                 (args::<grok::Grok>(web), "--tools web_search", "--disable-web-search"),
                 (args::<gemini::Gemini>(web), "execute_url(*)", "read_url(*)"),
             ]

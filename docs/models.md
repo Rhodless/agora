@@ -64,8 +64,11 @@ more of your plan.
 | Anthropic, OpenAI, Google and OpenRouter keys | yes, for the models that support it |
 | Meta, xAI, Mistral keys, your own server | no |
 
-The vendor searches, not Agora, and some bill it apart. `agora --no-web` turns it off for every model. One exception: the
-tool of Google has no switch for its search. It can no longer open a page, but only the instructions tell it not to search.
+The vendor searches, not Agora, and some bill it apart.
+
+`agora --no-web` keeps every model off the web, and takes away any other tool it had: a model that uses one all the same is
+stopped, and the debate goes on without it. One exception: the tool of Google has no switch for its search. It can no longer
+open a page, but only the instructions tell it not to search, and Agora does not see it if it does.
 
 ## When a model does not answer
 

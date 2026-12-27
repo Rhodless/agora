@@ -49,7 +49,8 @@ tool:
 - cannot reach your windows, keyboard, clipboard, terminal or the preferences of other applications;
 - cannot reach services on your machine.
 
-It is told not to use its own tools either. The sandbox is there for the day it does it anyway.
+Its own tools are taken away too, except for the search on the web. Muse keeps some that no option removes, to read files or
+start helpers: the sandbox is what closes your files to them. With [`--no-web`](models.md#web-search), it has none.
 
 What the sandbox does not do, anywhere:
 
