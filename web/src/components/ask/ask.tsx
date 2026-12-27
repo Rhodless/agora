@@ -14,7 +14,7 @@ import { QuestionBox } from './question-box';
 /** `/`: ask a question, and find the past ones. */
 export function Ask() {
   const t = useT('ask');
-  const words = useT('common');
+  const common = useT('common');
   const reads = [useQuestions(), useAgents(), useProviders()] as const;
   const failure = reads.find((r) => !r.data && r.error)?.error;
   const [{ data: questions }] = reads;
@@ -23,7 +23,7 @@ export function Ask() {
     <Page
       actions={
         <Link href="/settings" className={button('quiet')}>
-          {words('settings')}
+          {common('settings')}
         </Link>
       }
     >

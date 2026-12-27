@@ -20,7 +20,7 @@ const KINDS: Move[] = ['first', 'attack', 'last_word', 'answer'];
  */
 export function Whole({ question, debate }: { question: Question; debate: Debate }) {
   const t = useT('answer');
-  const round = useT('common');
+  const common = useT('common');
   const who = useWho();
   const ids = debate.agentIds;
   const narrow = useNarrow(ids.length * 200) && ids.length > 1;
@@ -87,7 +87,7 @@ export function Whole({ question, debate }: { question: Question; debate: Debate
                 colSpan={columns.length}
                 className="border-t border-line pt-4 pb-2 font-[500] text-soft"
               >
-                {round(`round.${kind}`)}
+                {common(`round.${kind}`)}
               </th>
             </tr>
             <tr>

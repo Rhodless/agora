@@ -32,7 +32,7 @@ export function Timeline({
 }) {
   const { voices, at, held } = place;
   const t = useT('stage');
-  const round = useT('common');
+  const common = useT('common');
   const who = useWho();
   const voice = debate.turns.find((x) => x.id === voices[at]);
   const concluding = !voice && debate.status === 'concluding';
@@ -40,7 +40,7 @@ export function Timeline({
   const all = rounds(place, debate);
   return (
     <nav aria-label={t('timeline')} className="mt-2">
-      <p className={cn(LABEL, tone(true), 'md:hidden')}>{round(`round.${now}`)}</p>
+      <p className={cn(LABEL, tone(true), 'md:hidden')}>{common(`round.${now}`)}</p>
       <div className="flex gap-[18px] max-md:gap-2.5">
         {all.map(({ kind, places }, r) => {
           const start = places[0] ? voices.indexOf(places[0].id) : -1;
@@ -49,7 +49,7 @@ export function Timeline({
               <button
                 type="button"
                 disabled={start < 0}
-                aria-label={round(`round.${kind}`)}
+                aria-label={common(`round.${kind}`)}
                 onClick={() => onGo(start)}
                 className={cn(
                   LABEL,
@@ -58,7 +58,7 @@ export function Timeline({
                 )}
               >
                 {/* Several rounds of objections have one name. */}
-                {kind === all[r - 1]?.kind ? '\u00a0' : round(`round.${kind}`)}
+                {kind === all[r - 1]?.kind ? '\u00a0' : common(`round.${kind}`)}
               </button>
               <div className="flex gap-1 max-md:gap-[3px]">
                 {places.map((turn, n) => (
@@ -69,7 +69,7 @@ export function Timeline({
                     title={turn ? who(turn.agentId).name : undefined}
                     aria-hidden={!turn}
                     aria-label={
-                      turn ? t('step', { name: who(turn.agentId).name, round: round(`round.${kind}`) }) : undefined
+                      turn ? t('step', { name: who(turn.agentId).name, round: common(`round.${kind}`) }) : undefined
                     }
                     aria-current={turn && turn === voice ? 'step' : undefined}
                     onClick={() => onGo(start + n)}
@@ -112,7 +112,7 @@ export function Timeline({
             onClick={onLeave}
             className="group flex w-24 shrink-0 flex-col text-left max-md:w-11"
           >
-            <span className={cn(LABEL, tone(concluding), 'max-md:sr-only')}>{round('round.result')}</span>
+            <span className={cn(LABEL, tone(concluding), 'max-md:sr-only')}>{common('round.result')}</span>
             <span className={cn(SEGMENT, 'w-full flex-none')}>
               <span className={cn(BAR, debate.result ? 'bg-blue' : concluding ? THINKS : 'bg-active')} />
             </span>
