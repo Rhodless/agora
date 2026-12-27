@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowsDownUpIcon, CaretDownIcon, FunnelSimpleIcon, KanbanIcon, MagnifyingGlassIcon, PlusIcon, RowsIcon, TableIcon, XIcon } from '@phosphor-icons/react';
+import { ArchiveIcon, ArrowsDownUpIcon, CaretDownIcon, DotsThreeIcon, FunnelSimpleIcon, KanbanIcon, MagnifyingGlassIcon, PlusIcon, RowsIcon, TableIcon, XIcon } from '@phosphor-icons/react';
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useFormatter } from 'use-intl';
@@ -11,6 +11,7 @@ import { useDirectory } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useLabels, useT } from '@/lib/i18n';
 import { PRIORITIES, PROBLEM_STATUSES } from '@/lib/types';
+import { ArchivedProblems } from './archive';
 import { Combo, isComposing, type Option } from './combo';
 import { Owner, PriorityPill, StatusPill, TagPill, useAllTags } from './pickers';
 import { FILTER_KEYS, type FilterKey, type Filters, NOBODY, SORT_KEYS, type Sort } from './view';
@@ -64,6 +65,7 @@ export function Toolbar({ view, onView, grouped, onGrouped, filters, onFilter, s
   const [openKey, setOpenKey] = useState<FilterKey | null>(null);
   const active = FILTER_KEYS.filter((k) => filters[k].length);
   const chips = FILTER_KEYS.filter((k) => filters[k].length || k === openKey);
+  const [archive, setArchive] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
   const chipCount = useRef(chips.length);
   useEffect(() => {
@@ -78,8 +80,9 @@ export function Toolbar({ view, onView, grouped, onGrouped, filters, onFilter, s
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-y-1 border-b border-line pb-1">
-        <div role="group" aria-label={t('view.label')} className="flex">
+      {/* On a phone the open search takes the whole line, and the other controls come back with its cross. */}
+      <div className="group/bar flex flex-wrap items-center gap-y-1 border-b border-line pb-1">
+        <div role="group" aria-label={t('view.label')} className="flex max-sm:group-has-[input]/bar:hidden">
           {VIEWS.map(({ id, Icon }) => (
             <button
               key={id}
@@ -97,7 +100,7 @@ export function Toolbar({ view, onView, grouped, onGrouped, filters, onFilter, s
           ))}
         </div>
 
-        <div className="ml-auto flex items-center gap-0.5 pointer-coarse:gap-1.25">
+        <div className="ml-auto flex items-center gap-0.5 pointer-coarse:gap-1.25 max-sm:has-[input]:w-full max-sm:has-[input]:[&>:not(:has(input))]:hidden">
           <Popover align="end" className="w-64" trigger={<IconButton ref={filterButton} label={t('filter')} className={cn(active.length && 'text-blue hover:text-blue')}><FunnelSimpleIcon size={16} weight="bold" /></IconButton>}>
             {/* One list for the four filters: type "urgent" or a name without choosing the property first. */}
             <Combo
@@ -122,14 +125,16 @@ export function Toolbar({ view, onView, grouped, onGrouped, filters, onFilter, s
             ))}
           </Menu>
 
-          {view === 'table' && (
-            <IconButton label={t(grouped ? 'ungroup' : 'groupByStatus')} active={grouped} onClick={() => onGrouped(!grouped)}><RowsIcon size={16} weight="bold" /></IconButton>
-          )}
+          <Menu align="end" trigger={<IconButton label={t('more')}><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
+            {view === 'table' && <MenuItem icon={<RowsIcon size={16} weight="bold" />} checked={grouped} onSelect={() => onGrouped(!grouped)}>{t('groupByStatus')}</MenuItem>}
+            <MenuItem icon={<ArchiveIcon size={16} weight="fill" />} onSelect={() => setArchive(true)}>{t('archived.title')}</MenuItem>
+          </Menu>
           <Search q={q} onQ={onQ} />
           <Button variant="primary" size="sm" className="ml-1.5 pointer-coarse:ml-0" loading={pending} onClick={() => create()}><PlusIcon size={14} weight="bold" className="max-sm:hidden" />{t('new')}</Button>
         </div>
       </div>
 
+      <ArchivedProblems open={archive} onOpenChange={setArchive} />
       {chips.length > 0 && (
         <div className="flex animate-fade flex-wrap items-center gap-1.5 pt-2.5">
           {chips.map((k) => (
@@ -172,7 +177,7 @@ function Search({ q, onQ }: { q: string; onQ: (q: string) => void }) {
   };
   if (!shown) return <IconButton ref={button} label={t('search.open')} onClick={() => setOpen(true)}><MagnifyingGlassIcon size={16} weight="bold" /></IconButton>;
   return (
-    <motion.div initial={{ width: 28 }} animate={{ width: 176 }} transition={{ duration: 0.2 }} className="flex h-7 items-center overflow-hidden rounded-md bg-hover pl-2 pointer-coarse:h-10">
+    <motion.div initial={{ width: 28 }} animate={{ width: 176 }} transition={{ duration: 0.2 }} className="flex h-7 items-center overflow-hidden rounded-md bg-hover pl-2 max-sm:w-full! pointer-coarse:h-10">
       {/* On touch, the magnifier gives its room to 16 px text and a wider cross. */}
       <MagnifyingGlassIcon size={14} weight="bold" className="shrink-0 text-soft pointer-coarse:hidden" />
       <input

@@ -48,6 +48,11 @@ export function filterProblems(list: ProblemSummary[], f: Filters, q: string): P
   });
 }
 
+/** Filters and sort of the list as last seen in this tab: a page of a problem leads back to them. */
+let seen = '';
+export const keepList = (query: string) => void (seen = query);
+export const listHref = () => `/${seen}`;
+
 type Compare = (a: ProblemSummary, b: ProblemSummary) => number;
 const newest: Compare = (a, b) => b.updatedAt - a.updatedAt;
 const COMPARE: Record<Exclude<SortKey, 'title'>, Compare> = {
@@ -64,8 +69,8 @@ export function sortProblems(list: ProblemSummary[], { key, reverse }: Sort, loc
   return list.toSorted((a, b) => (key === 'title' && !a.title !== !b.title ? (a.title ? -1 : 1) : (reverse ? -1 : 1) * compare(a, b) || newest(a, b)));
 }
 
-/** Tags edited in a picker left open: `draft` started from `base`, and what others changed since in `now` is kept. */
-export const mergeTags = (base: string[], draft: string[], now: string[]): string[] => [
-  ...now.filter((t) => draft.includes(t) || !base.includes(t)),
-  ...draft.filter((t) => !base.includes(t) && !now.includes(t)),
-];
+/** The list to show. A problem in `held` keeps the place it had as that older copy, even if a filter would now leave it out. */
+export function arrange(list: ProblemSummary[], held: ReadonlyMap<string, ProblemSummary>, filters: Filters, q: string, sort: Sort, locale: string): ProblemSummary[] {
+  const now = new Map(list.map((p) => [p.id, p]));
+  return sortProblems(filterProblems(list.map((p) => held.get(p.id) ?? p), filters, q), sort, locale).map((p) => now.get(p.id)!);
+}

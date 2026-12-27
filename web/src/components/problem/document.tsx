@@ -7,16 +7,19 @@ import { IconPicker, OwnerPicker, PriorityPicker, ProblemIcon, StatusPicker, Tag
 import { Button } from '@/components/ui/controls';
 import { ActorAvatar } from '@/components/ui/display';
 import { useAgents, useDirectory, useMessages, usePatchProblem } from '@/lib/client/api';
+import { cn } from '@/lib/cn';
 import { useDates, useT } from '@/lib/i18n';
 import { mentionedAgents } from '@/lib/mentions';
 import { Link } from '@/lib/router';
-import { ALL_AGENTS, type ProblemDetail, type ProblemPatch } from '@/lib/types';
+import { ALL_AGENTS, type ProblemDetail, type ProblemPatch, type ProblemSummary } from '@/lib/types';
 import { Body, type BodyHandle, type SaveState } from './body';
 import { Decision } from './decision';
-import { COLUMN } from './skeleton';
+import { COLUMN } from './layout';
+import { TextSkeleton } from './skeleton';
 import { Solutions } from './solutions';
 
-export function ProblemDocument({ problem: p, body, asking, onAsk, onState }: { problem: ProblemDetail; body: RefObject<BodyHandle | null>; asking: boolean; onAsk: (text: string) => void; onState: (s: SaveState) => void }) {
+/** `known` holds the title and the properties, `problem` the texts as well once they are read. The title keeps its place, and what is being typed in it. */
+export function ProblemDocument({ known: p, problem, body, asking, onAsk, onState }: { known: ProblemSummary; problem?: ProblemDetail; body: RefObject<BodyHandle | null>; asking: boolean; onAsk: (text: string) => void; onState: (s: SaveState) => void }) {
   const t = useT('problem');
   const dates = useDates();
   const patch = usePatchProblem();
@@ -24,7 +27,8 @@ export function ProblemDocument({ problem: p, body, asking, onAsk, onState }: { 
   const set = (v: ProblemPatch) => patch.mutate({ id: p.id, ...v });
 
   return (
-    <div className={COLUMN}>
+    // Archived, every control below is off at once; its links still work and its text can still be selected.
+    <fieldset role="presentation" disabled={!!p.archivedAt} className={cn('min-w-0', COLUMN, p.archivedAt && '[&_button]:pointer-events-none')}>
       <div className="group/title">
         {p.icon ? (
           <IconPicker value={p.icon} onChange={(icon) => set({ icon })}>
@@ -60,20 +64,25 @@ export function ProblemDocument({ problem: p, body, asking, onAsk, onState }: { 
         </Property>
       </div>
 
-      <div className="mt-8">
-        <Body ref={body} problem={p} onState={onState} />
-      </div>
-
-      <Solutions problem={p} onAsk={onAsk} banner={<DebateBanner problem={p} asking={asking} onAsk={onAsk} />} />
-      <Decision problem={p} />
-    </div>
+      {problem ? (
+        <>
+          <div className="mt-8">
+            <Body key={p.archivedAt} ref={body} problem={problem} onState={onState} />
+          </div>
+          <Solutions problem={problem} onAsk={onAsk} banner={<DebateBanner problem={problem} asking={asking} onAsk={onAsk} />} />
+          <Decision problem={problem} />
+        </>
+      ) : (
+        <TextSkeleton solutions={p.solutionCount} />
+      )}
+    </fieldset>
   );
 }
 
 const Property = ({ icon: I, label, children }: { icon: Icon; label: string; children: ReactNode }) => (
   <div className="flex min-h-8 items-center pointer-coarse:min-h-10">
     <span className="flex w-32 shrink-0 items-center gap-2 pr-2 text-soft sm:w-40">
-      <I size={16} weight="fill" className="shrink-0 text-faint" /> <span className="truncate">{label}</span>
+      <I size={16} weight="fill" className="shrink-0 text-icon" /> <span className="truncate">{label}</span>
     </span>
     <div className="min-w-0 flex-1">{children}</div>
   </div>
@@ -81,7 +90,7 @@ const Property = ({ icon: I, label, children }: { icon: Icon; label: string; chi
 
 const TITLE = 'col-start-1 row-start-1 min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]';
 
-function Title({ problem: p, onEnter }: { problem: ProblemDetail; onEnter: () => void }) {
+function Title({ problem: p, onEnter }: { problem: ProblemSummary; onEnter: () => void }) {
   const t = useT('problem');
   const untitled = useT('common')('untitled');
   const patch = usePatchProblem();
@@ -125,7 +134,7 @@ function Title({ problem: p, onEnter }: { problem: ProblemDetail; onEnter: () =>
         aria-label={t('title')}
         placeholder={untitled}
         maxLength={300}
-        autoFocus={!p.title && !p.body && !p.solutions.length}
+        autoFocus={!p.title && !p.solutionCount && !p.messageCount}
         value={value}
         onChange={(e) => {
           const v = e.target.value.replace(/\s*\n\s*/g, ' ');
@@ -165,14 +174,14 @@ function DebateBanner({ problem: p, asking, onAsk }: { problem: ProblemDetail; a
   const t = useT('problem');
   const format = useFormatter();
   const { able, why } = useSummoned();
-  if (!messages || !able || p.solutions.length || messages.some((m) => m.kind === 'debate') || p.status === 'decided' || p.status === 'dropped') return null;
+  if (!messages || !able || p.solutions.length || messages.some((m) => m.kind === 'debate') || p.status === 'decided' || p.status === 'dropped' || p.archivedAt) return null;
   const empty = !p.title.trim() && !p.body;
 
   return (
     <div className="flex animate-fade flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-wash px-4 py-3">
       <p className="min-w-52 flex-1 text-soft">
         {why
-          ? t.rich(why, { link: (c) => <Link href="/settings/agents" className="text-blue hover:underline">{c}</Link> })
+          ? t.rich(why, { link: (c) => <Link href="/settings/agents" className="text-blue-ink underline underline-offset-2">{c}</Link> })
           : empty
             ? t('ask.untitled')
             : able.length === 1

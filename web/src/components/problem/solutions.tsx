@@ -1,6 +1,5 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDownIcon, ArrowUpIcon, CaretRightIcon, CheckCircleIcon, DotsThreeIcon, HandshakeIcon, MinusIcon, PencilSimpleIcon, PlusIcon, TrashIcon, UsersThreeIcon, WarningCircleIcon, XCircleIcon,
 } from '@phosphor-icons/react';
@@ -12,13 +11,14 @@ import { Button, IconButton, Input } from '@/components/ui/controls';
 import { ActorAvatar, Pill } from '@/components/ui/display';
 import { ConfirmDialog, Menu, MenuItem, MenuSeparator, Tip } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
-import { keys, useCreateSolution, useDeleteSolution, useDirectory, useMe, usePatchSolution, useVote } from '@/lib/client/api';
+import { useCreateSolution, useDeleteSolution, useDirectory, useMe, usePatchProblem, usePatchSolution, useVote } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useDates, useLabels, useT } from '@/lib/i18n';
 import { SOLUTION_COLOR, TAG_CLASS, VOTE_COLOR } from '@/lib/labels';
+import { showAnchor } from '@/lib/router';
 import { type ProblemDetail, type Solution, SOLUTION_STATUSES, type SolutionPatch, type SolutionStatus, VOTE_VALUES, type VoteValue } from '@/lib/types';
 import { changes, type SolutionDraft, valuesOf } from './edits';
-import { useFocusBack, useKept } from './kept';
+import { useDraft, useFocusBack } from './kept';
 import { Reveal } from './reveal';
 import { SolutionForm } from './solution-form';
 
@@ -26,28 +26,21 @@ const NEW = 'new';
 const RANK: Record<SolutionStatus, number> = { chosen: 0, proposed: 1, compromise: 1, rejected: 2 };
 const VOTE_ICON = { approve: CheckCircleIcon, reserve: WarningCircleIcon, reject: XCircleIcon };
 
-/** Writes at once in the open page; the server confirms with a new read. */
-function usePaint(problemId: string) {
-  const qc = useQueryClient();
-  return {
-    paint: (fn: (s: Solution) => Solution) => qc.setQueryData<ProblemDetail>(keys.problem(problemId), (p) => p && { ...p, solutions: p.solutions.map(fn) }),
-    reload: () => void qc.invalidateQueries({ queryKey: keys.problem(problemId) }),
-  };
-}
-
 export function Solutions({ problem, banner, onAsk }: { problem: ProblemDetail; banner: ReactNode; onAsk: (text: string) => void }) {
   const t = useT('problem');
+  const c = useT('common');
   const create = useCreateSolution();
-  const reorder = usePatchSolution();
-  const { paint, reload } = usePaint(problem.id);
+  const patch = usePatchSolution();
+  const patchProblem = usePatchProblem();
   // Open forms, by solution; NEW for the one being added.
-  const [drafts, setDrafts] = useKept<Record<string, SolutionDraft>>(`agora:solutions:${problem.id}`, {});
+  const [drafts, setDrafts] = useDraft<Record<string, SolutionDraft>>(`solutions:${problem.id}`, {});
   // A draft found on loading does not take the focus: the page would scroll by itself.
   const [fresh, setFresh] = useState(false);
   const add = useRef<HTMLButtonElement>(null);
   const list = [...problem.solutions].sort((a, b) => RANK[a.status] - RANK[b.status] || a.position - b.position || a.createdAt - b.createdAt);
   const order = list.map((s) => s.id).join();
 
+  const readOnly = !!problem.archivedAt;
   const adding = NEW in drafts;
   // A colleague deleted the solution while it was being edited: the text can start again as a new solution.
   const orphans = Object.keys(drafts).filter((id) => id !== NEW && !list.some((s) => s.id === id) && Object.keys(changes(drafts[id])).length > 0);
@@ -66,14 +59,22 @@ export function Solutions({ problem, banner, onAsk }: { problem: ProblemDetail; 
     void create.mutateAsync({ ...v, problemId: problem.id }).then(() => (close(id), toast.ok(t('solutions.added'))), () => {});
 
   // The server renumbers everything: taking the neighbour's place is enough, both ways.
-  const move = (s: Solution, to: Solution) => {
-    const down = to.position > s.position;
-    paint((x) => {
-      if (x.id === s.id) return { ...x, position: to.position };
-      const between = down ? x.position > s.position && x.position <= to.position : x.position < s.position && x.position >= to.position;
-      return between ? { ...x, position: x.position + (down ? -1 : 1) } : x;
-    });
-    reorder.mutate({ id: s.id, problemId: problem.id, position: to.position }, { onError: reload });
+  const move = (s: Solution, to: Solution) => patch.mutate({ id: s.id, problemId: problem.id, position: to.position });
+
+  /** The first chosen solution decides the problem, whose status is often out of sight: it is said, and can be undone. */
+  const setStatus = async (s: Solution, status: SolutionStatus) => {
+    const before = problem.status;
+    const set = (v: SolutionStatus) => patch.mutateAsync({ id: s.id, problemId: problem.id, status: v });
+    try {
+      await set(status);
+      if (status !== 'chosen' || before === 'decided') return;
+      toast.ok(t('decision.decided'), {
+        label: c('undo'),
+        onClick: () => void set(s.status).then(() => patchProblem.mutate({ id: problem.id, status: before }), () => {}),
+      });
+    } catch {
+      // The change already shows its error.
+    }
   };
   /** Neighbour of the same group: a chosen solution does not go below a proposed one. */
   const near = (i: number, step: 1 | -1) => (list[i + step] && RANK[list[i + step].status] === RANK[list[i].status] ? () => move(list[i], list[i + step]) : undefined);
@@ -81,11 +82,13 @@ export function Solutions({ problem, banner, onAsk }: { problem: ProblemDetail; 
   return (
     <section aria-labelledby="solutions" className="mt-14">
       <header className="flex min-h-8 items-center gap-2 pb-3">
-        <h2 id="solutions" className="text-xl font-[650]">{t('solutions.title')}</h2>
+        <h2 id="solutions" className="text-2xl font-[650] tracking-[-0.01em]">{t('solutions.title')}</h2>
         {list.length > 0 && <span className="text-[15px] text-soft">{list.length}</span>}
-        <Button ref={add} size="sm" variant="ghost" className="ml-auto" aria-expanded={adding} onClick={() => adding || open(NEW)}>
-          <PlusIcon size={14} weight="bold" /> {t('solutions.add')}
-        </Button>
+        {!readOnly && (
+          <Button ref={add} size="sm" variant="ghost" className="ml-auto" aria-expanded={adding} onClick={() => adding || open(NEW)}>
+            <PlusIcon size={14} weight="bold" /> {t('solutions.add')}
+          </Button>
+        )}
       </header>
 
       <Reveal open={adding}>
@@ -120,6 +123,8 @@ export function Solutions({ problem, banner, onAsk }: { problem: ProblemDetail; 
             solution={s}
             draft={drafts[s.id]}
             autoFocus={fresh}
+            readOnly={readOnly}
+            onStatus={(status) => void setStatus(s, status)}
             onEdit={() => open(s.id, s)}
             onDraft={(d) => write(s.id, d)}
             onClose={() => close(s.id)}
@@ -133,8 +138,8 @@ export function Solutions({ problem, banner, onAsk }: { problem: ProblemDetail; 
   );
 }
 
-function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose, onUp, onDown, onAsk }: {
-  solution: Solution; draft?: SolutionDraft; autoFocus: boolean; onEdit: () => void; onDraft: (d: SolutionDraft) => void; onClose: () => void; onUp?: () => void; onDown?: () => void; onAsk: (text: string) => void;
+function SolutionBlock({ solution: s, readOnly, draft, autoFocus, onStatus, onEdit, onDraft, onClose, onUp, onDown, onAsk }: {
+  solution: Solution; readOnly: boolean; draft?: SolutionDraft; autoFocus: boolean; onStatus: (v: SolutionStatus) => void; onEdit: () => void; onDraft: (d: SolutionDraft) => void; onClose: () => void; onUp?: () => void; onDown?: () => void; onAsk: (text: string) => void;
 }) {
   const t = useT('problem');
   const c = useT('common');
@@ -142,30 +147,26 @@ function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose
   const dates = useDates();
   const patch = usePatchSolution();
   const remove = useDeleteSolution();
-  const { paint, reload } = usePaint(s.problemId);
   const { name } = useDirectory();
   const { data: me } = useMe();
   const canRemove = me?.role === 'admin' || s.authorKind === 'agent' || s.authorId === me?.id;
   const actions = useFocusBack(!!draft);
   const [removing, setRemoving] = useState(false);
-  // null: open, unless the solution was rejected.
+  // null: open, unless the solution was rejected. On an archived page nothing can be pressed: everything is open.
   const [opened, setOpened] = useState<boolean | null>(null);
   const rejected = s.status === 'rejected';
-  const open = opened ?? !rejected;
+  const open = opened ?? (!rejected || readOnly);
 
   // Opened from the search: the page loads after the address, the browser does not find the anchor by itself.
   const anchor = `solution-${s.id}`;
   useEffect(() => {
-    if (location.hash !== `#${anchor}`) return;
-    const t = setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ block: 'center' }), 60);
-    return () => clearTimeout(t);
+    if (location.hash === `#${anchor}`) showAnchor();
   }, [anchor]);
 
   const setStatus = (status: SolutionStatus) => {
     if (status === s.status) return;
     setOpened(null);
-    paint((x) => (x.id === s.id ? { ...x, status } : x));
-    patch.mutate({ id: s.id, problemId: s.problemId, status }, { onError: reload });
+    onStatus(status);
   };
 
   if (draft)
@@ -179,7 +180,7 @@ function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose
           autoFocus={autoFocus}
           onChange={onDraft}
           onCancel={onClose}
-          onSubmit={(v) => void patch.mutateAsync({ id: s.id, problemId: s.problemId, ...v, seen: s }).then(() => (onClose(), toast.ok(t('solutions.saved'))), reload)}
+          onSubmit={(v) => void patch.mutateAsync({ id: s.id, problemId: s.problemId, ...v, seen: s }).then(() => (onClose(), toast.ok(t('solutions.saved'))), () => {})}
         />
       </div>
     );
@@ -213,7 +214,7 @@ function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose
             </MenuItem>
           ))}
         </Menu>
-        <Menu align="end" trigger={<IconButton ref={actions} label={t('solutions.actions')} size={24} className="pointer-coarse:-my-2 pointer-coarse:-mr-2 pointer-coarse:size-10!"><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
+        {!readOnly && <Menu align="end" trigger={<IconButton ref={actions} label={t('solutions.actions')} size={24} className="pointer-coarse:-my-2 pointer-coarse:-mr-2 pointer-coarse:size-10!"><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
           <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={onEdit}>{t('edit')}</MenuItem>
           <MenuItem
             icon={<UsersThreeIcon size={16} weight="fill" />}
@@ -225,7 +226,7 @@ function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose
           {onDown && <MenuItem icon={<ArrowDownIcon size={14} weight="bold" />} onSelect={onDown}>{t('solutions.down')}</MenuItem>}
           <MenuSeparator />
           <MenuItem danger={canRemove} disabled={!canRemove} hint={canRemove ? undefined : t('authorOnly')} icon={<TrashIcon size={16} weight="fill" />} onSelect={() => setRemoving(true)}>{c('delete')}</MenuItem>
-        </Menu>
+        </Menu>}
       </header>
 
       <p className="mt-1 flex items-center gap-1.5 text-[13px] text-soft">
@@ -248,7 +249,7 @@ function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose
             <Markdown text={s.compromise} className="mt-1 text-[15px]" />
           </div>
         )}
-        <Votes solution={s} />
+        <Votes solution={s} readOnly={readOnly} />
       </Reveal>
 
       <ConfirmDialog
@@ -279,16 +280,15 @@ const Points = ({ label, items, icon }: { label: string; items: string[]; icon: 
     </div>
   );
 
-function Votes({ solution: s }: { solution: Solution }) {
+function Votes({ solution: s, readOnly }: { solution: Solution; readOnly: boolean }) {
   const t = useT('problem');
   const labels = useLabels();
   const format = useFormatter();
   const { data: me } = useMe();
   const { name } = useDirectory();
   const vote = useVote();
-  const { paint, reload } = usePaint(s.problemId);
   const [commenting, setCommenting] = useState(false);
-  const [showComments, setShowComments] = useState(false);
+  const [showComments, setShowComments] = useState(readOnly);
   const isMine = (v: Solution['votes'][number]) => v.voterKind === 'user' && v.voterId === me?.id;
   const mine = s.votes.find(isMine);
   const comments = s.votes.filter((v) => v.comment);
@@ -302,12 +302,7 @@ function Votes({ solution: s }: { solution: Solution }) {
   // A comment explains one vote: changing one's mind clears it.
   const cast = (value: VoteValue | null, comment = '') => {
     if (!me) return;
-    paint((x) =>
-      x.id !== s.id
-        ? x
-        : { ...x, votes: [...x.votes.filter((v) => !isMine(v)), ...(value ? [{ voterKind: 'user' as const, voterId: me.id, value, comment, createdAt: Date.now() }] : [])] },
-    );
-    vote.mutate({ id: s.id, problemId: s.problemId, value, ...(value && { comment }) }, { onError: reload });
+    vote.mutate({ id: s.id, problemId: s.problemId, value, comment });
   };
 
   return (

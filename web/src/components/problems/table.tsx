@@ -17,13 +17,13 @@ import type { Sort, SortKey } from './view';
 /** `short`: the icon is enough, the room goes to the title. Widths leave space for longer languages. */
 const COLUMNS: { id: 'title' | 'status' | 'priority' | 'owner' | 'tags' | 'solutions' | 'messages' | 'updated'; Icon: Icon; width?: number; sort?: SortKey; short?: boolean }[] = [
   { id: 'title', Icon: TextAaIcon, sort: 'title' },
-  { id: 'status', Icon: CircleHalfIcon, width: 148, sort: 'status' },
-  { id: 'priority', Icon: FlagIcon, width: 112, sort: 'priority' },
-  { id: 'owner', Icon: UserIcon, width: 140 },
-  { id: 'tags', Icon: TagIcon, width: 160 },
-  { id: 'solutions', Icon: LightbulbIcon, width: 56, short: true },
-  { id: 'messages', Icon: ChatCircleTextIcon, width: 60, short: true },
-  { id: 'updated', Icon: ClockIcon, width: 118, sort: 'updated' },
+  { id: 'status', Icon: CircleHalfIcon, width: 142, sort: 'status' },
+  { id: 'priority', Icon: FlagIcon, width: 118, sort: 'priority' },
+  { id: 'owner', Icon: UserIcon, width: 124 },
+  { id: 'tags', Icon: TagIcon, width: 140 },
+  { id: 'solutions', Icon: LightbulbIcon, width: 48, short: true },
+  { id: 'messages', Icon: ChatCircleTextIcon, width: 48, short: true },
+  { id: 'updated', Icon: ClockIcon, width: 126, sort: 'updated' },
 ];
 const CELL = 'border-r border-b border-line p-0 last:border-r-0';
 
@@ -40,7 +40,7 @@ function Table({ sort, onSort, children }: { sort?: Sort; onSort?: (s: Sort) => 
             const on = !!key && sort?.key === key;
             const inner = (
               <>
-                <Icon size={14} weight="fill" className="shrink-0 text-faint" />
+                <Icon size={14} weight="fill" className="shrink-0 text-icon" />
                 <span className={short ? 'sr-only' : 'truncate'}>{label}</span>
                 {on && (sort.reverse ? <ArrowUpIcon size={12} weight="bold" className="shrink-0 text-blue" /> : <ArrowDownIcon size={12} weight="bold" className="shrink-0 text-blue" />)}
               </>

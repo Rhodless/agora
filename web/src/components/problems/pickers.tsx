@@ -15,7 +15,6 @@ import { PRIORITY_COLOR, STATUS_COLOR, tagColor } from '@/lib/labels';
 import { PRIORITIES, PROBLEM_STATUSES, type Priority, type ProblemStatus } from '@/lib/types';
 import { Combo, isComposing } from './combo';
 import { type EmojiGroup, useEmojis } from './emojis';
-import { mergeTags } from './view';
 
 /* ---------- Values ---------- */
 
@@ -46,7 +45,7 @@ export function Owner({ id, size = 18 }: { id: string | null; size?: number }) {
 /** Emoji of the page, or a document icon when it has none. */
 export const ProblemIcon = ({ icon, size = 16 }: { icon: string; size?: number }) => (
   <span aria-hidden style={{ width: size * 1.2, height: size * 1.2, fontSize: size }} className="inline-flex shrink-0 items-center justify-center leading-none">
-    {icon || <FileTextIcon size={Math.round(size * 0.55) * 2} weight="fill" className="text-faint" />}
+    {icon || <FileTextIcon size={Math.round(size * 0.55) * 2} weight="fill" className="text-icon" />}
   </span>
 );
 
@@ -164,36 +163,22 @@ function TagsCombo({ value, onChange }: { value: string[]; onChange: (v: string[
   );
 }
 
-/** Stays open after a choice: everything is saved on closing, otherwise the sorted or filtered row would leave with the picker. */
+/** Stays open after a choice: each one is saved at once. */
 export function TagsPicker({ value, onChange, children }: { value: string[]; onChange: (v: string[]) => void; children?: ReactNode }) {
   const t = useT('problems');
   const property = useProperty();
-  const [draft, setDraft] = useState<{ base: string[]; tags: string[] } | null>(null);
-  const tags = draft ? mergeTags(draft.base, draft.tags, value) : value;
-  const save = () => {
-    if (tags.length !== value.length || tags.some((x) => !value.includes(x))) onChange(tags);
-  };
-  const latest = useRef(save);
-  useEffect(() => void (latest.current = save));
-  // Page left or row gone before closing.
-  useEffect(() => () => latest.current(), []);
   return (
     <Popover
       className="w-64"
-      onOpenChange={(open) => {
-        if (open) return;
-        save();
-        setDraft(null);
-      }}
       trigger={
         children ?? (
-          <ValueButton aria-label={property('tags', tags)} className="flex-wrap py-1">
-            {tags.length ? tags.map((x) => <TagPill key={x} value={x} />) : <span className="text-faint">{t('tags.none')}</span>}
+          <ValueButton aria-label={property('tags', value)} className="flex-wrap py-1">
+            {value.length ? value.map((x) => <TagPill key={x} value={x} />) : <span className="text-faint">{t('tags.none')}</span>}
           </ValueButton>
         )
       }
     >
-      <TagsCombo value={tags} onChange={(next) => setDraft({ base: value, tags: next })} />
+      <TagsCombo value={value} onChange={onChange} />
     </Popover>
   );
 }

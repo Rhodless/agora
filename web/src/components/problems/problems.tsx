@@ -2,7 +2,7 @@
 
 import { ListChecksIcon } from '@phosphor-icons/react';
 import { motion } from 'motion/react';
-import { type FormEvent, type ReactNode, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type FormEvent, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocale } from 'use-intl';
 import { TopBar } from '@/components/shell/topbar';
 import { useNewProblem } from '@/components/shell/use-new-problem';
@@ -11,12 +11,13 @@ import { Button, Input } from '@/components/ui/controls';
 import { Empty } from '@/components/ui/display';
 import { useProblems } from '@/lib/client/api';
 import { useT } from '@/lib/i18n';
-import { cameByHistory, navigate, useSearch } from '@/lib/router';
+import { navigate, useKeptScroll, useSearchParams } from '@/lib/router';
+import { local } from '@/lib/storage';
 import { BoardSkeleton, ProblemBoard } from './board';
 import { useEdit } from './parts';
 import { ListSkeleton, ProblemList, ProblemTable, TableSkeleton } from './table';
 import { Toolbar, type View } from './toolbar';
-import { FILTER_KEYS, filterProblems, readParams, type Sort, sortProblems } from './view';
+import { arrange, FILTER_KEYS, keepList, readParams, type Sort } from './view';
 
 /* ---------- Remembered view ---------- */
 
@@ -26,9 +27,9 @@ const onStorage = (f: () => void) => {
 };
 /** Preference of this browser, shared between its tabs. */
 function useStored(key: string, fallback: string) {
-  const value = useSyncExternalStore(onStorage, () => localStorage.getItem(key) ?? fallback, () => fallback);
+  const value = useSyncExternalStore(onStorage, () => local.read(key, fallback), () => fallback);
   const set = (v: string) => {
-    localStorage.setItem(key, v);
+    local.write(key, v);
     // The browser only tells the other tabs.
     window.dispatchEvent(new StorageEvent('storage', { key }));
   };
@@ -77,20 +78,13 @@ function useQueryText(url: string) {
 
 /* ---------- Page ---------- */
 
-/** Where the list was left: this page scrolls in its own box, which the shell does not restore. */
-let left = { top: 0, left: 0 };
-
 /** A single scroll in both directions: the header stays on the left, column names stay on top. `relative` holds the `sr-only` texts, which would otherwise stretch the shell. */
-function Frame({ minWidth, header, children }: { minWidth?: number; header: ReactNode; children: ReactNode }) {
+function Frame({ ready, minWidth, header, children }: { ready: boolean; minWidth?: number; header: ReactNode; children: ReactNode }) {
   const t = useT('problems');
-  const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (cameByHistory()) box.current?.scrollTo(left);
-  }, []);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TopBar crumbs={[{ label: t('title'), icon: <ListChecksIcon size={16} weight="fill" /> }]} />
-      <motion.div ref={box} layoutScroll onScroll={(e) => (left = { top: e.currentTarget.scrollTop, left: e.currentTarget.scrollLeft })} className="@container relative min-h-0 flex-1 overflow-auto">
+      <motion.div ref={useKeptScroll<HTMLDivElement>(ready ? 'problems' : null)} layoutScroll className="@container relative min-h-0 flex-1 overflow-auto">
         <div style={{ minWidth }} className="pb-24">
           <header className="sticky left-0 w-[100cqw] px-4 pt-6 pb-3 md:px-10 md:pt-10">
             <h1 className="mb-4 text-[28px] leading-tight font-[700] tracking-[-0.015em] md:text-[32px]">{t('title')}</h1>
@@ -107,19 +101,23 @@ export function Problems() {
   const t = useT('problems');
   const retry = useT('common')('retry');
   const locale = useLocale();
-  const params = useSearch();
+  const params = useSearchParams();
   const { data, error, refetch, isFetching } = useProblems();
-  const [stored, setView] = useStored('agora.view', 'table');
-  const [group, setGroup] = useStored('agora.group', '');
+  const [stored, setView] = useStored('view', 'table');
+  const [group, setGroup] = useStored('group', '');
   const [q, setQ] = useQueryText(params.get('q') ?? '');
   const { mobile: narrow } = useShell();
-  const onEdit = useEdit();
 
   const view: View = stored === 'board' ? 'board' : 'table';
   const grouped = group === 'status';
+  // On the board a card lands where the mark showed it.
+  const { held, release, onEdit } = useEdit(view === 'table');
+  useEffect(() => keepList(params.size ? `?${params}` : ''), [params]);
   const { filters, sort } = useMemo(() => readParams(params), [params]);
   const search = useDeferredValue(q);
-  const list = useMemo(() => data && sortProblems(filterProblems(data, filters, search), sort, locale), [data, filters, search, sort, locale]);
+  const list = useMemo(() => data && arrange(data, held, filters, search, sort, locale), [data, held, filters, search, sort, locale]);
+  // Another list is asked for: nothing is held in it.
+  useEffect(release, [release, params, search, view, grouped]);
 
   const clear = () => {
     setQ('');
@@ -145,7 +143,8 @@ export function Problems() {
 
   return (
     <Frame
-      minWidth={!loading && !has ? undefined : board ? 1180 : narrow ? undefined : 1190}
+      ready={!loading}
+      minWidth={!loading && !has ? undefined : board ? 1180 : narrow ? undefined : 1030}
       header={
         data && !data.length ? null : (
           <Toolbar
@@ -172,7 +171,8 @@ export function Problems() {
       <p aria-live="polite" className="sr-only">
         {data && list && list.length !== data.length ? t('shown', { shown: list.length, total: data.length }) : ''}
       </p>
-      {body}
+      {/* A picker counts as part of its row: moving into it is not leaving, and the row waits until it closes. */}
+      <div onPointerLeave={(e) => !e.currentTarget.querySelector('[aria-haspopup][aria-expanded=true]') && release()}>{body}</div>
     </Frame>
   );
 }

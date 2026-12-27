@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ProblemSummary } from '../../lib/types.ts';
-import { filterProblems, mergeTags, NOBODY, readParams, sortProblems } from './view.ts';
+import { arrange, filterProblems, NOBODY, readParams, sortProblems } from './view.ts';
 
 // node --test src/components/problems/view.test.ts
 const p = (id: string, v: Partial<ProblemSummary>) =>
@@ -36,8 +36,13 @@ test('sort', () => {
   assert.equal(sorted('sort=title&order=reverse'), 'acb');
 });
 
-test('tags: the draft keeps what others changed', () => {
-  assert.deepEqual(mergeTags(['a', 'b'], ['b', 'c'], ['a', 'b']), ['b', 'c']);
-  assert.deepEqual(mergeTags(['a', 'b'], ['b', 'c'], ['a', 'b', 'x']), ['b', 'x', 'c']);
-  assert.deepEqual(mergeTags(['a', 'b'], ['a', 'b', 'c'], ['a', 'c']), ['a', 'c']);
+test('an edited problem keeps its place while it is held', () => {
+  const { filters, sort } = read('status=open');
+  const edited = list.map((x) => (x.id === 'b' ? { ...x, status: 'decided' as const, updatedAt: 9 } : x));
+  const show = (held: ProblemSummary[], f = filters) => arrange(edited, new Map(held.map((x) => [x.id, x])), f, '', sort, 'en');
+  assert.equal(ids(show([list[1]])), 'ab');
+  // In its old place, with its new values.
+  assert.equal(show([list[1]])[1].status, 'decided');
+  assert.equal(ids(show([])), 'a');
+  assert.equal(ids(show([], read('').filters)), 'bac');
 });

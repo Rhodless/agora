@@ -33,7 +33,7 @@ function Card({ p, held, onEdit, onHold, refocus }: { p: ProblemSummary; held: b
   useEffect(() => {
     if (refocus.current !== p.id) return;
     refocus.current = null;
-    menu.current?.focus();
+    menu.current?.focus({ preventScroll: true });
   }, [p.id, refocus]);
 
   const onDragStart = (e: DragEvent) => {
@@ -84,8 +84,8 @@ function Card({ p, held, onEdit, onHold, refocus }: { p: ProblemSummary; held: b
           <div className="mt-2.5 flex items-center gap-3 text-xs text-soft">
             {p.ownerId && <Owner id={p.ownerId} />}
             <span className="ml-auto flex shrink-0 items-center gap-2.5 tabular-nums">
-              {p.solutionCount > 0 && <span className="flex items-center gap-1"><LightbulbIcon size={14} weight="fill" className="text-faint" aria-label={t('columns.solutions')} />{p.solutionCount}</span>}
-              {p.messageCount > 0 && <span className="flex items-center gap-1"><ChatCircleTextIcon size={14} weight="fill" className="text-faint" aria-label={t('columns.messages')} />{p.messageCount}</span>}
+              {p.solutionCount > 0 && <span className="flex items-center gap-1"><LightbulbIcon size={14} weight="fill" className="text-icon" aria-label={t('columns.solutions')} />{p.solutionCount}</span>}
+              {p.messageCount > 0 && <span className="flex items-center gap-1"><ChatCircleTextIcon size={14} weight="fill" className="text-icon" aria-label={t('columns.messages')} />{p.messageCount}</span>}
             </span>
           </div>
         )}
