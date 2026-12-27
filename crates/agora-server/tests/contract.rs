@@ -5,6 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use agora_types::Locale;
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap().to_owned()
 }
@@ -32,8 +34,14 @@ fn rust() -> Vec<(PathBuf, String)> {
     found
 }
 
-fn catalog() -> BTreeMap<String, String> {
-    serde_json::from_str(&fs::read_to_string(root().join("web/messages/en/errors.json")).unwrap()).unwrap()
+fn catalog(locale: Locale) -> BTreeMap<String, String> {
+    let file = root().join(format!("web/messages/{locale}/errors.json"));
+    serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap()
+}
+
+/// The names of the values a sentence shows.
+fn values(sentence: &str) -> BTreeSet<&str> {
+    sentence.split('{').skip(1).filter_map(|s| s.split('}').next()).collect()
 }
 
 fn is_code(s: &str) -> bool {
@@ -74,7 +82,7 @@ fn every_error_code_has_its_sentence() {
         "failed(",
         "limited(",
     ];
-    let catalog = catalog();
+    let catalog = catalog(Locale::En);
     let mut missing = BTreeSet::new();
     let mut seen = 0;
     for (path, code) in rust() {
@@ -92,7 +100,7 @@ fn every_error_code_has_its_sentence() {
             }
         }
     }
-    assert!(seen > 150, "the scan found only {seen} codes: did the constructors change name?");
+    assert!(seen > 70, "the scan found only {seen} codes: did the constructors change name?");
     assert!(missing.is_empty(), "write the code in the call, and add it to web/messages/en/errors.json: {missing:#?}");
 }
 
@@ -103,12 +111,20 @@ fn every_sentence_is_used_and_gets_its_values() {
     let quoted =
         |s: &str| files.iter().any(|(_, code)| code.contains(&format!("\"{s}\"")) || code.contains(&format!("'{s}'")));
     let mut wrong = Vec::new();
-    for (code, sentence) in catalog() {
-        if !is_code(&code) || !quoted(&code) {
+    let french = catalog(Locale::Fr);
+    let english = catalog(Locale::En);
+    assert_eq!(english.keys().collect::<Vec<_>>(), french.keys().collect::<Vec<_>>());
+    for (code, sentence) in &english {
+        if !is_code(code) || !quoted(code) {
             wrong.push(format!("nothing uses {code}"));
         }
-        let values = sentence.split('{').skip(1).filter_map(|s| s.split(['}', ',']).next());
-        wrong.extend(values.filter(|v| !quoted(v)).map(|v| format!("{code} shows {{{v}}}, which nothing provides")));
+        assert_eq!(values(sentence), values(&french[code]), "{code} in French");
+        wrong.extend(
+            values(sentence)
+                .into_iter()
+                .filter(|v| !quoted(v))
+                .map(|v| format!("{code} shows {{{v}}}, which nothing provides")),
+        );
     }
     assert!(wrong.is_empty(), "in web/messages/en/errors.json: {wrong:#?}");
 }
@@ -118,7 +134,7 @@ fn every_sentence_is_used_and_gets_its_values() {
 fn what_routes_exchange_is_in_the_contract() {
     let mut routes = Vec::new();
     sources(&root().join("crates/agora-server/src/routes"), &["rs"], &mut routes);
-    assert!(routes.len() > 5);
+    assert!(routes.len() > 3);
     for (path, code) in routes {
         for name in code.split("struct ").skip(1).filter_map(|s| s.split([' ', '<', '(', ';']).next()) {
             let crosses = ["Body", "Reply", "Json"].iter().any(|with| code.contains(&format!("{with}<{name}>")));

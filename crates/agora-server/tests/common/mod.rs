@@ -1,17 +1,14 @@
-//! A real server on a random port, people who call it over HTTP, and the outside world it depends on:
-//! a model server that answers what the test decides, and a mail server that keeps what it receives.
+//! A real server on a random port, someone who calls it over HTTP, and a model server that answers what the test decides.
 #![allow(dead_code, unused_imports)] // Each test file uses its own part.
 
-mod mailbox;
 mod models;
 
 use std::future::Future;
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
 
 use agora_agents::{Engine, Secrets};
-use agora_server::{App, Options, serve};
+use agora_server::{App, serve};
 use agora_store::Store;
 use agora_types::*;
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
@@ -23,12 +20,10 @@ use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-pub use mailbox::Mailbox;
-pub use models::{Answer, Call, Models, consensus, opinion};
+pub use models::{Answer, Call, Models, debating, silent};
 
 /// Far beyond what anything here takes, so that only a real hang reaches it.
 const PATIENCE: Duration = Duration::from_secs(10);
-pub const PASSWORD: &str = "correct horse battery";
 
 pub struct Server {
     pub url: String,
@@ -38,34 +33,33 @@ pub struct Server {
 }
 
 impl Server {
-    /// A new instance on this machine: nobody owns it yet.
+    /// A new one, that only answers this machine.
     pub async fn new() -> Self {
-        Self::with(Options::default()).await
+        Self::with(false).await
     }
 
-    pub async fn with(options: Options) -> Self {
-        Self::open(tempfile::tempdir().unwrap(), options).await
+    pub async fn with(allow_open: bool) -> Self {
+        Self::open(tempfile::tempdir().unwrap(), allow_open).await
     }
 
-    async fn open(dir: TempDir, options: Options) -> Self {
-        let store = Store::open(&dir.path().join("agora.db")).unwrap();
+    async fn open(dir: TempDir, allow_open: bool) -> Self {
+        let store = Store::open(&dir.path().join("questions.db")).unwrap();
         let secrets = Secrets::load_or_create(&dir.path().join("secret.key")).unwrap();
-        let engine = Engine::new(store.clone(), secrets.clone());
+        let engine = Engine::new(store.clone(), secrets, true);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let (shutdown, stopped) = oneshot::channel();
-        let app = App { store, engine, secrets, options: Arc::new(options) };
-        let task = tokio::spawn(serve(app, listener, async {
+        let task = tokio::spawn(serve(App { store, engine, allow_open }, listener, async {
             let _ = stopped.await;
         }));
         Self { url, dir, shutdown, task }
     }
 
     /// Stops the server as Ctrl-C does, and starts it again on the same data.
-    pub async fn restart(self, options: Options) -> Self {
+    pub async fn restart(self) -> Self {
         let _ = self.shutdown.send(());
         within("the server stops", self.task).await.unwrap().unwrap();
-        Self::open(self.dir, options).await
+        Self::open(self.dir, false).await
     }
 
     /// Another server on the data as it is on disk right now: what a power cut would leave.
@@ -75,66 +69,19 @@ impl Server {
             let file = file.unwrap();
             std::fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
         }
-        Self::open(dir, Options::default()).await
+        Self::open(dir, false).await
     }
 
     pub fn data(&self) -> &Path {
         self.dir.path()
     }
 
-    /// Someone in front of a browser that never came here.
-    pub fn visitor(&self) -> Person {
-        Person { http: Client::builder().cookie_store(true).build().unwrap(), url: self.url.clone() }
-    }
-
-    /// The only person of an instance without sign-in, past the setup.
-    pub async fn solo(&self) -> Person {
-        let person = self.visitor();
-        let _: User = person.post("/setup/owner", owner(SignInMode::None)).await;
-        person.done("/setup/finish").await;
-        person
-    }
-
-    /// The owner of a team open to `acme.test`, past the setup.
-    pub async fn team(&self) -> Person {
-        let person = self.visitor();
-        let _: User = person.post("/setup/owner", owner(SignInMode::Email)).await;
-        person.done("/setup/finish").await;
-        person
-    }
-
-    /// Someone the owner invited, who chose a password. Returns their id too.
-    pub async fn colleague(&self, owner: &Person, name: &str, role: Role) -> (Person, String) {
-        let email = format!("{}@acme.test", name.to_lowercase());
-        let invited: Value = owner.post("/users", json!({ "email": email, "name": name, "role": role })).await;
-        let person = self.visitor();
-        let user: User = person.post(&invite_path(&invited), json!({ "password": PASSWORD })).await;
-        (person, user.id)
+    pub fn person(&self) -> Person {
+        Person { http: Client::new(), url: self.url.clone() }
     }
 }
 
-/// Where the web app accepts the invitation behind a link.
-pub fn invite_path(invited: &Value) -> String {
-    let link = invited["link"].as_str().expect("a link");
-    format!("/auth/invites/{}", link.strip_prefix("/invite/").expect("a path of the web app"))
-}
-
-pub fn owner(mode: SignInMode) -> SetupOwner {
-    let email = mode == SignInMode::Email;
-    SetupOwner {
-        token: None,
-        locale: Locale::En,
-        workspace_name: "Acme".into(),
-        mode,
-        domains: if email { vec!["acme.test".into()] } else { vec![] },
-        join: email.then_some(JoinPolicy::Invite),
-        name: "Ada Owner".into(),
-        email: email.then(|| "ada@acme.test".into()),
-        password: email.then(|| PASSWORD.into()),
-    }
-}
-
-/// A browser: it keeps its cookies.
+/// Whoever is at this machine.
 #[derive(Clone)]
 pub struct Person {
     pub http: Client,
@@ -171,18 +118,11 @@ impl Person {
         self.call(Method::PATCH, path, Some(body)).await
     }
 
-    /// A POST that needs no body, and whose answer does not matter.
-    pub async fn done(&self, path: &str) {
-        self.send(Method::POST, path, json!({})).await;
-    }
-    pub async fn delete(&self, path: &str) {
-        self.send(Method::DELETE, path, json!({})).await;
-    }
-    /// A request whose answer does not matter.
-    pub async fn send(&self, method: Method, path: &str, body: Value) {
-        let response = self.request(method.clone(), path).json(&body).send().await.unwrap();
+    /// A request without a body, answered without one.
+    pub async fn send(&self, method: Method, path: &str) {
+        let response = self.request(method.clone(), path).send().await.unwrap();
         let status = response.status();
-        assert!(status.is_success(), "{method} {path}: {status} {}", response.text().await.unwrap());
+        assert_eq!(status, StatusCode::NO_CONTENT, "{method} {path}: {}", response.text().await.unwrap());
     }
 
     /// The status and the code of a request that must be refused.
@@ -193,28 +133,28 @@ impl Person {
     pub async fn live(&self) -> Live {
         let response = self.request(Method::GET, "/stream").send().await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        let mut live = Live { response, buffer: String::new() };
-        live.until("hello", |e| matches!(e, Event::Hello).then_some(())).await;
-        live
+        Live { response, buffer: String::new() }
     }
 
-    pub async fn problem(&self, title: &str) -> ProblemDetail {
-        self.post("/problems", json!({ "title": title })).await
+    pub async fn ask(&self, title: &str) -> Question {
+        self.post("/questions", json!({ "title": title })).await
     }
-    pub async fn say(&self, problem: &str, text: &str) -> Message {
-        self.post(&format!("/problems/{problem}/messages"), json!({ "text": text })).await
+    pub async fn question(&self, id: &str) -> Question {
+        self.get(&format!("/questions/{id}")).await
     }
-    pub async fn conversation(&self, problem: &str) -> Vec<Message> {
-        self.get(&format!("/problems/{problem}/messages")).await
-    }
-    pub async fn replies(&self, root: &str) -> Vec<Message> {
-        self.get::<Thread>(&format!("/messages/{root}/thread")).await.replies
-    }
-    pub async fn status_of(&self, problem: &str) -> String {
-        self.get::<ProblemDetail>(&format!("/problems/{problem}")).await.summary.status
+    pub async fn questions(&self, filter: &str) -> Vec<QuestionSummary> {
+        self.get(&format!("/questions{filter}")).await
     }
 
-    /// Connects the model server and gives one agent to each of these models. Returns them in that order.
+    /// The question once no debate is running on it.
+    pub async fn settled(&self, id: &str) -> Question {
+        eventually("the debate is over", async || {
+            Some(self.question(id).await).filter(|q| q.summary.state != QuestionState::Debating)
+        })
+        .await
+    }
+
+    /// Connects the model server and adds one participant for each of these models. Returns them in that order.
     pub async fn hire<const N: usize>(&self, models: &Models, names: [&str; N]) -> [Agent; N] {
         let provider: Provider = self
             .post(
@@ -243,8 +183,8 @@ pub async fn refusal(response: Response) -> (u16, String) {
 
 /// What an open tab receives.
 pub struct Live {
-    response: Response,
-    buffer: String,
+    pub response: Response,
+    pub buffer: String,
 }
 
 impl Live {
@@ -276,22 +216,6 @@ impl Live {
         })
         .await
     }
-
-    /// Everything received before the message that says `text`.
-    pub async fn before(&mut self, text: &str) -> Vec<Event> {
-        let mut seen = Vec::new();
-        self.until(text, |event| {
-            let last = matches!(&event, Event::Message { message } if message.text == text);
-            seen.push(event);
-            last.then_some(())
-        })
-        .await;
-        seen
-    }
-}
-
-pub fn over(message: &Message) -> bool {
-    !matches!(message.status, MessageStatus::Pending | MessageStatus::Streaming)
 }
 
 pub async fn within<T>(what: &str, future: impl Future<Output = T>) -> T {
