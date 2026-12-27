@@ -38,14 +38,17 @@ export function PastQuestions({ questions }: { questions?: QuestionSummary[] }) 
         )}
       </div>
       <ul>
-        {!list && [1, 2, 3].map((i) => <Loading key={i} />)}
-        <AnimatePresence initial={false}>
-          {list?.map((q) => (
-            <Row key={q.id} className="group relative min-[940px]:-mr-12 min-[940px]:pr-12">
-              <Past question={q} />
-            </Row>
-          ))}
-        </AnimatePresence>
+        {list ? (
+          <AnimatePresence initial={false}>
+            {list.map((q) => (
+              <Row key={q.id} className="group relative min-[940px]:-mr-12 min-[940px]:pr-12">
+                <Past question={q} />
+              </Row>
+            ))}
+          </AnimatePresence>
+        ) : (
+          [1, 2, 3].map((i) => <Loading key={i} />)
+        )}
       </ul>
       <p role="status" className="px-7 text-soft max-md:px-3">
         {searching && found?.length === 0 && t('nothingFound', { words: words.trim() })}

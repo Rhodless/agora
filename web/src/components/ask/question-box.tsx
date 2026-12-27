@@ -9,6 +9,7 @@ import { cn } from '@/lib/cn';
 import { noteText, useT } from '@/lib/i18n';
 import { Link, navigate } from '@/lib/router';
 import { useKept } from '@/lib/storage';
+import type { Agent } from '@/lib/types';
 
 /** What is being written. `without`: the models left out of this question. */
 const EMPTY = { title: '', context: '', without: [] as string[] };
@@ -31,6 +32,7 @@ export function QuestionBox({ first }: { first: boolean }) {
   // On a first start, the server is still looking for the plans of this computer. It adds the models itself.
   const looking = !loading && !agents.length && (!providers.length || providers.some((p) => p.state === 'unchecked'));
   const none = !loading && !looking && !able.length;
+  const reminder = forgotten && noteText({ code: 'title_required', params: {} });
 
   // Ready to type, except on a phone: its keyboard would cover the page.
   useEffect(() => {
@@ -79,13 +81,16 @@ export function QuestionBox({ first }: { first: boolean }) {
           onChange={(e) => (setDraft({ ...draft, title: e.target.value }), setForgotten(false))}
           aria-label={t('title')}
           aria-invalid={forgotten || undefined}
-          placeholder={forgotten ? noteText({ code: 'title_required', params: {} }) : t('questionHint')}
+          placeholder={reminder || t('questionHint')}
           enterKeyHint="next"
           className={cn(
             'field-sizing-content block max-h-[40vh] min-h-[66px] w-full resize-none px-7 pt-6 pb-2 text-[24px] leading-[1.35] font-semibold tracking-[-0.014em] outline-none placeholder:text-icon max-md:min-h-[58px] max-md:px-3 max-md:pt-4 max-md:text-[21px]',
             forgotten && 'placeholder:text-red',
           )}
         />
+        <p role="alert" className="sr-only">
+          {reminder}
+        </p>
         <textarea
           ref={context}
           rows={3}
@@ -105,16 +110,7 @@ export function QuestionBox({ first }: { first: boolean }) {
               {able.map((a) => {
                 const on = chosen.includes(a);
                 const without = on ? [...draft.without, a.id] : draft.without.filter((id) => id !== a.id);
-                return (
-                  <label
-                    key={a.id}
-                    className="flex min-h-11 max-w-full animate-fade items-center gap-2 rounded-[9px] px-2 text-[16px] font-[500] transition-colors duration-140 select-none hover:bg-hover"
-                  >
-                    <input type="checkbox" checked={on} onChange={() => setDraft({ ...draft, without })} />
-                    <Mark vendor={a.vendor} className={on ? undefined : 'grayscale'} />
-                    <span className={cn('truncate', !on && 'text-faint')}>{a.name}</span>
-                  </label>
-                );
+                return <Model key={a.id} agent={a} on={on} onToggle={() => setDraft({ ...draft, without })} />;
               })}
             </fieldset>
           ) : (
@@ -138,7 +134,7 @@ export function QuestionBox({ first }: { first: boolean }) {
               disabled={!chosen.length}
               loading={ask.isPending}
               aria-keyshortcuts="Meta+Enter Control+Enter"
-              className="max-w-full max-md:w-full"
+              className="max-w-full py-2 whitespace-normal max-md:w-full"
             >
               {chosen.length === 1 ? t('startOne', { name: chosen[0]!.name }) : t('start')}
             </Button>
@@ -168,3 +164,12 @@ export function QuestionBox({ first }: { first: boolean }) {
     </>
   );
 }
+
+/** A model that can answer: it takes part unless its box is cleared. */
+const Model = ({ agent, on, onToggle }: { agent: Agent; on: boolean; onToggle: () => void }) => (
+  <label className="flex min-h-11 max-w-full animate-fade items-center gap-2 rounded-[9px] px-2 text-[16px] font-[500] transition-colors duration-140 select-none hover:bg-hover">
+    <input type="checkbox" checked={on} onChange={onToggle} />
+    <Mark vendor={agent.vendor} className={on ? undefined : 'grayscale'} />
+    <span className={cn('truncate', !on && 'text-faint')}>{agent.name}</span>
+  </label>
+);

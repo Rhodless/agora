@@ -66,7 +66,7 @@ function Deleted({ question: q }: { question: QuestionSummary }) {
       >
         {q.title}
       </Link>
-      <Button variant="quiet" loading={restore.isPending} onClick={() => restore.mutate(q)}>
+      <Button variant="quiet" loading={restore.isPending} onClick={() => restore.mutate(q)} className="max-md:-ml-3">
         {common('restore')}
       </Button>
       <Button variant="quiet" onClick={() => setAsking(true)}>
