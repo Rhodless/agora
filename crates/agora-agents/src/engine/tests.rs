@@ -645,8 +645,13 @@ async fn an_agent_turned_off_is_said_and_can_be_asked_again() {
     assert_eq!((notice.author_kind, notice.status), (ActorKind::System, MessageStatus::Error));
     assert_eq!(notice.error, Some(Note::new("agents_off").with("agents", "Codex")));
 
+    let refused = stage.engine.retry(&notice.id, &stage.user).await.unwrap_err();
+    assert_eq!(refused.note.code, "agents_off");
+    assert!(!stage.get(&notice.id).await.deleted, "it still says why nobody answers");
+
     stage.enable("Codex", true).await;
     stage.engine.retry(&notice.id, &stage.user).await.unwrap();
+    assert!(stage.get(&notice.id).await.deleted, "the answer takes its place");
     assert_eq!(stage.over(&stage.last().await.id).await.text, "Yes.");
 }
 

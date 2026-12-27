@@ -415,7 +415,9 @@ async fn a_provider_that_does_not_answer_says_why() {
         );
     }
     let nobody = Some("http://127.0.0.1:9");
-    assert_eq!(state(Vendor::Custom, nobody, None).await, (ProviderState::Unreachable, "agent_unreachable".into()));
+    assert_eq!(state(Vendor::Custom, nobody, None).await, (ProviderState::Unreachable, "agent_no_answer".into()));
+    let openai = state(Vendor::Openai, nobody, Some("a-key")).await;
+    assert_eq!(openai, (ProviderState::Unreachable, "agent_unreachable".into()), "nobody can correct its address");
     assert_eq!(state(Vendor::Custom, None, None).await, (ProviderState::Unreachable, "agent_bad_address".into()));
     assert_eq!(state(Vendor::Openai, nobody, None).await, (ProviderState::SignedOut, "agent_signed_out".into()));
     assert_eq!(

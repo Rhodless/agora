@@ -57,7 +57,8 @@ impl Store {
         self.read(move |tx| Ok(find(tx, &id)?)).await
     }
 
-    /// Main conversation, oldest first. That of an archived problem can still be read. A deleted message stays only while it carries a thread.
+    /// Main conversation, oldest first. That of an archived problem can still be read. A deleted message stays only
+    /// while it carries a thread.
     pub async fn messages(&self, problem_id: &str, before: Option<Millis>, limit: usize) -> Result<Vec<Message>> {
         let problem_id = problem_id.to_owned();
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
@@ -274,7 +275,7 @@ fn find(db: &Connection, id: &str) -> rusqlite::Result<Option<Message>> {
     db.prepare_cached("SELECT * FROM messages WHERE id = ?")?.query_row([id], |r| read(db, r)).optional()
 }
 
-/// A message people can still act on: an archived problem takes its conversation with it.
+/// A message people can still act on: those of an archived problem are read-only.
 pub(crate) fn require_message(db: &Connection, id: &str) -> Result<Message> {
     let message = find(db, id)?.filter(|m| !m.deleted).ok_or_else(|| Error::not_found("message_not_found"))?;
     problems::require(db, &message.problem_id)?;

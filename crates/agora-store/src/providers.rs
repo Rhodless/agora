@@ -220,10 +220,12 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
     let status = read_status(row, "provider_status");
     // A command line tool knows its own default. An API has to be told a model.
     let access: Option<String> = row.get("provider_access")?;
-    let asks_for_model = model.is_none()
-        && access.as_deref() == Some(Access::ApiKey.as_str())
-        && status.as_ref().is_some_and(|status| status.default_model.is_none());
-    let unavailable = why_unavailable(enabled, deleted, asks_for_model, status);
+    let needs_model = model.is_none() && access.as_deref() == Some(Access::ApiKey.as_str());
+    let unavailable = match (deleted, enabled) {
+        (true, _) => Some(Note::new("agent_deleted")),
+        (_, false) => Some(Note::new("agent_disabled")),
+        _ => why_unavailable(status, needs_model),
+    };
     Ok(Agent {
         id: row.get("id")?,
         name: row.get("name")?,
@@ -241,15 +243,12 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
     })
 }
 
-fn why_unavailable(enabled: bool, deleted: bool, asks_for_model: bool, status: Option<ProviderStatus>) -> Option<Note> {
-    if deleted {
-        return Some(Note::new("agent_deleted"));
-    }
-    if !enabled {
-        return Some(Note::new("agent_disabled"));
-    }
+/// Why the provider keeps an agent from answering. `needs_model`: the agent has none, and the provider has to be told one.
+fn why_unavailable(status: Option<ProviderStatus>, needs_model: bool) -> Option<Note> {
     match status {
-        Some(status) if status.state == ProviderState::Ok => asks_for_model.then(|| Note::new("agent_no_model")),
+        Some(status) if status.state == ProviderState::Ok => {
+            (needs_model && status.default_model.is_none()).then(|| Note::new("agent_no_model"))
+        }
         Some(ProviderStatus { detail: Some(detail), .. }) => Some(detail),
         _ => Some(Note::new("provider_unavailable")),
     }

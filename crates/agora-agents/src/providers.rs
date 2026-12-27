@@ -110,12 +110,12 @@ impl Engine {
     }
 
     pub async fn refresh(&self, provider_id: &str) -> Result<Provider> {
-        self.refresh_after(None, provider_id).await
+        self.refresh_after(provider_id, None).await
     }
 
     /// `failure`: why a question was just refused. The provider may know nothing of it: with a key, it only lists its
     /// models, which works without credit. The failure then holds until the next check.
-    async fn refresh_after(&self, failure: Option<Note>, provider_id: &str) -> Result<Provider> {
+    async fn refresh_after(&self, provider_id: &str, failure: Option<Note>) -> Result<Provider> {
         let row = self.row(provider_id).await?;
         let mut status = self.check(&row).await;
         if let Some(note) = failure.filter(|_| status.state == ProviderState::Ok) {
@@ -152,7 +152,7 @@ impl Engine {
         let Ok(run) = self.run(&provider_id, &self.closing) else { return };
         let engine = self.clone();
         self.tasks.spawn(async move {
-            let refreshed = run.token.run_until_cancelled(engine.refresh_after(failure, &provider_id)).await;
+            let refreshed = run.token.run_until_cancelled(engine.refresh_after(&provider_id, failure)).await;
             if let Some(Err(e)) = refreshed {
                 tracing::error!(error = ?e, provider_id, "cannot refresh a provider");
             }

@@ -7,11 +7,6 @@ use crate::{Error, Result, Store, debates, messages, new_id, now, problems, row}
 const MAX_POINTS: usize = 30;
 
 impl Store {
-    pub async fn solution(&self, id: &str) -> Result<Solution> {
-        let id = id.to_owned();
-        self.read(move |tx| load(tx, &id)).await
-    }
-
     /// Choosing a solution decides the problem.
     pub async fn create_solution(&self, problem_id: &str, author: Actor, input: SolutionPatch) -> Result<Solution> {
         let problem = problem_id.to_owned();
@@ -64,13 +59,12 @@ pub(crate) fn list(db: &Connection, problem_id: &str) -> Result<Vec<Solution>> {
     solutions.into_iter().map(|solution| with_votes(db, solution)).collect()
 }
 
-/// An archived problem takes its solutions with it.
+/// A solution people can still act on: those of an archived problem are read-only.
 pub(crate) fn load(db: &Connection, id: &str) -> Result<Solution> {
-    let mut query = db.prepare_cached(
-        "SELECT s.* FROM solutions s JOIN problems p ON p.id = s.problem_id WHERE s.id = ? AND p.archived_at IS NULL",
-    )?;
-    let found = query.query_row([id], read).optional()?;
-    with_votes(db, found.ok_or_else(|| Error::not_found("solution_not_found"))?)
+    let found = db.prepare_cached("SELECT * FROM solutions WHERE id = ?")?.query_row([id], read).optional()?;
+    let solution = found.ok_or_else(|| Error::not_found("solution_not_found"))?;
+    problems::require(db, &solution.problem_id)?;
+    with_votes(db, solution)
 }
 
 fn read(row: &Row<'_>) -> rusqlite::Result<Solution> {
@@ -342,7 +336,7 @@ mod tests {
         let vote = async |value, comment: Option<&str>| {
             let input = VoteInput { value, comment: comment.map(str::to_owned) };
             store.vote(&solution.id, "bob", input).await.unwrap();
-            let votes = store.solution(&solution.id).await.unwrap().votes;
+            let votes = store.problem(&id, "ana").await.unwrap().solutions.remove(0).votes;
             votes.into_iter().map(|v| (v.value, v.comment)).collect::<Vec<_>>()
         };
         let reject = Some(VoteValue::Reject);
@@ -353,16 +347,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_archived_problem_takes_its_solutions_with_it() {
+    async fn the_solutions_of_an_archived_problem_are_read_only() {
         let store = store().await;
         let id = problem(&store).await;
         let solution = add(&store, &id, "A").await;
         store.archive_problem(&id, &user("ana", Role::Member)).await.unwrap();
-        assert_eq!(store.solution(&solution.id).await.unwrap_err().note.code, "solution_not_found");
+        let refused = store.patch_solution(&solution.id, titled("B")).await.unwrap_err();
+        assert_eq!(refused.note.code, "problem_archived");
+        assert_eq!(store.patch_solution("nowhere", titled("B")).await.unwrap_err().note.code, "solution_not_found");
         let ana = Actor { kind: ActorKind::User, id: "ana".to_owned() };
         let refused = store.create_solution(&id, ana, titled("B")).await.unwrap_err();
         assert_eq!(refused.note.code, "problem_archived");
+        assert_eq!(store.problem(&id, "ana").await.unwrap().solutions, [solution]);
     }
+
     #[tokio::test]
     async fn a_debate_offers_again_a_solution_that_was_deleted() {
         let store = store().await;

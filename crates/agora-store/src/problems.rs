@@ -148,11 +148,18 @@ impl Store {
         self.write(move |tx, events| {
             exists(tx, &id)?;
             // Messages can be dated ahead of a clock that was set back: they were read all the same.
-            let last: Millis = tx.query_row(
-                "SELECT coalesce(max(max(created_at, coalesce(done_at, 0))), 0) FROM messages WHERE problem_id = ? AND deleted_at IS NULL",
-                [&id],
-                |r| r.get(0),
+            let (last, read): (Millis, Millis) = tx.query_row(
+                "SELECT coalesce(max(max(created_at, coalesce(done_at, 0))), 0),
+                   coalesce((SELECT read_at FROM reads WHERE problem_id = ?1 AND user_id = ?2), 0)
+                 FROM messages WHERE problem_id = ?1 AND deleted_at IS NULL",
+                [&id, &user_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
+            if last > read {
+                // The dot is personal, but the other windows of this person show it too.
+                // ponytail: everyone's list is read again, as for a star. Name the person in the event if that hurts.
+                events.push(Event::Problems);
+            }
             if notifications::mark_read(tx, &user_id, &id, None, now().max(last))? {
                 events.push(Event::Notification { user_id });
             }
@@ -185,9 +192,12 @@ pub(crate) fn exists(db: &Connection, id: &str) -> Result<()> {
 
 /// Fails unless the problem exists and is not archived: an archived one is read-only.
 pub(crate) fn require(db: &Connection, id: &str) -> Result<()> {
-    exists(db, id)?;
-    let mut archived = db.prepare_cached("SELECT 1 FROM problems WHERE id = ? AND archived_at IS NOT NULL")?;
-    if archived.exists([id])? { Err(Error::conflict("problem_archived")) } else { Ok(()) }
+    let mut query = db.prepare_cached("SELECT archived_at IS NOT NULL FROM problems WHERE id = ?")?;
+    match query.query_row([id], |r| r.get(0)).optional()? {
+        Some(false) => Ok(()),
+        Some(true) => Err(Error::conflict("problem_archived")),
+        None => Err(not_found()),
+    }
 }
 
 /// Dates the last change and tells open pages and lists about it.
@@ -588,10 +598,13 @@ pub(crate) mod tests {
 
         message(&store, &id, "ana", "done", now(), "Hello").await;
         assert_eq!((seen("ana").await.unread, seen("bob").await.unread), (false, true));
+        let mut events = store.events();
         store.mark_read(&id, "bob").await.unwrap();
         assert!(!seen("bob").await.unread);
+        assert_eq!(events.try_recv().unwrap(), Event::Problems, "the dot goes away in every window");
+        store.mark_read(&id, "bob").await.unwrap();
+        assert!(events.try_recv().is_err(), "it was read already");
 
-        let mut events = store.events();
         store.set_favorite(&id, "bob", true).await.unwrap();
         assert_eq!(events.try_recv().unwrap(), Event::Problem { id: id.clone() });
         assert_eq!(events.try_recv().unwrap(), Event::Problems);

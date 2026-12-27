@@ -50,7 +50,8 @@ Agora answers one JSON-RPC request per `POST` with JSON. It opens no session and
 | `read_conversation` | Returns the latest messages, or a thread with the answer or the debate its message started. With `wait`, waits up to 50 seconds for the agents |
 | `adopt_proposal` | Adds a proposal of the consensus to the page |
 
-A problem goes by its number: `12` or `#12`.
+A problem goes by its number: `12` or `#12`. An archived one is in neither the list nor the search. It can still be read by
+its number, and changes again only once someone restores it in the app.
 
 A debate lasts longer than one call may. `send_message` returns at once and says what to call next;
 `read_conversation` with `wait` is then called again for as long as it answers `"busy": true`.

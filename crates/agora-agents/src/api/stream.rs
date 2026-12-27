@@ -7,7 +7,7 @@ use reqwest::{Response, Url};
 use serde_json::Value;
 use tokio::time::timeout;
 
-use super::{failed, http::unreachable};
+use super::failed;
 use crate::{AgentError, TextSink};
 
 /// Longest silence. Generous: most APIs send nothing while the model thinks.
@@ -109,7 +109,10 @@ pub(super) async fn read(
                 events.end()
             }
             _ if answer.finished => break,
-            Ok(Err(e)) => return Err(unreachable(e)),
+            Ok(Err(e)) => {
+                tracing::warn!(error = ?e.without_url(), "the connection was cut before the end of the answer");
+                return Err(failed("agent_failed"));
+            }
             Err(_) => return Err(AgentError::Failed(Note::new("agent_silent").with("seconds", idle.as_secs()))),
         };
         for data in ready {

@@ -85,7 +85,11 @@ impl Endpoint {
     }
 
     async fn send(&self, request: RequestBuilder, question: Option<&Question<'_>>) -> Result<Response, AgentError> {
-        let response = self.sign(request)?.send().await.map_err(unreachable)?;
+        let response = self.sign(request)?.send().await.map_err(|error| {
+            // The address may hold a password.
+            tracing::warn!(vendor = %self.vendor, error = ?error.without_url(), "the API cannot be reached");
+            unreachable(self.vendor)
+        })?;
         let status = response.status();
         if status.is_success() {
             return Ok(response);
@@ -184,10 +188,9 @@ pub(super) fn status_of(error: &Value) -> u16 {
     }
 }
 
-pub(super) fn unreachable(error: reqwest::Error) -> AgentError {
-    // The address may hold a password.
-    tracing::warn!(error = ?error.without_url(), "the API cannot be reached");
-    failed("agent_unreachable")
+/// Nothing answers. Only a custom server has an address to check.
+pub(super) fn unreachable(vendor: Vendor) -> AgentError {
+    if vendor == Vendor::Custom { failed("agent_no_answer") } else { failed("agent_unreachable") }
 }
 
 /// Adds the version when the address has none: `http://localhost:11434` and `…/v1` are the same server.

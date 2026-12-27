@@ -44,7 +44,8 @@ People then come in one of these ways:
 - **By invitation.** An admin invites an address. The person opens a link that works once, for 7 days, and chooses a
   password. With a mail server, Agora sends the link. Without one, the admin passes it on.
 - **By domain.** Anyone who proves an address in one of your company's domains can join. This needs a mail server, since
-  the proof is a code sent by email. Public domains such as gmail.com are refused.
+  the proof is a code sent by email. Public domains such as gmail.com are refused. Once in, they can choose a password in
+  Settings, My account, and sign in without a code from then on.
 
 **The address** is a reverse proxy with HTTPS in front of Agora. Start Agora with the address people will type:
 

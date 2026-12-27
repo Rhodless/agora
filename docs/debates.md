@@ -75,7 +75,8 @@ A problem that was `open` becomes `debating` while a debate runs. It is `to_deci
 It says why in the thread, and the debate goes on without it. If only one agent is left, the rounds stop there and the
 clerk reports what was said. If nobody speaks in the first round, the debate ends with an error.
 
-You can try again: an answer that failed is written again in place, a debate that failed starts over with a new card.
+You can try again: an answer that failed is written again in place, a debate that failed starts over with a new card. When
+nobody could answer at all, a notice says why, and goes away once a new try gets an answer started.
 Stop a debate from its card at any time. That stops every agent at work in it.
 
 A restart of the server ends what was being written. The conversation says so, and you can try again.

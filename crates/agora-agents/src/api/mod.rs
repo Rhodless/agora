@@ -68,7 +68,7 @@ struct Api(Vendor);
 impl Backend for Api {
     async fn status(&self, target: &Target) -> ProviderStatus {
         let listed = timeout(LIST_TIMEOUT, self.models(target)).await;
-        let (status, models) = match listed.unwrap_or_else(|_| Err(failed("agent_unreachable"))) {
+        let (status, models) = match listed.unwrap_or_else(|_| Err(http::unreachable(self.0))) {
             Ok(models) => (ProviderStatus::new(ProviderState::Ok, None), models),
             Err(error) => (error.into(), Vec::new()),
         };

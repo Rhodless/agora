@@ -85,9 +85,14 @@ mod tests {
 
     #[tokio::test]
     async fn a_caller_who_leaves_does_not_make_room_for_another() {
+        let (begin, begun) = std::sync::mpsc::channel();
         let (end, ended) = std::sync::mpsc::channel::<()>();
-        let mut call = Box::pin(blocking(move || ended.recv()));
-        while HASHING.available_permits() == 4 {
+        let mut call = Box::pin(blocking(move || {
+            begin.send(()).unwrap();
+            ended.recv()
+        }));
+        // Its own word for it: a permit that is taken may be that of another test.
+        while begun.try_recv().is_err() {
             assert!(futures_util::poll!(&mut call).is_pending());
             tokio::task::yield_now().await;
         }

@@ -112,12 +112,14 @@ A key is never sent back to the browser: it only shows the last four characters.
   `--allow-open`. A request that a proxy or a tunnel passes on for someone else is refused too, when the proxy says so in
   `X-Forwarded-For`. nginx with a bare `proxy_pass` does not: always give `--public-url` when you put something in front.
 - A password has at least 10 characters. A session lasts 30 days. Changing a password closes the other sessions.
+- Someone who came in with a code has no password. They can choose one in Settings, My account, within an hour of signing
+  in: after that, they sign in with a new code first, so a session left open is not enough to take the account.
 - Wrong tries are counted over fifteen minutes. Agora then waits after eight passwords for an account from one address, a
   hundred for an account from everywhere, or forty tries of any kind from one address. Codes are shorter: eight tries for
   an account, wherever they come from. An IPv6 network (/64) counts as one address.
 - An invitation works once, for 7 days. A code sent by email works for 10 minutes.
 - The same answer comes back whether an address has an account or not.
-- Everyone in the workspace sees every problem. Admins also manage people, models, agents and settings.
+- Everyone in the workspace sees every problem, archived ones included. Admins also manage people, models, agents and settings.
 - Only the owner sets the mail server and turns sign-in off. Whoever runs the mail server reads the codes it carries, so
   they can sign in as anyone.
 

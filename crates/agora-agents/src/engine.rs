@@ -92,7 +92,14 @@ impl Engine {
         if message.kind == MessageKind::Debate && convene(&request.text, &self.store.agents().await?).team.len() < 2 {
             return Err(Error::conflict("debate_needs_two"));
         }
-        self.start(&request, user_id).await
+        self.start(&request, user_id).await?;
+        // The notice of a refusal is no longer true. The card of a debate stays: its thread holds what was said.
+        if message.kind != MessageKind::Debate
+            && let Some(user) = self.store.user(user_id).await?
+        {
+            self.store.delete_message(&message.id, &user).await?;
+        }
+        Ok(())
     }
 
     pub async fn stop_problem(&self, problem_id: &str) -> Result<()> {

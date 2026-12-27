@@ -36,7 +36,8 @@ the web app cannot drift from the server.
 4. `GET /api/stream` pushes the event to every open tab as a server-sent event, and the web app reads again what changed.
 
 A request that was received is carried out to the end, even when the browser that sent it is gone: `guard` in `app.rs` runs
-every handler in a task of its own.
+every handler in a task of its own. Adding or changing a provider is the exception: whoever cancels while the key is being
+checked does not find it saved afterwards.
 
 A client that is too slow loses its place and is disconnected. It comes back and reads everything again, which is simpler
 than replaying what it missed.
