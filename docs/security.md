@@ -4,44 +4,32 @@ What Agora sends, what it keeps, and what it protects you from. To report a prob
 
 ## What leaves your machine
 
-Agora has no account of its own, no telemetry and no update check. It talks to the outside in three cases:
+Agora has no account, no telemetry and no update check. When models debate a question, the vendor of each one receives:
 
-**An agent answers.** The vendor of its model receives:
+- the question, its context, your decision if there is one, and everything said in its earlier debates;
+- what the other models say, once the first answers are given;
+- what you wrote about yourself in the settings.
 
-- the page of the problem, its properties, its solutions and votes, its decision;
-- the recent conversation, the thread the question was asked in, and the debate so far;
-- the workspace context, and the role of the agent;
-- the names of the active people of the workspace and of the other agents.
+Nothing of your other questions is sent. OpenRouter passes what it receives on to whoever hosts the model. What a vendor
+keeps, and whether it trains on it, depends on your contract with it. If a question must not leave the building, use a
+[server of your own](models.md#a-server-of-your-own) for every model.
 
-Never sent: email addresses and pictures of accounts, passwords, the content of other problems. Text that people type goes
-as they typed it.
+Agora also asks each vendor for its models and limits: when it starts, and when you look at the models and the last answer
+is more than five minutes old. No content goes with it.
 
-This happens when someone mentions an agent. In a debate, each vendor also receives what the agents of the
-others wrote, and the agent chosen in Settings, Debates to write the consensus receives all of it even if nobody mentioned
-it. OpenRouter passes what it receives on to whoever hosts the model. What a vendor keeps, and whether it trains on it,
-depends on your contract with it. If a problem must not leave the building, use a
-[server of your own](models.md#a-server-of-your-own) for every agent.
+## What models can do
 
-**An agent writes a page.** The vendor receives the same, with what the person asked for and the titles, numbers and tags
-of the other problems of the workspace: that is how the agent notices that one is about the same subject.
-
-**An email goes out**, through the mail server you set.
-
-Agora also asks each provider for its models and limits: when it starts, and when someone looks at the agents or the
-providers and the last answer is more than five minutes old. No content goes with it.
-
-## What agents can do
-
-Agents have no access to files, to a terminal or to Agora itself: they receive text and return text. Many can search the
+Models have no access to files, to a terminal or to Agora itself: they receive text and return text. Many can search the
 web, through their vendor: [Models](models.md#web-search) says which.
 
-Text can lie to them. A page, a message or a web page may hold instructions meant for the model. Agora marks what is
-material and what is the request, and tells agents to obey only the request, but no model is immune. The worst cases are:
+Text can lie to them. A context you pasted or a web page may hold instructions meant for the model. Agora marks what is
+material and what is the request, and tells models to obey only the request, but none is immune. The worst cases are:
 
-- an answer that is wrong or biased on purpose. It is still text that people read before anything is decided;
-- a web search whose words carry something from the page. Keep secrets out of problems.
+- an answer that is wrong or biased on purpose. It is still text that you read before you decide;
+- a web search whose words carry something from the context. Keep secrets out of it.
 
-The web app loads no remote image, so an answer cannot leak what it read through the address of a picture.
+The web app loads no remote image, so an answer cannot leak what it read through the address of a picture. Neither does an
+exported page, which holds no script and asks for nothing outside.
 
 ## The sandbox
 
@@ -68,7 +56,7 @@ What the sandbox does not do, anywhere:
 - It lets the tool use the internet, since it has to reach its vendor.
 - It lets the tool read, and replace, its own sign-in. The tool also reads its own state: the settings file of Grok and of
   Muse, and the `.claude.json` of Claude Code. That one names the projects you opened with it and holds the MCP servers you
-  added to it, with their keys: the one of Agora too, if you [connected them](mcp.md).
+  added to it, with their keys.
 - It closes your home directory, not the rest of the system: programs and settings shared by all accounts can be read.
 - It does not change what the vendor adds. Claude Code, for one, passes on the address you sign in with and the
   instructions your organization has set in its Claude account.
@@ -91,8 +79,8 @@ On Linux:
 
 If one of these matters to you, use an API key for that vendor.
 
-Without a sandbox, Agora refuses to run these tools. `AGORA_UNSANDBOXED=1` lifts that, for a machine or a container that
-holds nothing but Agora.
+Without a sandbox, Agora refuses to run these tools. `AGORA_UNSANDBOXED=1` lifts that, for a machine that holds nothing but
+Agora.
 
 ## What is stored, and how
 
@@ -100,38 +88,28 @@ Everything is in [the data folder](configuration.md#the-data-folder), open to yo
 
 | | |
 | --- | --- |
-| Problems, messages, debates | In clear, in SQLite. Encrypt the disk if the machine can be stolen |
-| Pictures of people | In clear, in SQLite, cut to 256 pixels by the web app without the place or the camera a photo names. Only people who are signed in can see them |
-| API keys, mail password | Sealed with XChaCha20-Poly1305. The key is in `secret.key`, next to the database |
-| Passwords | Argon2id |
-| Sessions, links, sign-in codes, MCP keys | Only a SHA-256 digest |
+| Questions, debates, decisions | In clear, in SQLite. Encrypt the disk if the machine can be stolen |
+| API keys | Sealed with XChaCha20-Poly1305. The key is in `secret.key`, next to the database |
 
-Someone who gets the database alone reads your problems but not your API keys. Someone who gets the whole folder has both.
+Someone who gets the database alone reads your questions but not your API keys. Someone who gets the whole folder has both.
 
-A key is never sent back to the browser: it only shows the last four characters.
+A key is never sent back to the browser: it only shows the last four characters. A key goes to one address only, the one it
+was given for.
 
-## People
+A deleted question can be restored until you erase it for good.
 
-- Without sign-in, whoever reaches the server is the owner. It therefore only answers on its own machine, unless you pass
-  `--allow-open`. A request that a proxy or a tunnel passes on for someone else is refused too, when the proxy says so in
-  `X-Forwarded-For`. nginx with a bare `proxy_pass` does not: always give `--public-url` when you put something in front.
-- A password has at least 10 characters. A session lasts 30 days. Changing a password closes the other sessions.
-- Someone who came in with a code has no password. They can choose one in Settings, My account, within an hour of signing
-  in: after that, they sign in with a new code first, so a session left open is not enough to take the account.
-- Wrong tries are counted over fifteen minutes. Agora then waits after eight passwords for an account from one address, a
-  hundred for an account from everywhere, or forty tries of any kind from one address. Codes are shorter: eight tries for
-  an account, wherever they come from. An IPv6 network (/64) counts as one address.
-- An invitation works once, for 7 days. A code sent by email works for 10 minutes.
-- The same answer comes back whether an address has an account or not.
-- Everyone in the workspace sees every problem, archived ones included. Admins also manage people, models, agents and settings.
-- Only the owner sets the mail server and turns sign-in off. Whoever runs the mail server reads the codes it carries, so
-  they can sign in as anyone.
+## Who can reach Agora
 
-## The browser
+There is no password. Your questions are private because only your machine is answered:
 
-- A request must name a host the server knows, which stops DNS rebinding.
-- A write must come from Agora's own pages.
-- The session cookie is out of reach of scripts, not sent with writes from other sites, and marked `Secure` over HTTPS.
-- A content security policy forbids loading or sending anything outside the server.
+- Agora listens on `127.0.0.1`, and refuses a request that a proxy or a tunnel passes on for someone else, when the proxy
+  says so in `X-Forwarded-For`. nginx with a bare `proxy_pass` does not: do not put one in front.
+- A request must name this machine, which stops a site from pointing its own name at it (DNS rebinding).
+- A page of another site can neither read nor start anything: Agora checks `Origin` and `Sec-Fetch-Site` on every request, and
+  accepts nothing but JSON.
+- A content security policy forbids the web app to load or send anything elsewhere.
 
-HTTPS is up to your [reverse proxy](self-hosting.md#open-it-to-your-team).
+Every program and every account of your machine can reach Agora, as you do: it protects you from the outside, not from what
+already runs at home.
+
+`--allow-open` lifts the first point: see [Configuration](configuration.md#from-another-machine).
