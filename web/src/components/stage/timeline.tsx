@@ -68,7 +68,10 @@ export function Timeline({
                     type="button"
                     disabled={!turn}
                     title={turn ? who(turn.agentId).name : undefined}
-                    aria-label={turn ? t('step', { name: who(turn.agentId).name, round: round(`round.${kind}`) }) : '…'}
+                    aria-hidden={!turn}
+                    aria-label={
+                      turn ? t('step', { name: who(turn.agentId).name, round: round(`round.${kind}`) }) : undefined
+                    }
                     aria-current={turn && turn === voice ? 'step' : undefined}
                     onClick={() => onGo(start + n)}
                     className={SEGMENT}
