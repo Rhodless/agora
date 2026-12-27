@@ -56,7 +56,7 @@
     "stopped": "You stopped this debate. What they had already said is kept.",
     "startAgain": "Start again",
     "seeSettings": "See the settings",
-    "lastStopped": "You stopped the last debate. What they had already said is at the end of this page."
+    "lastStopped": "You stopped the last debate. It is at the end of this page."
   },
   "others": "You asked them {count, plural, =1 {one other time} =2 {two other times} =3 {three other times} other {# other times}}",
   "more": "More actions",

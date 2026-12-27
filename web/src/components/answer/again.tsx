@@ -131,7 +131,7 @@ function EndAction({
 }
 
 /** Another time they were asked the same question: what was added, and how it ended. It opens on what was said. */
-export function Other({ question, debate }: { question: Question; debate: Debate }) {
+export function Other({ question, debate, open }: { question: Question; debate: Debate; open?: boolean }) {
   const t = useT('answer');
   const common = useT('common');
   const who = useWho();
@@ -140,6 +140,7 @@ export function Other({ question, debate }: { question: Question; debate: Debate
   const answer = alone(debate);
   return (
     <Fold
+      open={open}
       className="w-full justify-between py-3"
       title={
         <span className="min-w-0">

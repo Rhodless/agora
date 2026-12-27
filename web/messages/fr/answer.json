@@ -56,7 +56,7 @@
     "stopped": "Vous avez arrêté ce débat. Ce qui avait déjà été dit est gardé.",
     "startAgain": "Recommencer",
     "seeSettings": "Voir les réglages",
-    "lastStopped": "Vous avez arrêté le dernier débat. Ce qui avait déjà été dit est à la fin de cette page."
+    "lastStopped": "Vous avez arrêté le dernier débat. Il est à la fin de cette page."
   },
   "others": "Vous leur avez posé la question {count, plural, =1 {une autre fois} =2 {deux autres fois} =3 {trois autres fois} other {# autres fois}}",
   "more": "Autres actions",

@@ -76,7 +76,7 @@ export function Answer({ question }: { question: Question }) {
         {newer &&
           (alone(newer) ? (
             <div className="mb-5 rounded-[9px] bg-wash px-4">
-              <Other question={question} debate={newer} />
+              <Other question={question} debate={newer} open />
             </div>
           ) : (
             <EndNotice question={question} debate={newer} />
