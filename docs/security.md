@@ -13,7 +13,7 @@ Agora has no account of its own, no telemetry and no update check. It talks to t
 - the workspace context, and the role of the agent;
 - the names of the active people of the workspace and of the other agents.
 
-Never sent: email addresses of accounts, passwords, other problems. Text that people type goes as they typed it.
+Never sent: email addresses and pictures of accounts, passwords, other problems. Text that people type goes as they typed it.
 
 This happens when someone mentions an agent, and only then. In a debate, each vendor also receives what the agents of the
 others wrote, and the agent chosen in Settings, Debates to write the consensus receives all of it even if nobody mentioned
@@ -97,6 +97,7 @@ Everything is in [the data folder](configuration.md#the-data-folder), open to yo
 | | |
 | --- | --- |
 | Problems, messages, debates | In clear, in SQLite. Encrypt the disk if the machine can be stolen |
+| Pictures of people | In clear, in SQLite, cut to 256 pixels by the web app without the place or the camera a photo names. Only people who are signed in can see them |
 | API keys, mail password | Sealed with XChaCha20-Poly1305. The key is in `secret.key`, next to the database |
 | Passwords | Argon2id |
 | Sessions, links, sign-in codes, MCP keys | Only a SHA-256 digest |

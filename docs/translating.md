@@ -13,7 +13,7 @@ The interface is written in English first. The other languages are checked again
 The server never sends a sentence to the web app. It sends a code and its values, `{ "code": "agent_timeout", "params":
 { "seconds": "300" } }`, and each reader sees it in their own language.
 
-Agents answer in the language of the workspace. Their instructions stay in English and need no translation.
+Agents answer in the language of the request. Their instructions stay in English and need no translation.
 
 ## Improve a language
 

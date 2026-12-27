@@ -32,6 +32,7 @@ explains why things are the way they are; this says where they are and what to r
 | `crates/agora-server/src/mcp.rs` | The MCP server and its tools |
 | `crates/agora-server/src/main.rs` | The `agora` command and its options |
 | `web/src/lib/client/api.ts` | Every read and write of the web app, the cache, the live events |
+| `web/src/lib/storage.ts` | What the browser keeps, with the list of its keys. Nothing else touches `localStorage` |
 | `web/src/lib/i18n.tsx`, `web/messages/` | Words and dates, by language |
 | `web/src/components/ui/` | The kit: `controls`, `overlay`, `display`, `toast` |
 

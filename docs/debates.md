@@ -33,7 +33,11 @@ With a single round there is only the position. With two, there is no critique.
 
 Agents are asked for 120 words per turn. People do not read debates that are longer than the problem.
 
-You can write in the thread while the debate runs: the next round reads it and answers you.
+You can write in the thread while the debate runs: the next round reads it and answers you. After the last round starts,
+only the consensus takes it into account. To get an answer at any time, mention an agent.
+
+Agents write in the language of the request, or in the one it asks for, and so does the consensus. The language of the
+workspace only settles the doubt.
 
 ## The consensus
 
@@ -60,7 +64,8 @@ Agents you ask later, in the conversation or in the thread, read the outcome and
 ## Nothing is decided for you
 
 A proposal enters the page of the problem only when someone adds it. It then becomes a solution like any other, with the
-votes of the agents next to those of the team.
+votes of the agents next to those of the team. The agents sign it together: the clerk only wrote it down, and the votes
+say who is for it.
 
 A problem that was `open` becomes `debating` while a debate runs. It is `to_decide` once there is a consensus, and
 `open` again if there is none. `decided` always comes from a person.
@@ -72,6 +77,11 @@ clerk reports what was said. If nobody speaks in the first round, the debate end
 
 You can try again: an answer that failed is written again in place, a debate that failed starts over with a new card.
 Stop a debate from its card at any time. That stops every agent at work in it.
+
+A restart of the server ends what was being written. The conversation says so, and you can try again.
+
+When a provider refuses a question because the quota is reached or the key is no longer accepted, `@Agents` leaves its
+agents out until the next check, or until one of them answers again.
 
 ## Limits
 

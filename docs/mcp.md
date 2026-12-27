@@ -47,7 +47,7 @@ Agora answers one JSON-RPC request per `POST` with JSON. It opens no session and
 | `update_solution` | Changes a solution. `chosen` marks the problem as decided |
 | `vote` | Votes in your name, or takes your vote back |
 | `send_message` | Writes in the conversation. `@Name` asks one agent, `@Agents` starts a debate |
-| `read_conversation` | Returns the latest messages or a thread. With `wait`, waits up to 50 seconds for the agents |
+| `read_conversation` | Returns the latest messages, or a thread with the answer or the debate its message started. With `wait`, waits up to 50 seconds for the agents |
 | `adopt_proposal` | Adds a proposal of the consensus to the page |
 
 A problem goes by its number: `12` or `#12`.
