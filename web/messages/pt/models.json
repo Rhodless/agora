@@ -50,6 +50,7 @@
     "limitedUntilToday": "Cota atingida, volta às {time}",
     "signedOut": "Login necessário",
     "keyRefused": "Chave recusada",
+    "keyNeeded": "Chave necessária",
     "missing": "Não instalado",
     "unreachable": "Não responde",
     "unchecked": "Ainda não verificado"
@@ -82,6 +83,7 @@
     "safe": "O Agora lista os modelos com esta chave antes de salvá-la. Depois, a chave fica armazenada com criptografia e nunca mais é exibida.",
     "safeAddress": "O Agora lista os modelos neste endereço antes de salvá-lo.",
     "keyRequired": "Cole uma chave.",
+    "needed": "Este servidor pede uma chave. Adicione uma.",
     "addressRequired": "Digite um endereço que comece com http:// ou https://.",
     "nameRequired": "Digite um nome.",
     "add": "Adicionar",

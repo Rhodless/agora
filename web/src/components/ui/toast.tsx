@@ -46,6 +46,8 @@ const push = (t: Omit<Toast, 'id' | 'timer'>) => {
 export const toast = {
   ok: (text: string, action?: Toast['action']) => push({ tone: 'ok', text, action }),
   error: (text: string) => push({ tone: 'error', text }),
+  /** Takes away a message that is no longer true, whoever wrote it. */
+  forget: (text: string) => set(list.filter((t) => t.text !== text)),
 };
 
 /**
@@ -53,6 +55,9 @@ export const toast = {
  * last message. `data-composer` is that field (chat/thread-panel.tsx). In the page view it is still there, but inert.
  */
 const ABOVE_COMPOSER = '[body:has([data-composer]:not([inert]_*))_&]:bottom-40';
+
+/** Above the bar of the setup, on two lines on a phone: it holds the button to press next. */
+const ABOVE_BAR = '[body:has([data-bar])_&]:bottom-32 sm:[body:has([data-bar])_&]:bottom-20';
 
 const EMPTY: Toast[] = [];
 export function Toaster() {
@@ -69,6 +74,7 @@ export function Toaster() {
       className={cn(
         'pointer-events-none fixed inset-x-0 bottom-6 z-[70] flex flex-col items-center gap-2 px-3',
         ABOVE_COMPOSER,
+        ABOVE_BAR,
       )}
     >
       <AnimatePresence initial={false}>

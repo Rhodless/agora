@@ -58,6 +58,28 @@
     "restoreMine": "Recuperar la mía",
     "noFiles": "Las páginas aún no admiten imágenes ni archivos. Pega un enlace en su lugar."
   },
+  "draft": {
+    "new": "Nuevo problema con un agente",
+    "more": "Otras formas de empezar",
+    "empty": "Página vacía",
+    "with": "Con {name}",
+    "open": "Escribir con un agente",
+    "field": "Cuál es el problema",
+    "placeholder": "Descríbelo en una o dos frases y un agente escribe la página",
+    "agent": "Agente que escribe la página: {name}",
+    "solutions": "Sugerir soluciones",
+    "write": "Escribir la página",
+    "writing": "{name} escribe la página",
+    "rewriting": "{name} reescribe la página",
+    "wrote": "{name} ha escrito esta página",
+    "stopped": "{name} se ha detenido antes de terminar. Este texto aún no está en la página.",
+    "overtaken": "Alguien ha cambiado la página mientras {name} escribía. Este texto no se ha añadido.",
+    "kept": "{error} Lo que ya había escrito se conserva aquí.",
+    "questions": "{count, plural, one {{name} tiene una pregunta. Respóndela y la página se reescribe con tu respuesta.} other {{name} tiene # preguntas. Responde a las que puedas y la página se reescribe con tus respuestas.}}",
+    "answer": "Otra respuesta",
+    "answerTo": "Tu respuesta a “{question}”",
+    "improve": "Mejorar la página"
+  },
   "blocks": {
     "label": "Bloques",
     "filter": "Filtrar…",
@@ -102,7 +124,6 @@
     "solution": "Quiero una opinión sobre la solución “{title}”: a favor, con reservas o en contra, y qué habría que cambiar para que funcione.",
     "off": "No hay ningún agente activado. Activa uno en <link>Configuración, Agentes</link>.",
     "unavailable": "Ningún agente puede responder ahora mismo. Consulta el motivo en <link>Configuración, Agentes</link>.",
-    "untitled": "Ponle un título al problema para que los agentes puedan debatirlo.",
     "one": "{name} lee la página y responde en la conversación.",
     "many": "{names} leen la página, debaten en un hilo y publican su consenso en la conversación."
   },
@@ -149,6 +170,6 @@
     "clash": "Alguien ha cambiado la decisión mientras escribías. Si guardas, tu texto sustituirá al suyo.",
     "saveAndDecide": "Guardar y marcar como decidido",
     "saved": "Decisión guardada",
-    "decided": "Problema marcado como decidido"
+    "decided": "Problema marcado como “{status}”"
   }
 }

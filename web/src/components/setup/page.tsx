@@ -100,7 +100,8 @@ export function StepPage({
 
   return (
     <>
-      <div className="relative min-h-0 flex-1 overflow-x-clip overflow-y-auto">
+      {/* The padding of the scroll: a field that takes the focus keeps the line below it, its error, above the bar. */}
+      <div className="relative min-h-0 flex-1 scroll-pb-24 overflow-x-clip overflow-y-auto">
         {!mark && <img src="/logo.svg" alt="" width={20} height={20} className="absolute top-5 left-5 size-5" />}
         <motion.div
           ref={content}
@@ -110,7 +111,7 @@ export function StepPage({
           initial="from"
           animate="here"
           exit="gone"
-          className="@container mx-auto w-full max-w-[600px] px-5 pt-[9vh] pb-12 sm:pt-[13vh]"
+          className="@container mx-auto w-full max-w-[600px] px-5 pt-[9vh] pb-24 sm:pt-[13vh]"
         >
           {mark && <img src="/logo.svg" alt="" width={40} height={40} className="mb-5 size-10" />}
           <h1
@@ -138,7 +139,11 @@ export function StepPage({
           </div>
         </motion.div>
       </div>
-      <footer inert={!present} className="shrink-0 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)]">
+      <footer
+        data-bar
+        inert={!present}
+        className="shrink-0 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)]"
+      >
         <div className="mx-auto flex w-full max-w-[600px] flex-wrap items-center gap-2 px-5 py-3">
           {back && (
             <Button variant="ghost" size="lg" disabled={waiting} onClick={back} className="-ml-4">
@@ -151,7 +156,7 @@ export function StepPage({
               variant="ghost"
               size="lg"
               loading={skip.loading}
-              disabled={waiting || skip.disabled}
+              disabled={next.loading || skip.disabled}
               onClick={skip.run}
               className="ml-auto"
             >
@@ -163,7 +168,7 @@ export function StepPage({
             variant={next.quiet ? 'secondary' : 'primary'}
             size="lg"
             loading={next.loading}
-            disabled={waiting || next.disabled}
+            disabled={skip?.loading || next.disabled}
             type={submits ? 'submit' : 'button'}
             form={submits}
             // The bar stays under the pointer: the second half of a double click would press the button of the next
@@ -204,7 +209,7 @@ export function Fold({ title, value, children }: { title: string; value: string;
           className="flex min-h-11 w-full items-center gap-3 py-2 text-left text-sm"
         >
           <span className="min-w-0 flex-1 font-[550]">{title}</span>
-          <span className="shrink-0 text-soft tabular-nums">{value}</span>
+          <span className="max-w-1/2 truncate text-soft tabular-nums">{value}</span>
           <CaretDownIcon
             size={12}
             weight="bold"

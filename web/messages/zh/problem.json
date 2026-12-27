@@ -43,6 +43,28 @@
     "restoreMine": "恢复我的版本",
     "noFiles": "页面暂不支持图片或文件，请改为粘贴链接。"
   },
+  "draft": {
+    "new": "用智能体新建问题",
+    "more": "其他开始方式",
+    "empty": "空白页面",
+    "with": "使用 {name}",
+    "open": "让智能体编写",
+    "field": "问题是什么",
+    "placeholder": "用一两句话描述，智能体会编写页面",
+    "agent": "编写页面的智能体：{name}",
+    "solutions": "建议方案",
+    "write": "编写页面",
+    "writing": "{name} 正在编写页面",
+    "rewriting": "{name} 正在改写页面",
+    "wrote": "{name} 编写了此页面",
+    "stopped": "{name} 在完成前被停止。这段文字尚未添加到页面。",
+    "overtaken": "{name} 编写期间有人更改了页面。这段文字没有添加。",
+    "kept": "{error}已写好的内容保留在这里。",
+    "questions": "{count, plural, other {{name} 有 # 个问题。请回答您能回答的，页面会根据您的回答改写。}}",
+    "answer": "其他回答",
+    "answerTo": "您对“{question}”的回答",
+    "improve": "改进页面"
+  },
   "blocks": {
     "label": "内容块",
     "filter": "筛选…",
@@ -87,7 +109,6 @@
     "solution": "你们怎么看“{title}”这个方案？请说明是赞成、有条件赞成还是反对，以及要让它可行需要改什么。",
     "off": "没有已启用的智能体。请前往<link>设置 > 智能体</link>启用一个。",
     "unavailable": "目前没有智能体能回答。请前往<link>设置 > 智能体</link>查看原因。",
-    "untitled": "请先给问题写个标题，智能体才能辩论。",
     "one": "{name} 会阅读页面，并在对话中回答。",
     "many": "{names} 会阅读页面，在消息列中辩论，然后把共识发到对话中。"
   },
@@ -134,6 +155,6 @@
     "clash": "您输入时，有人修改了决定。保存后，您的文本会替换对方的文本。",
     "saveAndDecide": "保存并标为“已决定”",
     "saved": "决定已保存",
-    "decided": "问题已标为“已决定”"
+    "decided": "问题已标为“{status}”"
   }
 }

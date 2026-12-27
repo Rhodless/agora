@@ -53,7 +53,9 @@ export function Button({
         'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-[550] whitespace-nowrap transition-colors duration-100 select-none',
         { sm: 'h-7 px-2.5 text-[13px]', md: 'h-8 px-3 text-sm', lg: 'h-10 px-4 text-[15px]' }[size],
         VARIANTS[variant],
-        disabled && !loading && 'bg-hover text-faint shadow-none hover:bg-hover',
+        disabled &&
+          !loading &&
+          (variant === 'ghost' ? 'text-faint hover:bg-transparent' : 'bg-hover text-faint shadow-none hover:bg-hover'),
         className,
       )}
       {...p}

@@ -57,16 +57,18 @@ export function Inbox() {
             size="sm"
             variant="ghost"
             loading={markAll.isPending}
+            // On a phone the title needs the room.
+            className="max-sm:px-1"
             onClick={() => (passFocus(), markAll.mutate({ ids: null }))}
           >
-            <ChecksIcon size={14} weight="bold" />
+            <ChecksIcon size={14} weight="bold" className="max-sm:hidden" />
             {t('inboxPage.markAll')}
           </Button>
         )}
       </TopBar>
       <div className="mx-auto w-full max-w-[720px] px-3 pt-6 pb-20 sm:px-6 md:pt-10">
         <h1 className="px-2 text-[28px] leading-tight font-[700] tracking-[-0.015em] md:text-[32px]">{t('inbox')}</h1>
-        <div ref={filters} className="mx-2 mt-4 flex gap-1 border-b border-line">
+        <div ref={filters} className="mx-2 mt-4 flex gap-1 border-b border-line *:first:-ml-2">
           {FILTERS.map((f) => (
             <button
               key={f}
@@ -148,7 +150,7 @@ function NotificationRow({ n, onMark }: { n: Notification; onMark: (row: HTMLEle
     place: (title) => (
       <span className="font-semibold">
         {n.problemIcon && (
-          <span className="mr-0.5 inline-flex align-[-1px]">
+          <span className="mr-1 inline-flex align-[-1px]">
             <ProblemIcon icon={n.problemIcon} size={14} />
           </span>
         )}

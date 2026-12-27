@@ -46,10 +46,11 @@
     "ready": "Pronto, {count, plural, one {# modello} other {# modelli}}",
     "readyBare": "Pronto",
     "limited": "Quota esaurita",
-    "limitedUntil": "Quota esaurita, di nuovo disponibile in data {date} alle {time}",
+    "limitedUntil": "Quota esaurita, azzeramento {date} alle {time}",
     "limitedUntilToday": "Quota esaurita, di nuovo disponibile alle {time}",
     "signedOut": "Accesso non effettuato",
     "keyRefused": "Chiave rifiutata",
+    "keyNeeded": "Chiave necessaria",
     "missing": "Non installato",
     "unreachable": "Non risponde",
     "unchecked": "Non ancora controllato"
@@ -61,7 +62,7 @@
     "days": "{used, number, percent} usato su {count, plural, one {un giorno} other {# giorni}}",
     "weeks": "{used, number, percent} usato su {count, plural, one {una settimana} other {# settimane}}",
     "resetsToday": "si azzera alle {time}",
-    "resetsOn": "si azzera in data {date}"
+    "resetsOn": "azzeramento {date}"
   },
   "key": {
     "addTitle": "Aggiungi chiave",
@@ -82,6 +83,7 @@
     "safe": "Prima di salvare la chiave, Agora la usa per elencare i modelli. Poi la conserva cifrata e non la mostra più.",
     "safeAddress": "Prima di salvare l’indirizzo, Agora elenca i modelli che offre.",
     "keyRequired": "Incolla una chiave.",
+    "needed": "Questo server richiede una chiave. Aggiungine una.",
     "addressRequired": "Inserisci un indirizzo che inizia con http:// o https://.",
     "nameRequired": "Inserisci un nome.",
     "add": "Aggiungi",

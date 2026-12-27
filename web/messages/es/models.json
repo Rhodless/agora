@@ -50,6 +50,7 @@
     "limitedUntilToday": "Cuota agotada, disponible a las {time}",
     "signedOut": "Sesión cerrada",
     "keyRefused": "Clave rechazada",
+    "keyNeeded": "Falta una clave",
     "missing": "Sin instalar",
     "unreachable": "No responde",
     "unchecked": "Sin comprobar"
@@ -82,6 +83,7 @@
     "safe": "Agora consulta la lista de modelos con esta clave antes de guardarla. Después, la clave se guarda cifrada y no se vuelve a mostrar.",
     "safeAddress": "Agora consulta la lista de modelos en esta dirección antes de guardarla.",
     "keyRequired": "Pega una clave.",
+    "needed": "Este servidor pide una clave. Añade una.",
     "addressRequired": "Escribe una dirección que empiece por http:// o https://.",
     "nameRequired": "Escribe un nombre.",
     "add": "Añadir",

@@ -2,7 +2,7 @@
 
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale } from 'use-intl';
 import { AuthColumn, AuthField, describe, FIELD_TEXT } from '@/components/auth/parts';
 import { Down } from '@/components/shell/states';
@@ -71,16 +71,21 @@ function MissingToken({
   const [checking, setChecking] = useState(false);
   const [value, setValue] = useState('');
   const [error, setError] = useState(refused ? t('refused') : null);
+  const field = useRef<HTMLInputElement>(null);
+  const refuse = (why: string) => {
+    setError(why);
+    field.current?.select();
+  };
   const submit = async () => {
     const token = readSetupToken(value);
-    if (!token) return setError(t('missing'));
+    if (!token) return refuse(t('missing'));
     setChecking(true);
     try {
       // Asked again even if this code was good before: a restart of the server makes a new one.
       await qc.fetchQuery({ ...checkToken(token), staleTime: 0 });
       goTo(step, token, true);
     } catch (e) {
-      setError(isRefused(e) ? t('refused') : (e as Error).message);
+      refuse(isRefused(e) ? t('refused') : (e as Error).message);
     }
     setChecking(false);
   };
@@ -98,6 +103,7 @@ function MissingToken({
           <Input
             big
             autoFocus
+            ref={field}
             id="setup-token"
             autoComplete="off"
             autoCapitalize="none"
@@ -261,7 +267,7 @@ function LanguageStep({ next }: { next: () => void }) {
           <label
             key={l}
             lang={l}
-            className="flex h-12 items-center gap-3 rounded-md px-3.5 text-[15px] shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-colors duration-100 hover:bg-hover has-checked:bg-blue-wash has-checked:shadow-[inset_0_0_0_1px_var(--color-blue)] has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-blue"
+            className="flex h-12 items-center gap-3 rounded-md px-3.5 text-[15px] shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-colors duration-100 hover:bg-hover has-checked:bg-blue-wash has-checked:shadow-[inset_0_0_0_1px_var(--color-blue)] has-focus-visible:shadow-[inset_0_0_0_1px_var(--color-blue),0_0_0_3px_#d3e6f9]"
           >
             <input
               type="radio"

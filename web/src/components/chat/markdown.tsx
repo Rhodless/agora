@@ -2,7 +2,7 @@
 
 import { CheckIcon, CopyIcon } from '@phosphor-icons/react';
 import type { Parent, Root } from 'mdast';
-import { type ComponentProps, memo, type ReactNode, useRef } from 'react';
+import { type ComponentProps, memo, type ReactNode, useId, useRef } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
@@ -69,8 +69,16 @@ const plugins = (locale: string): ComponentProps<typeof ReactMarkdown>['remarkPl
 ];
 
 /** An address of Agora opens in place, like any link of the app. The others get their own tab. */
-function Anchor({ href, children }: { href?: string; children?: ReactNode }) {
+function Anchor({ href, children, ...footnote }: ComponentProps<'a'>) {
   if (!href) return <span>{children}</span>;
+  // Resolved at the click, since the address on screen changes without the message being drawn again. Its `id` is where
+  // the way back leads.
+  if (href.startsWith('#'))
+    return (
+      <Link href={href} {...footnote}>
+        {children}
+      </Link>
+    );
   const url = URL.canParse(href, location.href) ? new URL(href, location.href) : null;
   if (url?.origin === location.origin && !url.pathname.startsWith('/api/'))
     return <Link href={url.pathname + url.search + url.hash}>{children}</Link>;
@@ -82,7 +90,7 @@ function Anchor({ href, children }: { href?: string; children?: ReactNode }) {
 }
 
 const COMPONENTS: Components = {
-  a: ({ href, children }) => <Anchor href={href}>{children}</Anchor>,
+  a: ({ node: _, ...p }) => <Anchor {...p} />,
   // The box of a task: the one of the page, to read only. Disabled, the browser would draw it grey even when ticked.
   input: ({ checked }) => (
     <input
@@ -91,7 +99,7 @@ const COMPONENTS: Components = {
       readOnly
       aria-readonly
       tabIndex={-1}
-      className="pointer-events-none mr-1 -ml-[22px] size-3.5 align-[-2px] accent-blue"
+      className="pointer-events-none mr-1 -ml-[22px] inline-grid align-[-3px]"
     />
   ),
   img: ({ alt }) => <span>{alt}</span>,
@@ -105,12 +113,24 @@ const COMPONENTS: Components = {
 /** Text of a message or a solution. Memoized: a message being written only redraws itself. */
 export const Markdown = memo(function Markdown({ text, className }: { text: string; className?: string }) {
   const locale = useLocale();
+  const t = useT('composer');
+  // The footnotes of two messages have the same numbers, not the same address.
+  const id = useId();
   return (
-    <div className={cn('prose', className)}>
+    // `relative` holds the hidden title of the footnotes: out of a folded message, it would stretch the conversation.
+    <div className={cn('prose relative', className)}>
       {isKnotted(text) ? (
         <p className="whitespace-pre-wrap">{text}</p>
       ) : (
-        <ReactMarkdown remarkPlugins={plugins(locale)} components={COMPONENTS}>
+        <ReactMarkdown
+          remarkPlugins={plugins(locale)}
+          remarkRehypeOptions={{
+            clobberPrefix: id,
+            footnoteLabel: t('footnotes'),
+            footnoteBackLabel: (n) => t('footnoteBack', { number: String(n + 1) }),
+          }}
+          components={COMPONENTS}
+        >
           {text}
         </ReactMarkdown>
       )}

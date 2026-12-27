@@ -178,12 +178,12 @@ function ComposerField({
   ]);
 
   const [editorProps] = useState(() => ({
-    attributes: {
+    attributes: () => ({
       role: 'textbox',
       'aria-multiline': 'true',
-      'aria-label': placeholder,
+      'aria-label': live.current.placeholder,
       class: 'px-3 pt-2.5 pb-1.5 outline-none',
-    },
+    }),
     handlePaste: pastePlain,
     handleKeyDown: (_: EditorView, e: KeyboardEvent) => onKey(e),
   }));
@@ -230,8 +230,11 @@ function ComposerField({
   };
 
   useEffect(() => {
+    const renamed = live.current.placeholder !== placeholder;
     live.current = { placeholder, me: me?.id, submit, cancel: edit?.onDone ?? onEscape, mentioning: !!mention };
     instance.current = editor;
+    // The language changed: the field only draws its words again when told to.
+    if (renamed) editor?.setOptions();
   });
 
   function onKey(e: KeyboardEvent): boolean {
@@ -305,7 +308,7 @@ function ComposerField({
         <div className="rounded-lg border border-line-strong bg-paper transition-colors duration-100 focus-within:border-blue">
           <EditorContent
             editor={editor}
-            className="prose max-h-[40vh] min-h-[38px] overflow-y-auto text-[15px] leading-[22px] pointer-coarse:text-base [&_p]:m-0 [&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:float-left [&_p.is-editor-empty:first-child]:before:h-0 [&_p.is-editor-empty:first-child]:before:text-faint [&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]"
+            className="prose max-h-[40vh] min-h-[38px] overflow-y-auto text-[15px] leading-[22px] pointer-coarse:text-base [&_p]:m-0 [&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:absolute [&_p.is-editor-empty:first-child]:before:inset-x-3 [&_p.is-editor-empty:first-child]:before:truncate [&_p.is-editor-empty:first-child]:before:text-faint [&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]"
           />
           <div
             role="toolbar"

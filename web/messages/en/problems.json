@@ -19,6 +19,13 @@
   "open": "Open",
   "changeIcon": "Change the icon of “{title}”",
   "changeStatus": "Change status",
+  "edit": {
+    "statuses": "Edit statuses",
+    "priorities": "Edit priorities",
+    "status": "Edit “{name}”",
+    "name": "Name of the status",
+    "color": "Color"
+  },
   "property": "{name}: {value}",
   "columns": {
     "title": "Title",

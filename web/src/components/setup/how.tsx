@@ -6,8 +6,8 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Button, HIT, Input } from '@/components/ui/controls';
 import { Pill, VendorMark } from '@/components/ui/display';
 import { cn } from '@/lib/cn';
-import { useLabels, useT } from '@/lib/i18n';
-import { TAG_CLASS, VOTE_COLOR } from '@/lib/labels';
+import { TAG_CLASS, VOTE_COLOR } from '@/lib/colors';
+import { useT, useWords } from '@/lib/i18n';
 import type { Vendor, VoteValue } from '@/lib/types';
 import { StepPage, useAnswer } from './page';
 import { BEATS, beatAt, endOf, ROUNDS } from './steps';
@@ -40,7 +40,7 @@ const LAST = BEATS.length - 1;
 /** A debate in small, played on the visitor's question. Written in advance, and it says so. */
 function Example() {
   const t = useT('setup.how');
-  const { vote } = useLabels();
+  const { vote } = useWords();
   const still = useReducedMotion();
   const [question, setQuestion] = useQuestion();
   const [asked, setAsked] = useState(question.trim());
@@ -75,7 +75,7 @@ function Example() {
         <label htmlFor="setup-question" className="mb-1 block text-[13px] font-[550]">
           {t('own')}
         </label>
-        <div className="flex gap-2">
+        <div className="flex gap-2 max-sm:flex-col">
           <Input
             big
             id="setup-question"
@@ -84,7 +84,7 @@ function Example() {
             placeholder={t('question')}
             value={question}
             onChange={(e) => (setQuestion(e.target.value), setPlaying(false))}
-            className="min-w-0 flex-1"
+            className="min-w-0 sm:flex-1"
           />
           {/* Both words share one cell: the button keeps its width when it changes. */}
           <Button

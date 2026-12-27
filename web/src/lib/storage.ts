@@ -5,10 +5,11 @@
 //   locale            last language       draft:<problem>:<thread>   message being written
 //   shell             sidebar             solutions:<problem>        forms open on a page
 //   view, group       list of problems    decision:<problem>
-//   layout            chat beside a page  setup                      answers of the setup
-//   chat-width
-//   seen:<problem>    last message seen
+//   layout            chat beside a page  write:<problem>            request to an agent
+//   chat-width                            answers:<problem>          to its questions
+//   seen:<problem>    last message seen   setup                      answers of the setup
 //   draft:<problem>   page not saved yet
+//   writer            agent asked last to write a page
 
 const area = (where: () => Storage) => ({
   read<T>(key: string, fallback: T): T {

@@ -114,9 +114,46 @@ round: number, status: DebateStatus, synthesizer: string | null, consensus: Cons
 export type DebateStatus = "running" | "synthesizing" | "done" | "stopped" | "error";
 
 /**
+ * A page being written by an agent, then what is left of it: its questions, and the way back.
+ */
+export type Draft = { agentId: string, status: DraftStatus, 
+/**
+ * What the person asked for, kept when the agent fails.
+ */
+prompt: string, 
+/**
+ * Title and markdown written so far. Empty once they are on the page. They stay when the page could not take them:
+ * the agent was cut, or someone edited meanwhile. The app then offers to add `text` at the end.
+ */
+title: string, text: string, 
+/**
+ * Three at most, empty once answered or skipped. With an `error`, those whose answers were not used: the page is as
+ * it was, and they can be sent again.
+ */
+questions: Array<DraftQuestion>, error: Note | null, startedBy: string, 
+/**
+ * Nobody has changed what the agent wrote since: `POST …/draft/undo` puts back what was there.
+ */
+undoable: boolean, createdAt: number, };
+
+export type DraftAnswer = { question: string, answer: string, };
+
+export type DraftQuestion = { 
+/**
+ * One line of markdown: it may link to a problem that looks the same.
+ */
+question: string, 
+/**
+ * Two to four short answers to choose from.
+ */
+suggestions: Array<string>, };
+
+export type DraftStatus = "writing" | "done" | "stopped" | "error";
+
+/**
  * Pushed by `GET /api/stream`.
  */
-export type Event = { "type": "hello" } | { "type": "message", message: Message, } | { "type": "delta", id: string, problemId: string, threadId: string | null, text: string, } | { "type": "message_removed", id: string, problemId: string, threadId: string | null, } | { "type": "problems" } | { "type": "problem", id: string, } | { "type": "notification", userId: string, } | { "type": "typing", problemId: string, threadId: string | null, userId: string, } | { "type": "users" } | { "type": "agents" } | { "type": "settings" };
+export type Event = { "type": "hello" } | { "type": "message", message: Message, } | { "type": "delta", id: string, problemId: string, threadId: string | null, text: string, } | { "type": "draft", problemId: string, draft: Draft | null, } | { "type": "draft_delta", problemId: string, text: string, } | { "type": "message_removed", id: string, problemId: string, threadId: string | null, } | { "type": "labels" } | { "type": "problems" } | { "type": "problem", id: string, } | { "type": "notification", userId: string, } | { "type": "typing", problemId: string, threadId: string | null, userId: string, } | { "type": "users" } | { "type": "agents" } | { "type": "settings" };
 
 export type FavoriteInput = { on: boolean, };
 
@@ -177,6 +214,8 @@ emailError: Note | null, };
  * Who may join a team: people with an invitation, or anyone who proves an address in one of its domains.
  */
 export type JoinPolicy = "invite" | "domain";
+
+export type Labels = { statuses: Array<Status>, priorities: Array<Priority>, };
 
 export type Limit = { 
 /**
@@ -263,11 +302,31 @@ legacy: boolean, };
 
 export type NewAgent = { name: string, providerId: string, model: string | null, effort: string | null, instructions: string, };
 
+export type NewDraft = { agentId: string, prompt: string, 
+/**
+ * Two or three starting solutions are wanted too.
+ */
+solutions: boolean, 
+/**
+ * Answers to the questions of the draft before this one: the page is written again with them.
+ */
+answers: Array<DraftAnswer>, };
+
 export type NewMember = { email: string, name: string, role: Role, };
 
 export type NewMessage = { text: string, threadId: string | null, };
 
+/**
+ * Added at the end: the least urgent.
+ */
+export type NewPriority = { name: string, color: string, icon: string, };
+
 export type NewProvider = { vendor: Vendor, label: string | null, key: string | null, baseUrl: string | null, };
+
+/**
+ * Added at the end of its kind.
+ */
+export type NewStatus = { name: string, kind: StatusKind, color: string, icon: string, };
 
 export type NewToken = { name: string, };
 
@@ -297,7 +356,28 @@ export type PasswordChange = {
  */
 current?: string, next: string, };
 
-export type Priority = "urgent" | "high" | "medium" | "low";
+/**
+ * Most urgent first.
+ */
+export type Priority = { 
+/**
+ * Built in: `urgent`, `high`, `medium`, `low`.
+ */
+id: string, 
+/**
+ * `null`: a built-in one never renamed.
+ */
+name: string | null, color: string, icon: string, position: number, 
+/**
+ * Given to new problems. Exactly one is.
+ */
+default: boolean, count: number, };
+
+export type PriorityPatch = { name?: string | null, color?: string, icon?: string, position?: number, 
+/**
+ * `true` takes it from the current one. `false` changes nothing: there is always one.
+ */
+default?: boolean, };
 
 export type ProblemDetail = { 
 /**
@@ -307,41 +387,63 @@ body: unknown, bodyVersion: number,
 /**
  * Final decision, markdown.
  */
-decision: string, decidedAt: number | null, solutions: Array<Solution>, id: string, number: number, title: string, 
+decision: string, decidedAt: number | null, solutions: Array<Solution>, 
+/**
+ * Latest page an agent was asked to write here. It outlives its questions, for the way back.
+ */
+draft: Draft | null, id: string, number: number, title: string, 
 /**
  * An emoji, or empty.
  */
-icon: string, status: ProblemStatus, priority: Priority, tags: Array<string>, ownerId: string | null, createdBy: string, createdAt: number, updatedAt: number, 
+icon: string, 
+/**
+ * Id of a [`Status`].
+ */
+status: string, 
+/**
+ * Id of a [`Priority`].
+ */
+priority: string, tags: Array<string>, ownerId: string | null, createdBy: string, createdAt: number, updatedAt: number, 
 /**
  * Out of the lists, and read-only until it is restored. Only `GET /api/problems?archived=true` lists these.
  */
 archivedAt: number | null, solutionCount: number, messageCount: number, favorite: boolean, unread: boolean, 
 /**
- * An agent is answering or debating.
+ * An agent is answering, debating or writing the page.
  */
 busy: boolean, };
 
-export type ProblemHit = { id: string, title: string, icon: string, status: ProblemStatus, excerpt: string, };
+export type ProblemHit = { id: string, title: string, icon: string, 
+/**
+ * Id of a [`Status`].
+ */
+status: string, excerpt: string, };
 
-export type ProblemPatch = { title?: string, icon?: string, status?: ProblemStatus, priority?: Priority, tags?: Array<string>, ownerId?: string | null, decision?: string, 
+export type ProblemPatch = { title?: string, icon?: string, status?: string, priority?: string, tags?: Array<string>, ownerId?: string | null, decision?: string, 
 /**
  * Texts the person had on screen when saving, by field: refuses to overwrite a change they never saw (409).
  */
 seen?: Record<string, unknown>, };
 
-export type ProblemStatus = "open" | "debating" | "to_decide" | "decided" | "dropped";
-
 export type ProblemSummary = { id: string, number: number, title: string, 
 /**
  * An emoji, or empty.
  */
-icon: string, status: ProblemStatus, priority: Priority, tags: Array<string>, ownerId: string | null, createdBy: string, createdAt: number, updatedAt: number, 
+icon: string, 
+/**
+ * Id of a [`Status`].
+ */
+status: string, 
+/**
+ * Id of a [`Priority`].
+ */
+priority: string, tags: Array<string>, ownerId: string | null, createdBy: string, createdAt: number, updatedAt: number, 
 /**
  * Out of the lists, and read-only until it is restored. Only `GET /api/problems?archived=true` lists these.
  */
 archivedAt: number | null, solutionCount: number, messageCount: number, favorite: boolean, unread: boolean, 
 /**
- * An agent is answering or debating.
+ * An agent is answering, debating or writing the page.
  */
 busy: boolean, };
 
@@ -480,6 +582,50 @@ export type SolutionHit = { id: string, problemId: string, problemTitle: string,
 export type SolutionPatch = { title?: string, summary?: string, pros?: Array<string>, cons?: Array<string>, compromise?: string, status?: SolutionStatus, position?: number, seen?: Record<string, unknown>, };
 
 export type SolutionStatus = "proposed" | "compromise" | "chosen" | "rejected";
+
+/**
+ * Where a problem stands, in the words of the workspace.
+ */
+export type Status = { 
+/**
+ * The built-in ones are called after their kind: `open`, `debating`…
+ */
+id: string, 
+/**
+ * `null`: a built-in one never renamed. The web app translates it, from its id.
+ */
+name: string | null, kind: StatusKind, 
+/**
+ * Tag color key, as in [`User::color`].
+ */
+color: string, 
+/**
+ * Name of a glyph (`ICONS` in `web/src/lib/labels.tsx`), one emoji, or empty for none. An unknown name is a dot.
+ */
+icon: string, 
+/**
+ * Place among all statuses, from 0. They are always grouped by kind, in the order of [`StatusKind`].
+ */
+position: number, 
+/**
+ * Problems that have it, archived ones included.
+ */
+count: number, };
+
+/**
+ * Stage of a problem: what Agora understands of a [`Status`], whose name and look belong to the workspace.
+ */
+export type StatusKind = "open" | "debating" | "to_decide" | "decided" | "dropped";
+
+export type StatusPatch = { 
+/**
+ * `null` gives a built-in one its own words back.
+ */
+name?: string | null, kind?: StatusKind, color?: string, icon?: string, 
+/**
+ * Place wanted among all statuses, itself taken out. Kept inside its kind. Without it, a new kind means its end.
+ */
+position?: number, };
 
 export type Thread = { root: Message, replies: Array<Message>, };
 

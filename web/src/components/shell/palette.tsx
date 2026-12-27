@@ -9,19 +9,19 @@ import {
   PlusIcon,
   SparkleIcon,
   TrayIcon,
-  UsersIcon,
 } from '@phosphor-icons/react';
 import { Dialog } from 'radix-ui';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { ProblemIcon } from '@/components/problems/pickers';
+import { ProblemIcon, StatusPill } from '@/components/problems/pickers';
+import { GROUPS } from '@/components/settings/tabs';
 import { Kbd, Spinner } from '@/components/ui/controls';
 import { ActorAvatar, Pill, Skeleton } from '@/components/ui/display';
 import { useReturnFocus } from '@/components/ui/overlay';
-import { useDirectory, useInstance, useMe, useProblems, useSearch } from '@/lib/client/api';
+import { useDirectory, useProblems, useSearch } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
+import { SOLUTION_COLOR } from '@/lib/colors';
 import { fold } from '@/lib/fold';
-import { useDates, useLabels, useT } from '@/lib/i18n';
-import { SOLUTION_COLOR, STATUS_COLOR } from '@/lib/labels';
+import { useDates, useT, useWords } from '@/lib/i18n';
 import { isComposing } from '@/lib/platform';
 import { navigate } from '@/lib/router';
 import { highlight } from './highlight';
@@ -85,15 +85,15 @@ interface Item {
 function Results({ close }: { close: () => void }) {
   const t = useT('shell');
   const words = useT('common');
-  const labels = useLabels();
+  const draft = useT('problem.draft');
+  const settings = useT('settings.nav');
+  const labels = useWords();
   const dates = useDates();
   const untitled = words('untitled');
   const listId = useId();
   const [text, setText] = useState('');
   const [term, setTerm] = useState('');
   const [active, setActive] = useState(0);
-  const { data: me } = useMe();
-  const { data: instance } = useInstance();
   const { name } = useDirectory();
   const problems = useProblems();
   const search = useSearch(term);
@@ -120,26 +120,26 @@ function Results({ close }: { close: () => void }) {
       aside: <Kbd>C</Kbd>,
       run: () => create(),
     },
+    {
+      id: 'write',
+      icon: <SparkleIcon size={18} weight="fill" />,
+      title: draft('new'),
+      run: () => create({ write: true }),
+    },
     { id: 'problems', icon: <ListChecksIcon size={18} weight="fill" />, title: t('problems'), run: go('/') },
     { id: 'inbox', icon: <TrayIcon size={18} weight="fill" />, title: t('inbox'), run: go('/inbox') },
     { id: 'settings', icon: <GearSixIcon size={18} weight="fill" />, title: t('settings'), run: go('/settings') },
-    {
-      id: 'agents',
-      icon: <SparkleIcon size={18} weight="fill" />,
-      title: t('palette.agents'),
-      run: go('/settings/agents'),
-    },
-    ...(me?.role === 'admin' && instance?.signIn.mode === 'email'
-      ? [
-          {
-            id: 'members',
-            icon: <UsersIcon size={18} weight="fill" />,
-            title: t('palette.members'),
-            run: go('/settings/members'),
-          },
-        ]
-      : []),
   ];
+
+  const pages = GROUPS.flatMap((g): Item[] =>
+    g.tabs.map(({ id, Icon }) => ({
+      id: `settings-${id}`,
+      icon: <Icon size={18} weight="fill" />,
+      title: settings(id),
+      detail: t('settings'),
+      run: go(`/settings/${id}`),
+    })),
+  );
 
   const groups: { label: string; items: Item[] }[] = searching
     ? [
@@ -150,11 +150,7 @@ function Results({ close }: { close: () => void }) {
             icon: <ProblemIcon icon={p.icon} size={15} />,
             title: p.title || untitled,
             detail: p.excerpt,
-            aside: (
-              <Pill dot color={STATUS_COLOR[p.status]}>
-                {labels.status(p.status)}
-              </Pill>
-            ),
+            aside: <StatusPill value={p.status} />,
             run: go(`/p/${p.id}`),
           })),
         },
@@ -183,7 +179,7 @@ function Results({ close }: { close: () => void }) {
         {
           label: t('palette.actions'),
           items: [
-            ...actions.filter((a) => a.id !== 'create' && fold(a.title).includes(fold(query))),
+            ...[...actions.slice(1), ...pages].filter((a) => fold(a.title).includes(fold(query))),
             {
               id: CREATE,
               icon: <PlusIcon size={16} weight="bold" />,
@@ -216,7 +212,8 @@ function Results({ close }: { close: () => void }) {
   const index = Math.min(active, items.length - 1);
   const current = items[index];
   const optionId = (id: string) => `${listId}-${id}`;
-  const none = searching && !stale && data && !data.problems.length && !data.solutions.length && !data.messages.length;
+  // Only the offer to create it is left.
+  const none = searching && !stale && !!data && items.length === 1;
 
   const move = (to: number) => {
     const next = (to + items.length) % items.length;
@@ -272,7 +269,9 @@ function Results({ close }: { close: () => void }) {
         {searching && search.isFetching && <Spinner className="text-faint" />}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: not an action. The field keeps the focus, neither a click
+          between two rows nor Tab takes it away. */}
+      <div tabIndex={-1} onMouseDown={(e) => e.preventDefault()} className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {none && (
           <p role="status" className="px-2.5 pt-2 pb-3 text-sm wrap-anywhere text-soft">
             {t('palette.none', { query })}

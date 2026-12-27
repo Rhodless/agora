@@ -141,7 +141,7 @@ export const MessageItem = memo(function MessageItem({
 
       <div className="min-w-0 flex-1">
         {!compact && (
-          <div className="flex items-baseline gap-2 leading-[22px]">
+          <div className="flex items-baseline gap-2 leading-[22px] pointer-coarse:pr-8">
             <span className="truncate text-[15px] font-semibold">{author}</span>
             <span className="shrink-0 text-xs text-faint">{time}</span>
           </div>
@@ -176,11 +176,11 @@ export const MessageItem = memo(function MessageItem({
           <button
             type="button"
             onClick={() => onThread(m.id)}
-            className="mt-1 mb-0.5 -ml-1 flex max-w-full items-center gap-2 rounded-md px-1 py-1 text-[13px] transition-colors duration-100 hover:bg-active pointer-coarse:min-h-10"
+            className="mt-1 mb-0.5 -ml-1 flex max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md px-1 py-1 text-[13px] transition-colors duration-100 hover:bg-active pointer-coarse:min-h-10"
           >
             <Avatars actors={m.thread.participants} />
             <span className="shrink-0 font-semibold text-blue-ink">{t('replies', { count: m.thread.count })}</span>
-            <span className="truncate text-soft">{t('lastReply', { when: dates.ago(m.thread.lastAt) })}</span>
+            <span className="text-soft">{t('lastReply', { when: dates.ago(m.thread.lastAt) })}</span>
           </button>
         )}
       </div>
@@ -188,6 +188,7 @@ export const MessageItem = memo(function MessageItem({
       {actions && (
         <MessageActions
           m={m}
+          compact={compact}
           inThread={inThread}
           coarse={coarse}
           onThread={onThread}
@@ -406,6 +407,7 @@ function Reactions({ m }: { m: Message }) {
 
 interface MessageActionsProps {
   m: Message;
+  compact: boolean;
   inThread: boolean;
   coarse: boolean;
   onThread: (id: string | null) => void;
@@ -413,7 +415,7 @@ interface MessageActionsProps {
   onDelete: () => void;
 }
 
-function MessageActions({ m, inThread, coarse, onThread, onEdit, onDelete }: MessageActionsProps) {
+function MessageActions({ m, compact, inThread, coarse, onThread, onEdit, onDelete }: MessageActionsProps) {
   const t = useT('chat');
   const common = useT('common');
   const { data: me } = useMe();
@@ -490,31 +492,36 @@ function MessageActions({ m, inThread, coarse, onThread, onEdit, onDelete }: Mes
     </Menu>
   );
 
-  if (coarse) return <div className="-my-1 -mr-3 -ml-1 shrink-0">{menu}</div>;
+  // On the line of the name, the text below keeps the whole width.
+  if (coarse)
+    return <div className={compact ? '-mt-[9px] -mr-3 -mb-1 -ml-1 shrink-0' : 'absolute top-0 right-1'}>{menu}</div>;
   return (
-    <div
-      role="toolbar"
-      aria-label={t('messageActions')}
-      className="absolute -top-4 right-4 z-10 flex animate-fade gap-0.5 rounded-lg bg-paper p-0.5 shadow-[0_0_0_1px_var(--color-line-strong)]"
-    >
-      {!readOnly && (
-        <EmojiPicker onPick={(emoji) => react.mutate({ message: m, emoji, on: true })}>
-          <IconButton label={t('react')} side="top">
-            <SmileyStickerIcon size={18} weight="fill" />
+    // `sticky`: a message that touches the top of the list keeps its bar in view, until its first lines are gone.
+    <div className="pointer-events-none absolute -top-4 right-4 z-10 h-16">
+      <div
+        role="toolbar"
+        aria-label={t('messageActions')}
+        className="pointer-events-auto sticky top-1 flex animate-fade gap-0.5 rounded-lg bg-paper p-0.5 shadow-[0_0_0_1px_var(--color-line-strong)]"
+      >
+        {!readOnly && (
+          <EmojiPicker onPick={(emoji) => react.mutate({ message: m, emoji, on: true })}>
+            <IconButton label={t('react')} side="top">
+              <SmileyStickerIcon size={18} weight="fill" />
+            </IconButton>
+          </EmojiPicker>
+        )}
+        {reply && (
+          <IconButton label={t('replyInThread')} side="top" onClick={reply}>
+            <ChatTeardropTextIcon size={18} weight="fill" />
           </IconButton>
-        </EmojiPicker>
-      )}
-      {reply && (
-        <IconButton label={t('replyInThread')} side="top" onClick={reply}>
-          <ChatTeardropTextIcon size={18} weight="fill" />
-        </IconButton>
-      )}
-      {text && (
-        <IconButton label={t('copyText')} side="top" onClick={copyMessage}>
-          <CopyIcon size={18} weight="fill" />
-        </IconButton>
-      )}
-      {menu}
+        )}
+        {text && (
+          <IconButton label={t('copyText')} side="top" onClick={copyMessage}>
+            <CopyIcon size={18} weight="fill" />
+          </IconButton>
+        )}
+        {menu}
+      </div>
     </div>
   );
 }

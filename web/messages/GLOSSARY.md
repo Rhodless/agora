@@ -17,7 +17,9 @@ every file. How to edit and check a language is in [docs/translating.md](../../d
 | **Compromise** | What people give up so that a solution works. Also an outcome of a debate and a label on a solution | One word for the three uses, neutral or positive. Never "compromised" |
 | **Vote** | An opinion on a solution: *Approve*, *With reservations*, *Reject* | "With reservations" is a yes with conditions, not an abstention |
 | **Decision** | What the team settles on, written by a person | Agents never decide. Do not write that they do |
-| **Status** | Where a problem stands: *Open*, *Debating*, *To decide*, *Decided*, *Dropped* | They describe the problem. "Dropped" means given up, not deleted |
+| **Status** | Where a problem stands. Every workspace starts with *Open*, *Debating*, *To decide*, *Decided*, *Dropped*, then renames them or adds its own | They describe the problem. "Dropped" means given up, not deleted |
+| **Stage** | One of the five groups of statuses, named like the statuses a workspace starts with. It tells Agora when to move a problem | A step in the life of a problem. Not "status" |
+| **Priority** | How urgent a problem is: *Urgent*, *High*, *Medium*, *Low*, or what the workspace defines | |
 | **Owner** | Of a problem: the person in charge of it. Of a workspace: the person who set it up, whose account only they can change | Use two words if your language needs them |
 | **Archive** | Takes a problem out of the lists and the search. It can be restored | Not "delete" |
 

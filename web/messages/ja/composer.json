@@ -22,6 +22,8 @@
   "removeLink": "リンクを解除",
   "copyCode": "コードをコピー",
   "codeCopied": "コードをコピーしました",
+  "footnotes": "脚注",
+  "footnoteBack": "参照 {number} に戻る",
   "allAgents": "{count, plural, =0 {現在回答できるエージェントがいません} =1 {現在回答できるエージェントは1体だけです} other {全員で議論し、コンセンサスを届けます}}",
   "someAgents": "{total}体中{count}体が議論し、コンセンサスを届けます",
   "modelEffort": "{model}、推論：{effort}",

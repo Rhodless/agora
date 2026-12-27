@@ -92,6 +92,9 @@ for (const file of files) {
     for (const [key, want] of expected) {
       if (!own.has(key)) say(locale, file, `${key}: missing, "${en.get(key)}" in English`);
       else {
+        // French puts a no-break space inside its quotes and before : ; ? !, or they start a line alone.
+        if (locale === 'fr' && /« |[\p{L}\d})»] [:;?!»]/u.test(own.get(key)))
+          say(locale, file, `${key}: needs a no-break space`);
         const got = argsOf(locale, file, key, own.get(key));
         if (!want || !got) continue;
         const lost = [...want].filter((a) => !got.has(a));

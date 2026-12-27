@@ -64,6 +64,7 @@ export function Tip({
   side = 'bottom',
   children,
 }: {
+  /** Empty: nothing shows, for as long as the control is dragged. */
   label: string;
   keys?: string;
   side?: 'top' | 'bottom' | 'left' | 'right';
@@ -72,17 +73,19 @@ export function Tip({
   return (
     <Tooltip.Root>
       <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Content
-          side={side}
-          sideOffset={6}
-          collisionPadding={8}
-          className="z-[60] max-w-60 rounded-md bg-ink px-2 py-1 text-xs font-[500] text-white data-[state=closed]:animate-fade-out data-[state=delayed-open]:animate-fade"
-        >
-          {label}
-          {keys && <span className="ml-1.5 text-[#b5b3ad]">{keys}</span>}
-        </Tooltip.Content>
-      </Tooltip.Portal>
+      {label && (
+        <Tooltip.Portal>
+          <Tooltip.Content
+            side={side}
+            sideOffset={6}
+            collisionPadding={8}
+            className="z-[60] max-w-60 rounded-md bg-ink px-2 py-1 text-xs font-[500] text-white data-[state=closed]:animate-fade-out data-[state=delayed-open]:animate-fade"
+          >
+            {label}
+            {keys && <span className="ml-1.5 text-[#b5b3ad]">{keys}</span>}
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      )}
     </Tooltip.Root>
   );
 }
@@ -151,6 +154,7 @@ export function Menu({
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
+          loop
           align={align}
           sideOffset={5}
           collisionPadding={10}
@@ -229,6 +233,7 @@ export function SubMenu({
       </DropdownMenu.SubTrigger>
       <DropdownMenu.Portal>
         <DropdownMenu.SubContent
+          loop
           sideOffset={narrow ? -120 : 4}
           alignOffset={-4}
           collisionPadding={10}
@@ -326,6 +331,7 @@ export function ConfirmDialog({
   danger = true,
   loading,
   onConfirm,
+  children,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -335,6 +341,8 @@ export function ConfirmDialog({
   danger?: boolean;
   loading?: boolean;
   onConfirm: () => void;
+  /** A choice to make before confirming. */
+  children?: ReactNode;
 }) {
   const t = useT('common');
   const returnFocus = useReturnFocus(open);
@@ -345,6 +353,7 @@ export function ConfirmDialog({
         <AlertDialog.Content onCloseAutoFocus={returnFocus} className={cn(PANEL, 'top-[26vh] max-w-[400px] p-5')}>
           <AlertDialog.Title className="text-base font-semibold">{title}</AlertDialog.Title>
           <AlertDialog.Description className="mt-1 text-sm text-soft">{description}</AlertDialog.Description>
+          {children}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <AlertDialog.Cancel asChild>
               <Button>{t('cancel')}</Button>

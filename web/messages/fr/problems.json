@@ -9,7 +9,7 @@
   "first": {
     "question": "Quel est le problème ?",
     "example": "Les inscriptions ont chuté de moitié",
-    "hint": "Une phrase suffit. Vous pourrez ensuite le débattre avec les agents et comparer les solutions.",
+    "hint": "Une phrase suffit. Vous pourrez ensuite en débattre avec les agents et comparer les solutions.",
     "create": "Créer le problème"
   },
   "new": "Nouveau",
@@ -19,6 +19,13 @@
   "open": "Ouvrir",
   "changeIcon": "Changer l’icône de « {title} »",
   "changeStatus": "Changer le statut",
+  "edit": {
+    "statuses": "Modifier les statuts",
+    "priorities": "Modifier les priorités",
+    "status": "Modifier « {name} »",
+    "name": "Nom du statut",
+    "color": "Couleur"
+  },
   "property": "{name} : {value}",
   "columns": {
     "title": "Titre",

@@ -26,6 +26,7 @@ export function Down({ retry }: { retry: () => unknown }) {
   return (
     <main role="alert" className="flex h-dvh animate-fade items-center justify-center">
       <Empty
+        page
         title={t('downTitle')}
         action={
           <Button variant="primary" loading={asking} onClick={() => void again()}>
@@ -47,6 +48,7 @@ export function NotFound() {
       <TopBar crumbs={[{ label: t('notFound') }]} />
       <div className="flex flex-1 items-center justify-center pb-24">
         <Empty
+          page
           title={t('notFoundTitle')}
           action={
             <Link href="/" className={`${LINK} bg-blue text-white hover:bg-blue-hover`}>
@@ -92,6 +94,7 @@ function Broken({ error, framed }: { error: Error; framed?: boolean }) {
       className={framed ? 'flex flex-1 items-center justify-center pb-24' : 'flex h-dvh items-center justify-center'}
     >
       <Empty
+        page
         title={words('crashed')}
         action={
           <div className="flex flex-wrap items-center justify-center gap-2">

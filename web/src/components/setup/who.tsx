@@ -9,7 +9,6 @@ import { isEmail, readDomains } from '@/components/settings/rules';
 import { Input } from '@/components/ui/controls';
 import { toast } from '@/components/ui/toast';
 import { ApiError, api, keys } from '@/lib/client/api';
-import { cn } from '@/lib/cn';
 import { noteText, useT } from '@/lib/i18n';
 import { type Instance, type JoinPolicy, MIN_PASSWORD, type SetupOwner, type SignInMode, type User } from '@/lib/types';
 import { Aside, StepPage, useAnswer } from './page';
@@ -52,6 +51,8 @@ export function WhoStep({
   const [password, setPassword] = useState('');
   const [bad, setBad] = useState<Bad>(null);
   const fields = useRef<HTMLDivElement>(null);
+  /** Takes the last failure off the screen: the next try makes it untrue. */
+  const clear = useRef(() => {});
   const company = companyOf(email);
 
   const refuse = (field: NonNullable<Bad>['field'], text: string) => {
@@ -65,8 +66,7 @@ export function WhoStep({
     id: `setup-${id}`,
     'aria-invalid': !!error(id) || undefined,
     'aria-describedby': describe(error(id) ? `setup-${id}-error` : hint && `setup-${id}-hint`),
-    // Scrolled to with the line below it: its error must not hide behind the bar.
-    className: cn(FIELD_TEXT, 'scroll-mb-24'),
+    className: FIELD_TEXT,
     onChange: (e: { target: { value: string } }) => {
       set(e.target.value);
       if (bad?.field === id) setBad(null);
@@ -88,6 +88,7 @@ export function WhoStep({
       if (join === 'domain' && !listed.domains.length) return refuse('domains', t('domainMissing'));
     }
     setBad(null);
+    clear.current();
     try {
       const me = await create.mutateAsync({
         token,
@@ -118,7 +119,7 @@ export function WhoStep({
               : null;
       const text = e instanceof ApiError ? e.message : noteText({ code: 'internal', params: {} });
       if (where) refuse(where, text);
-      else toast.error(text);
+      else clear.current = toast.error(text);
       return;
     }
     // Written at once: the next step must not wait for the instance to be read again.

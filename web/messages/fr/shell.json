@@ -26,12 +26,12 @@
   "addFavorite": "Ajouter aux favoris",
   "removeFavorite": "Retirer des favoris",
   "archive": "Archiver",
-  "authorOnly": "Auteur ou admin seulement",
+  "authorOnly": "Auteur et administrateurs",
   "agentsReady": "{count, plural, one {# agent disponible} other {# agents disponibles}}",
   "agentsPartly": "{ready} sur {total} disponibles",
   "agentsNone": "Aucun agent actif",
   "archiveTitle": "Archiver « {title} » ?",
-  "archiveText": "La page, ses solutions et sa conversation quittent les listes et la recherche pour toute l’équipe. Les réponses en cours sont arrêtées. Tout peut être restauré depuis « Problèmes archivés ».",
+  "archiveText": "La page, ses solutions et sa conversation quittent les listes et la recherche pour toute l’équipe. Les réponses en cours sont arrêtées. Tout peut être restauré depuis « Problèmes archivés ».",
   "archived": "Problème archivé",
   "restored": "Problème restauré",
   "offline": "Connexion perdue. Nouvelle tentative…",
@@ -51,8 +51,6 @@
     "solutions": "Solutions",
     "messages": "Messages",
     "actions": "Actions",
-    "members": "Membres",
-    "agents": "Agents",
     "messageIn": "{name} dans {title}",
     "createNamed": "Nouveau problème « {title} »",
     "none": "Aucun résultat pour « {query} ».",
@@ -75,7 +73,7 @@
     "mention": "<b>{name}</b> vous mentionne dans <place>{title}</place>",
     "reply": "<b>{name}</b> a répondu dans un fil de <place>{title}</place>",
     "answer": "<b>{name}</b> a répondu dans <place>{title}</place>",
-    "debate": "Un débat est terminé dans <place>{title}</place>",
+    "debate": "Un débat s’est terminé dans <place>{title}</place>",
     "assigned": "<b>{name}</b> vous a confié <place>{title}</place>"
   }
 }

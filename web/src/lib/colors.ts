@@ -1,4 +1,4 @@
-import type { Priority, ProblemStatus, SolutionStatus, VoteValue } from './types';
+import type { SolutionStatus, VoteValue } from './types';
 
 export const TAG_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
 export type TagColor = (typeof TAG_COLORS)[number];
@@ -16,21 +16,7 @@ export const TAG_CLASS: Record<TagColor, string> = {
   red: 'bg-tag-red text-tag-red-ink',
 };
 
-// Words are in messages/<locale>/common.json (`status.*`, `priority.*`, `solution.*`, `vote.*`): see useLabels in
-// i18n.tsx.
-export const STATUS_COLOR: Record<ProblemStatus, TagColor> = {
-  open: 'gray',
-  debating: 'blue',
-  to_decide: 'yellow',
-  decided: 'green',
-  dropped: 'brown',
-};
-export const PRIORITY_COLOR: Record<Priority, TagColor> = {
-  urgent: 'red',
-  high: 'orange',
-  medium: 'yellow',
-  low: 'gray',
-};
+// Statuses and priorities have the colour the workspace gave them: see labels.tsx. The words of these: useWords.
 export const SOLUTION_COLOR: Record<SolutionStatus, TagColor> = {
   proposed: 'gray',
   compromise: 'yellow',

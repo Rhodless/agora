@@ -22,6 +22,8 @@
   "removeLink": "Quitar enlace",
   "copyCode": "Copiar código",
   "codeCopied": "Código copiado",
+  "footnotes": "Notas al pie",
+  "footnoteBack": "Volver a la referencia {number}",
   "allAgents": "{count, plural, =0 {Ningún agente puede responder ahora mismo} =1 {Solo un agente puede responder ahora mismo} other {Ellos debaten, tú recibes el consenso}}",
   "someAgents": "Debaten {count} de {total}, tú recibes el consenso",
   "modelEffort": "{model}, razonamiento: {effort}",

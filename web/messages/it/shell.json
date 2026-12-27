@@ -51,8 +51,6 @@
     "solutions": "Soluzioni",
     "messages": "Messaggi",
     "actions": "Azioni",
-    "members": "Membri",
-    "agents": "Agenti",
     "messageIn": "{name} in {title}",
     "createNamed": "Nuovo problema “{title}”",
     "none": "Nessun risultato per “{query}”.",

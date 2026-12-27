@@ -8,8 +8,8 @@ import { ActorAvatar, Pill } from '@/components/ui/display';
 import { Popover, Tip } from '@/components/ui/overlay';
 import { useAdoptProposal, useDirectory, useThread } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { noteText, useLabels, useT } from '@/lib/i18n';
-import { TAG_CLASS, type TagColor, VOTE_COLOR } from '@/lib/labels';
+import { TAG_CLASS, type TagColor, VOTE_COLOR } from '@/lib/colors';
+import { noteText, useT, useWords } from '@/lib/i18n';
 import type { AgentVote, Consensus, Debate, Message, Outcome, Proposal as ProposalData } from '@/lib/types';
 import { Avatars, Dots, Elapsed, Notice, ReadOnly, Retry, Stop, useSmoothHeight } from './bits';
 import { Markdown } from './markdown';
@@ -79,12 +79,13 @@ export function DebateCard({
         open && 'cursor-pointer',
       )}
     >
-      <div key={live ? 'live' : d.status} className="animate-fade p-4">
+      <div key={live ? 'live' : d.status} className="animate-fade p-4 @max-[360px]:p-3">
         {live && (
           <>
             <Progress m={m} d={d} />
             <LeftOut d={d} />
-            <div className="mt-3 flex flex-wrap gap-2">
+            {/* Alone, a button without a frame lines up by its icon. */}
+            <div className={cn('mt-3 flex flex-wrap gap-2', !exchanges && '-ml-2.5')}>
               {exchanges}
               <Stop id={m.id} />
             </div>
@@ -99,7 +100,7 @@ export function DebateCard({
         )}
         {(d.status === 'error' || d.status === 'stopped' || (d.status === 'done' && !d.consensus)) && (
           <>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
               <Avatars actors={asActors(d.agentIds)} />
               <span className="text-[15px] font-semibold">
                 {d.status === 'stopped' ? t('debateStopped') : t('debateFailed')}
@@ -308,7 +309,7 @@ function Result({ d, consensus: c, brief }: { d: Debate; consensus: Consensus; b
   );
   return (
     <>
-      <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
         {!failure && (
           <Pill dot color={OUTCOME_COLOR[c.outcome]} className="mr-auto">
             {t(`outcome.${c.outcome}`)}
@@ -466,7 +467,7 @@ const ProposalPoints = ({ pro, label, items }: { pro?: boolean; label: string; i
 /** An agent's vote. The comment shows on hover, and opens on click or touch. */
 function Position({ vote, named }: { vote: AgentVote; named: boolean }) {
   const t = useT('chat');
-  const labels = useLabels();
+  const labels = useWords();
   const { name } = useDirectory();
   const who = name(vote.agentId);
   const label = labels.vote(vote.value);

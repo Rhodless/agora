@@ -2,8 +2,18 @@
 
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import { Skeleton } from '@/components/ui/display';
-import { useAgents, useMe, useMessages, useNotifications, useProblem, useProblems, useUsers } from '@/lib/client/api';
+import {
+  useAgents,
+  useLabelData,
+  useMe,
+  useMessages,
+  useNotifications,
+  useProblem,
+  useProblems,
+  useUsers,
+} from '@/lib/client/api';
 import { useT } from '@/lib/i18n';
+import { LabelsProvider } from '@/lib/labels';
 import { useKeptScroll, usePath } from '@/lib/router';
 import { local } from '@/lib/storage';
 import { Palette } from './palette';
@@ -23,8 +33,10 @@ export function Frame({ ready, children }: { ready: boolean; children: ReactNode
   return (
     <ShellProvider>
       <StreamProvider>
-        <ShellColumns>{children}</ShellColumns>
-        <Palette />
+        <LabelsProvider>
+          <ShellColumns>{children}</ShellColumns>
+          <Palette />
+        </LabelsProvider>
       </StreamProvider>
     </ShellProvider>
   );
@@ -72,6 +84,7 @@ function ShellColumns({ children }: { children: ReactNode }) {
 /** The first screen needs them all: asked for together with the account, not after it. */
 function Early() {
   useProblems();
+  useLabelData();
   useNotifications();
   useAgents();
   useUsers();

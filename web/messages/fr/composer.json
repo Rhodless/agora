@@ -22,6 +22,8 @@
   "removeLink": "Retirer le lien",
   "copyCode": "Copier le code",
   "codeCopied": "Code copié",
+  "footnotes": "Notes",
+  "footnoteBack": "Retour à l’appel de note {number}",
   "allAgents": "{count, plural, =0 {Aucun agent ne peut répondre pour le moment} =1 {Un seul agent peut répondre pour le moment} other {Tous débattent, vous recevez le consensus}}",
   "someAgents": "{count} sur {total} débattent, vous recevez le consensus",
   "modelEffort": "{model}, réflexion : {effort}",

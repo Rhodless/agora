@@ -4,15 +4,7 @@ import { type ReactNode, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { createTranslator, IntlProvider, useLocale, useTranslations } from 'use-intl';
 import { loadMessages, type Messages } from '../../messages';
 import { local } from './storage';
-import {
-  LOCALES,
-  type Locale,
-  type Note,
-  type Priority,
-  type ProblemStatus,
-  type SolutionStatus,
-  type VoteValue,
-} from './types';
+import { LOCALES, type Locale, type Note, type SolutionStatus, type VoteValue } from './types';
 
 declare module 'use-intl' {
   interface AppConfig {
@@ -97,12 +89,10 @@ export function common(
   return current?.messages.common[key] ?? key;
 }
 
-/** Words for the values the server sends. */
-export function useLabels() {
+/** Words for the values the server sends. Statuses and priorities are named by the workspace: `useLabels`. */
+export function useWords() {
   const t = useT('common');
   return {
-    status: (s: ProblemStatus) => t(`status.${s}`),
-    priority: (p: Priority) => t(`priority.${p}`),
     solution: (s: SolutionStatus) => t(`solution.${s}`),
     vote: (v: VoteValue) => t(`vote.${v}`),
     /** Vendors invent levels: an unknown one is shown as is. */

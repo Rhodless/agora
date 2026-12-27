@@ -51,8 +51,6 @@
     "solutions": "解決策",
     "messages": "メッセージ",
     "actions": "操作",
-    "members": "メンバー",
-    "agents": "エージェント",
     "messageIn": "{name}（「{title}」）",
     "createNamed": "新しい課題「{title}」",
     "none": "「{query}」に一致する結果はありません。",

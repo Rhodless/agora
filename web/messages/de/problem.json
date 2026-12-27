@@ -58,6 +58,28 @@
     "restoreMine": "Meine wiederherstellen",
     "noFiles": "Seiten können noch keine Bilder oder Dateien enthalten. Fügen Sie stattdessen einen Link ein."
   },
+  "draft": {
+    "new": "Neues Problem mit einem Agenten",
+    "more": "Andere Möglichkeiten zu beginnen",
+    "empty": "Leere Seite",
+    "with": "Mit {name}",
+    "open": "Mit einem Agenten schreiben",
+    "field": "Worum es bei dem Problem geht",
+    "placeholder": "Beschreiben Sie es in ein oder zwei Sätzen, ein Agent schreibt die Seite",
+    "agent": "Agent, der die Seite schreibt: {name}",
+    "solutions": "Lösungen vorschlagen",
+    "write": "Seite schreiben",
+    "writing": "{name} schreibt die Seite",
+    "rewriting": "{name} schreibt die Seite neu",
+    "wrote": "Von {name} geschrieben",
+    "stopped": "{name} wurde vor dem Ende gestoppt. Dieser Text steht noch nicht auf der Seite.",
+    "overtaken": "Jemand hat die Seite geändert, während {name} schrieb. Dieser Text wurde nicht übernommen.",
+    "kept": "{error} Was schon geschrieben war, bleibt hier erhalten.",
+    "questions": "{count, plural, one {{name} hat eine Frage. Beantworten Sie sie, dann wird die Seite mit Ihrer Antwort neu geschrieben.} other {{name} hat # Fragen. Beantworten Sie, was Sie können, dann wird die Seite mit Ihren Antworten neu geschrieben.}}",
+    "answer": "Andere Antwort",
+    "answerTo": "Ihre Antwort auf „{question}“",
+    "improve": "Seite verbessern"
+  },
   "blocks": {
     "label": "Blöcke",
     "filter": "Filtern…",
@@ -102,7 +124,6 @@
     "solution": "Wie ist die Lösung „{title}“ zu bewerten? Bitte klar Stellung nehmen: dafür, mit Vorbehalt oder dagegen. Und was müsste sich ändern, damit sie funktioniert?",
     "off": "Kein Agent ist aktiv. Aktivieren Sie einen unter <link>Einstellungen, Agenten</link>.",
     "unavailable": "Zurzeit kann kein Agent antworten. Den Grund finden Sie unter <link>Einstellungen, Agenten</link>.",
-    "untitled": "Geben Sie dem Problem einen Titel, damit die Agenten darüber debattieren können.",
     "one": "{name} liest die Seite und antwortet in der Unterhaltung.",
     "many": "{names} lesen die Seite, debattieren in einem Thread und schreiben dann ihren Konsens in die Unterhaltung."
   },
@@ -155,6 +176,6 @@
     "clash": "Jemand hat die Entscheidung geändert, während Sie geschrieben haben. Wenn Sie speichern, ersetzt Ihr Text den anderen.",
     "saveAndDecide": "Speichern und als entschieden markieren",
     "saved": "Entscheidung gespeichert",
-    "decided": "Problem als entschieden markiert"
+    "decided": "Problem als „{status}“ markiert"
   }
 }

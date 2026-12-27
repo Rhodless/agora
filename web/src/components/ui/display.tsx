@@ -4,7 +4,7 @@ import { UsersThreeIcon } from '@phosphor-icons/react';
 import { type ReactNode, useState } from 'react';
 import { useDirectory } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { TAG_CLASS, type TagColor } from '@/lib/labels';
+import { TAG_CLASS, type TagColor } from '@/lib/colors';
 import { type ActorKind, ALL_AGENTS, type Locale, type Vendor } from '@/lib/types';
 
 /** Mark of a maker of models, from public/agents. */
@@ -132,27 +132,32 @@ export function ActorAvatar({
   );
 }
 
-/** Notion tag. With `dot` for a status, without for a free tag. */
+/** Notion tag. `round` for a status, square for a free tag. `icon`: before the text; `dot` is the plainest one. */
 export const Pill = ({
   color,
   dot,
+  round = dot,
+  icon,
   className,
   children,
 }: {
   color: TagColor;
   dot?: boolean;
+  round?: boolean;
+  icon?: ReactNode;
   className?: string;
   children: ReactNode;
 }) => (
   <span
     className={cn(
-      'inline-flex h-5 max-w-full shrink-0 items-center gap-1.5 text-[13px] leading-none whitespace-nowrap',
-      dot ? 'rounded-full px-2' : 'rounded px-1.5',
+      'inline-flex h-5 max-w-full shrink-0 items-center gap-1.5 align-middle text-[13px] leading-none whitespace-nowrap',
+      round ? 'rounded-full px-2' : 'rounded px-1.5',
       TAG_CLASS[color],
       className,
     )}
   >
     {dot && <span className="size-2 shrink-0 rounded-full bg-current" />}
+    {icon}
     <span className="truncate py-0.5">{children}</span>
   </span>
 );
@@ -161,11 +166,24 @@ export const Skeleton = ({ className }: { className?: string }) => (
   <span aria-hidden className={cn('skeleton block h-4', className)} />
 );
 
-/** Empty state: what is missing and the action to start. */
-export const Empty = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => (
-  <div className="flex flex-col items-center px-6 py-14 text-center">
-    <p className="text-[15px] font-semibold">{title}</p>
-    {children && <p className="mt-1 max-w-sm text-sm text-soft">{children}</p>}
-    {action && <div className="mt-4">{action}</div>}
-  </div>
-);
+/** Empty state: what is missing and the action to start. `page`: nothing else is on the page, its title is this one. */
+export const Empty = ({
+  title,
+  children,
+  action,
+  page,
+}: {
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+  page?: boolean;
+}) => {
+  const Title = page ? 'h1' : 'p';
+  return (
+    <div className="flex flex-col items-center px-6 py-14 text-center">
+      <Title className="text-[15px] font-semibold">{title}</Title>
+      {children && <p className="mt-1 max-w-sm text-sm text-balance text-soft">{children}</p>}
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
+};

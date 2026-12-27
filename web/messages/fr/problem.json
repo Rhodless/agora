@@ -23,7 +23,7 @@
   },
   "archived": {
     "mine": "Ce problème est archivé. Restaurez-le pour le modifier.",
-    "others": "Ce problème est archivé. Son auteur ou un admin peut le restaurer.",
+    "others": "Ce problème est archivé. Son auteur ou un administrateur peut le restaurer.",
     "restore": "Restaurer"
   },
   "loadFailed": "La page ne s’est pas chargée",
@@ -57,6 +57,28 @@
     "theirsLoaded": "Sa version est chargée",
     "restoreMine": "Reprendre la mienne",
     "noFiles": "Les pages n’acceptent pas encore les images ni les fichiers. Collez plutôt un lien."
+  },
+  "draft": {
+    "new": "Nouveau problème avec un agent",
+    "more": "Autres façons de commencer",
+    "empty": "Page vide",
+    "with": "Avec {name}",
+    "open": "Écrire avec un agent",
+    "field": "Quel est le problème",
+    "placeholder": "Décrivez-le en une ou deux phrases, un agent écrit la page",
+    "agent": "Agent qui écrit la page : {name}",
+    "solutions": "Proposer des solutions",
+    "write": "Écrire la page",
+    "writing": "{name} écrit la page",
+    "rewriting": "{name} réécrit la page",
+    "wrote": "{name} a écrit cette page",
+    "stopped": "{name} a été arrêté avant la fin. Ce texte n’est pas encore sur la page.",
+    "overtaken": "Quelqu’un a modifié la page pendant que {name} écrivait. Ce texte n’y a pas été ajouté.",
+    "kept": "{error} Ce qui était déjà écrit est conservé ici.",
+    "questions": "{count, plural, one {{name} a une question. Répondez-y, et la page est réécrite avec votre réponse.} other {{name} a # questions. Répondez à celles que vous pouvez, et la page est réécrite avec vos réponses.}}",
+    "answer": "Autre réponse",
+    "answerTo": "Votre réponse à « {question} »",
+    "improve": "Améliorer la page"
   },
   "blocks": {
     "label": "Blocs",
@@ -102,7 +124,6 @@
     "solution": "Que pensez-vous de la solution « {title} » ? Dites si vous y êtes favorable, avec ou sans réserves, et ce qu’il faudrait changer pour qu’elle tienne.",
     "off": "Aucun agent n’est actif. Activez-en un dans <link>Réglages, Agents</link>.",
     "unavailable": "Aucun agent ne peut répondre pour le moment. Voyez pourquoi dans <link>Réglages, Agents</link>.",
-    "untitled": "Donnez un titre au problème pour que les agents puissent en débattre.",
     "one": "{name} lit la page et répond dans la conversation.",
     "many": "{names} lisent la page, débattent dans un fil, puis publient leur consensus dans la conversation."
   },
@@ -149,6 +170,6 @@
     "clash": "Quelqu’un a modifié la décision pendant votre saisie. Enregistrer remplacera son texte par le vôtre.",
     "saveAndDecide": "Enregistrer et marquer comme décidé",
     "saved": "Décision enregistrée",
-    "decided": "Problème marqué comme décidé"
+    "decided": "Problème marqué comme « {status} »"
   }
 }

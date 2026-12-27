@@ -22,6 +22,8 @@
   "removeLink": "Remove link",
   "copyCode": "Copy code",
   "codeCopied": "Code copied",
+  "footnotes": "Footnotes",
+  "footnoteBack": "Back to reference {number}",
   "allAgents": "{count, plural, =0 {No agent can answer right now} =1 {Only one agent can answer right now} other {They debate, you get the consensus}}",
   "someAgents": "{count} of {total} debate, you get the consensus",
   "modelEffort": "{model}, reasoning: {effort}",

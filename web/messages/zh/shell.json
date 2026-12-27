@@ -51,8 +51,6 @@
     "solutions": "方案",
     "messages": "消息",
     "actions": "操作",
-    "members": "成员",
-    "agents": "智能体",
     "messageIn": "{name}，来自“{title}”",
     "createNamed": "新建问题“{title}”",
     "none": "没有找到与“{query}”相关的结果。",

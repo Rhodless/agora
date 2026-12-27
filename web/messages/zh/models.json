@@ -50,6 +50,7 @@
     "limitedUntilToday": "额度已用完，{time} 恢复",
     "signedOut": "未登录",
     "keyRefused": "密钥被拒绝",
+    "keyNeeded": "需要密钥",
     "missing": "未安装",
     "unreachable": "没有响应",
     "unchecked": "尚未检查"
@@ -82,6 +83,7 @@
     "safe": "保存前，Agora 会用此密钥获取模型列表。随后密钥会加密存储，不再显示。",
     "safeAddress": "保存前，Agora 会从此地址获取模型列表。",
     "keyRequired": "请粘贴密钥。",
+    "needed": "此服务器需要密钥。请添加一个。",
     "addressRequired": "请输入以 http:// 或 https:// 开头的地址。",
     "nameRequired": "请输入名称。",
     "add": "添加",

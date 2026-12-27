@@ -3,7 +3,7 @@
 import { EyeIcon, EyeSlashIcon } from '@phosphor-icons/react';
 import { type ComponentProps, type KeyboardEvent, type ReactNode, useEffect, useState } from 'react';
 import { HIT, IconButton, Input } from '@/components/ui/controls';
-import { ApiError, api, useInstance } from '@/lib/client/api';
+import { ApiError, api } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { MIN_PASSWORD } from '@/lib/types';
@@ -30,8 +30,6 @@ export function AuthColumn({
   step?: string;
   children: ReactNode;
 }) {
-  const instance = useInstance().data;
-  const name = instance?.name.trim() || 'Agora';
   useEffect(() => {
     document.title = typeof title === 'string' ? `${title} · Agora` : 'Agora';
   }, [title]);
@@ -42,17 +40,7 @@ export function AuthColumn({
         leaving && 'opacity-0',
       )}
     >
-      {/* Without an owner, there is no workspace yet: the product stands in for it. */}
-      {instance?.setup === 'owner' ? (
-        <img src="/logo.svg" alt="" width={32} height={32} className="mb-5 size-8" />
-      ) : (
-        <span
-          aria-hidden
-          className="mb-5 flex size-8 items-center justify-center rounded-md bg-ink text-base font-semibold text-white select-none"
-        >
-          {[...name][0]?.toLocaleUpperCase()}
-        </span>
-      )}
+      <img src="/logo.svg" alt="" width={32} height={32} className="mb-5 size-8" />
       <div key={step} className="animate-fade">
         <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em] text-balance wrap-anywhere">
           {title}

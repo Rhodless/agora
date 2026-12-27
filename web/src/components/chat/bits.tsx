@@ -113,7 +113,8 @@ export const Notice = ({
       tone === 'error' ? 'bg-red-wash text-tag-red-ink' : 'bg-wash text-soft',
     )}
   >
-    <span className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">{children}</span>
+    {/* A long sentence takes the whole width, and the button goes under it. */}
+    <span className="min-w-0 flex-auto [overflow-wrap:anywhere]">{children}</span>
     {action}
   </div>
 );

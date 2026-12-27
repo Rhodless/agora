@@ -39,4 +39,6 @@ export async function optimistic<R>(
  * which reads it anyway.
  */
 export const reread = (qc: QueryClient, ...changed: QueryKey[]) =>
-  changed.forEach((queryKey) => void (writing.has(hashKey(queryKey)) || qc.invalidateQueries({ queryKey })));
+  changed.forEach(
+    (queryKey) => void qc.invalidateQueries({ queryKey, predicate: ({ queryHash }) => !writing.has(queryHash) }),
+  );

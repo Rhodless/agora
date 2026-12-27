@@ -292,7 +292,15 @@ function AddressStep({
         </AnimatePresence>
         <div className="mt-4 space-y-4">
           <FormError>{auth.error?.message}</FormError>
-          <Button type="submit" variant="primary" size="lg" loading={auth.pending} className="w-full">
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            loading={auth.pending}
+            // The field keeps the focus: the line it shows when left would push the button away from the pointer.
+            onMouseDown={(e) => e.preventDefault()}
+            className="w-full"
+          >
             {withPassword ? t('signIn') : t('sendCode')}
           </Button>
         </div>

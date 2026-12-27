@@ -53,6 +53,28 @@
     "restoreMine": "Restore mine",
     "noFiles": "Pages cannot hold images or files yet. Paste a link instead."
   },
+  "draft": {
+    "new": "New problem with an agent",
+    "more": "Other ways to start",
+    "empty": "Empty page",
+    "with": "With {name}",
+    "open": "Write with an agent",
+    "field": "What the problem is",
+    "placeholder": "Describe it in a sentence or two, an agent writes the page",
+    "agent": "Agent that writes the page: {name}",
+    "solutions": "Suggest solutions",
+    "write": "Write the page",
+    "writing": "{name} is writing the page",
+    "rewriting": "{name} is rewriting the page",
+    "wrote": "{name} wrote this page",
+    "stopped": "{name} was stopped before the end. This text is not on the page yet.",
+    "overtaken": "Someone changed the page while {name} was writing. This text was left out.",
+    "kept": "{error} What it had written is kept here.",
+    "questions": "{count, plural, one {{name} has a question. Answer it, and the page is rewritten with your answer.} other {{name} has # questions. Answer those you can, and the page is rewritten with your answers.}}",
+    "answer": "Another answer",
+    "answerTo": "Your answer to “{question}”",
+    "improve": "Improve the page"
+  },
   "blocks": {
     "label": "Blocks",
     "filter": "Filter…",
@@ -97,7 +119,6 @@
     "solution": "What do you think of the solution “{title}”? Say whether you approve it, approve it with reservations or reject it, and what should change for it to work.",
     "off": "No agent is turned on. Turn one on in <link>Settings, Agents</link>.",
     "unavailable": "No agent can answer right now. See why in <link>Settings, Agents</link>.",
-    "untitled": "Give the problem a title so that the agents can debate it.",
     "one": "{name} reads the page and answers in the conversation.",
     "many": "{names} read the page, debate in a thread, then post their consensus in the conversation."
   },
@@ -144,6 +165,6 @@
     "clash": "Someone changed the decision while you were typing. Saving will replace their text with yours.",
     "saveAndDecide": "Save and mark as decided",
     "saved": "Decision saved",
-    "decided": "Problem marked as decided"
+    "decided": "Problem marked as “{status}”"
   }
 }

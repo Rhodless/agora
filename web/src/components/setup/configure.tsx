@@ -79,6 +79,7 @@ export function ModelsStep({ next, providers, checking }: StepProps & Detection)
   const agents = useAgents();
   const [late, setLate] = useState(false);
   const [editing, setEditing] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), PATIENCE);
     return () => clearTimeout(timer);
@@ -134,13 +135,16 @@ export function ModelsStep({ next, providers, checking }: StepProps & Detection)
         <section className="mt-9">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-line pb-3">
             <div className="min-w-0 flex-1 basis-72">
-              <h2 className="text-[15px] font-semibold">{t('agents.title')}</h2>
+              <h2 ref={heading} tabIndex={-1} className="text-[15px] font-semibold outline-none">
+                {t('agents.title')}
+              </h2>
               <p role="status" className="mt-0.5 text-[13px] text-pretty text-soft">
                 {waiting ? t('agents.waiting') : t('agents.lead')}
               </p>
             </div>
             {!waiting && !editing && list.length > 0 && (
-              <Button size="sm" onClick={() => setEditing(true)}>
+              // The button leaves: the focus goes to what it opened.
+              <Button size="sm" onClick={() => (setEditing(true), heading.current?.focus())}>
                 {t('agents.edit')}
               </Button>
             )}
@@ -259,7 +263,7 @@ function DebateSettings({ now, set, able }: { now: Settings; set: (d: Partial<Se
           </Menu>
         </Fold>
       )}
-      <Fold title={t('context')} value={now.context.trim() ? '' : t('optional')}>
+      <Fold title={t('context')} value={now.context.trim() || t('optional')}>
         <p id={hint} className="mb-2.5 text-[13px] text-pretty text-soft">
           {t('contextHint')}
         </p>
@@ -326,6 +330,8 @@ export function FirstStep() {
           (m) => (p.asked = m.id),
           () => toast.error(t('debateFailed')),
         );
+        // The live events only start in the app: the page reads there what the debate has changed since.
+        void qc.invalidateQueries({ queryKey: keys.problem(p.id) });
       }
       // The link to a message shows the conversation at every width: on a phone, the page alone would hide the debate.
       await leave(`/p/${p.id}${p.asked ? `?message=${p.asked}` : ''}`);

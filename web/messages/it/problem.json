@@ -53,6 +53,28 @@
     "restoreMine": "Ripristina la mia",
     "noFiles": "Le pagine non possono ancora contenere immagini o file. Incolla un link."
   },
+  "draft": {
+    "new": "Nuovo problema con un agente",
+    "more": "Altri modi per iniziare",
+    "empty": "Pagina vuota",
+    "with": "Con {name}",
+    "open": "Scrivi con un agente",
+    "field": "Qual è il problema",
+    "placeholder": "Descrivilo in una o due frasi e un agente scrive la pagina",
+    "agent": "Agente che scrive la pagina: {name}",
+    "solutions": "Suggerisci soluzioni",
+    "write": "Scrivi la pagina",
+    "writing": "{name} scrive la pagina",
+    "rewriting": "{name} riscrive la pagina",
+    "wrote": "{name} ha scritto questa pagina",
+    "stopped": "{name} è stato fermato prima della fine. Questo testo non è ancora nella pagina.",
+    "overtaken": "Qualcuno ha modificato la pagina mentre {name} scriveva. Questo testo non è stato aggiunto.",
+    "kept": "{error} Quello che aveva già scritto è conservato qui.",
+    "questions": "{count, plural, one {{name} ha una domanda. Rispondi, e la pagina viene riscritta con la tua risposta.} other {{name} ha # domande. Rispondi a quelle che puoi, e la pagina viene riscritta con le tue risposte.}}",
+    "answer": "Altra risposta",
+    "answerTo": "La tua risposta a “{question}”",
+    "improve": "Migliora la pagina"
+  },
   "blocks": {
     "label": "Blocchi",
     "filter": "Filtra…",
@@ -97,7 +119,6 @@
     "solution": "Cosa pensate della soluzione “{title}”? Dite se siete favorevoli, favorevoli con riserve o contrari, e cosa dovrebbe cambiare perché funzioni.",
     "off": "Nessun agente è attivo. Attivane uno in <link>Impostazioni, Agenti</link>.",
     "unavailable": "Al momento nessun agente può rispondere. Scopri perché in <link>Impostazioni, Agenti</link>.",
-    "untitled": "Dai un titolo al problema perché gli agenti possano discuterne.",
     "one": "{name} legge la pagina e risponde nella conversazione.",
     "many": "{names} leggono la pagina, dibattono in un thread, poi pubblicano nella conversazione il consenso raggiunto."
   },
@@ -144,6 +165,6 @@
     "clash": "Mentre scrivevi, qualcuno ha modificato la decisione. Se salvi, il tuo testo sostituirà il suo.",
     "saveAndDecide": "Salva e segna come deciso",
     "saved": "Decisione salvata",
-    "decided": "Problema segnato come deciso"
+    "decided": "Problema segnato come “{status}”"
   }
 }

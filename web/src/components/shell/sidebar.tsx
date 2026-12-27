@@ -37,6 +37,7 @@ import {
   useAgents,
   useFavorite,
   useInstance,
+  useLabelData,
   useMe,
   useNotifications,
   usePatchMe,
@@ -44,6 +45,7 @@ import {
 } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { useLabels } from '@/lib/labels';
 import { MOD } from '@/lib/platform';
 import { Link, navigate, usePath } from '@/lib/router';
 import { LOCALES, type Locale, type ProblemSummary } from '@/lib/types';
@@ -284,10 +286,25 @@ function PrimaryNav() {
 
 function ProblemLinks() {
   const t = useT('shell');
-  const { data, isError, isFetching, refetch } = useProblems();
+  const problems = useProblems();
+  const labels = useLabelData();
   const { create, pending } = useNewProblem();
-  const favorites = data?.filter((p) => p.favorite) ?? [];
-  const current = data?.filter(isCurrent).sort((a, b) => b.updatedAt - a.updatedAt) ?? [];
+  const { status } = useLabels();
+  // Without the statuses, nobody can tell which ones are in progress.
+  const data = labels.data && problems.data;
+  const isError = problems.isError || labels.isError;
+  const favorites = problems.data?.filter((p) => p.favorite) ?? [];
+  const inProgress = (p: ProblemSummary) => isCurrent(status(p.status).kind);
+  // Decided while someone reads it, a problem keeps its row until they leave the page.
+  const path = usePath();
+  const [kept, setKept] = useState<string>();
+  const here = data?.find((p) => path === `/p/${p.id}`);
+  const keep = here && (inProgress(here) || here.id === kept) ? here.id : undefined;
+  if (keep !== kept) setKept(keep);
+  // A favorite has its row above: a problem is listed once.
+  const current =
+    data?.filter((p) => !p.favorite && (inProgress(p) || p.id === keep)).sort((a, b) => b.updatedAt - a.updatedAt) ??
+    [];
   const quiet = cn(ROW, 'text-faint hover:bg-hover hover:text-ink');
 
   return (
@@ -315,7 +332,15 @@ function ProblemLinks() {
             <span className="truncate">{t('newProblem')}</span>
           </button>
         )}
-        {!data && (isError ? <Failed busy={isFetching} retry={() => void refetch()} /> : <RowsLoading />)}
+        {!data &&
+          (isError ? (
+            <Failed
+              busy={problems.isFetching || labels.isFetching}
+              retry={() => [problems, labels].forEach((q) => q.isError && void q.refetch())}
+            />
+          ) : (
+            <RowsLoading />
+          ))}
       </SidebarSection>
     </nav>
   );

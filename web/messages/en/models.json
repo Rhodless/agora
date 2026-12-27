@@ -50,6 +50,7 @@
     "limitedUntilToday": "Quota reached, back at {time}",
     "signedOut": "Signed out",
     "keyRefused": "Key refused",
+    "keyNeeded": "Key needed",
     "missing": "Not installed",
     "unreachable": "Not answering",
     "unchecked": "Not checked yet"
@@ -82,6 +83,7 @@
     "safe": "Agora lists the models with this key before saving it. The key is then stored encrypted and never shown again.",
     "safeAddress": "Agora lists the models at this address before saving it.",
     "keyRequired": "Paste a key.",
+    "needed": "This server asks for a key. Add one.",
     "addressRequired": "Enter an address that starts with http:// or https://.",
     "nameRequired": "Enter a name.",
     "add": "Add",

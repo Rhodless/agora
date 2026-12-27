@@ -50,6 +50,7 @@
     "limitedUntilToday": "Kontingent aufgebraucht, wieder ab {time}",
     "signedOut": "Abgemeldet",
     "keyRefused": "Schlüssel abgelehnt",
+    "keyNeeded": "Schlüssel nötig",
     "missing": "Nicht installiert",
     "unreachable": "Antwortet nicht",
     "unchecked": "Noch nicht geprüft"
@@ -82,6 +83,7 @@
     "safe": "Agora ruft mit diesem Schlüssel die Modelle ab, bevor es ihn speichert. Danach ist er verschlüsselt gespeichert und wird nie wieder angezeigt.",
     "safeAddress": "Agora ruft die Modelle unter dieser Adresse ab, bevor es sie speichert.",
     "keyRequired": "Fügen Sie einen Schlüssel ein.",
+    "needed": "Dieser Server verlangt einen Schlüssel. Fügen Sie einen hinzu.",
     "addressRequired": "Geben Sie eine Adresse ein, die mit http:// oder https:// beginnt.",
     "nameRequired": "Geben Sie einen Namen ein.",
     "add": "Hinzufügen",

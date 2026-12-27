@@ -8,7 +8,7 @@ import { ActorAvatar } from '@/components/ui/display';
 import { useDirectory, useProviders } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { fold } from '@/lib/fold';
-import { noteText, useLabels, useT } from '@/lib/i18n';
+import { noteText, useT, useWords } from '@/lib/i18n';
 import { type ActorKind, type Agent, ALL_AGENTS } from '@/lib/types';
 
 export interface MentionListHandle {
@@ -23,8 +23,8 @@ interface Item {
   kind: ActorKind;
   label: string;
   detail: string;
-  /** Another word that finds it, from its start. */
-  also?: string;
+  /** Other words that find it, from their start. */
+  also?: string[];
   /** Cannot answer: `detail` says why. */
   off?: boolean;
 }
@@ -49,7 +49,8 @@ export function MentionList({
   const id = useId();
   const t = useT('composer');
   const common = useT('common');
-  const { effort } = useLabels();
+  const settings = useT('settings');
+  const { effort } = useWords();
   const { users, agents } = useDirectory();
   const { data: providers } = useProviders();
   const [at, setAt] = useState({ query: '', index: 0 });
@@ -79,7 +80,8 @@ export function MentionList({
             id: ALL_AGENTS,
             kind: 'agent' as const,
             label: common('agents'),
-            also: ALL_AGENTS,
+            // The label is a name, the same in most languages. People also type the word of their own.
+            also: [ALL_AGENTS, fold(settings('nav.agents'))],
             off: !ready.length,
             detail:
               ready.length > 1 && ready.length < on.length
@@ -97,16 +99,18 @@ export function MentionList({
         kind: 'user' as const,
         label: u.name,
         detail: u.email ?? '',
-        also: u.email ?? undefined,
+        also: u.email ? [fold(u.email)] : [],
       })),
   ];
   const find = (text: string) => {
     const q = fold(text);
-    const items = all.filter((i) => ` ${fold(i.label)}`.includes(` ${q}`) || i.also?.startsWith(q));
+    const items = all.filter(
+      (i) => ` ${fold(i.label)}`.includes(` ${q}`) || i.also?.some((word) => word.startsWith(q)),
+    );
     // As in Slack, "@claude" followed by a space counts as a choice: left as text, it would call nobody.
     const typed =
       !items.length && /\S\s$/.test(q)
-        ? all.find((i) => fold(i.label) === q.trim() || (i.id === ALL_AGENTS && i.also === q.trim()))
+        ? all.find((i) => fold(i.label) === q.trim() || (i.id === ALL_AGENTS && i.also?.includes(q.trim())))
         : undefined;
     return { items, typed };
   };

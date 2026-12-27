@@ -54,8 +54,9 @@ export function sendTyping(problemId: string, threadId: string | null) {
 
 let down = false;
 /** With the server away, another page would only show errors: stay here and say so. */
+const unreachable = () => noteText({ code: 'unreachable', params: {} });
 function canNavigate(): boolean {
-  if (down) toast.error(noteText({ code: 'unreachable', params: {} }));
+  if (down) toast.error(unreachable());
   return !down;
 }
 
@@ -78,6 +79,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
     window.addEventListener('click', hold, true);
     return () => {
       down = false;
+      toast.forget(unreachable());
       setGuard(() => true);
       window.removeEventListener('click', hold, true);
     };

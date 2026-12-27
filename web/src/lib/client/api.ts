@@ -11,11 +11,13 @@ import type {
   BodySaved,
   BodyUpdate,
   CreatedToken,
+  Draft,
   Event,
   FavoriteInput,
   Instance,
   Invited,
   InviteLink,
+  Labels,
   MailSettings,
   MailTest,
   MailUpdate,
@@ -25,11 +27,16 @@ import type {
   Message,
   MessageEdit,
   NewAgent,
+  NewDraft,
   NewMember,
   NewMessage,
+  NewPriority,
+  NewStatus,
   NewToken,
   Note,
   Notification,
+  Priority,
+  PriorityPatch,
   ProblemDetail,
   ProblemPatch,
   ProblemSummary,
@@ -43,10 +50,13 @@ import type {
   SignInUpdate,
   Solution,
   SolutionPatch,
+  Status,
+  StatusPatch,
   User,
   Vote,
   VoteInput,
 } from '../types';
+import { patchPriority, patchStatus } from './labels';
 import {
   type Change,
   inConversation,
@@ -108,6 +118,7 @@ export const keys = {
   mail: ['mail'] as const,
   settings: ['settings'] as const,
   tokens: ['tokens'] as const,
+  labels: ['labels'] as const,
   problems: ['problems'] as const,
   problem: (id: string) => ['problem', id] as const,
   messages: (problemId: string) => ['messages', problemId] as const,
@@ -140,6 +151,8 @@ export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: ()
 /** Their last use sends no event: read at each visit. */
 export const useTokens = () =>
   useQuery({ queryKey: keys.tokens, queryFn: () => api<ApiToken[]>('/tokens'), staleTime: 0 });
+/** As the server stores them. To show one, `useLabels` of lib/labels.tsx. */
+export const useLabelData = () => useQuery({ queryKey: keys.labels, queryFn: () => api<Labels>('/labels') });
 export const useProblems = () =>
   useQuery({ queryKey: keys.problems, queryFn: () => api<ProblemSummary[]>('/problems') });
 /** Most recently archived first. Read again with the list of problems, whose key starts this one. */
@@ -327,6 +340,62 @@ export const useAdoptProposal = () =>
     ({ debateId, index }: { debateId: string; problemId: string; index: number }) =>
       api<Solution>(`/debates/${debateId}/adopt`, { body: { index } satisfies AdoptInput }),
     refreshProblem,
+  );
+
+/* Statuses and priorities */
+
+export const useCreateStatus = () =>
+  useWrite((v: NewStatus) => api<Status>('/statuses', { body: v }), refresh(keys.labels));
+export const usePatchStatus = () =>
+  useOptimistic(
+    () => [keys.labels],
+    (qc, { id, ...v }) => qc.setQueryData<Labels>(keys.labels, (l) => l && patchStatus(l, id, v)),
+    ({ id, ...v }: StatusPatch & { id: string }) => api<Status>(`/statuses/${id}`, { method: 'PATCH', body: v }),
+  );
+/** `moveTo` is needed as soon as a problem has it. */
+type Removal = { id: string; moveTo?: string };
+const without = ({ id, moveTo }: Removal) => id + (moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : '');
+export const useDeleteStatus = () =>
+  useWrite(
+    (v: Removal) => api(`/statuses/${without(v)}`, { method: 'DELETE' }),
+    refresh(keys.labels, keys.problems, ['problem']),
+  );
+export const useCreatePriority = () =>
+  useWrite((v: NewPriority) => api<Priority>('/priorities', { body: v }), refresh(keys.labels));
+export const usePatchPriority = () =>
+  useOptimistic(
+    () => [keys.labels],
+    (qc, { id, ...v }) => qc.setQueryData<Labels>(keys.labels, (l) => l && patchPriority(l, id, v)),
+    ({ id, ...v }: PriorityPatch & { id: string }) => api<Priority>(`/priorities/${id}`, { method: 'PATCH', body: v }),
+  );
+export const useDeletePriority = () =>
+  useWrite(
+    (v: Removal) => api(`/priorities/${without(v)}`, { method: 'DELETE' }),
+    refresh(keys.labels, keys.problems, ['problem']),
+  );
+
+/* A page written by an agent */
+
+const setDraft = (qc: QueryClient, problemId: string, edit: (d: Draft | null) => Draft | null) =>
+  qc.setQueryData<ProblemDetail>(keys.problem(problemId), (p) => p && { ...p, draft: edit(p.draft) });
+/** Has an agent write the page, or write it again with `answers`. What it writes comes with the live events. */
+export const useStartDraft = () =>
+  useWrite(
+    ({ problemId, ...v }: NewDraft & { problemId: string }) =>
+      api<Draft>(`/problems/${problemId}/draft`, { body: v satisfies NewDraft }),
+    // Its first words may have come before this answer: they stay.
+    (qc, { problemId }, draft) => setDraft(qc, problemId, (d) => (d?.createdAt === draft.createdAt ? d : draft)),
+  );
+/** Stops the agent. Once it is done, forgets its questions. */
+export const useCloseDraft = () =>
+  useWrite((problemId: string) => api(`/problems/${problemId}/draft`, { method: 'DELETE' }), rereadProblem);
+export const useUndoDraft = () =>
+  useWrite(
+    (problemId: string) => api<ProblemDetail>(`/problems/${problemId}/draft/undo`, { body: {} }),
+    (qc, problemId, p) => {
+      qc.setQueryData(keys.problem(problemId), p);
+      reread(qc, keys.problems);
+    },
   );
 
 /** Optimistic: the message shows at once, then takes the identity given by the server. */
@@ -587,6 +656,15 @@ export function applyEvent(qc: QueryClient, e: Event, myId: string | undefined) 
       return change(qc, e);
     case 'delta':
       return editMessage(qc, e, (m) => ({ ...m, status: 'streaming', text: m.text + e.text }));
+    case 'draft':
+      // Written: the title, the text and the questions come together, in one read.
+      if (e.draft?.status === 'done') return reread(qc, keys.problem(e.problemId));
+      return setDraft(qc, e.problemId, () => e.draft);
+    case 'draft_delta':
+      return setDraft(qc, e.problemId, (d) => d && { ...d, text: d.text + e.text });
+    // A status that changes stage dates or undates the decision of its problems.
+    case 'labels':
+      return reread(qc, keys.labels, ['problem']);
     case 'problems':
       return refreshProblems(qc);
     case 'problem':

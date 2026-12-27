@@ -1,4 +1,4 @@
-import type { ProblemStatus, ProblemSummary } from '../../lib/types.ts';
+import type { StatusKind } from '../../lib/types.ts';
 
 export const SIDE_MIN = 200;
 export const SIDE_MAX = 360;
@@ -10,9 +10,9 @@ export interface ShellPrefs {
   closed: string[];
 }
 
-const CURRENT: ProblemStatus[] = ['open', 'debating', 'to_decide'];
-/** "In progress" section of the sidebar. */
-export const isCurrent = (p: ProblemSummary) => CURRENT.includes(p.status);
+const CLOSED: (StatusKind | null)[] = ['decided', 'dropped'];
+/** Stages of the "In progress" section of the sidebar. */
+export const isCurrent = (kind: StatusKind | null) => !CLOSED.includes(kind);
 
 export const clampWidth = (w: number) => Math.min(SIDE_MAX, Math.max(SIDE_MIN, Math.round(w)));
 

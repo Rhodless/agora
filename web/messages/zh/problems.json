@@ -19,6 +19,13 @@
   "open": "打开",
   "changeIcon": "更换“{title}”的图标",
   "changeStatus": "更改状态",
+  "edit": {
+    "statuses": "编辑状态",
+    "priorities": "编辑优先级",
+    "status": "编辑“{name}”",
+    "name": "状态名称",
+    "color": "颜色"
+  },
   "property": "{name}：{value}",
   "columns": {
     "title": "标题",

@@ -28,7 +28,7 @@ async function open() {
         reread(qc, KEY); // The live event of this write.
       },
     );
-  return { server, seen, change, close: () => (stop(), qc.clear()) };
+  return { qc, server, seen, change, close: () => (stop(), qc.clear()) };
 }
 
 test('two quick changes never flip back, whatever the order of the answers', async () => {
@@ -43,6 +43,20 @@ test('two quick changes never flip back, whatever the order of the answers', asy
   await Promise.all(both);
   await soon();
   assert.deepEqual(seen, ['open low', 'decided low', 'decided urgent']);
+  close();
+});
+
+test('a wider read leaves alone what is being written', async () => {
+  const { qc, seen, change, close } = await open();
+  const answer = Promise.withResolvers<void>();
+  const write = change({ status: 'decided' }, answer.promise);
+  await soon();
+  reread(qc, ['problem']); // The live event of a status, which touches every problem.
+  await soon();
+  answer.resolve();
+  await write;
+  await soon();
+  assert.deepEqual(seen, ['open low', 'decided low']);
   close();
 });
 

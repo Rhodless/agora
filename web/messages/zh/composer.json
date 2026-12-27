@@ -22,6 +22,8 @@
   "removeLink": "移除链接",
   "copyCode": "复制代码",
   "codeCopied": "代码已复制",
+  "footnotes": "脚注",
+  "footnoteBack": "返回引用 {number}",
   "allAgents": "{count, plural, =0 {目前没有智能体能回答} =1 {目前只有一个智能体能回答} other {它们辩论，您得到共识}}",
   "someAgents": "{total} 个中有 {count} 个参与辩论，您得到共识",
   "modelEffort": "{model}，推理强度：{effort}",

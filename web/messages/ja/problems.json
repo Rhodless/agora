@@ -19,6 +19,13 @@
   "open": "開く",
   "changeIcon": "「{title}」のアイコンを変更",
   "changeStatus": "ステータスを変更",
+  "edit": {
+    "statuses": "ステータスを編集",
+    "priorities": "優先度を編集",
+    "status": "「{name}」を編集",
+    "name": "ステータスの名前",
+    "color": "色"
+  },
   "property": "{name}：{value}",
   "columns": {
     "title": "タイトル",

@@ -18,7 +18,8 @@
   --color-soft: #5f5e59;
   /* The lightest text, white on blue, red and green keep 4.5:1 on the backgrounds they are used on. */
   --color-faint: #6e6c67;
-  /* Small icons beside a text that already says the same: they stay behind it. Never for text. */
+  /* Small icons beside a text that already says the same: they stay behind it. Never for text, except the
+     placeholder of a page title, which is large. */
   --color-icon: #91908a;
   --color-blue: #1d75cc;
   --color-blue-hover: #1762ad;
@@ -63,10 +64,14 @@
   --animate-dialog-out: dialog-out 120ms var(--ease-out) forwards;
   --animate-shimmer: shimmer 1.5s linear infinite;
 
+  /* Opaque well before it stops moving: the text under a menu or a dialog does not mix with its own. */
   @keyframes pop {
     from {
       opacity: 0;
       transform: translateY(-4px) scale(0.985);
+    }
+    45% {
+      opacity: 1;
     }
   }
   /* An exit has its own name: Radix compares names, and removes the element at once when it is the one of the
@@ -91,6 +96,9 @@
     from {
       opacity: 0;
       transform: translateY(8px) scale(0.985);
+    }
+    45% {
+      opacity: 1;
     }
   }
   @keyframes dialog-out {
@@ -157,6 +165,41 @@
   textarea:focus-visible,
   [contenteditable]:focus-visible {
     outline: none;
+  }
+  /* The browser's own checkbox has a heavy tick. This one is drawn like the rest of the app: thin box, light round tick. */
+  input[type='checkbox'] {
+    display: grid;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    appearance: none;
+    border-radius: 4px;
+    background: var(--color-paper);
+    box-shadow: inset 0 0 0 1.5px var(--color-icon);
+    transition:
+      background-color 120ms var(--ease-out),
+      box-shadow 120ms var(--ease-out);
+  }
+  input[type='checkbox']:checked {
+    background: var(--color-blue);
+    box-shadow: none;
+  }
+  input[type='checkbox']:enabled:not(:checked):hover {
+    background: var(--color-hover);
+  }
+  input[type='checkbox']::before {
+    content: '';
+    opacity: 0;
+    transform: scale(0.7);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.4 8.4 2.4 2.4 4.9-5.4'/%3E%3C/svg%3E");
+    transition:
+      opacity 120ms var(--ease-out),
+      transform 120ms var(--ease-out);
+  }
+  input[type='checkbox']:checked::before {
+    opacity: 1;
+    transform: none;
   }
   /* The app says the title of a new page itself, once it is known (shell/stream.tsx). Next.js would say that of the
      page before. */

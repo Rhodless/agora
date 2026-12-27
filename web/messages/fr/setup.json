@@ -5,7 +5,7 @@
   "progress": "Étape {step} sur {total}",
   "token": {
     "title": "Ouvrez le lien d’installation",
-    "lead": "Cette instance est accessible depuis le réseau : seule la personne qui l’a installée peut la configurer. Le serveur a affiché un lien à son démarrage. Cherchez-le dans son terminal ou dans ses journaux.",
+    "lead": "Ce serveur est accessible depuis le réseau : seule la personne qui l’a installé peut le configurer. Il a affiché un lien à son démarrage. Cherchez-le dans son terminal ou dans ses journaux.",
     "label": "Lien ou code d’installation",
     "missing": "Collez le lien ou le code affiché par le serveur.",
     "refused": "Le serveur a refusé ce code. Copiez le dernier lien affiché dans son terminal ou ses journaux.",
@@ -50,8 +50,8 @@
     "title": "Qui utilisera Agora ?",
     "solo": "Juste moi, sur cet ordinateur",
     "soloHint": "Ni compte, ni mot de passe. Vous pourrez l’ouvrir à une équipe plus tard.",
-    "soloExposed": "Cette instance est accessible depuis le réseau. Sans compte, toute personne qui ouvre son adresse peut tout lire et tout modifier.",
-    "soloRefused": "Cette instance est accessible depuis le réseau : chacun a donc besoin d’un compte.",
+    "soloExposed": "Ce serveur est accessible depuis le réseau. Sans compte, toute personne qui ouvre son adresse peut tout lire et tout modifier.",
+    "soloRefused": "Ce serveur est accessible depuis le réseau : chacun a donc besoin d’un compte.",
     "team": "Mon équipe",
     "teamHint": "Chacun se connecte avec son adresse professionnelle.",
     "firstName": "Votre prénom",
@@ -83,7 +83,7 @@
   },
   "models": {
     "title": "Connectez vos modèles",
-    "lead": "Un seul modèle suffit pour commencer. Plusieurs fournisseurs apportent des avis différents dans un débat.",
+    "lead": "Un seul modèle suffit pour commencer. Plusieurs éditeurs apportent des avis différents dans un débat.",
     "none": "Aucun modèle ne répond pour l’instant. Vous pouvez continuer, mais aucun agent ne pourra répondre tant que vous n’en aurez pas connecté un, ici ou dans les réglages."
   },
   "agents": {
@@ -102,7 +102,7 @@
     "writerAuto": "Premier agent disponible",
     "writerNow": "Rédacteur du consensus : {name}",
     "context": "Ce que les agents doivent savoir sur vous",
-    "contextHint": "Ils le lisent avant chaque réponse. Ce texte part chez les fournisseurs de modèles que vous avez connectés : n’y mettez rien de confidentiel.",
+    "contextHint": "Ils le lisent avant chaque réponse. Ce texte est envoyé aux éditeurs de vos modèles : n’y mettez rien de confidentiel.",
     "contextPlaceholder": "Ce que vous faites et pour qui, combien vous êtes, ce qui est déjà décidé, ce que vous ne ferez pas.\n\nNous sommes douze et vendons un logiciel de planning à des cliniques. Nous grandissons sur nos propres revenus et ne gérons que deux langues.",
     "optional": "Facultatif"
   },
