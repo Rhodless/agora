@@ -5,11 +5,16 @@ import type { ReactNode } from 'react';
 import { useDirectory } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { TAG_CLASS, type TagColor } from '@/lib/labels';
-import { type ActorKind, ALL_AGENTS, type Vendor } from '@/lib/types';
+import { type ActorKind, ALL_AGENTS, type Locale, type Vendor } from '@/lib/types';
 
 /** Mark of a maker of models, from public/agents. */
 export const VendorMark = ({ vendor, size = 16, className }: { vendor: Vendor; size?: number; className?: string }) => (
   <img src={`/agents/${vendor}.svg`} alt="" width={size} height={size} className={cn('shrink-0 object-contain', className)} style={{ width: size, height: size }} />
+);
+
+/** Round flag beside the name of a language, from public/flags. The ring keeps white flags visible on white. */
+export const Flag = ({ locale, size = 16 }: { locale: Locale; size?: number }) => (
+  <img src={`/flags/${locale}.svg`} alt="" width={size} height={size} className="shrink-0 rounded-full shadow-[0_0_0_1px_var(--color-line-strong)]" style={{ width: size, height: size }} />
 );
 
 /** Square tile of an author: initial of a person, mark of an agent's vendor, group for a debate. */

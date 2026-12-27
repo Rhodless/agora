@@ -7,6 +7,7 @@ import { useLocale } from 'use-intl';
 import { AuthColumn, AuthField, describe, FIELD_TEXT } from '@/components/auth/parts';
 import { Down } from '@/components/shell/states';
 import { Button, Input } from '@/components/ui/controls';
+import { Flag } from '@/components/ui/display';
 import { api, keys, useAgents, useInstance, useMail, useMe, useSettings } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { setLocale, useT } from '@/lib/i18n';
@@ -197,6 +198,7 @@ function Language({ next }: { next: () => void }) {
             className="flex h-12 items-center gap-3 rounded-md px-3.5 text-[15px] shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-colors duration-100 hover:bg-hover has-checked:bg-blue-wash has-checked:shadow-[inset_0_0_0_1px_var(--color-blue)] has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-blue"
           >
             <input type="radio" name="locale" checked={picked === l} autoFocus={l === locale} onChange={() => pick(l)} className="size-4 shrink-0 accent-blue outline-none" />
+            <Flag locale={l} size={22} />
             {LOCALES[l]}
           </label>
         ))}

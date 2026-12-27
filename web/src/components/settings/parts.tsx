@@ -4,7 +4,7 @@ import { CaretDownIcon, CheckIcon, EyeIcon, EyeSlashIcon } from '@phosphor-icons
 import { AnimatePresence, motion } from 'motion/react';
 import { type ComponentProps, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button, IconButton, Input, Textarea } from '@/components/ui/controls';
-import { Empty } from '@/components/ui/display';
+import { Empty, Flag } from '@/components/ui/display';
 import { Menu, MenuItem, MenuSeparator } from '@/components/ui/overlay';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
@@ -72,6 +72,7 @@ export function LocaleMenu<T extends Locale | null>({ label, value, inherit, onC
       align="end"
       trigger={
         <Button aria-label={`${label}: ${current}`} className="max-w-full font-[400]">
+          {value && <Flag locale={value} />}
           <span className="truncate">{current}</span>
           <CaretDownIcon size={12} weight="bold" className="text-faint" />
         </Button>
@@ -84,7 +85,7 @@ export function LocaleMenu<T extends Locale | null>({ label, value, inherit, onC
         </>
       )}
       {(Object.keys(LOCALES) as Locale[]).map((l) => (
-        <MenuItem key={l} checked={value === l} onSelect={() => value !== l && onChange(l)}><span lang={l}>{LOCALES[l]}</span></MenuItem>
+        <MenuItem key={l} icon={<Flag locale={l} />} checked={value === l} onSelect={() => value !== l && onChange(l)}><span lang={l}>{LOCALES[l]}</span></MenuItem>
       ))}
     </Menu>
   );

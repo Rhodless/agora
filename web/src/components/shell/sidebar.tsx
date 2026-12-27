@@ -8,7 +8,7 @@ import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useI
 import { flushSync } from 'react-dom';
 import { ProblemIcon } from '@/components/problems/pickers';
 import { IconButton, Kbd, Spinner } from '@/components/ui/controls';
-import { ActorAvatar, Skeleton } from '@/components/ui/display';
+import { ActorAvatar, Flag, Skeleton } from '@/components/ui/display';
 import { Menu, MenuItem, MenuSeparator, SubMenu } from '@/components/ui/overlay';
 import { signOut, useAgents, useFavorite, useInstance, useMe, useNotifications, usePatchMe, useProblems } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
@@ -163,7 +163,7 @@ function Language() {
   return (
     <SubMenu icon={<TranslateIcon size={16} weight="bold" />} label={t('language')} hint={mine && LOCALES[mine]}>
       {(Object.entries(LOCALES) as [Locale, string][]).map(([id, name]) => (
-        <MenuItem key={id} checked={id === mine} onSelect={() => id !== mine && patch.mutate({ locale: id })}>
+        <MenuItem key={id} icon={<Flag locale={id} />} checked={id === mine} onSelect={() => id !== mine && patch.mutate({ locale: id })}>
           <span lang={id}>{name}</span>
         </MenuItem>
       ))}
