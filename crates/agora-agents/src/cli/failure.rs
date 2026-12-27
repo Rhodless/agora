@@ -53,6 +53,8 @@ const UNREACHABLE: &[&str] = &[
     "connection error",
     "connection failed",
     "connection refused",
+    "disconnected",
+    "timed out",
     "offline",
 ];
 
@@ -79,13 +81,13 @@ pub(super) fn explain(raw: &str, model: Option<&str>) -> Note {
         Note::new("agent_signed_out")
     } else if says(OVERLOADED) || word(&["502", "503", "529"]) {
         Note::new("agent_overloaded") // Before the refusals: a model that is busy is often said to be unavailable.
+    } else if says(UNREACHABLE) && !says(REFUSED_MODEL) {
+        Note::new("agent_unreachable") // Before the guess below: without network, the list of models is unavailable too.
     } else if says(REFUSED_MODEL) || near(&raw, "model", REFUSED) {
         match model {
             Some(model) => Note::new("agent_model_refused").with("model", model),
             None => Note::new("agent_default_model_refused"),
         }
-    } else if says(UNREACHABLE) {
-        Note::new("agent_unreachable")
     } else {
         Note::new("agent_failed")
     }
@@ -114,6 +116,10 @@ mod tests {
             ("You've hit your weekly limit", "agent_limited"),
             ("HTTP 429: slow down", "agent_limited"),
             ("error sending request for url (https://example.com)", "agent_unreachable"),
+            (
+                "stream disconnected before completion\nfailed to refresh available models: service unavailable",
+                "agent_unreachable",
+            ),
             ("API Error: 529 Overloaded", "agent_overloaded"),
             ("Selected model is at capacity. Please try a different model.", "agent_overloaded"),
             ("The model is temporarily unavailable", "agent_overloaded"),
