@@ -125,7 +125,7 @@ wire! {
     #[serde(rename_all = "camelCase")]
     pub struct SignIn {
         pub mode: SignInMode,
-        /// Company domains allowed to sign in, without the `@`.
+        /// Company domains, without the `@`. New members need an address in one of them; people already in keep theirs.
         pub domains: Vec<String>,
         pub join: JoinPolicy,
         /// Sign-in codes can be sent by email. Otherwise people use a password.
@@ -347,9 +347,9 @@ wire! {
         #[ts(type = "number")] pub created_at: Millis,
     }
 
-    /// `value: null` takes the vote back.
+    /// `value: null` takes the vote back. Leaving it out is an error, so that nobody loses a vote to a typo.
     #[serde(rename_all = "camelCase")]
-    pub struct VoteInput { pub value: Option<VoteValue>, #[serde(default)] pub comment: Option<String> }
+    pub struct VoteInput { #[serde(deserialize_with = "Option::deserialize")] pub value: Option<VoteValue>, #[serde(default)] pub comment: Option<String> }
 
     #[serde(rename_all = "camelCase")]
     pub struct Solution {
@@ -484,7 +484,7 @@ wire! {
     #[serde(tag = "type", rename_all = "snake_case", rename_all_fields = "camelCase")]
     pub enum Event {
         Hello,
-        Message { message: Message },
+        Message { message: Box<Message> },
         /// Text appended to a message being written.
         Delta { id: String, problem_id: String, thread_id: Option<String>, text: String },
         MessageRemoved { id: String, problem_id: String, thread_id: Option<String> },
@@ -513,7 +513,7 @@ impl Note {
 }
 
 /// Tells an absent field (`None`) from an explicit `null` (`Some(None)`).
-fn present<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
+pub fn present<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
 where
     T: Deserialize<'de>,
     D: serde::Deserializer<'de>,

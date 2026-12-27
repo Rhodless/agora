@@ -1,6 +1,6 @@
 //! SQLite storage and the rules that keep the data consistent.
 //!
-//! Every write emits the [`Event`] that tells connected clients what changed, so callers never
+//! Every write emits the [`Event`](agora_types::Event) that tells connected clients what changed, so callers never
 //! have to remember to. Methods are async and run on a blocking thread.
 
 mod db;

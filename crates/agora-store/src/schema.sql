@@ -67,7 +67,8 @@ CREATE TABLE messages (
 ) STRICT;
 CREATE INDEX messages_problem ON messages(problem_id, thread_id, created_at);
 CREATE INDEX messages_thread ON messages(thread_id, created_at);
-CREATE INDEX messages_live ON messages(problem_id, created_at, done_at, author_id) WHERE deleted_at IS NULL;
+-- Holds every column the list of problems reads, deleted_at included, so that it never opens the messages.
+CREATE INDEX messages_live ON messages(problem_id, created_at, done_at, author_id, deleted_at) WHERE deleted_at IS NULL;
 CREATE INDEX messages_busy ON messages(problem_id) WHERE status IN ('pending', 'streaming') AND deleted_at IS NULL;
 CREATE TABLE reactions (
   message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
