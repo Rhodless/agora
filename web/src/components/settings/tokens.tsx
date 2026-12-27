@@ -8,6 +8,7 @@ import { Button, Field, Input } from '@/components/ui/controls';
 import { Empty, Skeleton } from '@/components/ui/display';
 import { ConfirmDialog, Dialog } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
+import { useCopy } from '@/components/ui/use-copy';
 import { keys, useCreateToken, useDeleteToken, useTokens } from '@/lib/client/api';
 import { useDates, useT } from '@/lib/i18n';
 import type { ApiToken } from '@/lib/types';
@@ -248,16 +249,7 @@ function Copyable({ id, hint, text, primary }: { id: 'command' | 'codexConfig' |
   const t = useT('settings.tokens');
   const c = useT('common');
   const code = useRef<HTMLElement>(null);
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    // Away from https, copying through a hidden field outside the dialog would lose the focus at once: the text on screen is selected instead.
-    getSelection()?.selectAllChildren(code.current!);
-    const ok = navigator.clipboard ? await navigator.clipboard.writeText(text).then(() => true, () => false) : document.execCommand('copy');
-    setCopied(ok);
-    if (!ok) return toast.error(c('copyFailed'));
-    getSelection()?.removeAllRanges();
-    toast.ok(t(`copy.${id}.done`));
-  };
+  const { copied, copy } = useCopy(code);
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between gap-3">
@@ -265,7 +257,7 @@ function Copyable({ id, hint, text, primary }: { id: 'command' | 'codexConfig' |
           <p className="text-[13px] font-[550]">{t(`copy.${id}.label`)}</p>
           {hint && <p className="text-[13px] text-soft">{hint}</p>}
         </div>
-        <Button size="sm" variant={primary ? 'primary' : 'secondary'} autoFocus={primary} aria-label={t(`copy.${id}.action`)} onClick={() => void copy()} className="min-w-[82px]">
+        <Button size="sm" variant={primary ? 'primary' : 'secondary'} autoFocus={primary} aria-label={t(`copy.${id}.action`)} onClick={async () => (await copy()) && toast.ok(t(`copy.${id}.done`))} className="min-w-[82px]">
           {copied ? <CheckIcon size={14} weight="bold" /> : <CopyIcon size={14} weight="fill" />}
           {copied ? c('copied') : c('copy')}
         </Button>

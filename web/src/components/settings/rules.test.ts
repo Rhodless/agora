@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isEmail, isPublicDomain, isSender, nameFrom, readAddress, readDomain, readDomains, serviceByDomain, serviceByHost, signInChange } from './rules.ts';
+import { isEmail, isPublicDomain, isSender, joinsByDomain, nameFrom, readAddress, readDomain, readDomains, serviceByDomain, serviceByHost, signInChange } from './rules.ts';
 
 test('a domain is found in what people paste', () => {
   for (const raw of ['acme.com', ' @Acme.com ', 'jane@acme.com', 'https://www.acme.com/about', 'acme.com.']) assert.equal(readDomain(raw), 'acme.com');
@@ -21,6 +21,9 @@ test('an address must be in one of the domains', () => {
   assert.deepEqual(readAddress('jane@any.com', []), { email: 'jane@any.com' });
   assert.deepEqual(readAddress('ja ne', ['acme.com']), { error: 'wrong' });
   assert.deepEqual(readAddress('  ', ['acme.com']), { error: 'empty' });
+  // The same answers as `clean_email` on the server.
+  for (const v of ['a#b@acme.com', 'a.b+c@acme.com']) assert.ok(isEmail(v), v);
+  for (const v of ['josé@acme.com', 'ana@-acme.com', 'ana@acme.123', 'a..b@acme.com', '.a@acme.com', `${'a'.repeat(65)}@acme.com`]) assert.ok(!isEmail(v), v);
   assert.ok(isEmail('a@b.co') && !isEmail('a@b') && !isEmail('@b.co') && !isEmail('a@www.b.co/x'));
 });
 
@@ -46,6 +49,13 @@ test('saving says what it does', () => {
   assert.equal(signInChange(as(team), as(none)), 'off');
   assert.equal(signInChange(as(team), { ...as(team), domains: ['b.com', 'a.com'] }), null);
   assert.equal(signInChange(as(team), { ...as(team), join: 'domain' }), 'edit');
+});
+
+test('a domain opens the door only while codes can be sent', () => {
+  const s = { mode: 'email', domains: ['a.com'], join: 'domain', emailCodes: true } as const;
+  assert.ok(joinsByDomain({ ...s, domains: [...s.domains] }));
+  assert.ok(!joinsByDomain({ ...s, domains: [...s.domains], emailCodes: false }));
+  assert.ok(!joinsByDomain({ ...s, domains: [...s.domains], join: 'invite' }));
 });
 
 test('mail services are known by host, and by domain only when it is theirs', () => {

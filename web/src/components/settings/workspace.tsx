@@ -1,15 +1,14 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
 import { useLocale } from 'use-intl';
 import { useState } from 'react';
 import { Button, Textarea } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/display';
-import { keys, useAgents, useMe, usePatchSettings, useSettings } from '@/lib/client/api';
+import { useAgents, useMe, usePatchSettings, useSettings } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { LOCALES, type Settings, type Vendor } from '@/lib/types';
-import { AutoField, LoadError, LocaleMenu, PageHead, ReadOnlyNote, Row, SaveMark, useSave } from './parts';
+import { AutoField, LoadError, LocaleMenu, PageHead, ReadOnlyNote, Row, SaveMark, useSave, useSettingField } from './parts';
 
 const CONTEXT_MAX = 8000;
 /** Context changed but not saved: kept here to survive a change of page. */
@@ -36,34 +35,22 @@ export function WorkspaceSettings() {
   );
 }
 
-function useSettingField(settings: Settings) {
-  const qc = useQueryClient();
-  const patch = usePatchSettings();
-  const { state, run } = useSave();
-  const save = async <K extends keyof Settings>(key: K, value: Settings[K]) => {
-    const write = (v: Settings[K]) => qc.setQueryData<Settings>(keys.settings, (s) => s && { ...s, [key]: v });
-    await qc.cancelQueries({ queryKey: keys.settings });
-    return run(() => write(value), () => write(settings[key]), () => patch.mutateAsync({ [key]: value }));
-  };
-  return { state, save };
-}
-
 function Workspace({ settings, admin }: { settings: Settings; admin: boolean }) {
   const t = useT('settings.workspace');
-  const name = useSettingField(settings);
-  const locale = useSettingField(settings);
+  const name = useSettingField();
+  const locale = useSettingField();
   return (
     <>
       <Row label={t('name')} hint={t('nameHint')} mark={<SaveMark state={name.state} />}>
         {admin ? (
-          <AutoField aria-label={t('name')} autoComplete="off" required maxLength={60} value={settings.workspaceName} onSave={(v) => name.save('workspaceName', v)} className="@lg:w-64" />
+          <AutoField aria-label={t('name')} autoComplete="off" required maxLength={60} value={settings.workspaceName} onSave={(v) => name.save({ workspaceName: v })} className="@lg:w-64" />
         ) : (
           <p className="text-sm text-soft wrap-anywhere">{settings.workspaceName}</p>
         )}
       </Row>
       <Row label={t('language')} hint={t('languageHint')} mark={<SaveMark state={locale.state} />}>
         {admin ? (
-          <LocaleMenu label={t('language')} value={settings.locale} onChange={(l) => void locale.save('locale', l)} />
+          <LocaleMenu label={t('language')} value={settings.locale} onChange={(l) => void locale.save({ locale: l })} />
         ) : (
           <p className="text-sm text-soft">{LOCALES[settings.locale]}</p>
         )}
@@ -84,8 +71,8 @@ function ContextRow({ settings, admin }: { settings: Settings; admin: boolean })
   const dirty = text !== settings.context;
   const tooLong = text.length > CONTEXT_MAX;
 
-  // Not written ahead: if saving fails, the text must stay in the field.
-  const save = () => run(() => {}, () => {}, async () => {
+  // The draft goes only once saved: if it fails, the text must stay in the field.
+  const save = () => run(async () => {
     await patch.mutateAsync({ context: text });
     if (unsaved === text) setDraft(null);
   });

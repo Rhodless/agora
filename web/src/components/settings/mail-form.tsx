@@ -1,24 +1,41 @@
 'use client';
 
 import { CaretDownIcon } from '@phosphor-icons/react';
-import { type FormEvent, type ReactNode, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button, Field, Input } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/display';
 import { ConfirmDialog, Menu, MenuItem, MenuSeparator } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
-import { useDeleteMail, useInstance, useMail, useMe, useSaveMail, useTestMail } from '@/lib/client/api';
+import { useDeleteMail, useInstance, useMail, useMe, useSaveMail, useTestMail, useUsers } from '@/lib/client/api';
 import { useT } from '@/lib/i18n';
 import type { MailSettings } from '@/lib/types';
-import { LoadError, PasswordInput } from './parts';
+import { LoadError, PasswordInput, ReadOnlyNote, Row } from './parts';
 import { domainOf, isEmail, isSender, MAIL_SERVICES, type MailService, serviceByDomain, serviceByHost } from './rules';
 
-/** Outgoing mail server. For admins. */
-export function MailForm({ onSaved }: { onSaved?: () => void }) {
+/** In the setup, the bar of the page holds the button that sends the form: it names the form and follows its state. */
+type Outside = { id: string; onState: (s: { dirty: boolean; saving: boolean }) => void };
+
+/** Outgoing mail server. For admins, but only the owner changes it: sign-in codes go through it. */
+export function MailForm({ onSaved, outside }: { onSaved?: () => void; outside?: Outside }) {
   const mail = useMail();
   const me = useMe();
-  if (mail.data !== undefined && me.data) return <Form saved={mail.data} email={me.data.email ?? ''} onSaved={onSaved} />;
+  if (mail.data !== undefined && me.data && !me.data.owner) return <Locked saved={mail.data} email={me.data.email ?? ''} />;
+  if (mail.data !== undefined && me.data) return <Form saved={mail.data} email={me.data.email ?? ''} onSaved={onSaved} outside={outside} />;
   if (mail.error) return <LoadError error={mail.error} retry={() => void mail.refetch()} busy={mail.isFetching} />;
   return <MailSkeleton />;
+}
+
+function Locked({ saved, email }: { saved: MailSettings | null; email: string }) {
+  const t = useT('settings.mail');
+  const owner = useUsers().data?.find((u) => u.owner);
+  return (
+    <>
+      <ReadOnlyNote>{t('ownerOnly', { name: owner?.name ?? '…' })}</ReadOnlyNote>
+      <Row label={t('host')}><p className="text-sm text-soft wrap-anywhere">{saved ? `${saved.host}:${saved.port}` : t('none')}</p></Row>
+      {saved && <Row label={t('from')}><p className="text-sm text-soft wrap-anywhere">{saved.from}</p></Row>}
+      {saved && <TestMail email={email} blocked={false} />}
+    </>
+  );
 }
 
 type Values = { host: string; port: string; username: string; from: string; password: string };
@@ -32,13 +49,14 @@ function first(email: string): Values {
   return { host: '', port: '587', username: email, from: email, password: '', ...(service && fromService(service, email)) };
 }
 
-function Form({ saved, email, onSaved }: { saved: MailSettings | null; email: string; onSaved?: () => void }) {
+function Form({ saved, email, onSaved, outside }: { saved: MailSettings | null; email: string; onSaved?: () => void; outside?: Outside }) {
   const t = useT('settings.mail');
   const s = useT('settings');
   const c = useT('common');
   const save = useSaveMail();
   const remove = useDeleteMail();
   const join = useInstance().data?.signIn.join;
+  const locked = useUsers().data?.filter((u) => u.status === 'active' && !u.hasPassword).length ?? 0;
   const [draft, setDraft] = useState<Partial<Values>>({});
   const [errors, setErrors] = useState<Errors>({});
   const [removing, setRemoving] = useState(false);
@@ -47,6 +65,8 @@ function Form({ saved, email, onSaved }: { saved: MailSettings | null; email: st
   const start: Values = saved ? { ...saved, port: String(saved.port), password: '' } : first(email);
   const v = { ...start, ...draft };
   const dirty = (Object.keys(draft) as (keyof Values)[]).some((k) => draft[k] !== start[k]);
+  const onState = outside?.onState;
+  useEffect(() => onState?.({ dirty, saving: save.isPending }), [onState, dirty, save.isPending]);
   const service = serviceByHost(v.host);
   // The saved password is never sent to another server: it has to be typed again.
   const keepsPassword = !!saved?.hasPassword && saved.host === v.host.trim() && saved.port === Number(v.port) && saved.username === v.username.trim();
@@ -85,7 +105,7 @@ function Form({ saved, email, onSaved }: { saved: MailSettings | null; email: st
 
   return (
     <>
-      <form ref={form} noValidate onSubmit={submit} className="space-y-4">
+      <form ref={form} id={outside?.id} noValidate onSubmit={submit} className="space-y-4">
         <Group label={t('service')} hint={service ? t(`notes.${service.note}`, { service: service.name }) : t('serviceHint')}>
           <Menu
             trigger={
@@ -126,8 +146,8 @@ function Form({ saved, email, onSaved }: { saved: MailSettings | null; email: st
         </Field>
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <Button type="submit" variant="primary" disabled={!dirty && !!saved} loading={save.isPending}>{c('save')}</Button>
-          {dirty && <Button variant="ghost" disabled={save.isPending} onClick={() => { setDraft({}); setErrors({}); }}>{c('cancel')}</Button>}
+          {!outside && <Button type="submit" variant="primary" disabled={!dirty && !!saved} loading={save.isPending}>{c('save')}</Button>}
+          {!outside && dirty && <Button variant="ghost" disabled={save.isPending} onClick={() => { setDraft({}); setErrors({}); }}>{c('cancel')}</Button>}
           {saved && !dirty && <Button variant="ghost" onClick={() => setRemoving(true)} className="text-red">{t('remove')}</Button>}
         </div>
       </form>
@@ -138,7 +158,12 @@ function Form({ saved, email, onSaved }: { saved: MailSettings | null; email: st
         open={removing}
         onOpenChange={setRemoving}
         title={t('removeTitle')}
-        description={join === 'domain' ? t('removeTextDomain') : t('removeText')}
+        description={
+          <>
+            {join === 'domain' ? t('removeTextDomain') : t('removeText')}
+            {locked > 0 && <span className="mt-2 block font-[550] text-ink">{t('removeLocked', { count: locked })}</span>}
+          </>
+        }
         action={t('remove')}
         loading={remove.isPending}
         onConfirm={() =>
@@ -169,12 +194,12 @@ function TestMail({ email, blocked }: { email: string; blocked: boolean }) {
     <form onSubmit={submit} className="mt-8 animate-fade">
       <Field label={t('test')} hint={blocked ? t('testBlocked') : t('testHint')}>
         <span className="flex flex-wrap gap-2">
-          <Input type="email" autoCapitalize="none" spellCheck={false} aria-label={t('testTo')} value={to} onChange={(e) => setTo(e.target.value)} className="min-w-0 flex-1 basis-48 @lg:max-w-80" />
-          <Button type="submit" loading={test.isPending} disabled={blocked || !isEmail(to.trim())}>{t('testSend')}</Button>
+          <Input type="email" autoCapitalize="none" spellCheck={false} aria-label={t('testTo')} value={to} onChange={(e) => { setTo(e.target.value); test.reset(); }} className="min-w-0 flex-1 basis-48 @lg:max-w-80" />
+          <Button type="submit" loading={test.isPending} disabled={blocked || !isEmail(to.trim())} className="pointer-coarse:h-10">{t('testSend')}</Button>
         </span>
       </Field>
-      {/* The toast leaves; what the mail server answered is needed to correct the fields. */}
-      {test.error instanceof Error && <p className="mt-1 text-[13px] text-red wrap-anywhere">{test.error.message}</p>}
+      {/* Said here and not in a toast, which would leave: the answer of the mail server is needed to correct the fields. */}
+      {test.error && <p role="alert" className="mt-1 text-[13px] text-red wrap-anywhere">{test.error.message}</p>}
     </form>
   );
 }

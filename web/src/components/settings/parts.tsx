@@ -6,15 +6,16 @@ import { type ComponentProps, type KeyboardEvent, type ReactNode, useEffect, use
 import { Button, IconButton, Input, Textarea } from '@/components/ui/controls';
 import { Empty, Flag } from '@/components/ui/display';
 import { Menu, MenuItem, MenuSeparator } from '@/components/ui/overlay';
+import { usePatchSettings } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
-import { type Locale, LOCALES } from '@/lib/types';
+import { type Locale, LOCALES, type SettingsPatch } from '@/lib/types';
 
 export const PageHead = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => (
   <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
     <div className="min-w-0 flex-1 basis-64">
       <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em]">{title}</h1>
-      {children && <p className="mt-1 max-w-[60ch] text-sm text-soft">{children}</p>}
+      {children && <p className="mt-1 max-w-[60ch] text-sm text-pretty text-soft">{children}</p>}
     </div>
     {action}
   </header>
@@ -103,14 +104,13 @@ export function LoadError({ error, retry, busy }: { error: Error; retry: () => v
 
 export type SaveState = 'saving' | 'saved' | null;
 
-/** Shows the value at once, then saves it. On failure the old one comes back, the API shows its error as a toast and `run` returns `false`. */
+/** State of a save, for `SaveMark`. The hooks of api.ts show the value at once, tell their error and bring the old value back: `run` only returns `false`. */
 export function useSave() {
   const [state, setState] = useState<SaveState>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const run = async (apply: () => void, undo: () => void, send: () => Promise<unknown>) => {
+  const run = async (send: () => Promise<unknown>) => {
     clearTimeout(timer.current);
-    apply();
     setState('saving');
     try {
       await send();
@@ -118,12 +118,18 @@ export function useSave() {
       timer.current = setTimeout(() => setState(null), 2200);
       return true;
     } catch {
-      undo();
       setState(null);
       return false;
     }
   };
   return { state, run };
+}
+
+/** One setting of the workspace, saved as soon as it changes. */
+export function useSettingField() {
+  const patch = usePatchSettings();
+  const { state, run } = useSave();
+  return { state, save: (v: SettingsPatch) => run(() => patch.mutateAsync(v)) };
 }
 
 export function SaveMark({ state }: { state: SaveState }) {

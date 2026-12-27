@@ -14,9 +14,10 @@ import { fold } from '@/lib/fold';
 import { useDates, useT } from '@/lib/i18n';
 import type { TagColor } from '@/lib/labels';
 import { Link, navigate } from '@/lib/router';
-import type { Role, User, UserStatus } from '@/lib/types';
+import type { InviteLink, Role, User, UserStatus } from '@/lib/types';
 import { InviteDialog, LinkDialog } from './invite';
 import { LoadError, PageHead, ReadOnlyNote } from './parts';
+import { joinsByDomain } from './rules';
 
 const STATE_COLOR: Record<UserStatus, TagColor> = { active: 'green', invited: 'yellow', disabled: 'gray' };
 
@@ -35,7 +36,7 @@ export function MembersSettings() {
   // `open` is apart from the target so that the text stays in place while the dialog closes.
   const [target, setTarget] = useState<{ action: Action; user: User } | null>(null);
   const [open, setOpen] = useState(false);
-  const [link, setLink] = useState<{ user: User; link: string } | null>(null);
+  const [link, setLink] = useState<{ user: User; sent: InviteLink } | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const patch = usePatchUser();
   const remove = useDeleteUser();
@@ -73,7 +74,7 @@ export function MembersSettings() {
         title={t('title')}
         action={admin && <Button variant="primary" onClick={() => setInviting(true)}><PlusIcon size={14} weight="bold" />{t('invite')}</Button>}
       >
-        {signIn && domains && (signIn.join === 'domain' ? t('leadDomain', { domains }) : t('leadInvite', { domains }))}
+        {signIn && domains && (joinsByDomain(signIn) ? t('leadDomain', { domains }) : t('leadInvite', { domains }))}
         {signIn && !domains && t('leadAny')}{' '}
         {admin && <Link href="/settings/sign-in" className="rounded font-[550] text-blue-ink hover:underline">{t('changeWho')}</Link>}
       </PageHead>
@@ -88,6 +89,11 @@ export function MembersSettings() {
 
       {!ready && error ? (
         <LoadError error={error} retry={() => void Promise.all([users.refetch(), me.refetch()])} busy={users.isFetching || me.isFetching} />
+      ) : ready && q.trim() && !shown.length ? (
+        // Without the table: with no row to hold them, its columns would slide.
+        <p className="py-8 text-center text-sm text-soft">
+          {t('noMatch', { q: q.trim() })} <button type="button" className="rounded font-[550] text-blue-ink hover:underline" onClick={() => setQ('')}>{t('clearSearch')}</button>
+        </p>
       ) : (
         <table className="w-full text-left text-sm" aria-busy={!ready}>
           <thead>
@@ -103,20 +109,15 @@ export function MembersSettings() {
           <tbody>
             {ready
               ? shown.map((u) => (
-                  <MemberRow key={u.id} user={u} me={me.data!} onAction={(a) => act(a, u)} mailed={!!signIn?.emailCodes} onLink={(l) => { setLink({ user: u, link: l }); setLinkOpen(true); }} />
+                  <MemberRow key={u.id} user={u} me={me.data!} onAction={(a) => act(a, u)} mailed={!!signIn?.emailCodes} onLink={(sent) => { setLink({ user: u, sent }); setLinkOpen(true); }} />
                 ))
               : [0, 1, 2, 3].map((i) => <SkeletonRow key={i} />)}
           </tbody>
         </table>
       )}
-      {ready && q.trim() && !shown.length && (
-        <p className="py-8 text-center text-sm text-soft">
-          {t('noMatch', { q: q.trim() })} <button type="button" className="rounded font-[550] text-blue-ink hover:underline" onClick={() => setQ('')}>{t('clearSearch')}</button>
-        </p>
-      )}
 
       {signIn && <InviteDialog open={inviting} onOpenChange={setInviting} members={list} signIn={signIn} />}
-      {link && <LinkDialog open={linkOpen} onOpenChange={setLinkOpen} user={link.user} link={link.link} />}
+      {link && <LinkDialog open={linkOpen} onOpenChange={setLinkOpen} user={link.user} sent={link.sent} />}
 
       <Dialog open={is('rename')} onOpenChange={setOpen} title={t('renameTitle', { name })} className="max-w-[400px]">
         {target && <RenameForm user={target.user} onCancel={() => setOpen(false)} onDone={done(t('renamed'))} />}
@@ -159,7 +160,7 @@ interface RowProps {
   /** Links leave by email; otherwise they are shown to be passed on. */
   mailed: boolean;
   onAction: (a: Action) => void;
-  onLink: (link: string) => void;
+  onLink: (sent: InviteLink) => void;
 }
 
 function MemberRow(p: RowProps) {
@@ -223,7 +224,7 @@ function MemberMenu({ user, me, mailed, onAction, onLink }: RowProps) {
   if (user.owner && !self) return null;
   const kind = user.status === 'invited' ? 'invite' : 'reset';
   const send = () =>
-    link.mutate(user.id, { onSuccess: (r) => (r.emailed ? toast.ok(t('linkEmailed', { email: user.email ?? user.name })) : onLink(r.link)) });
+    link.mutate(user.id, { onSuccess: (r) => (r.emailed ? toast.ok(t('linkEmailed', { email: user.email ?? user.name })) : onLink(r)) });
   return (
     <Menu
       align="end"

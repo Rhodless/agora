@@ -1,16 +1,17 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { Button, Field, Input } from '@/components/ui/controls';
-import { ActorAvatar, Skeleton } from '@/components/ui/display';
+import { Skeleton } from '@/components/ui/display';
 import { Dialog } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
-import { type ApiError, api, keys, signOut, useInstance, useMe, usePatchMe, useUsers } from '@/lib/client/api';
+import { type ApiError, api, isRefusal, signOut, useInstance, useMe, usePatchMe, useUsers } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { TAG_CLASS, TAG_COLORS } from '@/lib/labels';
 import { type Instance, LOCALES, MIN_PASSWORD, type User } from '@/lib/types';
+import { AvatarField } from './avatar';
 import { AutoField, LoadError, LocaleMenu, PageHead, PasswordInput, Row, SaveMark, useSave } from './parts';
 
 export function AccountSettings() {
@@ -33,33 +34,23 @@ export function AccountSettings() {
   );
 }
 
-type Mine = Partial<Pick<User, 'name' | 'color' | 'locale'>>;
-
-function useMyField(me: User) {
-  const qc = useQueryClient();
+function useMyField() {
   const patch = usePatchMe();
   const { state, run } = useSave();
-  const save = (v: Mine) => {
-    // The avatar reads the directory, the rest reads `me`: both change together.
-    const write = (p: Mine) => {
-      qc.setQueryData<User>(keys.me, (u) => u && { ...u, ...p });
-      qc.setQueryData<User[]>(keys.users, (l) => l?.map((u) => (u.id === me.id ? { ...u, ...p } : u)));
-    };
-    const before = Object.fromEntries(Object.keys(v).map((k) => [k, me[k as keyof Mine]])) as Mine;
-    return run(() => write(v), () => write(before), () => patch.mutateAsync(v));
-  };
-  return { state, save };
+  return { state, save: (v: Parameters<typeof patch.mutateAsync>[0]) => run(() => patch.mutateAsync(v)) };
 }
 
 function Account({ me, instance }: { me: User; instance: Instance }) {
   const t = useT('settings.account');
   const c = useT('common');
-  const name = useMyField(me);
-  const color = useMyField(me);
-  const locale = useMyField(me);
+  const name = useMyField();
+  const color = useMyField();
+  const locale = useMyField();
   const [password, setPassword] = useState(false);
+  // Apart from `me`, so that the words stay in place while the dialog closes on a password just chosen.
+  const [first, setFirst] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const { mode, emailCodes } = instance.signIn;
+  const { mode } = instance.signIn;
 
   const leave = async () => {
     setLeaving(true);
@@ -73,8 +64,7 @@ function Account({ me, instance }: { me: User; instance: Instance }) {
       </Row>
 
       <Row label={t('avatar')} hint={t('avatarHint')} mark={<SaveMark state={color.state} />}>
-        <div className="flex items-center gap-4">
-          <ActorAvatar kind="user" id={me.id} size={40} className="transition-colors duration-150" />
+        <AvatarField me={me}>
           <div role="radiogroup" aria-label={t('avatarColor')} className="flex flex-wrap gap-1.5">
             {TAG_COLORS.map((k) => (
               <label key={k} title={t(`colors.${k}`)} className="relative cursor-pointer">
@@ -88,7 +78,7 @@ function Account({ me, instance }: { me: User; instance: Instance }) {
               </label>
             ))}
           </div>
-        </div>
+        </AvatarField>
       </Row>
 
       <Row label={t('language')} hint={t('languageHint')} mark={<SaveMark state={locale.state} />}>
@@ -105,17 +95,24 @@ function Account({ me, instance }: { me: User; instance: Instance }) {
             <p className="text-sm">{c(`role.${me.role}`)}</p>
           </Row>
 
-          <Row label={t('password')} hint={t('passwordHint')}>
-            <Button onClick={() => setPassword(true)}>{t('changePassword')}</Button>
+          <Row label={t('password')} hint={me.hasPassword ? t('passwordHint') : t('passwordNoneHint')}>
+            <Button
+              onClick={() => {
+                setFirst(!me.hasPassword);
+                setPassword(true);
+              }}
+            >
+              {me.hasPassword ? t('changePassword') : t('choosePassword')}
+            </Button>
           </Row>
 
           <Row label={t('session')} hint={t('sessionHint')}>
             <Button loading={leaving} onClick={() => void leave()}>{t('signOut')}</Button>
           </Row>
 
-          <Dialog open={password} onOpenChange={setPassword} title={t('changePassword')} className="max-w-[400px]">
+          <Dialog open={password} onOpenChange={setPassword} title={first ? t('choosePassword') : t('changePassword')} className="max-w-[400px]">
             {/* Mounted with the dialog: nothing typed stays in memory once it is closed. */}
-            <PasswordForm email={me.email ?? ''} codes={emailCodes} onDone={() => setPassword(false)} />
+            <PasswordForm email={me.email ?? ''} first={first} onDone={() => setPassword(false)} />
           </Dialog>
         </>
       )}
@@ -123,56 +120,61 @@ function Account({ me, instance }: { me: User; instance: Instance }) {
   );
 }
 
-function PasswordForm({ email, codes, onDone }: { email: string; codes: boolean; onDone: () => void }) {
+/** `first`: someone who joined with a code sent by email has no current password to give. */
+function PasswordForm({ email, first, onDone }: { email: string; first: boolean; onDone: () => void }) {
   const t = useT('settings.account');
   const s = useT('settings');
   const c = useT('common');
-  const currentRef = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [errors, setErrors] = useState<{ current?: string; next?: string }>({});
   // Not `usePatchMe`, which tells every error as a toast: a refused password is corrected in its field.
   const change = useMutation({
-    mutationFn: () => api('/me', { method: 'PATCH', body: { password: { current, next } } }),
+    mutationFn: () => api('/me', { method: 'PATCH', body: { password: { current: first ? undefined : current, next } } }),
     onSuccess: () => {
-      toast.ok(t('passwordChanged'));
+      toast.ok(first ? t('passwordChosen') : t('passwordChanged'));
       onDone();
     },
     onError: (e: ApiError) => {
-      if (e.status !== 400) return toast.error(e.message);
-      setErrors({ current: e.message });
-      currentRef.current?.focus();
-      currentRef.current?.select();
+      if (!isRefusal(e)) return toast.error(e.message);
+      const wrong = e.note.code === 'wrong_password' ? 'current' : 'next';
+      setErrors({ [wrong]: e.message });
+      form.current?.querySelector<HTMLInputElement>(`[name=${wrong}]`)?.select();
     },
   });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (next.length < MIN_PASSWORD) return setErrors({ next: s('passwordShort', { min: MIN_PASSWORD }) });
-    if (next === current) return setErrors({ next: t('passwordSame') });
+    if (!first && next === current) return setErrors({ next: t('passwordSame') });
     change.mutate();
   };
 
   return (
-    <form onSubmit={submit} className="space-y-4 pb-1">
+    <form ref={form} onSubmit={submit} className="space-y-4 pb-1">
       <input type="text" name="username" autoComplete="username" value={email} readOnly hidden />
-      <Field label={t('currentPassword')} hint={codes && t('currentPasswordNone')} error={errors.current}>
-        <Input
-          ref={currentRef}
-          type="password"
-          autoComplete="current-password"
-          autoFocus
-          required
-          aria-invalid={!!errors.current || undefined}
-          value={current}
-          onChange={(e) => {
-            setCurrent(e.target.value);
-            setErrors({});
-          }}
-        />
-      </Field>
+      {!first && (
+        <Field label={t('currentPassword')} error={errors.current}>
+          <Input
+            name="current"
+            type="password"
+            autoComplete="current-password"
+            autoFocus
+            required
+            aria-invalid={!!errors.current || undefined}
+            value={current}
+            onChange={(e) => {
+              setCurrent(e.target.value);
+              setErrors({});
+            }}
+          />
+        </Field>
+      )}
       <Field label={t('newPassword')} hint={s('passwordRule', { min: MIN_PASSWORD })} error={errors.next}>
         <PasswordInput
+          name="next"
+          autoFocus={first}
           autoComplete="new-password"
           required
           aria-invalid={!!errors.next || undefined}
@@ -185,7 +187,7 @@ function PasswordForm({ email, codes, onDone }: { email: string; codes: boolean;
       </Field>
       <div className="flex justify-end gap-2 pt-1">
         <Button onClick={onDone}>{c('cancel')}</Button>
-        <Button type="submit" variant="primary" loading={change.isPending} disabled={!current || !next}>{t('changePassword')}</Button>
+        <Button type="submit" variant="primary" loading={change.isPending} disabled={(!first && !current) || !next}>{first ? t('choosePassword') : t('changePassword')}</Button>
       </div>
     </form>
   );
@@ -193,7 +195,7 @@ function PasswordForm({ email, codes, onDone }: { email: string; codes: boolean;
 
 const AccountSkeleton = ({ rows }: { rows: number }) => (
   <div aria-busy>
-    {['w-64 h-8', 'w-72 h-10', 'w-48 h-8', 'w-44', 'w-28', 'w-48 h-8', 'w-32 h-8'].slice(0, rows).map((c, i) => (
+    {['w-64 h-8', 'w-88 h-16', 'w-48 h-8', 'w-44', 'w-28', 'w-48 h-8', 'w-32 h-8'].slice(0, rows).map((c, i) => (
       <div key={i} className="flex flex-col gap-2 border-b border-line py-4 last:border-b-0 @lg:min-h-[75px] @lg:flex-row @lg:items-center @lg:justify-between">
         <div className="space-y-2">
           <Skeleton className="w-24" />

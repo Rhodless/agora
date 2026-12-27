@@ -6,7 +6,7 @@ import { Button, Field, HIT, Input } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/display';
 import { ConfirmDialog } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
-import { useMe, useSaveSignIn, useSignInSettings, useUsers } from '@/lib/client/api';
+import { useInstance, useMe, useSaveSignIn, useSignInSettings, useUsers } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { MIN_PASSWORD, type SignIn, type User } from '@/lib/types';
@@ -18,11 +18,12 @@ export function SignInForm({ onSaved }: { onSaved?: () => void }) {
   const signIn = useSignInSettings();
   const me = useMe();
   const users = useUsers();
+  const instance = useInstance();
   const all = [signIn, me, users];
   const error = all.find((q) => q.error && !q.data)?.error;
   if (signIn.data && me.data && users.data) return <Form saved={signIn.data} me={me.data} users={users.data} onSaved={onSaved} />;
   if (error) return <LoadError error={error} retry={() => all.forEach((q) => void q.refetch())} busy={all.some((q) => q.isFetching)} />;
-  return <SignInSkeleton />;
+  return <SignInSkeleton team={instance.data?.signIn.mode === 'email'} />;
 }
 
 type Draft = Partial<Pick<SignIn, 'mode' | 'domains' | 'join'>>;
@@ -48,7 +49,7 @@ function Form({ saved, me, users, onSaved }: { saved: SignIn; me: User; users: U
   const owner = users.find((u) => u.owner) ?? me;
   const team = next.mode === 'email';
   const newcomer = team && !owner.email;
-  const others = users.filter((u) => u.id !== owner.id && u.status !== 'disabled');
+  const others = users.filter((u) => u.id !== owner.id && u.status === 'active');
   const removed = saved.domains.some((d) => !next.domains.includes(d));
   const open = next.domains.find(isPublicDomain);
 
@@ -103,7 +104,8 @@ function Form({ saved, me, users, onSaved }: { saved: SignIn; me: User; users: U
     change === 'on' ? [newcomer ? t('onYouNew') : t('onYou', { email: owner.email ?? '' }), t('onOthers'), t('onKept')]
     : change === 'off' ? [t('offOpen', { name: owner.name }), others.length > 0 && t('offOthers', { count: others.length }), t('offNetwork')]
     : change === 'edit' ? [
-        removed && t('editRemoved'),
+        // An empty list means any address, the opposite of a shorter one.
+        removed && (next.domains.length ? t('editRemoved') : t('editAnyAddress')),
         next.join !== saved.join && (next.join === 'domain' ? t('editToDomain') : t('editToInvite')),
       ]
     : [];
@@ -294,17 +296,31 @@ function DomainsField({ text, onText, value, onChange, error }: { text: string; 
   );
 }
 
-const SignInSkeleton = () => (
+/** As tall as the form, so that what follows it does not move. */
+const SignInSkeleton = ({ team }: { team: boolean }) => (
   <div aria-busy className="space-y-6">
-    <div className="space-y-3">
-      <Skeleton className="w-40" />
-      {[0, 1].map((i) => (
-        <div key={i} className="space-y-1.5 pl-6">
-          <Skeleton className="w-44" />
-          <Skeleton className="h-3.5 w-80 max-w-full" />
+    <ChoicesSkeleton />
+    {team && (
+      <>
+        <div>
+          <Skeleton className="mb-2 w-32" />
+          <Skeleton className="h-8 w-full pointer-coarse:h-10 @lg:max-w-[480px]" />
+          <Skeleton className="mt-2 h-3.5 w-96 max-w-full" />
         </div>
-      ))}
-    </div>
-    <Skeleton className="h-8 w-24" />
+        <ChoicesSkeleton />
+      </>
+    )}
+    <Skeleton className="h-8 w-20" />
+  </div>
+);
+const ChoicesSkeleton = () => (
+  <div>
+    <Skeleton className="mt-0.5 mb-1.5 w-32" />
+    {[0, 1].map((i) => (
+      <div key={i} className="flex h-[68px] flex-col justify-center gap-1.5 pl-6 @lg:h-[52px]">
+        <Skeleton className="w-44" />
+        <Skeleton className="h-3.5 w-80 max-w-full" />
+      </div>
+    ))}
   </div>
 );

@@ -36,7 +36,9 @@ export function readDomains(raw: string): { domains: string[]; wrong: string[] }
 
 export const domainOf = (email: string) => email.slice(email.lastIndexOf('@') + 1).toLowerCase();
 
-export const isEmail = (v: string) => /^[a-z0-9._%+'-]+@[^@]+$/i.test(v) && readDomain(domainOf(v)) === domainOf(v);
+/** Before the `@`, the characters `clean_email` accepts on the server. */
+const LOCAL = /^(?=.{1,64}@)[a-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[^@]+$/i;
+export const isEmail = (v: string) => LOCAL.test(v) && readDomain(domainOf(v)) === domainOf(v);
 
 export type AddressError = 'empty' | 'wrong' | 'outside';
 
@@ -59,6 +61,9 @@ export const nameFrom = (local: string) =>
     .filter(Boolean)
     .map((w) => w[0].toUpperCase() + w.slice(1))
     .join(' ');
+
+/** Anyone in the domains can come in by themselves: an address is proved by a code, so not without a mail server. */
+export const joinsByDomain = (s: SignIn) => s.join === 'domain' && s.emailCodes;
 
 export type SignInChange = 'on' | 'off' | 'edit' | null;
 

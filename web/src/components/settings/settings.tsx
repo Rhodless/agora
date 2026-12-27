@@ -10,7 +10,7 @@ import { TopBar } from '@/components/shell/topbar';
 import { McpIcon } from '@/components/ui/display';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
-import { Link } from '@/lib/router';
+import { Link, useKeptScroll } from '@/lib/router';
 import { AccountSettings } from './account';
 import { MembersSettings } from './members';
 import { SignInSettings } from './sign-in';
@@ -54,6 +54,7 @@ const isTab = (s: string): s is Tab => Object.hasOwn(PAGES, s);
 export function Settings({ section }: { section: string }) {
   const t = useT('settings');
   const nav = useRef<HTMLElement>(null);
+  const scroll = useKeptScroll<HTMLDivElement>(`settings:${section}`);
   // On a phone the tabs overflow: the open one must be whole.
   useEffect(() => void nav.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }), [section]);
   if (!isTab(section)) return <NotFound />;
@@ -87,9 +88,8 @@ export function Settings({ section }: { section: string }) {
             </div>
           ))}
         </nav>
-        {/* The key brings each page back to its top. */}
-        <div key={section} className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[860px] px-4 pt-6 pb-24 @3xl:px-10 @3xl:pt-9">
+        <div key={section} ref={scroll} className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-[860px] px-4 pt-6 pb-24 @3xl:px-10 @3xl:pt-10">
             <div className="@container animate-fade"><Page /></div>
           </div>
         </div>

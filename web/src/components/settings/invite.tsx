@@ -6,27 +6,23 @@ import { type FormEvent, useRef, useState } from 'react';
 import { Button, Field, Input } from '@/components/ui/controls';
 import { Dialog } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
+import { useCopy } from '@/components/ui/use-copy';
 import { useInvite } from '@/lib/client/api';
-import { useT } from '@/lib/i18n';
-import type { Role, SignIn, User } from '@/lib/types';
+import { noteText, useT } from '@/lib/i18n';
+import { Link } from '@/lib/router';
+import type { Invited, InviteLink, Role, SignIn, User } from '@/lib/types';
 import { Choice } from './parts';
 import { type AddressError, nameFrom, readAddress } from './rules';
 
-interface Sent {
-  user: User;
-  link: string;
-  emailed: boolean;
-}
-
 export function InviteDialog({ open, onOpenChange, members, signIn }: { open: boolean; onOpenChange: (o: boolean) => void; members: User[]; signIn: SignIn }) {
   const t = useT('settings.invite');
-  const [sent, setSent] = useState<Sent | null>(null);
+  const [sent, setSent] = useState<Invited | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) setSent(null); // on opening, not on closing: the link stays on screen while the dialog leaves
   }
-  const done = (r: Sent) => {
+  const done = (r: Invited) => {
     if (!r.emailed) return setSent(r);
     toast.ok(t('emailed', { email: r.user.email ?? r.user.name }));
     onOpenChange(false);
@@ -40,7 +36,7 @@ export function InviteDialog({ open, onOpenChange, members, signIn }: { open: bo
       description={who ? t('linkFor', who) : signIn.emailCodes ? t('leadEmail') : t('leadLink')}
     >
       {sent ? (
-        <LinkPanel link={sent.link} onClose={() => onOpenChange(false)} />
+        <LinkPanel sent={sent} onClose={() => onOpenChange(false)} />
       ) : (
         <InviteForm members={members} domains={signIn.domains} onCancel={() => onOpenChange(false)} onSent={done} />
       )}
@@ -48,7 +44,7 @@ export function InviteDialog({ open, onOpenChange, members, signIn }: { open: bo
   );
 }
 
-function InviteForm({ members, domains, onCancel, onSent }: { members: User[]; domains: string[]; onCancel: () => void; onSent: (r: Sent) => void }) {
+function InviteForm({ members, domains, onCancel, onSent }: { members: User[]; domains: string[]; onCancel: () => void; onSent: (r: Invited) => void }) {
   const t = useT('settings.invite');
   const s = useT('settings');
   const c = useT('common');
@@ -59,12 +55,16 @@ function InviteForm({ members, domains, onCancel, onSent }: { members: User[]; d
   const [named, setNamed] = useState(false);
   const [role, setRole] = useState<Role>('member');
   const [error, setError] = useState<string | null>(null);
+  const [suffixWidth, setSuffixWidth] = useState(0);
   const suffix = domains.length === 1 ? `@${domains[0]}` : null;
+
+  // Another domain being typed hides it, or the line would read as two domains.
+  const tail = !address.includes('@') && suffix;
 
   const say = (e: AddressError) =>
     e === 'outside' ? t('outside', { domains: new Intl.ListFormat(locale, { type: 'disjunction' }).format(domains) }) : e === 'empty' ? t('noAddress') : t('wrongAddress');
   const type = (raw: string) => {
-    // A full address loses its suffix, already shown at the right of the field.
+    // A full address loses its suffix, already shown in the field.
     const v = raw.trim().toLowerCase();
     const short = suffix && v.endsWith(suffix) ? v.slice(0, -suffix.length) : v;
     setAddress(short);
@@ -87,7 +87,7 @@ function InviteForm({ members, domains, onCancel, onSent }: { members: User[]; d
   return (
     <form onSubmit={submit} className="space-y-4 pb-1">
       <Field label={t('email')} error={error}>
-        <span className="flex items-center gap-2">
+        <span className="relative block">
           <Input
             autoFocus
             autoComplete="off"
@@ -99,9 +99,19 @@ function InviteForm({ members, domains, onCancel, onSent }: { members: User[]; d
             value={address}
             onChange={(e) => type(e.target.value)}
             onBlur={check}
-            className="min-w-0 flex-1"
+            style={tail ? { paddingRight: suffixWidth + 18 } : undefined}
           />
-          {suffix && <span className="max-w-[55%] truncate text-sm text-soft" title={suffix}>{suffix}</span>}
+          {tail && (
+            <span
+              ref={(el) => {
+                if (el) setSuffixWidth(el.offsetWidth);
+              }}
+              title={tail}
+              className="pointer-events-none absolute inset-y-0 right-2.5 flex max-w-[60%] items-center text-sm text-soft select-none pointer-coarse:text-base"
+            >
+              <span className="truncate">{tail}</span>
+            </span>
+          )}
         </span>
       </Field>
       <Field label={s('name')}>
@@ -130,42 +140,32 @@ function InviteForm({ members, domains, onCancel, onSent }: { members: User[]; d
 }
 
 /** Link made from a member's menu: a new invitation, or a password reset for an active account. */
-export function LinkDialog({ open, onOpenChange, user, link }: { open: boolean; onOpenChange: (o: boolean) => void; user: User; link: string }) {
+export function LinkDialog({ open, onOpenChange, user, sent }: { open: boolean; onOpenChange: (o: boolean) => void; user: User; sent: InviteLink }) {
   const t = useT('settings.invite');
   const who = { name: user.name, email: user.email ?? '' };
   const invited = user.status === 'invited';
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={invited ? t('linkTitle') : t('resetTitle')} description={invited ? t('linkAgain', who) : t('resetFor', who)}>
-      <LinkPanel link={link} onClose={() => onOpenChange(false)} />
+      <LinkPanel sent={sent} onClose={() => onOpenChange(false)} />
     </Dialog>
   );
 }
 
-function LinkPanel({ link, onClose }: { link: string; onClose: () => void }) {
+function LinkPanel({ sent, onClose }: { sent: InviteLink; onClose: () => void }) {
   const t = useT('settings.invite');
   const c = useT('common');
   const input = useRef<HTMLInputElement>(null);
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    const url = input.current!.value;
-    try {
-      // Missing away from https and localhost: on a local network, the field is selected instead.
-      if (navigator.clipboard) await navigator.clipboard.writeText(url);
-      else {
-        input.current!.select();
-        if (!document.execCommand('copy')) throw new Error();
-      }
-      setCopied(true);
-      toast.ok(t('linkCopied'));
-    } catch {
-      input.current!.select();
-      toast.error(c('copyFailed'));
-    }
-  };
+  const { copied, copy } = useCopy(input);
   return (
     <div className="animate-fade pb-1">
+      {/* Every email will fail the same way until the mail server is corrected. */}
+      {sent.emailError && (
+        <p className="mb-3 text-sm wrap-anywhere">
+          {noteText(sent.emailError)} <Link href="/settings/sign-in" className="rounded font-[550] text-blue-ink hover:underline">{t('mailSettings')}</Link>
+        </p>
+      )}
       {/* The server may answer with a path or with a whole address. */}
-      <Input ref={input} readOnly aria-label={t('link')} value={new URL(link, location.origin).href} onFocus={(e) => e.target.select()} className="text-[13px]" />
+      <Input ref={input} readOnly aria-label={t('link')} value={new URL(sent.link, location.origin).href} onFocus={(e) => e.target.select()} className="text-[13px]" />
       <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-soft">
         <li>{t('linkPass')}</li>
         <li>{t('linkLife')}</li>
@@ -173,9 +173,9 @@ function LinkPanel({ link, onClose }: { link: string; onClose: () => void }) {
       </ul>
       <div className="mt-4 flex justify-end gap-2">
         <Button onClick={onClose}>{c('close')}</Button>
-        <Button variant="primary" autoFocus onClick={() => void copy()}>
+        <Button variant="primary" autoFocus onClick={async () => (await copy()) && toast.ok(t('linkCopied'))}>
           {copied ? <CheckIcon size={14} weight="bold" /> : <CopyIcon size={14} weight="fill" />}
-          {copied ? t('linkCopied') : t('copyLink')}
+          {t('copyLink')}
         </Button>
       </div>
     </div>

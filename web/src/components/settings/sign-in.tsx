@@ -6,6 +6,7 @@ import { useT } from '@/lib/i18n';
 import type { SignIn } from '@/lib/types';
 import { MailForm } from './mail-form';
 import { PageHead, ReadOnlyNote, Row } from './parts';
+import { joinsByDomain } from './rules';
 import { SignInForm } from './sign-in-form';
 
 export function SignInSettings() {
@@ -41,11 +42,12 @@ export function SignInSettings() {
 function Summary({ signIn }: { signIn: SignIn }) {
   const t = useT('settings.signIn');
   const locale = useLocale();
+  const open = joinsByDomain(signIn);
   const domains = new Intl.ListFormat(locale).format(signIn.domains);
   return (
     <>
       <Row label={t('domains')}><p className="text-sm text-soft wrap-anywhere">{domains || t('domainsAny')}</p></Row>
-      <Row label={t('join')} hint={signIn.join === 'domain' ? t('joinDomainHint') : t('joinInviteHint')}><p className="text-sm text-soft">{signIn.join === 'domain' ? t('joinDomain') : t('joinInvite')}</p></Row>
+      <Row label={t('join')} hint={open ? t('joinDomainHint') : t('joinInviteHint')}><p className="text-sm text-soft">{open ? t('joinDomain') : t('joinInvite')}</p></Row>
       <Row label={t('proof')}><p className="text-sm text-soft">{signIn.emailCodes ? t('proofCode') : t('proofPassword')}</p></Row>
     </>
   );
