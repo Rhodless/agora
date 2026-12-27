@@ -4,7 +4,7 @@ import {
   ChatTeardropTextIcon, CopyIcon, DotsThreeIcon, LinkSimpleIcon, PencilSimpleIcon, SmileyStickerIcon, TrashIcon,
 } from '@phosphor-icons/react';
 import { DropdownMenu } from 'radix-ui';
-import { memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, type ReactNode, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useFormatter } from 'use-intl';
 import { copyAndSay, messageHref } from '@/components/shell/links';
 import { HIT, IconButton } from '@/components/ui/controls';
@@ -15,7 +15,7 @@ import { useMedia } from '@/lib/client/use-media';
 import { cn } from '@/lib/cn';
 import { noteText, useDates, useT } from '@/lib/i18n';
 import type { Message } from '@/lib/types';
-import { Avatars, Dots, Elapsed, Notice, Retry, Stop, useSmoothHeight } from './bits';
+import { Avatars, Dots, Elapsed, Notice, ReadOnly, Retry, Stop, useSmoothHeight } from './bits';
 import { Composer } from './composer';
 import { DebateCard } from './debate-card';
 import { EmojiPicker } from './emoji-picker';
@@ -33,14 +33,14 @@ export interface MessageItemProps {
   flash: boolean;
   /** Debate over, or none: a failed position can be retried on its own. */
   settled: boolean;
-  /** Debate already run again in a newer card. */
-  relaunched: boolean;
+  /** Message of a newer run of the same request: nothing is left to retry here. */
+  newer?: string;
   /** Keyboard entry point: a single row is in the tab order, the arrows do the rest. */
   entry: boolean;
   onThread: (id: string | null) => void;
 }
 
-export const MessageItem = memo(function MessageItem({ m, compact, inThread, flash, settled, relaunched, entry, onThread }: MessageItemProps) {
+export const MessageItem = memo(function MessageItem({ m, compact, inThread, flash, settled, newer, entry, onThread }: MessageItemProps) {
   const t = useT('chat');
   const dates = useDates();
   const { name } = useDirectory();
@@ -129,12 +129,13 @@ export const MessageItem = memo(function MessageItem({ m, compact, inThread, fla
             <Composer problemId={m.problemId} threadId={m.threadId} placeholder={t('editPlaceholder')} autoFocus edit={{ message: m, onDone: () => (setEditing(false), row.current?.focus()) }} />
           </div>
         ) : (
-          <Body m={m} inThread={inThread} settled={settled} relaunched={relaunched} sending={sending} author={author} onThread={onThread} />
+          <Content m={m} inThread={inThread} settled={settled} newer={newer} sending={sending} author={author} onThread={onThread} />
         )}
 
         {m.reactions.length > 0 && !m.deleted && <Reactions m={m} />}
 
-        {m.thread && !inThread && m.kind !== 'debate' && (
+        {/* The card of a debate has its own button, until it is deleted. */}
+        {m.thread && !inThread && (m.kind !== 'debate' || m.deleted) && (
           <button
             type="button"
             onClick={() => onThread(m.id)}
@@ -157,7 +158,7 @@ export const MessageItem = memo(function MessageItem({ m, compact, inThread, fla
 
 /* ---------- Content ---------- */
 
-function Body({ m, inThread, settled, relaunched, sending, author, onThread }: { m: Message; inThread: boolean; settled: boolean; relaunched: boolean; sending: boolean; author: string; onThread: (id: string | null) => void }) {
+function Content({ m, inThread, settled, newer, sending, author, onThread }: { m: Message; inThread: boolean; settled: boolean; newer?: string; sending: boolean; author: string; onThread: (id: string | null) => void }) {
   const t = useT('chat');
   const common = useT('common');
   // A retried answer keeps its date: its wait is counted from the retry.
@@ -165,7 +166,7 @@ function Body({ m, inThread, settled, relaunched, sending, author, onThread }: {
   if (m.status !== wait.status) setWait({ status: m.status, from: wait.status === 'error' || wait.status === 'stopped' ? Date.now() : wait.from });
 
   if (m.deleted) return <p className="py-0.5 text-[15px] text-faint">{t('deleted')}</p>;
-  if (m.kind === 'debate') return <DebateCard m={m} inThread={inThread} relaunched={relaunched} onThread={onThread} />;
+  if (m.kind === 'debate') return <DebateCard m={m} inThread={inThread} newer={newer} onThread={onThread} />;
 
   const writing = m.status === 'streaming' && !!m.text;
   const waiting = m.status === 'pending' || (m.status === 'streaming' && !m.text);
@@ -191,7 +192,7 @@ function Body({ m, inThread, settled, relaunched, sending, author, onThread }: {
       )}
       {writing && single && <div className="-ml-2.5"><Stop id={m.id} /></div>}
       {m.status === 'error' && (
-        <Notice tone="error" action={(single || settled) && m.replyTo && <Retry id={m.id} label={common('retry')} />}>{m.error ? noteText(m.error) : t('noAnswer', { name: author })}</Notice>
+        <Notice tone={newer ? 'quiet' : 'error'} action={(single || settled) && m.replyTo && !newer && <Retry id={m.id} label={common('retry')} />}>{m.error ? noteText(m.error) : t('noAnswer', { name: author })}</Notice>
       )}
       {m.status === 'stopped' && <Notice tone="quiet" action={single && <Retry id={m.id} label={t('runAgain')} />}>{t('answerStopped')}</Notice>}
     </>
@@ -267,6 +268,7 @@ function Reactions({ m }: { m: Message }) {
   const { data: me } = useMe();
   const { name } = useDirectory();
   const react = useReact();
+  const readOnly = use(ReadOnly);
   return (
     <div className="mt-1 mb-0.5 flex flex-wrap items-center gap-1 pointer-coarse:gap-2">
       {m.reactions.map((r) => {
@@ -277,12 +279,13 @@ function Reactions({ m }: { m: Message }) {
             <button
               type="button"
               aria-pressed={mine}
+              disabled={readOnly}
               aria-label={t('reaction', { emoji: r.emoji, count: r.userIds.length, names, mine: mine ? 'yes' : 'no' })}
-              onClick={() => react.mutate({ id: m.id, emoji: r.emoji })}
+              onClick={() => react.mutate({ message: m, emoji: r.emoji, on: !mine })}
               className={cn(
                 'inline-flex h-6 items-center gap-1 rounded-full px-2 text-[13px] tabular-nums transition-colors duration-100 pointer-coarse:h-8 pointer-coarse:px-2.5',
                 HIT,
-                mine ? 'bg-blue-wash font-semibold text-blue-ink shadow-[inset_0_0_0_1px_var(--color-blue)]' : 'bg-hover text-soft hover:bg-active',
+                mine ? 'bg-blue-wash font-semibold text-blue-ink shadow-[inset_0_0_0_1px_var(--color-blue)]' : 'bg-hover text-soft enabled:hover:bg-active',
               )}
             >
               <span className="text-sm leading-none">{r.emoji}</span>
@@ -291,9 +294,11 @@ function Reactions({ m }: { m: Message }) {
           </Tip>
         );
       })}
-      <EmojiPicker onPick={(emoji) => react.mutate({ id: m.id, emoji })}>
-        <IconButton label={t('addReaction')} size={24} className="rounded-full pointer-coarse:size-8!"><SmileyStickerIcon size={16} weight="fill" /></IconButton>
-      </EmojiPicker>
+      {!readOnly && (
+        <EmojiPicker onPick={(emoji) => react.mutate({ message: m, emoji, on: true })}>
+          <IconButton label={t('addReaction')} size={24} className="rounded-full pointer-coarse:size-8!"><SmileyStickerIcon size={16} weight="fill" /></IconButton>
+        </EmojiPicker>
+      )}
     </div>
   );
 }
@@ -315,12 +320,14 @@ function Actions({ m, inThread, coarse, onThread, onEdit, onDelete }: ActionsPro
   const { data: me } = useMe();
   const { name } = useDirectory();
   const react = useReact();
+  const readOnly = use(ReadOnly);
   const mine = m.authorKind === 'user' && m.authorId === me?.id;
-  const text = m.debate?.consensus ? `${m.debate.consensus.headline}\n\n${m.debate.consensus.text}` : m.text;
+  const d = m.debate;
+  const text = d?.consensus ? `${d.error ? noteText(d.error) : d.consensus.headline}\n\n${d.consensus.text}` : m.text;
 
   const copyMessage = () => void copyAndSay(plainText(text, name), t('textCopied'));
-  const reply = !inThread && (() => onThread(m.id));
-  const canDelete = m.authorKind !== 'user' || mine || me?.role === 'admin';
+  const reply = !inThread && !readOnly && (() => onThread(m.id));
+  const canDelete = !readOnly && (m.authorKind !== 'user' || mine || me?.role === 'admin');
 
   const menu = (
     <Menu
@@ -329,19 +336,23 @@ function Actions({ m, inThread, coarse, onThread, onEdit, onDelete }: ActionsPro
     >
       {coarse && (
         <>
-          <div className="flex justify-between gap-1 p-1">
-            {QUICK.map((emoji) => (
-              <DropdownMenu.Item
-                key={emoji}
-                aria-label={t('reactWith', { emoji })}
-                onSelect={() => react.mutate({ id: m.id, emoji })}
-                className="flex size-10 items-center justify-center rounded-md text-xl outline-none data-[highlighted]:bg-hover"
-              >
-                {emoji}
-              </DropdownMenu.Item>
-            ))}
-          </div>
-          <MenuSeparator />
+          {!readOnly && (
+            <>
+              <div className="flex justify-between gap-1 p-1">
+                {QUICK.map((emoji) => (
+                  <DropdownMenu.Item
+                    key={emoji}
+                    aria-label={t('reactWith', { emoji })}
+                    onSelect={() => react.mutate({ message: m, emoji, on: true })}
+                    className="flex size-10 items-center justify-center rounded-md text-xl outline-none data-[highlighted]:bg-hover"
+                  >
+                    {emoji}
+                  </DropdownMenu.Item>
+                ))}
+              </div>
+              <MenuSeparator />
+            </>
+          )}
           {reply && <MenuItem icon={<ChatTeardropTextIcon size={16} weight="fill" />} onSelect={reply}>{t('replyInThread')}</MenuItem>}
           {text && <MenuItem icon={<CopyIcon size={16} weight="fill" />} onSelect={copyMessage}>{t('copyText')}</MenuItem>}
         </>
@@ -352,7 +363,7 @@ function Actions({ m, inThread, coarse, onThread, onEdit, onDelete }: ActionsPro
       >
         {t('copyLink')}
       </MenuItem>
-      {mine && m.kind === 'text' && <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={onEdit}>{t('edit')}</MenuItem>}
+      {mine && !readOnly && m.kind === 'text' && <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={onEdit}>{t('edit')}</MenuItem>}
       {canDelete && (
         <>
           <MenuSeparator />
@@ -365,9 +376,11 @@ function Actions({ m, inThread, coarse, onThread, onEdit, onDelete }: ActionsPro
   if (coarse) return <div className="-my-1 -mr-3 -ml-1 shrink-0">{menu}</div>;
   return (
     <div role="toolbar" aria-label={t('messageActions')} className="absolute -top-4 right-4 z-10 flex animate-fade gap-0.5 rounded-lg bg-paper p-0.5 shadow-[0_0_0_1px_var(--color-line-strong)]">
-      <EmojiPicker onPick={(emoji) => react.mutate({ id: m.id, emoji })}>
-        <IconButton label={t('react')} side="top"><SmileyStickerIcon size={18} weight="fill" /></IconButton>
-      </EmojiPicker>
+      {!readOnly && (
+        <EmojiPicker onPick={(emoji) => react.mutate({ message: m, emoji, on: true })}>
+          <IconButton label={t('react')} side="top"><SmileyStickerIcon size={18} weight="fill" /></IconButton>
+        </EmojiPicker>
+      )}
       {reply && <IconButton label={t('replyInThread')} side="top" onClick={reply}><ChatTeardropTextIcon size={18} weight="fill" /></IconButton>}
       {text && <IconButton label={t('copyText')} side="top" onClick={copyMessage}><CopyIcon size={18} weight="fill" /></IconButton>}
       {menu}

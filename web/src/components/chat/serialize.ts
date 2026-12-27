@@ -58,6 +58,29 @@ export function remarkMentions(this: unknown) {
   (data.fromMarkdownExtensions ??= []).push(mentionTree);
 }
 
+/* ---------- Depth ---------- */
+
+/** A line that opens a hundred quotes or lists, or two hundred stars. The parser takes seconds on it: such a text is shown as written. */
+export const isKnotted = (md: string) => /^(?:[ \t]*(?:>|(?:[*+-]|\d{1,9}[.)])[ \t])){100}|[*_]{200}(?=[^\s*_])/m.test(md);
+
+const DEEPEST = 30;
+/** Under thirty levels, the source replaces the blocks. Everything after the parser walks the tree by recursion: a few thousand quotes in one message would take the whole page down. */
+export function shallow<T extends Nodes>(tree: T, md: string): T {
+  let level: Nodes[] = [tree];
+  for (let depth = 0; level.length; depth++) {
+    level = level.flatMap((n) => {
+      if (!('children' in n) || !n.children.length) return [];
+      if (depth < DEEPEST) return n.children as Nodes[];
+      const [start, end] = [n.children[0].position!.start, n.children.at(-1)!.position!.end];
+      n.children = [{ type: 'text', value: md.slice(start.offset, end.offset), position: { start, end } }];
+      return [];
+    });
+  }
+  return tree;
+}
+
+const read = (md: string) => shallow(parse(md, { extensions: [mentionSyntax], mdastExtensions: [mentionTree] }), md);
+
 /* ---------- Space between blocks ---------- */
 
 type Kind = 'p' | 'ul' | 'ol' | 'ol1' | 'code';
@@ -322,7 +345,7 @@ export function fromMarkdown(md: string, nameOf: (id: string) => string): JSONCo
     return out;
   }
 
-  const content = convert(parse(md, { extensions: [mentionSyntax], mdastExtensions: [mentionTree] }).children);
+  const content = isKnotted(md) ? md.split('\n').map((l) => paragraph(l ? [{ type: 'text', text: l }] : [])) : convert(read(md).children);
   return { type: 'doc', content: content.length ? content : [paragraph([])] };
 }
 
@@ -349,17 +372,18 @@ export function plainText(md: string, nameOf: (id: string) => string | undefined
   // Blank lines of the source are kept: two blocks without one stay together.
   const stack = <T extends Nodes>(nodes: T[], one: (n: T, i: number) => string) =>
     nodes.map((n, i) => (i ? '\n'.repeat(Math.max(1, n.position!.start.line - nodes[i - 1].position!.end.line)) : '') + one(n, i)).join('');
-  return block(parse(md, { extensions: [mentionSyntax], mdastExtensions: [mentionTree] }));
+  return isKnotted(md) ? md : block(read(md));
 }
 
 /* ---------- Typography ---------- */
 
-/** Non-breaking spaces of French: « 9 h 30 », « 100 % », « 12 € », double punctuation. For display only; other languages are left alone. */
+/** Non-breaking spaces of French: « 9 h 30 », « 100 % », « 7 200 $ », double punctuation. For display only; other languages are left alone. */
 export const nbsp = (s: string, locale: string) =>
   locale !== 'fr'
     ? s
     : s
         .replace(/(\d) (?=h(?!\p{L}))/gu, '$1\u00a0')
         .replace(/(\d\u00a0?h) (?=\d)/g, '$1\u00a0')
-        .replace(/ (?=[%€:;?!»](?![\p{L}\p{N}]))/gu, '\u00a0')
+        .replace(/(?<!\d)(\d{1,3}) (?=\d{3}(?!\d))/g, '$1\u00a0')
+        .replace(/ (?=[%€$£:;?!»](?![\p{L}\p{N}]))/gu, '\u00a0')
         .replace(/« /g, '«\u00a0');

@@ -1,7 +1,7 @@
 'use client';
 
 import { CaretRightIcon, CheckCircleIcon, CheckIcon, MinusIcon, PlusIcon } from '@phosphor-icons/react';
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, use, useEffect, useRef, useState } from 'react';
 import { useLocale } from 'use-intl';
 import { Button, HIT } from '@/components/ui/controls';
 import { ActorAvatar, Pill } from '@/components/ui/display';
@@ -11,7 +11,7 @@ import { cn } from '@/lib/cn';
 import { noteText, useLabels, useT } from '@/lib/i18n';
 import { TAG_CLASS, type TagColor, VOTE_COLOR } from '@/lib/labels';
 import type { AgentVote, Consensus, Debate, Message, Outcome, Proposal as ProposalData } from '@/lib/types';
-import { Avatars, Dots, Elapsed, Notice, Retry, Stop, useSmoothHeight } from './bits';
+import { Avatars, Dots, Elapsed, Notice, ReadOnly, Retry, Stop, useSmoothHeight } from './bits';
 import { Markdown } from './markdown';
 import { nbsp } from './serialize';
 
@@ -23,7 +23,7 @@ const asActors = (ids: string[]) => ids.map((id) => ({ kind: 'agent' as const, i
  * The debate seen from the conversation: its progress while it lasts, then the consensus and its solutions.
  * The exchanges themselves stay in the thread.
  */
-export function DebateCard({ m, inThread, relaunched, onThread }: { m: Message; inThread: boolean; relaunched: boolean; onThread: (id: string | null) => void }) {
+export function DebateCard({ m, inThread, newer, onThread }: { m: Message; inThread: boolean; newer?: string; onThread: (id: string | null) => void }) {
   const t = useT('chat');
   const d = m.debate;
   const box = useSmoothHeight<HTMLDivElement>(d?.status);
@@ -38,10 +38,11 @@ export function DebateCard({ m, inThread, relaunched, onThread }: { m: Message; 
 
   const open = inThread ? undefined : () => onThread(m.id);
   const count = m.thread?.count ?? 0;
-  const exchanges = open && (
-    <Button size="sm" onClick={open}>{t('readExchanges', { count })}</Button>
-  );
   const live = d.status === 'running' || d.status === 'synthesizing';
+  // While it lasts, the count would include the answers not written yet.
+  const exchanges = open && <Button size="sm" onClick={open}>{live ? t('followDebate') : t('readExchanges', { count })}</Button>;
+  // At the top of its own thread, the consensus was just read in the conversation: the exchanges come first.
+  const brief = inThread && !m.threadId;
 
   return (
     <div
@@ -67,8 +68,8 @@ export function DebateCard({ m, inThread, relaunched, onThread }: { m: Message; 
         )}
         {d.status === 'done' && d.consensus && (
           <>
-            <Result d={d} consensus={d.consensus} />
-            <LeftOut d={d} />
+            <Result d={d} consensus={d.consensus} brief={brief} />
+            {!brief && <LeftOut d={d} />}
             {exchanges && <div className="mt-4">{exchanges}</div>}
           </>
         )}
@@ -86,7 +87,15 @@ export function DebateCard({ m, inThread, relaunched, onThread }: { m: Message; 
             <LeftOut d={d} />
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
               {exchanges}
-              {relaunched ? <span className="text-sm text-soft">{t('ranAgain')}</span> : <Retry id={m.id} label={t('runAgain')} />}
+              {newer ? (
+                <span className="flex flex-wrap gap-x-1.5 text-sm text-soft">
+                  {t('ranAgain')}
+                  {/* In a thread, the new card is right below. */}
+                  {!m.threadId && <button type="button" onClick={() => onThread(newer)} className={cn('rounded-sm font-[550] text-blue-ink hover:underline', HIT)}>{t('seeNewDebate')}</button>}
+                </span>
+              ) : (
+                <Retry id={m.id} label={t('runAgain')} />
+              )}
             </div>
           </>
         )}
@@ -195,21 +204,18 @@ export function firstNamed(text: string, self: string, agents: { id: string; nam
 
 /* ---------- Consensus ---------- */
 
-function Result({ d, consensus: c }: { d: Debate; consensus: Consensus }) {
+/** `brief`: the answer alone, the rest on demand. */
+function Result({ d, consensus: c, brief }: { d: Debate; consensus: Consensus; brief: boolean }) {
   const t = useT('chat');
   const locale = useLocale();
-  return (
+  const [open, setOpen] = useState(false);
+  const box = useSmoothHeight<HTMLDivElement>(open);
+  // Finished, with an error: no agent could write the consensus. The text is then the last position of each one, and there is no outcome.
+  const failure = d.error && noteText(d.error);
+  const details = (
     <>
-      <div className="flex items-center gap-2.5">
-        <Pill dot color={OUTCOME_COLOR[c.outcome]}>{t(`outcome.${c.outcome}`)}</Pill>
-        <span className="flex-1" />
-        <Avatars actors={asActors(d.agentIds)} />
-      </div>
-      <h3 className="mt-2.5 text-[17px] leading-snug font-semibold tracking-[-0.01em] [overflow-wrap:anywhere] text-pretty">{nbsp(c.headline, locale)}</h3>
       {c.text && <Markdown text={c.text} className="mt-2 text-[15px] leading-[23px]" />}
-
       {c.disagreements.length > 0 && <Disagreements items={c.disagreements} />}
-
       {c.proposals.length > 0 && (
         <section className="mt-4">
           <h4 className="text-[13px] font-semibold text-soft">{t('proposals', { count: c.proposals.length })}</h4>
@@ -217,6 +223,23 @@ function Result({ d, consensus: c }: { d: Debate; consensus: Consensus }) {
             {c.proposals.map((s, i) => <Proposal key={i} s={s} index={i} debate={d} />)}
           </ul>
         </section>
+      )}
+    </>
+  );
+  return (
+    <>
+      <div className="flex items-center gap-2.5">
+        {!failure && <Pill dot color={OUTCOME_COLOR[c.outcome]} className="mr-auto">{t(`outcome.${c.outcome}`)}</Pill>}
+        <Avatars actors={asActors(d.agentIds)} />
+      </div>
+      <h3 className="mt-2.5 text-[17px] leading-snug font-semibold tracking-[-0.01em] [overflow-wrap:anywhere] text-pretty">{nbsp(failure || c.headline, locale)}</h3>
+      {brief ? (
+        <div ref={box} className="mt-1.5 -mb-1.5">
+          <Toggle open={open} onClick={() => setOpen(!open)}>{open ? t('showLess') : t('showDetails')}</Toggle>
+          {open && <div className="animate-fade">{details}<LeftOut d={d} /></div>}
+        </div>
+      ) : (
+        details
       )}
     </>
   );
@@ -253,6 +276,7 @@ function Proposal({ s, index, debate }: { s: ProposalData; index: number; debate
   const [open, setOpen] = useState(false);
   const box = useSmoothHeight<HTMLDivElement>(open);
   const adopt = useAdoptProposal();
+  const readOnly = use(ReadOnly);
   // Marks say who votes only when each voter has its own. A custom server has none: names are then written, on every vote.
   const vendors = s.votes.map((v) => agent(v.agentId)?.vendor);
   const named = vendors.includes('custom') || new Set(vendors).size < vendors.length;
@@ -294,10 +318,12 @@ function Proposal({ s, index, debate }: { s: ProposalData; index: number; debate
             {t('addedToPage')}
           </span>
         ) : (
-          <Button size="sm" loading={adopt.isPending} onClick={() => adopt.mutate({ debateId: debate.id, problemId: debate.problemId, index })}>
-            <PlusIcon size={14} weight="bold" />
-            {t('addToPage')}
-          </Button>
+          !readOnly && (
+            <Button size="sm" loading={adopt.isPending} onClick={() => adopt.mutate({ debateId: debate.id, problemId: debate.problemId, index })}>
+              <PlusIcon size={14} weight="bold" />
+              {t('addToPage')}
+            </Button>
+          )
         )}
       </div>
     </li>

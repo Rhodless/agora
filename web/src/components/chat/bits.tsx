@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowClockwiseIcon, StopIcon } from '@phosphor-icons/react';
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useFormatter } from 'use-intl';
 import { Button } from '@/components/ui/controls';
 import { ActorAvatar, Skeleton } from '@/components/ui/display';
@@ -9,7 +9,11 @@ import { Tip } from '@/components/ui/overlay';
 import { useDirectory, useRetryMessage, useStopMessage } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { EASE } from '@/lib/motion';
 import type { Actor } from '@/lib/types';
+
+/** The conversation of an archived problem: it can be read, searched and copied. What would write in it is not offered. */
+export const ReadOnly = createContext(false);
 
 /** Three breathing dots, at the end of a waiting sentence. */
 export const Dots = () => (
@@ -33,6 +37,7 @@ export function Stop({ id }: { id: string }) {
 
 export function Retry({ id, label }: { id: string; label: string }) {
   const retry = useRetryMessage();
+  if (use(ReadOnly)) return null;
   return (
     <Button size="sm" loading={retry.isPending} onClick={() => retry.mutate(id)}>
       <ArrowClockwiseIcon size={14} weight="bold" />
@@ -108,7 +113,7 @@ export function useSmoothHeight<T extends HTMLElement>(state: unknown) {
     const to = el.offsetHeight;
     if (Math.abs(from - to) < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     el.style.overflow = 'clip';
-    const a = el.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 240, easing: 'cubic-bezier(0.22, 0.8, 0.24, 1)' });
+    const a = el.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 240, easing: `cubic-bezier(${EASE})` });
     a.onfinish = () => void (el.style.overflow = '');
     anim.current = a;
   }, [state]);
@@ -125,7 +130,7 @@ export function useSmoothHeight<T extends HTMLElement>(state: unknown) {
 export function MessagesSkeleton({ rows = 5 }: { rows?: number }) {
   const t = useT('chat');
   return (
-    <div role="status" aria-label={t('loading')} className="flex flex-col gap-5 px-4 py-4">
+    <div role="status" aria-label={t('loading')} className="flex animate-late flex-col gap-5 px-4 py-4">
       {['w-4/5', 'w-3/5', 'w-11/12', 'w-2/5', 'w-3/4', 'w-1/2'].slice(0, rows).map((w, i) => (
         <div key={w} className="flex gap-2.5">
           <Skeleton className="size-9 shrink-0" />

@@ -2,18 +2,18 @@
 
 import { CheckIcon, CopyIcon } from '@phosphor-icons/react';
 import type { Parent, Root } from 'mdast';
-import { type ComponentProps, memo, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, memo, type ReactNode, useRef } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import { useLocale } from 'use-intl';
-import { copyText } from '@/components/shell/links';
 import { IconButton } from '@/components/ui/controls';
-import { toast } from '@/components/ui/toast';
+import { useCopy } from '@/components/ui/use-copy';
 import { useDirectory, useMe } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { common, useT } from '@/lib/i18n';
-import { nbsp, remarkMentions } from './serialize';
+import { useT } from '@/lib/i18n';
+import { Link } from '@/lib/router';
+import { isKnotted, nbsp, remarkMentions, shallow } from './serialize';
 
 function Mention({ id }: { id: string }) {
   const { name } = useDirectory();
@@ -24,18 +24,7 @@ function Mention({ id }: { id: string }) {
 function Pre({ children }: { children?: ReactNode }) {
   const t = useT('composer');
   const ref = useRef<HTMLPreElement>(null);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  const copy = async () => {
-    const pre = ref.current!;
-    if (await copyText(pre.textContent ?? '')) return setCopied(true);
-    getSelection()?.selectAllChildren(pre);
-    toast.error(common('copyFailed'));
-  };
+  const { copied, copy } = useCopy(ref);
   return (
     <div className="group/code relative">
       <pre ref={ref}>{children}</pre>
@@ -68,10 +57,23 @@ const remarkDisplay = (locale: string) => (tree: Root) => {
   walk(tree, false);
 };
 
-const plugins = (locale: string): ComponentProps<typeof ReactMarkdown>['remarkPlugins'] => [remarkGfm, remarkBreaks, remarkMentions, [remarkDisplay, locale]];
+const remarkShallow = () => (tree: Root, file: unknown) => shallow(tree, String(file));
+
+// `remarkShallow` first: the others walk the tree by recursion.
+const plugins = (locale: string): ComponentProps<typeof ReactMarkdown>['remarkPlugins'] => [remarkShallow, remarkGfm, remarkBreaks, remarkMentions, [remarkDisplay, locale]];
+
+/** An address of Agora opens in place, like any link of the app. The others get their own tab. */
+function Anchor({ href, children }: { href?: string; children?: ReactNode }) {
+  if (!href) return <span>{children}</span>;
+  const url = URL.canParse(href, location.href) ? new URL(href, location.href) : null;
+  if (url?.origin === location.origin && !url.pathname.startsWith('/api/')) return <Link href={url.pathname + url.search + url.hash}>{children}</Link>;
+  return <a href={href} {...(url && /^https?:$/.test(url.protocol) && { target: '_blank', rel: 'noopener noreferrer' })}>{children}</a>;
+}
 
 const COMPONENTS: Components = {
-  a: ({ href, children }) => (href ? <a href={href} {...(/^https?:/i.test(href) && { target: '_blank', rel: 'noopener noreferrer' })}>{children}</a> : <span>{children}</span>),
+  a: ({ href, children }) => <Anchor href={href}>{children}</Anchor>,
+  // The box of a task: the one of the page, to read only. Disabled, the browser would draw it grey even when ticked.
+  input: ({ checked }) => <input type="checkbox" checked={!!checked} readOnly aria-readonly tabIndex={-1} className="pointer-events-none mr-1 -ml-[22px] size-3.5 align-[-2px] accent-blue" />,
   img: ({ alt }) => <span>{alt}</span>,
   pre: ({ children }) => <Pre>{children}</Pre>,
   span: ({ node, ...p }) => {
@@ -85,7 +87,7 @@ export const Markdown = memo(function Markdown({ text, className }: { text: stri
   const locale = useLocale();
   return (
     <div className={cn('prose', className)}>
-      <ReactMarkdown remarkPlugins={plugins(locale)} components={COMPONENTS}>{text}</ReactMarkdown>
+      {isKnotted(text) ? <p className="whitespace-pre-wrap">{text}</p> : <ReactMarkdown remarkPlugins={plugins(locale)} components={COMPONENTS}>{text}</ReactMarkdown>}
     </div>
   );
 });

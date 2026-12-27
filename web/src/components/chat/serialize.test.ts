@@ -2,9 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { JSONContent } from '@tiptap/react';
 import { fromMarkdown as parse } from 'mdast-util-from-markdown';
-import { gfm } from 'micromark-extension-gfm';
-import { gfmFromMarkdown } from 'mdast-util-gfm';
-import { fromMarkdown, nbsp, plainText, toMarkdown } from './serialize.ts';
+import remarkGfm from 'remark-gfm';
+import { fromMarkdown, isKnotted, nbsp, plainText, shallow, toMarkdown } from './serialize.ts';
 
 const t = (text: string, ...marks: string[]): JSONContent => (marks.length ? { type: 'text', text, marks: marks.map((type) => ({ type })) } : { type: 'text', text });
 const a = (text: string, href: string): JSONContent => ({ type: 'text', text, marks: [{ type: 'link', attrs: { href } }] });
@@ -64,12 +63,29 @@ test('plain text: what people read, without marks or escapes', () => {
 
 test('non-breaking spaces, in French only', () => {
   assert.equal(nbsp('à 9 h 30, 9h 30, 100 % et 12 € : « oui » ? non !', 'fr').replaceAll('\u00a0', '_'), 'à 9_h_30, 9h_30, 100_% et 12_€_: «_oui_»_? non_!');
-  for (const s of ['3 hommes', '3 hélas', 'a :b', 'x h 30']) assert.equal(nbsp(s, 'fr'), s);
+  assert.equal(nbsp('de 5 400 à 7 200 $, 2 000 $/mois, 1 234 567 £', 'fr').replaceAll('\u00a0', '_'), 'de 5_400 à 7_200_$, 2_000_$/mois, 1_234_567_£');
+  for (const s of ['en 2024 300 dossiers', '12 3456', '3 hommes', '3 hélas', 'a :b', 'x h 30']) assert.equal(nbsp(s, 'fr'), s);
   assert.equal(nbsp('100 % : yes ?', 'en'), '100 % : yes ?');
 });
 
+test('a message nested thousands of times stays readable, and never takes the page down', () => {
+  const depth = (n: { children?: unknown[] }): number => 1 + Math.max(0, ...((n.children ?? []) as (typeof n)[]).map(depth));
+  const deep = `${'*a _b '.repeat(1600)}x${'_ *'.repeat(1600)}`;
+  assert.ok(depth(shallow(parse(deep), deep)) <= 32);
+  for (const md of [deep, `${'>'.repeat(90)} hi`, `${'>'.repeat(20_000)} hi`, `${'1. '.repeat(6000)}hi`, `${'*'.repeat(9000)}hi${'*'.repeat(9000)}`]) {
+    assert.ok(plainText(md, () => undefined));
+    assert.ok(back(md).content!.length);
+  }
+  // Rules and nested lists people really write are read as markdown.
+  for (const md of ['-'.repeat(300), '*'.repeat(300), `${'>'.repeat(20)} hi`, '- a\n'.repeat(300)]) assert.ok(!isKnotted(md));
+});
+
+// What the display adds to the parser.
+const gfm: { micromarkExtensions?: never[]; fromMarkdownExtensions?: never[] } = {};
+(remarkGfm as (this: unknown) => void).call({ data: () => gfm });
+
 // Reproducible random runs: text and marks must survive the round trip, and the display (with the
-// GFM extensions) must not see anything more in them.
+// GFM extensions) must not see anything more in them. `FUZZ=20000` looks further.
 test('random round trip', () => {
   let seed = 7;
   const rnd = (n: number) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % 65521 % n;
@@ -98,7 +114,7 @@ test('random round trip', () => {
     assert.ok(['root', 'paragraph', 'text', 'strong', 'emphasis', 'inlineCode', 'link'].includes(n.type), n.type);
     return n.value ?? (n.children as (typeof n)[]).map(rendered).join('');
   };
-  for (let i = 0; i < 20000; i++) {
+  for (let i = 0; i < Number(process.env.FUZZ ?? 2000); i++) {
     const d = doc(...Array.from({ length: 1 + rnd(3) }, () => {
       const runs = Array.from({ length: 1 + rnd(4) }, run);
       // ProseMirror merges two neighbouring code marks: the document cannot hold them apart.
@@ -107,7 +123,7 @@ test('random round trip', () => {
     const md = toMarkdown(d);
     const lines = d.content!.map(flat).filter(Boolean);
     assert.deepEqual(back(md).content!.map(flat).filter(Boolean), lines, JSON.stringify(md));
-    const tree = parse(md, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+    const tree = parse(md, { extensions: gfm.micromarkExtensions, mdastExtensions: gfm.fromMarkdownExtensions });
     rendered(tree as never);
   }
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type RefObject, use, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/controls';
 import { Empty, Skeleton } from '@/components/ui/display';
 import { toast } from '@/components/ui/toast';
@@ -9,8 +9,9 @@ import { loadOlder, useAgents, useMessages, useProblem, useSendMessage } from '@
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { Link } from '@/lib/router';
+import { local } from '@/lib/storage';
 import { ALL_AGENTS, type Message, MESSAGE_PAGE } from '@/lib/types';
-import { MessagesSkeleton } from './bits';
+import { MessagesSkeleton, ReadOnly } from './bits';
 import { Rows, Scroller } from './message-list';
 import { Footer, ThreadPanel } from './thread-panel';
 
@@ -126,8 +127,9 @@ function Conversation({ problemId, layout, focus, onFound, onLost, onThread }: {
   const loading = useRef(false);
 
   const older = async () => {
-    if (loading.current || olderFailed) return;
+    if (loading.current) return;
     loading.current = true;
+    setOlderFailed(false);
     const first = messages?.[0]?.id ?? null;
     try {
       if (!(await loadOlder(qc, problemId))) setOldest(first);
@@ -152,14 +154,14 @@ function Conversation({ problemId, layout, focus, onFound, onLost, onThread }: {
   return (
     <section ref={box} aria-label={t('conversation')} className="flex h-full min-h-0 flex-col">
       {messages?.length ? (
-        <Scroller messages={messages} focus={focus} onFound={onFound} more={more} onOlder={() => void older()} className={cn('flex min-h-full flex-col justify-end pt-5 pb-2', width)}>
+        <Scroller messages={messages} focus={focus} onFound={onFound} more={more} onOlder={() => void (olderFailed || older())} className={cn('flex min-h-full flex-col justify-end pt-5 pb-2', width)}>
           {(flash) => (
             <>
               {more &&
                 (olderFailed ? (
                   <p className="flex min-h-12 items-center justify-center gap-2 px-4 text-sm text-soft">
                     {t('olderFailed')}
-                    <Button size="sm" onClick={() => setOlderFailed(false)}>{common('retry')}</Button>
+                    <Button size="sm" onClick={() => void older()}>{common('retry')}</Button>
                   </p>
                 ) : (
                   <div role="status" aria-label={t('loadingOlder')} className="flex h-12 items-center gap-2.5 px-4">
@@ -216,11 +218,11 @@ function useNews(problemId: string, messages: Message[] | undefined, box: RefObj
 
   useLayoutEffect(() => {
     if (!visible || !latest) return void (away.current = true);
-    const key = `agora:seen:${problemId}`;
-    const from = Number(localStorage.getItem(key));
+    const key = `seen:${problemId}`;
+    const from = local.read(key, 0);
     if (away.current && from && latest > from) setNews({ from, to: latest });
     away.current = false;
-    localStorage.setItem(key, String(latest));
+    local.write(key, latest);
   }, [visible, latest, problemId]);
   return news;
 }
@@ -232,6 +234,7 @@ function Starters({ problemId }: { problemId: string }) {
   const { data: problem } = useProblem(problemId);
   const { data: agents } = useAgents();
   const send = useSendMessage(problemId);
+  const readOnly = use(ReadOnly);
   const on = agents?.filter((a) => a.enabled && !a.deleted) ?? [];
   const ready = on.filter((a) => a.available);
   const title = problem?.title.trim() ?? '';
@@ -245,6 +248,7 @@ function Starters({ problemId }: { problemId: string }) {
     { label: t('start.blindSpots', { name: second.name }), text: t('start.blindSpotsText', { mention: `<@${second.id}>`, title }) },
   ];
 
+  if (readOnly) return <Empty title={t('noMessages')} />;
   return (
     <div className="flex min-h-full flex-col justify-end px-4 pt-8 pb-2">
       <p className="text-[17px] font-semibold">{t('start.title')}</p>

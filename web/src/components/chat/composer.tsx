@@ -18,11 +18,15 @@ import { sendTyping } from '@/components/shell/stream';
 import { Button, IconButton, Input } from '@/components/ui/controls';
 import { Popover } from '@/components/ui/overlay';
 import { useAgents, useDirectory, useEditMessage, useMe, useSendMessage, useSettings } from '@/lib/client/api';
+import type { debateReaders } from '@/lib/client/messages';
 import { cn } from '@/lib/cn';
+import { toHref } from '@/lib/href';
 import { noteText, useT } from '@/lib/i18n';
-import { MOD } from '@/lib/platform';
 import { mentionedAgents, mentionIds } from '@/lib/mentions';
+import { EASE } from '@/lib/motion';
+import { MOD } from '@/lib/platform';
 import { Link } from '@/lib/router';
+import { session } from '@/lib/storage';
 import { ALL_AGENTS, type Agent, type Message } from '@/lib/types';
 import { EmojiPicker } from './emoji-picker';
 import { MentionList, type MentionListHandle } from './mention-list';
@@ -32,6 +36,8 @@ interface ComposerProps {
   problemId: string;
   threadId: string | null;
   placeholder: string;
+  /** In the thread of a debate: who will read a message that calls no agent. */
+  readers?: ReturnType<typeof debateReaders>;
   autoFocus?: boolean;
   onSent?: () => void;
   /** Escape in the field, with the mention list closed. ProseMirror keeps this key for itself: the page does not see it. */
@@ -44,19 +50,9 @@ export const Composer = (p: ComposerProps) => <Field key={p.edit?.message.id ?? 
 
 /* ---------- Draft ---------- */
 
-const draftKey = (problemId: string, threadId: string | null) => `agora:draft:${problemId}:${threadId ?? ''}`;
-function readDraft(key: string): JSONContent | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return JSON.parse(sessionStorage.getItem(key) ?? 'null');
-  } catch {
-    return null;
-  }
-}
-function writeDraft(key: string, doc: JSONContent) {
-  if (toMarkdown(doc)) sessionStorage.setItem(key, JSON.stringify(doc));
-  else sessionStorage.removeItem(key);
-}
+const draftKey = (problemId: string, threadId: string | null) => `draft:${problemId}:${threadId ?? ''}`;
+const readDraft = (key: string) => session.read<JSONContent | null>(key, null);
+const writeDraft = (key: string, doc: JSONContent) => session.write(key, toMarkdown(doc) ? doc : null);
 
 /* ---------- Text field ---------- */
 
@@ -78,7 +74,7 @@ function pastePlain(view: EditorView, e: ClipboardEvent) {
   return true;
 }
 
-function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, edit }: ComposerProps) {
+function Field({ problemId, threadId, placeholder, readers, autoFocus, onSent, onEscape, edit }: ComposerProps) {
   const t = useT('composer');
   const common = useT('common');
   const { name } = useDirectory();
@@ -108,6 +104,8 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
         allowSpaces: true,
         allowedPrefixes: null,
         decorationClass: 'text-blue-ink',
+        // "@Tom can you look" is a sentence, not a mention in progress: it stops being one as soon as it finds nobody.
+        shouldShow: ({ query }) => list.current?.finds(query) ?? true,
         allow: ({ state, range }) => {
           const { parent, parentOffset } = state.doc.resolve(range.from);
           return !GLUED.test(parent.textBetween(Math.max(0, parentOffset - 1), parentOffset)) && !parent.type.spec.code && !state.doc.rangeHasMark(range.from, range.to, state.schema.marks.code);
@@ -244,8 +242,8 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
             aria-label={t('toolbar')}
             // The caret stays in the text. The fields of the menus, rendered elsewhere in the page, keep their click.
             onMouseDown={(e) => e.currentTarget.contains(e.target as Node) && e.preventDefault()}
-            // By touch: 40 px per button, narrower when the ten do not fit on the line.
-            className="flex items-center gap-0.5 px-1.5 pb-1.5 pointer-coarse:gap-0 pointer-coarse:*:size-10! pointer-coarse:*:min-w-0 pointer-coarse:*:shrink"
+            // Narrower when the ten do not fit on the line: on a phone, where each has 40 px, or in a window zoomed in.
+            className="flex items-center gap-0.5 px-1.5 pb-1.5 *:min-w-0 *:shrink pointer-coarse:gap-0 pointer-coarse:*:size-10!"
           >
             <IconButton label={t('bold')} keys={`${MOD}B`} side="top" active={!!state?.bold} onClick={() => editor?.chain().focus().toggleBold().run()}><TextBIcon size={16} weight="bold" /></IconButton>
             <IconButton label={t('italic')} keys={`${MOD}I`} side="top" active={!!state?.italic} onClick={() => editor?.chain().focus().toggleItalic().run()}><TextItalicIcon size={16} weight="bold" /></IconButton>
@@ -265,7 +263,7 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
                 side="top"
                 aria-disabled={!filled}
                 onClick={submit}
-                className={cn('ml-auto pointer-coarse:shrink-0!', filled ? 'bg-blue text-white hover:bg-blue-hover hover:text-white active:bg-blue-hover' : 'text-faint')}
+                className={cn('ml-auto shrink-0!', filled ? 'bg-blue text-white hover:bg-blue-hover hover:text-white active:bg-blue-hover' : 'text-faint')}
               >
                 <PaperPlaneRightIcon size={16} weight="fill" />
               </IconButton>
@@ -280,7 +278,7 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
           <Button size="sm" variant="primary" loading={save.isPending} disabled={!filled} onClick={submit}>{common('save')}</Button>
         </div>
       ) : (
-        <Hint mentions={state?.mentions ?? ''} inThread={!!threadId} />
+        <Hint mentions={state?.mentions ?? ''} inThread={!!threadId} readers={filled ? readers : undefined} />
       )}
     </div>
   );
@@ -288,8 +286,8 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
 
 /* ---------- Line under the field ---------- */
 
-/** Says what sending will start when the draft mentions agents, and who would not take part. */
-function Hint({ mentions, inThread }: { mentions: string; inThread: boolean }) {
+/** Says what sending will start when the draft mentions agents, and who would not take part. In a debate, says who reads a message that mentions none. */
+function Hint({ mentions, inThread, readers }: { mentions: string; inThread: boolean; readers: ComposerProps['readers'] }) {
   const t = useT('composer');
   const format = useFormatter();
   const { isSuccess } = useAgents();
@@ -307,13 +305,14 @@ function Hint({ mentions, inThread }: { mentions: string; inThread: boolean }) {
   const off = agents.filter((a) => !a.enabled && ids.includes(a.id));
 
   const lines = !isSuccess ? [] : [
-    nobody && t.rich('hint.nobody', { link: (text) => <Link href="/settings/models" className="text-blue hover:underline">{text}</Link> }),
+    nobody && t.rich('hint.nobody', { link: (text) => <Link href="/settings/models" className="text-blue-ink underline underline-offset-2">{text}</Link> }),
     called.length === 1 && !unavailable.length && t('hint.answer', { name: called[0].name }),
     called.length > 1 && t(inThread ? 'hint.debateInThread' : 'hint.debateHere', { rounds: settings?.debateRounds ?? 0, names: names(called) }),
     missing('unavailable', unavailable),
     missing('leftOut', leftOut),
     off.length > 0 && t('hint.off', { count: off.length, names: names(off) }),
   ].filter(Boolean);
+  if (!lines.length && readers) lines.push(t(`hint.read.${readers}`));
 
   /** Alone, an agent comes with its reason. The mention list gives the others. */
   function missing(key: 'unavailable' | 'leftOut', list: Agent[]) {
@@ -325,7 +324,7 @@ function Hint({ mentions, inThread }: { mentions: string; inThread: boolean }) {
     <div aria-live="polite">
       <AnimatePresence initial={false}>
         {lines.length > 0 && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18, ease: [0.22, 0.8, 0.24, 1] }} className="overflow-hidden">
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18, ease: EASE }} className="overflow-hidden">
             <div className="px-1 pt-1.5 text-[13px] leading-[18px] text-soft">
               {lines.map((line, i) => <p key={i}>{line}</p>)}
             </div>
@@ -356,8 +355,8 @@ function LinkButton({ editor, active }: { editor: Editor | null; active: boolean
     e.preventDefault();
     if (!editor) return;
     const typed = href.trim();
-    const url = /^(https?:\/\/|mailto:)/i.test(typed) ? typed : `https://${typed}`;
-    if (!typed || /\s/.test(typed) || !URL.canParse(url)) return setError(true);
+    const url = toHref(typed);
+    if (/\s/.test(typed) || !/^(https?:\/\/|mailto:|\/)/i.test(url) || !URL.canParse(url, location.origin)) return setError(true);
     editor.view.focus();
     if (editor.state.selection.empty && !active) {
       editor.chain().focus().insertContent([{ type: 'text', text: typed, marks: [{ type: 'link', attrs: { href: url } }] }, { type: 'text', text: ' ' }]).run();

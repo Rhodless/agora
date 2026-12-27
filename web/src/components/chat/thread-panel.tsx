@@ -1,18 +1,19 @@
 'use client';
 
 import { ArrowLeftIcon, LinkSimpleIcon, XIcon } from '@phosphor-icons/react';
-import { useEffect } from 'react';
+import { use, useEffect } from 'react';
 import { useFormatter } from 'use-intl';
 import { copyAndSay, messageHref } from '@/components/shell/links';
 import { useTyping } from '@/components/shell/stream';
 import { Button, IconButton } from '@/components/ui/controls';
 import { Empty } from '@/components/ui/display';
 import { useDirectory, useMessages, useThread } from '@/lib/client/api';
+import { debateReaders, newerRun } from '@/lib/client/messages';
 import { useT } from '@/lib/i18n';
-import { MessagesSkeleton } from './bits';
+import { MessagesSkeleton, ReadOnly } from './bits';
 import { Composer } from './composer';
 import { MessageItem } from './message-item';
-import { isRelaunched, Mark, Rows, Scroller } from './message-list';
+import { Mark, Rows, Scroller } from './message-list';
 
 /** The thread of a message: its root, its replies, and a field to reply. */
 export function ThreadPanel({ problemId, rootId, overlay, focus, onFound, onLost, onThread }: { problemId: string; rootId: string; overlay: boolean; focus: { id: string } | null; onFound?: () => void; onLost?: () => void; onThread: (id: string | null) => void }) {
@@ -46,7 +47,7 @@ export function ThreadPanel({ problemId, rootId, overlay, focus, onFound, onLost
         >
           {(flash) => (
             <>
-              <MessageItem m={root} compact={false} inThread flash={flash === root.id} settled relaunched={isRelaunched(root, conversation)} entry={!replies.length} onThread={onThread} />
+              <MessageItem m={root} compact={false} inThread flash={flash === root.id} settled newer={newerRun(root, conversation)} entry={!replies.length} onThread={onThread} />
               {replies.length > 0 && <Mark align="left"><span className="font-[550] text-soft">{t('replies', { count: replies.length })}</span></Mark>}
               <Rows messages={replies} root={root} inThread flash={flash} onThread={onThread} />
             </>
@@ -65,7 +66,7 @@ export function ThreadPanel({ problemId, rootId, overlay, focus, onFound, onLost
       )}
 
       {root && !root.deleted && (
-        <Footer problemId={problemId} threadId={rootId} placeholder={t('replyPlaceholder')} autoFocus onEscape={close} />
+        <Footer problemId={problemId} threadId={rootId} placeholder={t('replyPlaceholder')} readers={data && debateReaders(data)} autoFocus onEscape={close} />
       )}
       {root?.deleted && <p className="shrink-0 border-t border-line px-4 py-3 text-sm text-soft">{t('threadClosed')}</p>}
     </section>
@@ -73,18 +74,20 @@ export function ThreadPanel({ problemId, rootId, overlay, focus, onFound, onLost
 }
 
 /** The composer, under the "Ada is typing…" line whose room is always kept. */
-export function Footer({ problemId, threadId, placeholder, autoFocus, onEscape }: { problemId: string; threadId: string | null; placeholder: string; autoFocus?: boolean; onEscape?: () => void }) {
+export function Footer({ problemId, threadId, placeholder, readers, autoFocus, onEscape }: { problemId: string; threadId: string | null; placeholder: string; readers?: ReturnType<typeof debateReaders>; autoFocus?: boolean; onEscape?: () => void }) {
   const t = useT('chat');
   const format = useFormatter();
+  const readOnly = use(ReadOnly);
   const ids = useTyping(problemId, threadId);
   const { name } = useDirectory();
   const names = ids.map((id) => name(id).split(' ')[0]);
   const line = names.length > 2 ? t('manyTyping') : names.length ? t('typing', { count: names.length, names: format.list(names) }) : '';
+  if (readOnly) return null;
   return (
-    <div className="shrink-0 px-4 pb-3">
+    <div data-composer className="shrink-0 px-4 pb-3">
       <p className="h-5 truncate px-1 text-xs leading-5 text-soft">{line && <span key="line" className="animate-fade">{line}</span>}</p>
       {/* On a touch screen, focusing at once would open the keyboard over the thread. */}
-      <Composer problemId={problemId} threadId={threadId} placeholder={placeholder} onEscape={onEscape} autoFocus={autoFocus && typeof window !== 'undefined' && matchMedia('(pointer: fine)').matches} />
+      <Composer problemId={problemId} threadId={threadId} placeholder={placeholder} readers={readers} onEscape={onEscape} autoFocus={autoFocus && typeof window !== 'undefined' && matchMedia('(pointer: fine)').matches} />
     </div>
   );
 }

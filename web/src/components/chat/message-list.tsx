@@ -4,6 +4,7 @@ import { ArrowDownIcon } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMe } from '@/lib/client/api';
+import { newerRun } from '@/lib/client/messages';
 import { cn } from '@/lib/cn';
 import { useDates, useT } from '@/lib/i18n';
 import type { Message } from '@/lib/types';
@@ -33,6 +34,8 @@ export function Scroller({
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const stuck = useRef(start === 'bottom');
+  /** Opened from its top, a thread offers the latest only once scrolled, or when a message arrives. */
+  const quiet = useRef(start === 'top');
   const top = useRef(0);
   const height = useRef(0);
   const [away, setAway] = useState(false);
@@ -51,7 +54,7 @@ export function Scroller({
         el.scrollTop = Math.min(max, limit);
       } else if (max - el.scrollTop <= 2) stuck.current = true;
       height.current = el.scrollHeight;
-      setAway(max - el.scrollTop > 120);
+      setAway(!quiet.current && max - el.scrollTop > 120);
     };
     // The whole row, with its author, not only the frame of the card.
     const arrive = (e: Event) => void (card = { el: (e.target as Element).closest('[data-message]')!, until: Date.now() + 1000 });
@@ -75,6 +78,7 @@ export function Scroller({
 
   const onScroll = () => {
     const el = box.current!;
+    quiet.current = false;
     const left = el.scrollHeight - el.clientHeight - el.scrollTop;
     if (left <= 2) {
       stuck.current = true;
@@ -103,6 +107,7 @@ export function Scroller({
   useLayoutEffect(() => {
     if (!last || last.createdAt <= lastAt.current) return;
     lastAt.current = last.createdAt;
+    quiet.current = false;
     if (last.id.startsWith('tmp-')) {
       stuck.current = true;
       box.current!.scrollTop = box.current!.scrollHeight;
@@ -165,7 +170,7 @@ export function Scroller({
               type="button"
               onClick={() => {
                 stuck.current = true;
-                box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: 'smooth' });
+                box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
               }}
               className={cn(
                 'pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-full whitespace-nowrap px-3 text-[13px] font-[550] transition-colors duration-100 pointer-coarse:h-10',
@@ -186,10 +191,6 @@ export function Scroller({
 
 const GROUP_MS = 5 * 60_000;
 const dayOf = (t: number) => new Date(t).setHours(0, 0, 0, 0);
-
-/** Running a debate again opens a new card for the same request: the old one has nothing left to run. */
-export const isRelaunched = (m: Message, list: Message[] = []) =>
-  m.kind === 'debate' && list.some((o) => o.kind === 'debate' && !o.deleted && o.replyTo === m.replyTo && o.createdAt > m.createdAt);
 
 /** Groups messages in a row and places the marks: day, new messages, debate round. */
 export function Rows({
@@ -229,7 +230,7 @@ export function Rows({
         {newDay && <Mark>{dates.day(m.createdAt)}</Mark>}
         {m.id === firstNew && <Mark tone="new">{t('newMessages')}</Mark>}
         {newRound && <Mark align="left">{round === 1 ? t('round.positions') : round === debate?.rounds ? t('round.convergence') : t('round.critiques', { round })}</Mark>}
-        <MessageItem m={m} compact={compact} inThread={inThread} flash={flash === m.id} settled={debate?.status !== 'running' && debate?.status !== 'synthesizing'} relaunched={isRelaunched(m, messages)} entry={i === messages.length - 1} onThread={onThread} />
+        <MessageItem m={m} compact={compact} inThread={inThread} flash={flash === m.id} settled={debate?.status !== 'running' && debate?.status !== 'synthesizing'} newer={newerRun(m, messages)} entry={i === messages.length - 1} onThread={onThread} />
       </Fragment>
     );
   });

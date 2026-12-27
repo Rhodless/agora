@@ -13,6 +13,8 @@ import { type ActorKind, type Agent, ALL_AGENTS } from '@/lib/types';
 export interface MentionListHandle {
   /** Handles a key while the list is shown. False: the key goes back to the text field. */
   onKey: (key: string) => boolean;
+  /** Whether a text typed after "@" can still name someone. */
+  finds: (query: string) => boolean;
 }
 
 interface Item {
@@ -56,28 +58,34 @@ export function MentionList({ query, dom, onPick, onClose, children, ref }: {
   const on = agents.filter((a) => a.enabled);
   const ready = on.filter((a) => a.available);
   const row = (a: Agent): Item => ({ id: a.id, kind: 'agent', label: a.name, detail: a.unavailable && !a.available ? noteText(a.unavailable) : setup(a), off: !a.available });
-  const q = fold(query ?? '');
-  const all: Item[] = query === null
-    ? []
-    : [
-        ...(on.length > 1
-          ? [{
-              id: ALL_AGENTS, kind: 'agent' as const, label: common('agents'), also: ALL_AGENTS, off: !ready.length,
-              detail: ready.length > 1 && ready.length < on.length ? t('someAgents', { count: ready.length, total: on.length }) : t('allAgents', { count: ready.length }),
-            }]
-          : []),
-        ...ready.map(row),
-        ...on.filter((a) => !a.available).map(row),
-        ...users.filter((u) => u.status === 'active').map((u) => ({ id: u.id, kind: 'user' as const, label: u.name, detail: u.email ?? '', also: u.email ?? undefined })),
-      ];
-  const items = all.filter((i) => ` ${fold(i.label)}`.includes(` ${q}`) || i.also?.startsWith(q));
-  // As in Slack, "@claude" followed by a space counts as a choice: left as text, it would call nobody.
-  const typed = !items.length && /\S\s$/.test(q) ? all.find((i) => fold(i.label) === q.trim() || (i.id === ALL_AGENTS && i.also === q.trim())) : undefined;
+  const all: Item[] = [
+    ...(on.length > 1
+      ? [{
+          id: ALL_AGENTS, kind: 'agent' as const, label: common('agents'), also: ALL_AGENTS, off: !ready.length,
+          detail: ready.length > 1 && ready.length < on.length ? t('someAgents', { count: ready.length, total: on.length }) : t('allAgents', { count: ready.length }),
+        }]
+      : []),
+    ...ready.map(row),
+    ...on.filter((a) => !a.available).map(row),
+    ...users.filter((u) => u.status === 'active').map((u) => ({ id: u.id, kind: 'user' as const, label: u.name, detail: u.email ?? '', also: u.email ?? undefined })),
+  ];
+  const find = (text: string) => {
+    const q = fold(text);
+    const items = all.filter((i) => ` ${fold(i.label)}`.includes(` ${q}`) || i.also?.startsWith(q));
+    // As in Slack, "@claude" followed by a space counts as a choice: left as text, it would call nobody.
+    const typed = !items.length && /\S\s$/.test(q) ? all.find((i) => fold(i.label) === q.trim() || (i.id === ALL_AGENTS && i.also === q.trim())) : undefined;
+    return { items, typed };
+  };
+  const { items, typed } = query === null ? { items: [] } : find(query);
   const open = items.length > 0;
   const index = at.query === query ? Math.min(at.index, items.length - 1) : 0;
   const select = (i: number) => setAt({ query: query ?? '', index: (i + items.length) % items.length });
 
   useImperativeHandle(ref, () => ({
+    finds: (text) => {
+      const found = find(text);
+      return !!found.typed || found.items.length > 0;
+    },
     onKey: (key) => {
       if (!open) return false;
       if (key === 'ArrowDown') select(index + 1);
