@@ -93,7 +93,7 @@ async fn a_tool_has_a_question_debated_and_writes_the_decision_down() {
         "1. **Keep SQLite**",
         "At first: Postgres it is.",
         "> One server.",
-        "Moved by: Beta",
+        "Objection from: Beta",
     ] {
         assert!(result.contains(said), "{said} in {result}");
     }

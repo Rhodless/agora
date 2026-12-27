@@ -109,8 +109,8 @@ fn tools() -> Vec<Value> {
             "ask",
             "Ask a question",
             Effect::Adds,
-            "Creates a question and starts its debate: the models answer without seeing each other, attack each other's \
-             answers, then keep what holds. It takes a few minutes and uses the person's plans, so only when they asked for it.",
+            "Creates a question and starts its debate: the models answer without seeing each other, object to each \
+             other's answers, then give up what does not hold. It takes a few minutes and uses the person's plans, so only when they asked for it.",
             &["question"],
             json!({
                 "question": text("What there is to decide, in one sentence, in the person's language"),
@@ -140,8 +140,9 @@ fn tools() -> Vec<Value> {
             "list_questions",
             "List the questions",
             Effect::Reads,
-            "Lists the questions, the last changed first, each with its answer and its decision. Search here before asking \
-             something that may have been asked already.",
+            "Lists the questions, the last changed first, each with the models' answer and the person's decision. State: \
+             debating, your_turn (the person has yet to decide) or decided. Search here before asking something that may have \
+             been asked already.",
             &[],
             json!({
                 "search": text("Only the questions that hold these words, in what was asked, said or decided"),
@@ -314,8 +315,8 @@ impl Desk {
             "capabilities": { "tools": {} },
             "serverInfo": { "name": "agora", "title": "Agora", "version": env!("CARGO_PKG_VERSION") },
             "instructions": format!(
-                "Agora puts a hard question to AI models from rival companies. They answer without seeing each other, attack \
-                 each other's answers and drop what does not hold. The person reads where they ended up, and decides.\n\
+                "Agora puts a hard question to AI models from rival companies. They answer without seeing each other, object \
+                 to each other's answers and give up what does not hold. The person reads their answer, and decides.\n\
                  Models ready to answer: {ready}.\n\
                  A debate takes a few minutes and uses the person's plans: start one only when they ask for it, then call \
                  wait_for_result until it is over. Tell them the answer, what the debate changed and what is still disputed, \

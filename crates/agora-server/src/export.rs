@@ -85,10 +85,10 @@ impl Page<'_> {
         let asked = self.t("asked on", "posée le");
         self.block(&format!("Question {}, {asked} {}.", summary.number, day(summary.created_at)));
         self.block(self.t(
-            "It was put to AI models in Agora. They answer without seeing each other, attack each other's answers, then say \
-             what they keep. They can all be wrong: check before you act.",
-            "Elle a été posée à des modèles d’IA dans Agora. Ils répondent sans se voir, attaquent les réponses des autres, \
-             puis disent ce qu’ils gardent. Ils peuvent tous se tromper : vérifiez avant d’agir.",
+            "It was put to AI models in Agora. They answer without seeing each other, object to each other's answers, then give up \
+             what does not hold. They can all be wrong: check before you act.",
+            "Elle a été posée à des modèles d’IA dans Agora. Ils répondent sans se voir, font des objections aux réponses des \
+             autres, puis abandonnent ce qui ne tient pas. Ils peuvent tous se tromper : vérifiez avant d’agir.",
         ));
         if let Some(decision) = &summary.decision {
             self.block(self.t("## The decision", "## La décision"));
@@ -116,7 +116,7 @@ impl Page<'_> {
     }
 
     fn result(&mut self, result: &DebateResult) {
-        self.block(self.t("## Where the debate ended up", "## Où le débat a abouti"));
+        self.block(self.t("## Their answer", "## Leur réponse"));
         self.block(&format!("**{}**", line(&result.answer)));
         self.quote("", &result.why);
         self.block(match result.agreement {
@@ -129,8 +129,11 @@ impl Page<'_> {
             self.block(self.t("### What the debate changed", "### Ce que le débat a changé"));
             for Changed { agent_id, before, after, dropped } in &result.changed {
                 self.item(0, &format!("**{}**", self.name(agent_id)));
-                self.item(1, &format!("{} {}", self.label("At first", "Au début"), line(before)));
-                self.item(1, &format!("{} {}", self.label("In the end", "À la fin"), line(after)));
+                // The position can hold while an argument falls: it did not change its answer.
+                if before != after {
+                    self.item(1, &format!("{} {}", self.label("At first", "Au début"), line(before)));
+                    self.item(1, &format!("{} {}", self.label("In the end", "À la fin"), line(after)));
+                }
                 dropped.iter().for_each(|dropped| self.item(1, &self.dropped(dropped)));
             }
             self.out.push('\n');
@@ -143,7 +146,7 @@ impl Page<'_> {
                 for StandOf { agent_id, stand, reason } in &option.stands {
                     let stand = match stand {
                         Stand::For => self.label("For", "Pour"),
-                        Stand::Unsure => self.label("Unsure", "Partagé"),
+                        Stand::Unsure => self.label("Not sure", "Hésite"),
                         Stand::Against => self.label("Against", "Contre"),
                     };
                     self.out += &format!("   - {stand} **{}**. {}\n", self.name(agent_id), line(reason));
@@ -177,7 +180,7 @@ impl Page<'_> {
             self.quote("", &debate.text);
         }
         if let Some(result) = debate.result.as_ref().filter(|_| ended) {
-            self.block(&format!("{} **{}**", self.label("It ended on", "Il a abouti à"), line(&result.answer)));
+            self.block(&format!("{} **{}**", self.label("Their answer", "Leur réponse"), line(&result.answer)));
         }
         if !debate.skipped.is_empty() {
             let names: Vec<_> = debate.skipped.iter().map(|skipped| self.name(&skipped.agent_id)).collect();
@@ -192,11 +195,9 @@ impl Page<'_> {
             if turn.round != round {
                 round = turn.round;
                 let title = match turn.kind {
-                    Move::First => {
-                        self.t("first answers, without seeing the others", "premières réponses, sans voir les autres")
-                    }
-                    Move::Attack => self.t("each one attacks what another said", "chacun attaque ce qu’un autre a dit"),
-                    Move::LastWord => self.t("what each one keeps", "ce que chacun garde"),
+                    Move::First => self.t("first answers", "premières réponses"),
+                    Move::Attack => self.t("objections", "objections"),
+                    Move::LastWord => self.t("final answers", "réponses finales"),
                     Move::Answer => self.t("one model asked alone", "un modèle interrogé seul"),
                 };
                 self.block(&format!("### {} {title}", self.label(&format!("Round {round}"), &format!("Tour {round}"))));
@@ -216,12 +217,15 @@ impl Page<'_> {
     }
 
     fn turn(&mut self, turn: &Turn) {
-        self.block(&format!("#### {}", self.name(&turn.agent_id)));
+        let who = self.name(&turn.agent_id);
         if let Some(Against { agent_id, quote, why }) = &turn.against {
-            let target = format!("{} **{}**.", self.label("Against", "Contre"), self.name(agent_id));
-            let quote = quote.as_ref().map(|quote| self.t(" “{}”", " « {} »").replace("{}", &line(quote)));
-            self.block(&format!("{target}{}", quote.unwrap_or_default()));
+            self.block(&format!("#### {who} {} {}", self.t("objects to", "objecte à"), self.name(agent_id)));
+            if let Some(quote) = quote {
+                self.block(&self.t("“{}”", "« {} »").replace("{}", &line(quote)));
+            }
             self.block(&format!("**{}**", line(why)));
+        } else {
+            self.block(&format!("#### {who}"));
         }
         if let Some(claim) = &turn.claim {
             self.block(&format!("**{}**", line(claim)));
@@ -239,10 +243,13 @@ impl Page<'_> {
     }
 
     fn dropped(&self, Dropped { what, because, moved_by }: &Dropped) -> String {
-        let mut said = format!("{} {}", self.label("Dropped", "Abandonné"), line(what));
+        let mut said = format!("{} {}", self.label("Gave up", "A abandonné"), line(what));
         for (label, text) in [
             (self.label("Why", "Pourquoi"), line(because)),
-            (self.label("Moved by", "Convaincu par"), moved_by.as_deref().map(|id| self.name(id)).unwrap_or_default()),
+            (
+                self.label("Objection from", "Objection de"),
+                moved_by.as_deref().map(|id| self.name(id)).unwrap_or_default(),
+            ),
         ] {
             if !text.is_empty() {
                 let end = if said.ends_with(['.', '!', '?', '…']) { "" } else { "." };
@@ -433,7 +440,7 @@ mod tests {
                 after.iter().all(|text| !text.contains("Forged") && !text.contains("evil.test")),
                 "{hostile}\n{page}"
             );
-            assert!(page.contains("<h3>Round 3: what each one keeps</h3>"), "{hostile}\n{page}");
+            assert!(page.contains("<h3>Round 3: final answers</h3>"), "{hostile}\n{page}");
             assert!(!page.contains("<img") && !page.contains("href=\"javascript"), "{hostile}\n{page}");
         }
         let (question, agents) = full("[here](https://example.com/a)");
@@ -448,8 +455,7 @@ mod tests {
     fn someone_who_never_saw_the_app_finds_the_decision_first() {
         let (question, agents) = full("Raise it. Now");
         let page = markdown(&question, &agents, Locale::Fr);
-        let order =
-            ["# Raise", "## La décision", "## Où le débat a abouti", "### Ce que le débat a changé", "### Options"];
+        let order = ["# Raise", "## La décision", "## Leur réponse", "### Ce que le débat a changé", "### Options"];
         let after = [
             "### Ce qui les sépare encore",
             "### À vérifier avant d’agir",
@@ -460,7 +466,7 @@ mod tests {
         assert!(places.is_sorted(), "{page}");
         assert!(
             page.contains(
-                "- Abandonné\u{a0}: Raise it. Now. Pourquoi\u{a0}: Raise it. Now. Convaincu par\u{a0}: Codex"
+                "- A abandonné\u{a0}: Raise it. Now. Pourquoi\u{a0}: Raise it. Now. Objection de\u{a0}: Codex"
             )
         );
         assert!(page.contains("Question 12, posée le 1970-01-01."));
