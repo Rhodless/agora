@@ -1,0 +1,81 @@
+'use client';
+
+import { ArrowLeftIcon, LinkSimpleIcon, XIcon } from '@phosphor-icons/react';
+import { copyText, messageHref } from '@/components/shell/links';
+import { useTyping } from '@/components/shell/stream';
+import { Button, IconButton } from '@/components/ui/controls';
+import { Empty } from '@/components/ui/display';
+import { toast } from '@/components/ui/toast';
+import { useDirectory, useThread } from '@/lib/client/api';
+import { MessagesSkeleton, plural } from './bits';
+import { Composer } from './composer';
+import { MessageItem } from './message-item';
+import { Mark, Rows, Scroller } from './message-list';
+
+/** Le fil d'un message : sa racine, ses réponses, et de quoi répondre. */
+export function ThreadPanel({ problemId, rootId, overlay, focusId, onThread }: { problemId: string; rootId: string; overlay: boolean; focusId: string | null; onThread: (id: string | null) => void }) {
+  const { data, error, isFetching, refetch } = useThread(rootId);
+  const close = () => onThread(null);
+  const copyLink = async () =>
+    (await copyText(location.origin + messageHref(problemId, null, rootId))) ? toast.ok('Lien copié') : toast.error('La copie a échoué. Votre navigateur la bloque.');
+  const { root, replies = [] } = data ?? {};
+
+  return (
+    <section aria-label="Fil" className="flex h-full min-h-0 flex-col bg-paper">
+      <header className="flex h-11 shrink-0 items-center gap-1 border-b border-line px-2.5">
+        {overlay && <IconButton label="Revenir à la conversation" keys="Échap" onClick={close}><ArrowLeftIcon size={16} weight="bold" /></IconButton>}
+        <h2 className="min-w-0 flex-1 truncate px-1.5 text-sm font-semibold">{root?.kind === 'debate' ? 'Débat' : 'Fil'}</h2>
+        <IconButton label="Copier le lien du fil" onClick={() => void copyLink()}><LinkSimpleIcon size={16} weight="bold" /></IconButton>
+        {!overlay && <IconButton label="Fermer le fil" keys="Échap" onClick={close}><XIcon size={14} weight="bold" /></IconButton>}
+      </header>
+
+      {root ? (
+        <Scroller
+          messages={replies}
+          // Un débat terminé se lit depuis son consensus ; le reste, depuis la dernière réponse.
+          start={root.debate?.status === 'done' ? 'top' : 'bottom'}
+          focusId={focusId}
+          className="pt-4 pb-3"
+        >
+          {(flash) => (
+            <>
+              <MessageItem m={root} compact={false} inThread flash={flash === root.id} settled entry={!replies.length} onThread={onThread} />
+              {replies.length > 0 && <Mark align="left"><span className="font-[550] text-soft">{plural(replies.length, 'réponse')}</span></Mark>}
+              <Rows messages={replies} root={root} inThread flash={flash} onThread={onThread} />
+            </>
+          )}
+        </Scroller>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-hidden">
+          {error ? (
+            <Empty title="Ce fil ne s’ouvre pas" action={<div className="flex gap-2"><Button onClick={close}>Fermer</Button><Button variant="primary" loading={isFetching} onClick={() => void refetch()}>Réessayer</Button></div>}>
+              {error.message}
+            </Empty>
+          ) : (
+            <MessagesSkeleton rows={4} />
+          )}
+        </div>
+      )}
+
+      {root && !root.deleted && (
+        <Footer problemId={problemId} threadId={rootId} placeholder="Répondre dans le fil…" autoFocus onEscape={close} />
+      )}
+      {root?.deleted && <p className="shrink-0 border-t border-line px-4 py-3 text-sm text-soft">Le message d’origine est supprimé : ce fil n’accepte plus de réponse.</p>}
+    </section>
+  );
+}
+
+/** Champ de saisie, avec la ligne « Hugo écrit… » dont la place est toujours réservée. */
+export function Footer({ problemId, threadId, placeholder, autoFocus, onEscape }: { problemId: string; threadId: string | null; placeholder: string; autoFocus?: boolean; onEscape?: () => void }) {
+  const ids = useTyping(problemId, threadId);
+  const { name } = useDirectory();
+  const names = ids.map((id) => name(id).split(' ')[0]);
+  const line = names.length > 2 ? 'Plusieurs personnes écrivent…' : names.length ? `${names.join(' et ')} ${names.length > 1 ? 'écrivent' : 'écrit'}…` : '';
+  return (
+    <div className="shrink-0 px-4 pb-3">
+      <p className="h-5 truncate px-1 text-xs leading-5 text-soft">{line && <span key="line" className="animate-fade">{line}</span>}</p>
+      {/* Sur un écran tactile, le focus automatique ouvrirait le clavier par-dessus le fil. */}
+      <Composer problemId={problemId} threadId={threadId} placeholder={placeholder} onEscape={onEscape} autoFocus={autoFocus && typeof window !== 'undefined' && matchMedia('(pointer: fine)').matches} />
+    </div>
+  );
+}
