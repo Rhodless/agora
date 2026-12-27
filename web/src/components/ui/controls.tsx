@@ -70,7 +70,7 @@ export const Input = ({ className, ...p }: ComponentProps<'input'>) => (
 
 /** Grows with its text. */
 export const Textarea = ({ className, ...p }: ComponentProps<'textarea'>) => (
-  <textarea className={cn(FIELD, 'field-sizing-content resize-none px-3 py-2.5', className)} {...p} />
+  <textarea className={cn(FIELD, 'field-sizing-content resize-none px-3 py-[9px]', className)} {...p} />
 );
 
 /** The list of the browser itself: `<option>`s inside. */
