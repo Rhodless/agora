@@ -4,7 +4,6 @@ use agora_types::*;
 use axum::extract::{Path, State};
 use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
-use serde::Deserialize;
 
 use crate::App;
 use crate::error::{DONE, Done, Reply};
@@ -64,16 +63,11 @@ async fn save_body(
     Ok(Json(app.store.save_body(&id, update).await?))
 }
 
-#[derive(Deserialize)]
-struct Favorite {
-    on: bool,
-}
-
 async fn favorite(
     State(app): State<App>,
     Me(user): Me,
     Path(id): Path<String>,
-    Body(Favorite { on }): Body<Favorite>,
+    Body(FavoriteInput { on }): Body<FavoriteInput>,
 ) -> Done {
     app.store.set_favorite(&id, &user.id, on).await?;
     DONE
@@ -113,16 +107,11 @@ async fn vote(State(app): State<App>, Me(user): Me, Path(id): Path<String>, Body
     DONE
 }
 
-#[derive(Deserialize)]
-struct Adopt {
-    index: usize,
-}
-
 async fn adopt(
     State(app): State<App>,
     _: Me,
     Path(id): Path<String>,
-    Body(Adopt { index }): Body<Adopt>,
+    Body(AdoptInput { index }): Body<AdoptInput>,
 ) -> Reply<Solution> {
     Ok(Json(app.store.adopt_proposal(&id, index).await?))
 }

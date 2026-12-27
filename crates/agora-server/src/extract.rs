@@ -1,6 +1,7 @@
 //! What handlers ask for: a JSON body, a signed-in user, an admin, and how the caller reached us.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::time::Duration;
 
 use agora_store::{Error, ErrorKind, Result, now};
 use agora_types::{Role, SignInMode, User};
@@ -20,7 +21,13 @@ use crate::password::{digest, secret};
 /// Largest body accepted. The longest page is 2 MB; the rest is room for JSON escapes.
 const MAX_BODY: usize = 4_000_000;
 
+/// Time to send a body. Longer than a full page takes on a slow phone, but a silent client does not hold on for ever.
+const BODY_TIME: Duration = Duration::from_secs(60);
+
 const SESSION_COOKIE: &str = "agora_session";
+/// The addresses a request went through. Each proxy adds the one it was called from at the end.
+const FORWARDED_FOR: &str = "x-forwarded-for";
+
 const SESSION: time::Duration = time::Duration::days(30);
 
 /// JSON body, read with a size limit. Fails with `invalid_body` or `body_too_large`.
@@ -38,14 +45,19 @@ impl<T: DeserializeOwned> FromRequest<App> for Body<T> {
         let mut chunks = req.into_body().into_data_stream();
         let mut body = Vec::new();
         let mut size = 0;
-        // The excess is read without being kept: hanging up in the middle would lose the answer.
-        while let Some(chunk) = chunks.next().await {
-            let chunk = chunk.map_err(|_| Error::invalid("invalid_body"))?;
-            size += chunk.len();
-            if size <= MAX_BODY {
-                body.extend_from_slice(&chunk);
+        let read = async {
+            // The excess is read without being kept: hanging up in the middle would lose the answer.
+            while let Some(chunk) = chunks.next().await {
+                let chunk = chunk.map_err(|_| Error::invalid("invalid_body"))?;
+                size += chunk.len();
+                if size <= MAX_BODY {
+                    body.extend_from_slice(&chunk);
+                }
             }
-        }
+            Ok::<_, Error>(())
+        };
+        let late = |_| Error::invalid("invalid_body").with("reason", "too slow");
+        tokio::time::timeout(BODY_TIME, read).await.map_err(late)??;
         if size > MAX_BODY {
             return Err(Error::new(ErrorKind::TooLarge, "body_too_large").into());
         }
@@ -77,7 +89,7 @@ impl FromRequestParts<App> for Admin {
 /// Who these headers belong to. Ask again to know whether a long request is still allowed.
 pub async fn signed_in(app: &App, headers: &HeaderMap) -> Result<User> {
     let user = match app.store.config().await?.mode {
-        SignInMode::None if !app.options.may_be_open() => return Err(Error::forbidden("open_refused")),
+        SignInMode::None if !may_be_open(headers, &app.options) => return Err(Error::forbidden("open_refused")),
         SignInMode::None => app.store.owner().await?,
         SignInMode::Email => match session(&CookieJar::from_headers(headers)) {
             Some(token_hash) => app.store.session_user(&token_hash).await?,
@@ -85,6 +97,14 @@ pub async fn signed_in(app: &App, headers: &HeaderMap) -> Result<User> {
         },
     };
     user.ok_or_else(|| Error::new(ErrorKind::Unauthorized, "signed_out"))
+}
+
+/// Whether an instance without sign-in may answer this request. A proxy or a tunnel put in front of a server that was
+/// started for this machine alone shows in the addresses it adds.
+fn may_be_open(headers: &HeaderMap, options: &Options) -> bool {
+    let here = |ip: &str| ip.trim().parse().is_ok_and(|ip: IpAddr| ip.to_canonical().is_loopback());
+    let mut callers = headers.get_all(FORWARDED_FOR).iter();
+    options.allow_open || !options.exposed && callers.all(|v| v.to_str().is_ok_and(|list| list.split(',').all(here)))
 }
 
 /// Digest of the session token in the cookies.
@@ -98,6 +118,8 @@ pub struct Visit {
     pub ip: String,
     /// What the browser shows before the path: `https://agora.example.com`.
     pub origin: String,
+    /// An instance without sign-in would answer this caller.
+    pub may_be_open: bool,
     jar: CookieJar,
 }
 
@@ -109,6 +131,7 @@ impl FromRequestParts<App> for Visit {
         Ok(Self {
             ip: caller_ip(headers, &parts.extensions, options),
             origin: origin(headers, options),
+            may_be_open: may_be_open(headers, options),
             jar: CookieJar::from_headers(headers),
         })
     }
@@ -146,6 +169,8 @@ impl Visit {
 
 /// Behind a reverse proxy, the address it says. Anyone can write that header, so it only counts when it comes from
 /// this machine or, once a public URL says that a proxy exists, from the private network.
+///
+/// The smallest network a provider gives over IPv6 is a /64: whoever holds one has all its addresses, and counts once.
 fn caller_ip(headers: &HeaderMap, extensions: &Extensions, options: &Options) -> String {
     let Some(ConnectInfo(peer)) = extensions.get::<ConnectInfo<SocketAddr>>() else {
         return "unknown".to_owned();
@@ -155,8 +180,12 @@ fn caller_ip(headers: &HeaderMap, extensions: &Extensions, options: &Options) ->
         IpAddr::V4(ip) => ip.is_loopback() || options.public_url.is_some() && ip.is_private(),
         IpAddr::V6(ip) => ip.is_loopback() || options.public_url.is_some() && ip.is_unique_local(),
     };
-    let forwarded = text(headers, "x-forwarded-for").and_then(|list| list.rsplit(',').next()?.trim().parse().ok());
-    forwarded.filter(|_| proxy).unwrap_or(peer).to_string()
+    let forwarded = headers.get_all(FORWARDED_FOR).iter().next_back().and_then(|list| list.to_str().ok());
+    let forwarded = forwarded.and_then(|list| list.rsplit(',').next()?.trim().parse::<IpAddr>().ok());
+    match forwarded.filter(|_| proxy).map_or(peer, |ip| ip.to_canonical()) {
+        IpAddr::V4(ip) => ip.to_string(),
+        IpAddr::V6(ip) => Ipv6Addr::from_bits(ip.to_bits() >> 64 << 64).to_string(),
+    }
 }
 
 fn origin(headers: &HeaderMap, options: &Options) -> String {
@@ -264,6 +293,45 @@ mod tests {
         assert_eq!(origin(&headers([("host", "localhost:3400")]), &public()), "http://localhost:3400");
         let proxied = headers([("host", "box.lan"), ("x-forwarded-proto", "https")]);
         assert_eq!(origin(&proxied, &public()), "https://box.lan");
+    }
+
+    #[test]
+    fn a_caller_from_elsewhere_shows_in_what_the_proxy_adds() {
+        let open = |list, options: &Options| may_be_open(&headers([("x-forwarded-for", list)]), options);
+        for list in ["127.0.0.1", "::1", "::ffff:127.0.0.1, 127.0.0.1"] {
+            assert!(open(list, &Options::default()), "{list}");
+        }
+        for list in ["203.0.113.9", "203.0.113.9, 127.0.0.1", "192.168.1.7", "unknown", ""] {
+            assert!(!open(list, &Options::default()), "{list}");
+            assert!(open(list, &Options { allow_open: true, ..Options::default() }), "{list}");
+        }
+        assert!(may_be_open(&headers([]), &Options::default()));
+        assert!(!may_be_open(&headers([]), &Options { exposed: true, ..Options::default() }));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_body_that_never_ends_is_given_up() {
+        let store = agora_store::Store::memory().unwrap();
+        let secrets = agora_agents::Secrets::ephemeral();
+        let engine = agora_agents::Engine::new(store.clone(), secrets.clone());
+        let app = App { store, engine, secrets, options: Default::default() };
+        let first = futures_util::stream::iter([Ok::<_, std::io::Error>("{")]);
+        let body = axum::body::Body::from_stream(first.chain(futures_util::stream::pending()));
+        let read = Body::<serde_json::Value>::from_request(Request::new(body), &app);
+        let gave_up = tokio::time::timeout(2 * BODY_TIME, read).await.expect("an end");
+        assert_eq!(gave_up.err().expect("refused").0.note.code, "invalid_body");
+    }
+
+    #[test]
+    fn one_ipv6_network_counts_as_one_caller() {
+        let ip = |forwarded: &'static str| {
+            let mut extensions = Extensions::new();
+            extensions.insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 5000))));
+            caller_ip(&headers([("x-forwarded-for", forwarded)]), &extensions, &Options::default())
+        };
+        assert_eq!(ip("2001:db8:1:2::7"), ip("2001:db8:1:2:aaaa:bbbb:cccc:dddd"));
+        assert_ne!(ip("2001:db8:1:2::7"), ip("2001:db8:1:3::7"));
+        assert_eq!(ip("::ffff:9.9.9.9"), "9.9.9.9");
     }
 
     #[test]

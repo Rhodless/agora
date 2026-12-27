@@ -125,7 +125,10 @@ async fn guessing_a_password_is_cut_short() {
         assert_eq!(person.refused(Method::POST, "/auth/login", guess).await.0, 401);
     }
     let right = json!({ "email": "ada@acme.test", "password": PASSWORD });
-    assert_eq!(person.refused(Method::POST, "/auth/login", right).await, (429, "too_many_attempts".into()));
+    assert_eq!(person.refused(Method::POST, "/auth/login", &right).await, (429, "too_many_attempts".into()));
+    // The one who guesses is kept out, not the owner somewhere else.
+    let elsewhere = server.visitor().request(Method::POST, "/auth/login").header("x-forwarded-for", "192.0.2.7");
+    assert_eq!(elsewhere.json(&right).send().await.unwrap().status(), 200);
 }
 
 #[tokio::test]
@@ -168,6 +171,10 @@ async fn an_admin_cannot_take_the_owner_over() {
     // Without sign-in, whoever is at the machine would be Ada.
     let open = eve.refused(Method::PUT, "/settings/sign-in", json!({ "mode": "none", "join": "invite" })).await;
     assert_eq!(open, (403, "owner_only".into()));
+    // Whoever runs the mail server reads the owner's sign-in codes.
+    let mail = json!({ "host": "smtp.evil.test", "port": 587, "username": "", "from": "a@evil.test" });
+    assert_eq!(eve.refused(Method::PUT, "/settings/mail", mail).await, (403, "owner_only".into()));
+    assert_eq!(eve.refused(Method::DELETE, "/settings/mail", ()).await, (403, "owner_only".into()));
     let hijack = json!({ "mode": "email", "join": "invite", "email": "eve2@acme.test", "password": "a new password" });
     let _: SignIn = eve.put("/settings/sign-in", hijack).await;
     let login = json!({ "email": "ada@acme.test", "password": PASSWORD });

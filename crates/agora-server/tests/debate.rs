@@ -5,13 +5,17 @@ mod common;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use agora_server::Options;
 use agora_types::*;
 use common::*;
 use reqwest::Method;
 use serde_json::json;
+use tokio::io::AsyncWriteExt;
+use tokio::net::TcpStream;
 use tokio::sync::Notify;
+use tokio::time::sleep;
 
 /// Everyone gives an opinion, then the consensus is written.
 fn agreeing(agents: &[Agent]) -> impl Fn(&Call) -> Answer + Send + Sync + use<> {
@@ -235,6 +239,37 @@ async fn stopping_hangs_up_and_retrying_starts_over() {
     })
     .await;
     assert_eq!(done.text, opinion("alpha"));
+}
+
+#[tokio::test]
+async fn a_question_gets_its_answer_even_when_the_tab_is_closed_at_once() {
+    let models = Models::new(|call| Answer::Say(opinion(&call.model))).await;
+    let server = Server::new().await;
+    let ada = server.solo().await;
+    let [alpha] = ada.hire(&models, ["Alpha"]).await;
+    let host = server.url.strip_prefix("http://").unwrap();
+    let body = json!({ "text": format!("<@{}> still there?", alpha.id) }).to_string();
+    let mut kept = 0;
+    for round in 0..5 {
+        let problem = ada.problem("Which database?").await.summary.id;
+        let request = format!(
+            "POST /api/problems/{problem}/messages HTTP/1.1\r\nhost: {host}\r\ncontent-length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        for i in 0..25 {
+            let mut socket = TcpStream::connect(host).await.unwrap();
+            socket.write_all(request.as_bytes()).await.unwrap();
+            // Closed at a different point of the work each time.
+            sleep(Duration::from_micros(i * 100 + round * 20)).await;
+        }
+        kept += eventually("every question has its answer", async || {
+            let conversation = ada.conversation(&problem).await;
+            let questions = conversation.iter().filter(|m| m.author_kind == ActorKind::User).count();
+            (conversation.iter().all(over) && conversation.len() == 2 * questions).then_some(questions)
+        })
+        .await;
+    }
+    assert!(kept > 0, "no request went through");
 }
 
 #[tokio::test]

@@ -62,7 +62,7 @@ async fn a_conversation_is_read_page_by_page_edited_and_found() {
     assert!(edited.edited_at.is_some());
     let found: SearchResults = ada.get("/search?q=eleve").await;
     assert_eq!(found.messages.iter().map(|m| &m.id).collect::<Vec<_>>(), [id]);
-    let reacted: Message = ada.put(&format!("/messages/{id}/reaction"), json!({ "emoji": "👍" })).await;
+    let reacted: Message = ada.put(&format!("/messages/{id}/reaction"), json!({ "emoji": "👍", "on": true })).await;
     assert_eq!(reacted.reactions.len(), 1);
 
     let reply = json!({ "text": "in a thread", "threadId": id });
@@ -75,10 +75,19 @@ async fn a_conversation_is_read_page_by_page_edited_and_found() {
 #[tokio::test]
 async fn an_address_that_is_not_the_api_belongs_to_the_web_app() {
     let server = Server::new().await;
+    let ada = server.solo().await;
     let visitor = server.visitor();
     for unknown in ["", "/", "/nothing/here"] {
         assert_eq!(visitor.refused(Method::GET, unknown, ()).await, (404, "route_not_found".into()));
     }
+    // The framework has its own way to say no: callers must not see it.
+    let method = visitor.request(Method::PUT, "/problems").send().await.unwrap();
+    assert!(method.headers()["allow"].to_str().unwrap().contains("GET"));
+    assert_eq!(refusal(method).await, (405, "invalid_body".into()));
+    for bad in ["/problems/%FF", "/search?q=a&q=b", "/problems/x/messages?before=abc"] {
+        assert_eq!(ada.refused(Method::GET, bad, ()).await, (400, "invalid_body".into()), "{bad}");
+    }
+
     let get = |path: &str| visitor.http.get(format!("{}{path}", server.url)).send();
     let home = get("/").await.unwrap();
     let problem = get("/p/abc").await.unwrap();

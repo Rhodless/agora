@@ -68,7 +68,7 @@ async fn claim(
         return Err(Error::conflict("already_set_up").into());
     }
     let (email, password_hash) = match input.mode {
-        SignInMode::None if !app.options.may_be_open() => return Err(Error::forbidden("open_refused").into()),
+        SignInMode::None if !visit.may_be_open => return Err(Error::forbidden("open_refused").into()),
         SignInMode::None => (None, None),
         SignInMode::Email => {
             let email = input.email.ok_or_else(|| Error::invalid("email_required"))?;

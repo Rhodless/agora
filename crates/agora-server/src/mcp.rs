@@ -120,7 +120,7 @@ async fn answer(
 /// The sentence for a failure. Its cause, when it is ours, only goes to the log.
 fn said(e: &Error) -> String {
     if e.kind == ErrorKind::Internal {
-        tracing::error!(note = ?e.note, "MCP call failed");
+        tracing::error!(cause = e.cause, "MCP call failed");
     }
     english(&e.note)
 }
@@ -175,7 +175,7 @@ fn tools() -> Vec<Value> {
         tool(
             "list_problems",
             "List problems",
-            READS,
+            Effect::Reads,
             "Lists the problems, most recently changed first.",
             &[],
             json!({
@@ -185,7 +185,7 @@ fn tools() -> Vec<Value> {
         tool(
             "read_problem",
             "Read a problem",
-            READS,
+            Effect::Reads,
             "Returns the whole page of a problem: text, solutions with their votes, decision and latest messages.",
             &["problem"],
             json!({ "problem": problem }),
@@ -193,15 +193,15 @@ fn tools() -> Vec<Value> {
         tool(
             "search",
             "Search",
-            READS,
-            "Searches problems, solutions and messages. Do it before creating a problem, to avoid a duplicate.",
+            Effect::Reads,
+            "Searches problems with their decision, solutions, messages and the consensus of debates. Do it before creating a problem, to avoid a duplicate.",
             &["query"],
             json!({ "query": { "type": "string" } }),
         ),
         tool(
             "create_problem",
             "Create a problem",
-            WRITES,
+            Effect::Adds,
             "Creates a problem with its text and, if needed, its first solutions.",
             &["title"],
             merge(
@@ -214,7 +214,7 @@ fn tools() -> Vec<Value> {
         tool(
             "update_problem",
             "Update a problem",
-            WRITES,
+            Effect::Replaces,
             "Changes the properties, the decision or the text of a problem. The text is added at the end of the page, \
              unless text_mode is \"replace\", which erases the previous one.",
             &["problem"],
@@ -230,7 +230,7 @@ fn tools() -> Vec<Value> {
         tool(
             "add_solution",
             "Add a solution",
-            WRITES,
+            Effect::Adds,
             "Adds a solution to a problem, with its pros, its cons and the compromise it asks for.",
             &["problem", "title"],
             merge(&solution_fields, json!({ "problem": problem })),
@@ -238,7 +238,7 @@ fn tools() -> Vec<Value> {
         tool(
             "update_solution",
             "Update a solution",
-            WRITES,
+            Effect::Replaces,
             "Changes a solution. Setting its status to \"chosen\" marks the problem as decided.",
             &["solution"],
             merge(
@@ -252,7 +252,7 @@ fn tools() -> Vec<Value> {
         tool(
             "vote",
             "Vote on a solution",
-            WRITES,
+            Effect::Replaces,
             "Votes as the person this key belongs to. Only when they asked for it.",
             &["solution", "value"],
             json!({
@@ -267,7 +267,7 @@ fn tools() -> Vec<Value> {
         tool(
             "send_message",
             "Write in the conversation",
-            WRITES,
+            Effect::Adds,
             "Writes a message as the person this key belongs to. \"@Name\" of an agent asks for its answer; \"@Agents\" or \
              several agents start a debate, which takes a few minutes and uses the quota of the workspace. \
              \"@Name\" of a member notifies them.",
@@ -281,7 +281,7 @@ fn tools() -> Vec<Value> {
         tool(
             "read_conversation",
             "Read the conversation",
-            READS,
+            Effect::Reads,
             "Returns the latest messages of a problem, or a whole thread. With wait, waits up to 50 seconds for the agents \
              to finish; when \"busy\" is still true, call it again.",
             &["problem"],
@@ -295,7 +295,7 @@ fn tools() -> Vec<Value> {
         tool(
             "adopt_proposal",
             "Adopt a proposal",
-            WRITES,
+            Effect::Adds,
             "Adds to the page a solution proposed by the consensus of a debate, with the votes of the agents.",
             &["debate", "number"],
             json!({
@@ -306,16 +306,27 @@ fn tools() -> Vec<Value> {
     ]
 }
 
-const READS: bool = true;
-const WRITES: bool = false;
+/// What a tool does to what is already written. Clients decide from it when to ask for a confirmation.
+#[derive(PartialEq)]
+enum Effect {
+    Reads,
+    Adds,
+    /// The previous version is lost: nothing keeps a history.
+    Replaces,
+}
 
-fn tool(name: &str, title: &str, read_only: bool, description: &str, required: &[&str], properties: Value) -> Value {
+fn tool(name: &str, title: &str, effect: Effect, description: &str, required: &[&str], properties: Value) -> Value {
     json!({
         "name": name,
         "title": title,
         "description": description,
         "inputSchema": schema(required, properties),
-        "annotations": { "readOnlyHint": read_only, "destructiveHint": false, "openWorldHint": false },
+        "annotations": {
+            "readOnlyHint": effect == Effect::Reads,
+            "destructiveHint": effect == Effect::Replaces,
+            // The agents it calls run at outside vendors.
+            "openWorldHint": name == "send_message",
+        },
     })
 }
 
@@ -417,12 +428,18 @@ enum TextMode {
     Replace,
 }
 
-/// A solution whose title is checked before anything is written.
+/// A solution that cannot go without a title.
 #[derive(Deserialize)]
 struct NewSolution {
     title: String,
     #[serde(flatten)]
     fields: SolutionPatch,
+}
+
+impl From<NewSolution> for SolutionPatch {
+    fn from(solution: NewSolution) -> Self {
+        Self { title: Some(solution.title), ..solution.fields }
+    }
 }
 
 #[derive(Deserialize)]
@@ -543,13 +560,11 @@ impl Desk {
             None => None,
         };
         let fields = ProblemPatch { title: Some(input.title), owner_id, ..input.fields };
-        let problem = self.app.store.create_problem(&self.user.id, fields).await?;
-        self.write(&problem, &input.text, &TextMode::Append).await?;
-        let count = input.solutions.len();
-        for solution in input.solutions {
-            self.create_solution(&problem.summary.id, solution).await?;
-        }
-        Ok(json!({ "created": self.show_problem(&problem.summary), "solutions": count }))
+        let page = (!input.text.trim().is_empty()).then(|| body(Vec::new(), &input.text, 0));
+        let solutions = input.solutions.into_iter().map(SolutionPatch::from).collect();
+        // In one go: after a refusal, the model corrects itself and calls again.
+        let problem = self.app.store.create_whole_problem(&self.user.id, fields, page, solutions).await?;
+        Ok(json!({ "created": self.show_problem(&problem.summary), "solutions": problem.solutions.len() }))
     }
 
     async fn update_problem(&self, input: UpdateProblem) -> Answer {
@@ -568,7 +583,8 @@ impl Desk {
 
     async fn add_solution(&self, AddSolution { problem, solution }: AddSolution) -> Answer {
         let problem = self.problem(&problem).await?.summary;
-        let solution = self.create_solution(&problem.id, solution).await?;
+        let author = Actor { kind: ActorKind::User, id: self.user.id.clone() };
+        let solution = self.app.store.create_solution(&problem.id, author, solution.into()).await?;
         Ok(json!({ "added": self.show_solution(&solution), "link": self.link(&problem) }))
     }
 
@@ -681,19 +697,9 @@ impl Desk {
             return Ok(());
         }
         let before = problem.body["content"].as_array().filter(|_| *mode == TextMode::Append);
-        let mut content = before.cloned().unwrap_or_default();
-        content.extend(page::from_markdown(markdown));
-        let body_text = page::plain_text(&content);
-        let body = json!({ "type": "doc", "content": content });
-        let update = BodyUpdate { body, body_text, body_version: problem.body_version };
+        let update = body(before.cloned().unwrap_or_default(), markdown, problem.body_version);
         self.app.store.save_body(&problem.summary.id, update).await?;
         Ok(())
-    }
-
-    async fn create_solution(&self, problem_id: &str, solution: NewSolution) -> Result<Solution, Error> {
-        let author = Actor { kind: ActorKind::User, id: self.user.id.clone() };
-        let input = SolutionPatch { title: Some(solution.title), ..solution.fields };
-        self.app.store.create_solution(problem_id, author, input).await
     }
 
     async fn messages(&self, problem_id: &str, thread: Option<&str>, count: usize) -> Result<Vec<Message>, Error> {
@@ -776,6 +782,7 @@ impl Desk {
         json!({
             "id": d.id, "status": d.status, "round": d.round, "rounds": d.rounds,
             "agents": d.agent_ids.iter().map(|id| self.name(id)).collect::<Vec<_>>(),
+            "error": d.error.as_ref().map(english),
             "consensus": d.consensus.as_ref().map(|c| json!({
                 "outcome": c.outcome, "headline": c.headline, "text": text::plain(&c.text, &self.names),
                 "disagreements": c.disagreements,
@@ -791,6 +798,14 @@ impl Desk {
             "adopted": p.adopted_id.is_some(),
         })
     }
+}
+
+/// The page made of the blocks of `before`, then of `markdown`.
+fn body(before: Vec<Value>, markdown: &str, body_version: i64) -> BodyUpdate {
+    let mut content = before;
+    content.extend(page::from_markdown(markdown));
+    let body_text = page::plain_text(&content);
+    BodyUpdate { body: json!({ "type": "doc", "content": content }), body_text, body_version }
 }
 
 /// `2026-01-31 09:05 UTC`.

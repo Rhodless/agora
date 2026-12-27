@@ -22,12 +22,7 @@ async fn list(State(app): State<App>, Me(user): Me) -> Reply<Vec<Notification>> 
     Ok(Json(app.store.notifications(&user.id).await?))
 }
 
-#[derive(Deserialize)]
-struct Mark {
-    ids: Option<Vec<String>>,
-}
-
-async fn mark(State(app): State<App>, Me(user): Me, Body(Mark { ids }): Body<Mark>) -> Done {
+async fn mark(State(app): State<App>, Me(user): Me, Body(MarkRead { ids }): Body<MarkRead>) -> Done {
     app.store.mark_notifications(&user.id, ids).await?;
     DONE
 }
@@ -42,15 +37,8 @@ async fn search(State(app): State<App>, _: Me, Query(Search { q }): Query<Search
     Ok(Json(app.store.search(&q).await?))
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Typing {
-    problem_id: String,
-    thread_id: Option<String>,
-}
-
-async fn typing(State(app): State<App>, Me(user): Me, Body(typing): Body<Typing>) -> Done {
-    let Typing { problem_id, thread_id } = typing;
+async fn typing(State(app): State<App>, Me(user): Me, Body(typing): Body<TypingInput>) -> Done {
+    let TypingInput { problem_id, thread_id } = typing;
     // Sent to everyone as is: only something that looks like an id may pass.
     if [Some(&problem_id), thread_id.as_ref()].into_iter().flatten().any(|id| id.len() > 40) {
         return Err(Error::invalid("invalid_body").into());

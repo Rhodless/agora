@@ -40,21 +40,30 @@ fn is_code(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
-/// The string given to each call of `constructor`, first or after simple arguments.
-fn codes_given_to<'a>(constructor: &str, code: &'a str) -> Vec<&'a str> {
-    code.match_indices(constructor)
-        .filter_map(|(at, _)| {
-            let (before, rest) = code[at + constructor.len()..].split_once('"')?;
-            // Anything else means that the call holds no string of its own.
-            if before.contains(['(', ')', '{', '}', ';']) { None } else { rest.split('"').next() }
+/// The first string in each call of `constructor`, or the arguments when they hold none.
+fn codes_given_to<'a>(constructor: &str, code: &'a str) -> Vec<Result<&'a str, &'a str>> {
+    // `fn failed(`, `Step::failed(` and `io::Error::new(` are something else.
+    let other = |before: &str| {
+        before.ends_with("fn ") || before.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == ':')
+    };
+    let calls = code.match_indices(constructor).filter(|(at, _)| !other(&code[..*at]));
+    calls
+        .map(|(at, _)| {
+            let call = &code[at + constructor.len()..];
+            let mut open = 1;
+            let end = call.find(|c| {
+                open += i32::from(c == '(') - i32::from(c == ')');
+                c == '"' || open == 0
+            });
+            let (arguments, rest) = call.split_at(end.unwrap());
+            rest.strip_prefix('"').and_then(|text| text.split('"').next()).ok_or(arguments)
         })
-        .filter(|s| is_code(s))
         .collect()
 }
 
 #[test]
 fn every_error_code_has_its_sentence() {
-    // ponytail: a code chosen by a `match` before it is given to one of these escapes the scan.
+    // A text search: a variable passes only under the name `code`, which the functions that forward one use.
     const CONSTRUCTORS: [&str; 8] = [
         "Note::new(",
         "Error::new(",
@@ -62,22 +71,29 @@ fn every_error_code_has_its_sentence() {
         "Error::forbidden(",
         "Error::not_found(",
         "Error::conflict(",
-        " failed(",
+        "failed(",
         "limited(",
     ];
     let catalog = catalog();
     let mut missing = BTreeSet::new();
     let mut seen = 0;
     for (path, code) in rust() {
-        for found in CONSTRUCTORS.iter().flat_map(|c| codes_given_to(c, &code)) {
-            seen += 1;
-            if !catalog.contains_key(found) {
-                missing.insert(format!("{found} in {}", path.display()));
+        for constructor in CONSTRUCTORS {
+            for found in codes_given_to(constructor, &code) {
+                seen += 1;
+                match found {
+                    Ok(found) if catalog.contains_key(found) => {}
+                    // In the engine, `failed` takes a note, whose own call is read too.
+                    Err(arguments) if arguments.ends_with("code") || constructor == "failed(" => {}
+                    Ok(found) | Err(found) => {
+                        missing.insert(format!("{constructor}{found} in {}", path.display()));
+                    }
+                }
             }
         }
     }
-    assert!(seen > 20, "the scan found only {seen} codes: did the constructors change name?");
-    assert!(missing.is_empty(), "add to web/messages/en/errors.json: {missing:#?}");
+    assert!(seen > 150, "the scan found only {seen} codes: did the constructors change name?");
+    assert!(missing.is_empty(), "write the code in the call, and add it to web/messages/en/errors.json: {missing:#?}");
 }
 
 #[test]
@@ -97,19 +113,33 @@ fn every_sentence_is_used_and_gets_its_values() {
     assert!(wrong.is_empty(), "in web/messages/en/errors.json: {wrong:#?}");
 }
 
+/// `types.gen.ts` only knows `agora-types`: a body defined next to its route would drift unseen.
+#[test]
+fn what_routes_exchange_is_in_the_contract() {
+    let mut routes = Vec::new();
+    sources(&root().join("crates/agora-server/src/routes"), &["rs"], &mut routes);
+    assert!(routes.len() > 5);
+    for (path, code) in routes {
+        for name in code.split("struct ").skip(1).filter_map(|s| s.split([' ', '<', '(', ';']).next()) {
+            let crosses = ["Body", "Reply", "Json"].iter().any(|with| code.contains(&format!("{with}<{name}>")));
+            assert!(!crosses, "move {name} of {} to agora-types", path.display());
+        }
+    }
+}
+
 #[test]
 fn the_web_app_has_the_current_types() {
     let out = tempfile::tempdir().unwrap();
-    // `export_to` climbs three folders from the export directory.
-    let deep = out.path().join("a/b/c");
-    fs::create_dir_all(&deep).unwrap();
     let run = Command::new(env!("CARGO"))
         .args(["test", "--quiet", "--package", "agora-types", "--lib"])
         .current_dir(root())
-        .env("TS_RS_EXPORT_DIR", &deep)
+        .env("TS_RS_EXPORT_DIR", out.path())
         .output()
         .unwrap();
     assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
-    let read = |base: &Path| fs::read_to_string(base.join("web/src/lib/types.gen.ts")).unwrap();
-    assert!(read(out.path()) == read(&root()), "run `cargo test -p agora-types` and commit web/src/lib/types.gen.ts");
+    let read = |dir: &Path| fs::read_to_string(dir.join("types.gen.ts")).unwrap();
+    assert!(
+        read(out.path()) == read(&root().join("web/src/lib")),
+        "run `cargo test -p agora-types` and commit web/src/lib/types.gen.ts"
+    );
 }

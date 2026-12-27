@@ -1,8 +1,6 @@
 //! Passwords, and the random secrets behind sessions, links and API keys.
 
-use std::panic::resume_unwind;
-
-use agora_store::{Error, ErrorKind, Result};
+use agora_store::{Error, Result};
 use agora_types::MIN_PASSWORD;
 use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
@@ -11,6 +9,8 @@ use rand::RngExt;
 use rand::distr::Alphanumeric;
 use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
+
+use crate::app::finished;
 
 const MAX_PASSWORD: usize = 200;
 
@@ -42,7 +42,7 @@ pub async fn hash(password: String) -> Result<String> {
         return Err(Error::invalid("password_too_long").with("max", MAX_PASSWORD));
     }
     let hashed = blocking(move || Argon2::default().hash_password(password.as_bytes()).map(|h| h.to_string())).await;
-    hashed.map_err(|e| Error::new(ErrorKind::Internal, "internal").with("cause", e))
+    hashed.map_err(Error::internal)
 }
 
 /// `stored` is `None` when there is no account, or no password on it.
@@ -59,8 +59,12 @@ pub async fn verify(password: String, stored: Option<String>) -> bool {
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     // Only fails once closed, and nothing closes it.
-    let _permit = HASHING.acquire().await;
-    tokio::task::spawn_blocking(work).await.unwrap_or_else(|e| resume_unwind(e.into_panic()))
+    let permit = HASHING.acquire().await;
+    let work = move || {
+        let _permit = permit; // Held by the computation, not by the caller, who may leave first.
+        work()
+    };
+    finished(tokio::task::spawn_blocking(work)).await
 }
 
 #[cfg(test)]
@@ -77,6 +81,23 @@ mod tests {
         assert!(!verify("correct horse".into(), None).await);
         assert!(!verify(String::new(), Some("not a hash".into())).await);
         assert!(hash("too short".into()).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_caller_who_leaves_does_not_make_room_for_another() {
+        let (end, ended) = std::sync::mpsc::channel::<()>();
+        let mut call = Box::pin(blocking(move || ended.recv()));
+        while HASHING.available_permits() == 4 {
+            assert!(futures_util::poll!(&mut call).is_pending());
+            tokio::task::yield_now().await;
+        }
+        drop(call);
+        // Other tests hash too: they give their permits back, this one is kept.
+        for _ in 0..100 {
+            assert!(HASHING.available_permits() < 4);
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+        end.send(()).unwrap();
     }
 
     #[test]

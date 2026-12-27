@@ -24,8 +24,11 @@ allow = [
 [bans]
 multiple-versions = "allow"
 wildcards = "deny"
+# Our own crates name each other by path alone: a version there would have to follow every release.
+allow-wildcard-paths = true
 # TLS goes through rustls everywhere, so that the binary stays static.
-deny = [{ crate = "openssl-sys" }, { crate = "native-tls" }]
+# It trusts the authorities of the system, not a list compiled in: a company may have its own.
+deny = [{ crate = "openssl-sys" }, { crate = "native-tls" }, { crate = "webpki-roots" }]
 
 [sources]
 unknown-registry = "deny"

@@ -42,7 +42,9 @@ async fn two_people_talk_live() {
     let answer = json!({ "text": "At home.", "threadId": question.id });
     let _: Message = bob.post(&format!("/problems/{problem}/messages"), answer).await;
     let reaction = format!("/messages/{}/reaction", question.id);
-    let _: Message = bob.put(&reaction, json!({ "emoji": "👍" })).await;
+    for _ in 0..2 {
+        let _: Message = bob.put(&reaction, json!({ "emoji": "👍", "on": true })).await; // As a proxy may do.
+    }
     let root = ada_tab
         .until("the reaction", |event| match event {
             Event::Message { message } if !message.reactions.is_empty() => Some(message),
@@ -53,8 +55,8 @@ async fn two_people_talk_live() {
     assert_eq!(root.thread.expect("a thread").count, 1);
     let inbox: Vec<Notification> = ada.get("/notifications").await;
     assert_eq!(inbox.iter().map(|n| n.kind).collect::<Vec<_>>(), [NotificationKind::Reply]);
-    let back: Message = bob.put(&reaction, json!({ "emoji": "👍" })).await;
-    assert_eq!(back.reactions, [], "the same emoji again takes it back");
+    let back: Message = bob.put(&reaction, json!({ "emoji": "👍", "on": false })).await;
+    assert_eq!(back.reactions, []);
 }
 
 #[tokio::test]

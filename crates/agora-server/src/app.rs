@@ -1,23 +1,26 @@
 use std::net::SocketAddr;
+use std::panic::resume_unwind;
 use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
 use agora_agents::{Engine, Secrets};
 use agora_store::{Error, Store};
-use axum::body::Body;
+use axum::body::{Body, to_bytes};
 use axum::extract::{MatchedPath, Request, State};
 use axum::http::HeaderValue;
 use axum::http::header::{
     CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderName, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
 };
 use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::{Extension, Router};
 use futures_util::StreamExt;
 use tokio::sync::watch;
+use tokio::task::JoinHandle;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
+use tracing::Instrument;
 
 use crate::error::Failure;
 use crate::extract::{known_host, same_origin};
@@ -47,13 +50,6 @@ pub struct Options {
     pub exposed: bool,
 }
 
-impl Options {
-    /// Whether an instance without sign-in may answer.
-    pub fn may_be_open(&self) -> bool {
-        !self.exposed || self.allow_open
-    }
-}
-
 /// Shared by every handler. Cheap to clone.
 #[derive(Clone)]
 pub struct App {
@@ -76,6 +72,7 @@ pub fn router(app: App) -> Router {
         .merge(routes::stream::routes())
         .merge(mcp::routes())
         .fallback(async || Failure(Error::not_found("route_not_found")))
+        .layer(middleware::map_response(in_json))
         .layer(SetResponseHeaderLayer::if_not_present(CACHE_CONTROL, HeaderValue::from_static("no-store")));
     // Layers added last run first.
     Router::new()
@@ -109,7 +106,34 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Result<Respo
     if !req.method().is_safe() && !same_origin(req.headers(), &app.options) {
         return Err(Error::forbidden("bad_origin").into());
     }
-    Ok(next.run(req).await)
+    // A client that leaves must not cut a handler between two writes: the work goes on without it.
+    Ok(finished(tokio::spawn(next.run(req).instrument(tracing::Span::current()))).await)
+}
+
+/// What a task gives, when nobody aborts it. Dropping this future leaves the task running.
+pub async fn finished<T>(task: JoinHandle<T>) -> T {
+    match task.await {
+        Ok(out) => out,
+        Err(e) => match e.try_into_panic() {
+            Ok(panic) => resume_unwind(panic),
+            // Only a runtime that is stopping cancels the task, and it drops whoever waits here.
+            Err(_) => std::future::pending().await,
+        },
+    }
+}
+
+/// The framework refuses a bad address or a wrong method with a line of text, or nothing. Callers read one shape.
+async fn in_json(response: Response) -> Response {
+    let is_json = |kind: &HeaderValue| kind.as_bytes().starts_with(b"application/json");
+    if !response.status().is_client_error() || response.headers().get(CONTENT_TYPE).is_some_and(is_json) {
+        return response;
+    }
+    let (mut parts, body) = response.into_parts();
+    let reason = to_bytes(body, 1000).await.unwrap_or_default();
+    let error = Error::invalid("invalid_body").with("reason", String::from_utf8_lossy(&reason));
+    let (said, body) = Failure(error).into_response().into_parts();
+    parts.headers.extend(said.headers);
+    Response::from_parts(parts, body)
 }
 
 /// Serves until `shutdown` resolves, then stops the agents and closes the live streams.

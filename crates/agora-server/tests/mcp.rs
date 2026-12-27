@@ -74,6 +74,13 @@ async fn mcp_follows_the_protocol() {
         let requires = !listed["inputSchema"]["required"].as_array().unwrap().is_empty();
         assert_eq!(answer["result"]["isError"], requires, "{answer}");
     }
+
+    // Clients ask before a tool that replaces what is written, or that reaches outside.
+    let hinted = |hint: &str| -> Vec<&str> {
+        tools.iter().filter(|t| t["annotations"][hint] == true).filter_map(|t| t["name"].as_str()).collect()
+    };
+    assert_eq!(hinted("destructiveHint"), ["update_problem", "update_solution", "vote"]);
+    assert_eq!(hinted("openWorldHint"), ["send_message"]);
 }
 
 #[tokio::test]
@@ -129,6 +136,25 @@ async fn a_tool_writes_a_problem_and_its_solutions() {
 }
 
 #[tokio::test]
+async fn a_refused_problem_leaves_nothing_behind() {
+    let server = Server::new().await;
+    let ada = server.solo().await;
+    let tool = Tool::of(&ada).await;
+    let create = |second: Value| {
+        let solutions = json!([{ "title": "Good" }, second]);
+        tool.say("create_problem", json!({ "title": "Twice", "text": "Context.", "solutions": solutions }))
+    };
+    for refused in [json!({ "title": " " }), json!({ "title": "Long", "pros": vec!["x"; 31] })] {
+        assert!(create(refused).await.1);
+        assert_eq!(tool.call("list_problems", json!({})).await, json!([]));
+    }
+    let (created, failed) = create(json!({ "title": "Better" })).await;
+    assert!(!failed, "{created}");
+    let created: Value = serde_json::from_str(&created).unwrap();
+    assert_eq!((&created["created"]["number"], &created["solutions"]), (&json!(1), &json!(2)));
+}
+
+#[tokio::test]
 async fn a_tool_asks_an_agent_and_waits_for_its_answer() {
     let server = Server::new().await;
     let ada = server.solo().await;
@@ -172,4 +198,11 @@ async fn a_tool_has_a_problem_debated_and_adopts_the_outcome() {
     tool.call("adopt_proposal", json!({ "debate": debate["id"], "number": 1 })).await;
     let page: ProblemDetail = ada.get(&format!("/problems/{}", problem.id)).await;
     assert_eq!(page.solutions.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["Keep SQLite"]);
+
+    // Nobody manages to write the next one: the tool learns it, instead of reading a disagreement.
+    models.now(|_| Answer::Say("Sorry.".into()));
+    tool.call("send_message", json!({ "problem": problem.number, "text": "@Agents and backups?" })).await;
+    let read = tool.call("read_conversation", json!({ "problem": problem.number, "wait": true })).await;
+    let debate = &read["messages"].as_array().unwrap().last().unwrap()["debate"];
+    assert!(debate["error"].as_str().unwrap().starts_with("No agent managed to write the consensus."), "{debate}");
 }

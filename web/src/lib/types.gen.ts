@@ -262,7 +262,8 @@ preview: string, createdAt: number, readAt: number | null, };
 export type NotificationKind = "mention" | "reply" | "debate" | "answer" | "assigned";
 
 /**
- * `agreement`: everyone agrees. `compromise`: agreement with concessions. `disagreement`: no common position.
+ * `agreement`: the final answers lead to the same decision. `compromise`: someone gave up its own answer for another.
+ * `disagreement`: no common position.
  */
 export type Outcome = "agreement" | "compromise" | "disagreement";
 

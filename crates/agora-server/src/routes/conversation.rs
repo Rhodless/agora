@@ -22,7 +22,7 @@ pub fn routes() -> Router<App> {
 
 #[derive(Deserialize)]
 struct Page {
-    before: Option<String>,
+    before: Option<Millis>,
 }
 
 async fn list(
@@ -31,7 +31,6 @@ async fn list(
     Path(id): Path<String>,
     Query(Page { before }): Query<Page>,
 ) -> Reply<Vec<Message>> {
-    let before = before.and_then(|t| t.parse::<Millis>().ok());
     Ok(Json(app.store.messages(&id, before, MESSAGE_PAGE).await?))
 }
 
@@ -46,16 +45,11 @@ async fn send(
     Ok(Json(message))
 }
 
-#[derive(Deserialize)]
-struct Edit {
-    text: String,
-}
-
 async fn edit(
     State(app): State<App>,
     Me(user): Me,
     Path(id): Path<String>,
-    Body(Edit { text }): Body<Edit>,
+    Body(MessageEdit { text }): Body<MessageEdit>,
 ) -> Reply<Message> {
     Ok(Json(app.store.edit_message(&id, &user.id, &text).await?))
 }
@@ -70,18 +64,13 @@ async fn thread(State(app): State<App>, _: Me, Path(id): Path<String>) -> Reply<
     Ok(Json(app.store.thread(&id).await?))
 }
 
-#[derive(Deserialize)]
-struct React {
-    emoji: String,
-}
-
 async fn react(
     State(app): State<App>,
     Me(user): Me,
     Path(id): Path<String>,
-    Body(React { emoji }): Body<React>,
+    Body(ReactionInput { emoji, on }): Body<ReactionInput>,
 ) -> Reply<Message> {
-    Ok(Json(app.store.react(&id, &user.id, &emoji).await?))
+    Ok(Json(app.store.react(&id, &user.id, &emoji, on).await?))
 }
 
 async fn stop(State(app): State<App>, _: Me, Path(id): Path<String>) -> Done {

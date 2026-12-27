@@ -21,7 +21,7 @@ impl From<Error> for Failure {
 
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
-        let Self(Error { kind, mut note }) = self;
+        let Self(Error { kind, note, cause }) = self;
         let status = match kind {
             ErrorKind::Invalid => StatusCode::BAD_REQUEST,
             ErrorKind::Unauthorized => StatusCode::UNAUTHORIZED,
@@ -31,8 +31,7 @@ impl IntoResponse for Failure {
             ErrorKind::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             ErrorKind::TooMany => StatusCode::TOO_MANY_REQUESTS,
             ErrorKind::Internal => {
-                tracing::error!(?note, "request failed");
-                note.params.clear();
+                tracing::error!(cause, "request failed");
                 StatusCode::INTERNAL_SERVER_ERROR
             }
         };
@@ -49,4 +48,18 @@ pub fn english(note: &agora_types::Note) -> String {
     });
     let text = CATALOG.get(&note.code).unwrap_or(&note.code);
     note.params.iter().fold(text.clone(), |s, (k, v)| s.replace(&format!("{{{k}}}"), v))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_cause_of_a_failure_stays_here() {
+        let response = Failure(Error::internal("no such table: users")).into_response();
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let body = axum::body::to_bytes(response.into_body(), 1000).await.unwrap();
+        let said: ApiError = serde_json::from_slice(&body).unwrap();
+        assert_eq!(said.error, agora_types::Note::new("internal"));
+    }
 }

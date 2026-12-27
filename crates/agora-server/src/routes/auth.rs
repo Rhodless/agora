@@ -1,14 +1,15 @@
 //! Getting in: password, code sent by email, invitation.
 
 use agora_store::{Config, Error, ErrorKind, NewUser, Result, UserPatch, now};
-use agora_types::{JoinPolicy, Role, SignInMode, User, UserStatus};
+use agora_types::{
+    Acceptance, CodeAnswer, CodeRequest, Invitation, JoinPolicy, Login, Role, SignInMode, User, UserStatus,
+};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use axum_extra::extract::CookieJar;
 use rand::RngExt;
-use serde::{Deserialize, Serialize};
 
 use crate::app::App;
 use crate::error::{DONE, Done, Failure, Reply};
@@ -53,12 +54,6 @@ fn address(raw: &str) -> Result<String> {
     Ok(email)
 }
 
-#[derive(Deserialize)]
-struct Login {
-    email: String,
-    password: String,
-}
-
 async fn login(
     State(app): State<App>,
     Extension(throttle): Extension<Throttle>,
@@ -67,7 +62,7 @@ async fn login(
 ) -> SignedIn {
     team(&app).await?;
     let email = address(&input.email)?;
-    let attempt = throttle.attempt(&email, &visit.ip)?;
+    let attempt = throttle.password(&email, &visit.ip)?;
     let (user, stored) = app.store.credentials(&email).await?.map(|c| (c.user, c.password_hash)).unzip();
     let right = verify(input.password, stored.flatten()).await;
     let user = user.filter(|_| right).ok_or_else(|| Error::new(ErrorKind::Unauthorized, "wrong_credentials"))?;
@@ -78,11 +73,6 @@ async fn login(
 /// Works without a session: signing out must succeed even when it has expired.
 async fn logout(State(app): State<App>, visit: Visit) -> Result<(CookieJar, StatusCode), Failure> {
     Ok((visit.sign_out(&app).await?, StatusCode::NO_CONTENT))
-}
-
-#[derive(Deserialize)]
-struct CodeRequest {
-    email: String,
 }
 
 /// Always the same answer, as fast for everyone: it must not tell who has an account.
@@ -98,10 +88,10 @@ async fn send_code(
     }
     let email = address(&input.email)?;
     // Counted apart from wrong codes, and never forgotten: each request sends an email.
-    let _counted = throttle.attempt(&format!("code {email}"), &visit.ip)?;
+    let _counted = throttle.code("send", &email, &visit.ip)?;
     tokio::spawn(async move {
         if let Err(e) = deliver_code(&app, &config, &email).await {
-            tracing::warn!(error = ?e.note, "a sign-in code could not be sent");
+            tracing::warn!(error = ?e, "a sign-in code could not be sent");
         }
     });
     DONE
@@ -130,12 +120,6 @@ fn code_digest(email: &str, code: &str) -> String {
     digest(&format!("{email} {code}"))
 }
 
-#[derive(Deserialize)]
-struct CodeAnswer {
-    email: String,
-    code: String,
-}
-
 async fn verify_code(
     State(app): State<App>,
     Extension(throttle): Extension<Throttle>,
@@ -144,7 +128,7 @@ async fn verify_code(
 ) -> SignedIn {
     let config = team(&app).await?;
     let email = address(&input.email)?;
-    let attempt = throttle.attempt(&email, &visit.ip)?;
+    let attempt = throttle.code("try", &email, &visit.ip)?;
     // Mail apps and people add spaces.
     let code: String = input.code.chars().filter(char::is_ascii_digit).collect();
     if !app.store.take_code(&email, &code_digest(&email, &code)).await? {
@@ -193,15 +177,6 @@ fn name_from(email: &str) -> String {
     if words.is_empty() { local.to_owned() } else { words.join(" ") }
 }
 
-/// What someone sees before choosing a password.
-#[derive(Serialize)]
-struct Invitation {
-    email: Option<String>,
-    name: String,
-    /// The account already exists: the link only changes its password.
-    active: bool,
-}
-
 async fn invitation(State(app): State<App>, Path(token): Path<String>) -> Reply<Invitation> {
     let user = invited(&app, &digest(&token)).await?;
     Ok(Json(Invitation { email: user.email, name: user.name, active: user.status == UserStatus::Active }))
@@ -209,13 +184,6 @@ async fn invitation(State(app): State<App>, Path(token): Path<String>) -> Reply<
 
 async fn invited(app: &App, token_hash: &str) -> Result<User> {
     app.store.invited_user(token_hash).await?.ok_or_else(|| Error::not_found("invite_expired"))
-}
-
-#[derive(Deserialize)]
-struct Acceptance {
-    #[serde(default)]
-    name: Option<String>,
-    password: String,
 }
 
 async fn accept(

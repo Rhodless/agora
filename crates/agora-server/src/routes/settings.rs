@@ -1,12 +1,13 @@
 //! Workspace, sign-in and mail server.
 
 use agora_store::{Config, Error, Result, StoredMail, UserPatch};
-use agora_types::{MailSettings, MailUpdate, Settings, SettingsPatch, SignIn, SignInMode, SignInUpdate, User};
+use agora_types::{
+    MailSettings, MailTest, MailUpdate, Settings, SettingsPatch, SignIn, SignInMode, SignInUpdate, User,
+};
 use axum::extract::State;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_extra::extract::CookieJar;
-use serde::Deserialize;
 
 use crate::app::App;
 use crate::error::{DONE, Done, Failure, Reply};
@@ -57,10 +58,8 @@ async fn change_sign_in(
 ) -> Result<(CookieJar, Json<SignIn>), Failure> {
     let current = app.store.config().await?.mode;
     if input.mode == SignInMode::None && current == SignInMode::Email {
-        if !admin.owner {
-            return Err(Error::forbidden("owner_only").into());
-        }
-        if !app.options.may_be_open() {
+        owner_only(&admin)?;
+        if !visit.may_be_open {
             return Err(Error::forbidden("open_refused").into());
         }
     }
@@ -72,6 +71,10 @@ async fn change_sign_in(
     app.store.set_sign_in(input.mode, input.domains, input.join).await?;
     let jar = if becomes_team { visit.sign_in(&app, &admin.id).await? } else { CookieJar::new() };
     Ok((jar, Json(sign_in_of(&app.store.config().await?))))
+}
+
+fn owner_only(admin: &User) -> Result<()> {
+    if admin.owner { Ok(()) } else { Err(Error::forbidden("owner_only")) }
 }
 
 /// The owner needs a way back in before sign-in is required.
@@ -107,7 +110,13 @@ async fn read_mail(State(app): State<App>, _: Admin) -> Reply<Option<MailSetting
     Ok(Json(app.store.config().await?.mail.map(mail_of)))
 }
 
-async fn change_mail(State(app): State<App>, _: Admin, Body(input): Body<MailUpdate>) -> Reply<MailSettings> {
+/// Sign-in codes go through this server: whoever runs it can sign in as anyone, the owner included.
+async fn change_mail(
+    State(app): State<App>,
+    Admin(admin): Admin,
+    Body(input): Body<MailUpdate>,
+) -> Reply<MailSettings> {
+    owner_only(&admin)?;
     let (host, username, from) = (input.host.trim(), input.username.trim(), input.from.trim());
     mail::check(host, input.port, from)?;
     let password = match input.password {
@@ -132,14 +141,10 @@ async fn change_mail(State(app): State<App>, _: Admin, Body(input): Body<MailUpd
     Ok(Json(mail_of(mail)))
 }
 
-async fn remove_mail(State(app): State<App>, _: Admin) -> Done {
+async fn remove_mail(State(app): State<App>, Admin(admin): Admin) -> Done {
+    owner_only(&admin)?;
     app.store.set_mail(None).await?;
     DONE
-}
-
-#[derive(Deserialize)]
-struct MailTest {
-    to: String,
 }
 
 async fn test_mail(State(app): State<App>, Admin(admin): Admin, Body(input): Body<MailTest>) -> Done {

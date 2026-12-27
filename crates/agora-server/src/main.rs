@@ -3,7 +3,7 @@
 use std::env;
 use std::fs::{DirBuilder, File, OpenOptions, TryLockError};
 use std::io::ErrorKind;
-use std::net::{IpAddr, UdpSocket};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -17,9 +17,13 @@ use anyhow::{Context, bail};
 use axum::http::Uri;
 use clap::builder::FalseyValueParser;
 use clap::{Args, Parser, Subcommand};
-use tokio::net::TcpListener;
+use nix::sys::resource::{Resource, getrlimit, setrlimit};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::EnvFilter;
+
+/// Plenty, and the most macOS gives to one process.
+const OPEN_FILES: u64 = 10_240;
 
 /// A place for your team's problems, and for the agents that debate them.
 #[derive(Parser)]
@@ -145,7 +149,10 @@ fn explain(e: &anyhow::Error) -> String {
         || format!("{e:#}"),
         |known| {
             let sentence = english(&known.note);
-            known.note.params.get("cause").map_or(sentence.clone(), |cause| format!("{sentence} ({cause})"))
+            match &known.cause {
+                Some(cause) => format!("{sentence} ({cause})"),
+                None => sentence,
+            }
         },
     )
 }
@@ -168,6 +175,13 @@ async fn start(args: ServeArgs) -> anyhow::Result<()> {
     })?;
     let address = listener.local_addr()?;
     place.port = address.port();
+    if place.public_url.is_none() && hidden(address).await {
+        bail!("another program already answers at {}: stop it, or choose another port with --port", place.url());
+    }
+
+    if let Err(e) = raise_open_files() {
+        tracing::warn!("could not raise the limit of open files: {e}");
+    }
 
     // A tunnel or a proxy in front of a local port exposes it just as well.
     let public = place.public_url.as_deref().is_some_and(|url| !is_local(url));
@@ -191,7 +205,7 @@ async fn start(args: ServeArgs) -> anyhow::Result<()> {
     let detecting = engine.clone();
     tokio::spawn(async move {
         if let Err(e) = detecting.detect().await {
-            tracing::warn!(error = ?e.note, "could not look for command line tools");
+            tracing::warn!(error = ?e, "could not look for command line tools");
         }
     });
     if open {
@@ -322,6 +336,12 @@ fn lock(dir: &Path) -> anyhow::Result<File> {
     }
 }
 
+/// Every open tab holds a file. Systems allow 256 or 1024 at first, and more to whoever asks.
+fn raise_open_files() -> nix::Result<()> {
+    let (now, most) = getrlimit(Resource::RLIMIT_NOFILE)?;
+    setrlimit(Resource::RLIMIT_NOFILE, now.max(most.min(OPEN_FILES)), most)
+}
+
 /// Where the network reaches a server that listens on every address.
 fn reachable_ip(listening: IpAddr) -> Option<IpAddr> {
     if listening.is_loopback() {
@@ -334,6 +354,13 @@ fn reachable_ip(listening: IpAddr) -> Option<IpAddr> {
     let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("192.0.2.1:9").ok()?;
     socket.local_addr().ok().map(|a| a.ip()).filter(|ip| !ip.is_unspecified())
+}
+
+/// Browsers try `[::1]` first for `localhost`: a program that listens there would show up in place of Agora.
+async fn hidden(address: SocketAddr) -> bool {
+    let local = address.is_ipv4() && (address.ip().is_loopback() || address.ip().is_unspecified());
+    // Asked rather than bound: macOS lets a program bind an address that another one already covers with `[::]`.
+    local && TcpStream::connect((Ipv6Addr::LOCALHOST, address.port())).await.is_ok()
 }
 
 fn is_local(url: &str) -> bool {
@@ -413,6 +440,23 @@ mod tests {
             let entry = entry.unwrap();
             assert_eq!(entry.metadata().unwrap().permissions().mode() & 0o777, 0o600, "{:?}", entry.file_name());
         }
+    }
+
+    #[tokio::test]
+    async fn does_not_start_behind_a_program_that_already_answers_on_localhost() {
+        let other = TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).await.unwrap();
+        let port = other.local_addr().unwrap().port().to_string();
+        let dir = tempfile::tempdir().unwrap();
+        let cli = Cli::parse_from(["agora", "--port", &port, "--data-dir", dir.path().to_str().unwrap()]);
+        let started = tokio::time::timeout(std::time::Duration::from_secs(5), start(cli.serve)).await;
+        assert!(started.expect("it refuses at once").unwrap_err().to_string().contains("already answers"));
+    }
+
+    #[test]
+    fn many_tabs_can_stay_open() {
+        raise_open_files().unwrap();
+        let (now, most) = getrlimit(Resource::RLIMIT_NOFILE).unwrap();
+        assert!(now >= most.min(OPEN_FILES), "{now} of {most}");
     }
 
     #[test]

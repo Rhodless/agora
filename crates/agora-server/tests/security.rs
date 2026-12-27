@@ -42,6 +42,9 @@ async fn a_new_instance_goes_from_nobody_to_ready() {
 async fn a_personal_instance_does_not_answer_the_network_by_accident() {
     let server = Server::new().await;
     server.solo().await;
+    // Started for this machine alone, then published by a tunnel.
+    let tunnel = server.visitor().request(Method::GET, "/problems").header("x-forwarded-for", "203.0.113.9");
+    assert_eq!(refusal(tunnel.send().await.unwrap()).await, (403, "open_refused".into()));
     let server = server.restart(Options { exposed: true, ..Options::default() }).await;
     assert_eq!(server.visitor().refused(Method::GET, "/problems", json!({})).await, (403, "open_refused".into()));
     let server = server.restart(Options { exposed: true, allow_open: true, ..Options::default() }).await;
