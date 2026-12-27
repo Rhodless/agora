@@ -111,7 +111,7 @@ async fn a_debate_goes_from_the_question_to_a_solution_on_the_page() {
     let knows_others = |c: &Call| c.prompt.contains("The opinion of");
     assert_eq!(asked.iter().map(knows_others).collect::<Vec<_>>(), [false, false, false, true, true, true]);
 
-    assert_eq!(ada.status_of(&problem).await, ProblemStatus::ToDecide);
+    assert_eq!(ada.status_of(&problem).await, "to_decide");
 
     // Nothing reaches the page until someone adopts it; adopting twice adds it once.
     assert!(ada.get::<ProblemDetail>(&format!("/problems/{problem}")).await.solutions.is_empty());
@@ -145,7 +145,7 @@ async fn one_agent_answers_where_it_was_asked() {
     .await;
     assert_eq!((answer.kind, answer.text), (MessageKind::Text, opinion("alpha")));
     assert_eq!(ada.conversation(&problem).await.len(), 1, "the main conversation stays as it was");
-    assert_eq!(ada.status_of(&problem).await, ProblemStatus::Open);
+    assert_eq!(ada.status_of(&problem).await, "open");
     assert!(models.calls()[0].prompt.contains("A quiet message calls nobody."), "the agent reads the thread");
 }
 
@@ -208,7 +208,7 @@ async fn stopping_hangs_up_and_retrying_starts_over() {
         _ => None,
     });
     assert_eq!(thread.await.as_ref(), Some(&first.id));
-    assert_eq!(ada.status_of(&problem).await, ProblemStatus::Debating);
+    assert_eq!(ada.status_of(&problem).await, "debating");
     eventually("both are writing", async || (models.open() == 2).then_some(())).await;
     let retry = format!("/messages/{}/retry", first.id);
     assert_eq!(ada.refused(Method::POST, &retry, json!({})).await.0, 409, "it is still running");
@@ -216,7 +216,7 @@ async fn stopping_hangs_up_and_retrying_starts_over() {
     let stopped = finished(&ada, &problem, &first.id).await;
     assert_eq!((stopped.status, stopped.debate.unwrap().status), (MessageStatus::Stopped, DebateStatus::Stopped));
     eventually("both hung up", async || (models.open() == 0).then_some(())).await;
-    assert_eq!(ada.status_of(&problem).await, ProblemStatus::Open);
+    assert_eq!(ada.status_of(&problem).await, "open");
     assert!(ada.replies(&first.id).await.iter().all(|m| m.status == MessageStatus::Stopped));
 
     models.now(agreeing(&agents));
@@ -296,7 +296,7 @@ async fn a_restart_in_the_middle_leaves_nothing_hanging() {
         let card = ada.conversation(&problem).await.into_iter().find(|m| m.id == id).expect("the card is kept");
         assert!(over(&card) && card.status != MessageStatus::Done, "{:?}", card.status);
         assert!(ada.replies(&id).await.iter().all(over));
-        assert_eq!(ada.status_of(&problem).await, ProblemStatus::Open);
+        assert_eq!(ada.status_of(&problem).await, "open");
 
         // The key sealed before the restart still opens the provider.
         ada.done(&format!("/messages/{id}/retry")).await;

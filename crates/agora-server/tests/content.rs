@@ -33,7 +33,7 @@ async fn a_problem_from_its_creation_to_the_archive() {
     let now: ProblemDetail = ada.get(&path).await;
     assert!(now.summary.favorite);
     assert_eq!(now.body, page);
-    assert_eq!(now.summary.status, ProblemStatus::Decided);
+    assert_eq!(now.summary.status, "decided");
     assert_eq!(now.solutions[0].votes.len(), 1);
 
     ada.delete(&path).await;
@@ -49,7 +49,7 @@ async fn a_problem_from_its_creation_to_the_archive() {
     ada.done(&format!("{path}/restore")).await;
     assert_eq!(ada.get::<ProblemDetail>(&path).await.solutions.len(), 1);
     ada.delete(&format!("/solutions/{}", solution.id)).await;
-    assert_eq!(ada.status_of(&problem.summary.id).await, ProblemStatus::ToDecide);
+    assert_eq!(ada.status_of(&problem.summary.id).await, "to_decide");
 }
 
 #[tokio::test]
@@ -124,4 +124,43 @@ async fn a_key_whose_check_was_cancelled_is_not_saved() {
     let closed = tokio::io::AsyncReadExt::read_to_end(&mut asked, &mut rest);
     tokio::time::timeout(Duration::from_secs(5), closed).await.expect("the check goes on").unwrap();
     assert_eq!(ada.get::<Vec<Provider>>("/providers").await.len(), before);
+}
+
+#[tokio::test]
+async fn admins_name_the_statuses_and_everyone_follows() {
+    let server = Server::new().await;
+    let ada = server.team().await;
+    let (bob, _) = server.colleague(&ada, "Bob", Role::Member).await;
+    let problem = ada.problem("Where do we host?").await.summary.id;
+    let mut tab = bob.live().await;
+
+    let shipped = json!({ "name": "Shipped", "kind": "decided", "color": "green", "icon": "rocket" });
+    let status: Status = ada.post("/statuses", &shipped).await;
+    tab.until("the new status", |event| (event == Event::Labels).then_some(())).await;
+    assert_eq!(bob.get::<Labels>("/labels").await.statuses[4], status);
+    let one = format!("/statuses/{}", status.id);
+    let someday = json!({ "name": "Someday", "color": "gray", "icon": "" });
+    for (method, path, body) in [
+        (Method::POST, "/statuses", shipped),
+        (Method::PATCH, one.as_str(), json!({ "name": "Done" })),
+        (Method::DELETE, one.as_str(), json!({})),
+        (Method::POST, "/priorities", someday.clone()),
+        (Method::PATCH, "/priorities/low", json!({ "name": "Later" })),
+        (Method::DELETE, "/priorities/low", json!({})),
+    ] {
+        assert_eq!(bob.refused(method.clone(), path, body).await.0, 403, "{method} {path}");
+    }
+
+    let _: ProblemDetail = bob.patch(&format!("/problems/{problem}"), json!({ "status": status.id })).await;
+    let lost = bob.refused(Method::PATCH, &format!("/problems/{problem}"), json!({ "status": "nope" })).await;
+    assert_eq!(lost, (404, "status_not_found".into()));
+    assert_eq!(ada.refused(Method::DELETE, &one, json!({})).await, (409, "label_in_use".into()));
+    ada.delete(&format!("{one}?moveTo=dropped")).await;
+    assert_eq!(bob.status_of(&problem).await, "dropped");
+
+    let _: Priority = ada.patch("/priorities/low", json!({ "name": "Later", "position": 0, "default": true })).await;
+    let back: Priority = ada.patch("/priorities/low", json!({ "name": null })).await;
+    assert_eq!((back.name, back.position, back.default), (None, 0, true));
+    let _: Priority = ada.post("/priorities", someday).await;
+    assert_eq!(ada.problem("And then?").await.summary.priority, "low");
 }

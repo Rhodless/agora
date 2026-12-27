@@ -11,7 +11,8 @@ use tokio::sync::broadcast;
 use crate::{Error, Result, text};
 
 /// Changes to the schema, in order. `PRAGMA user_version` remembers how many ran: only ever append.
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("avatars.sql")];
+const MIGRATIONS: &[&str] =
+    &[include_str!("schema.sql"), include_str!("avatars.sql"), include_str!("labels.sql"), include_str!("drafts.sql")];
 
 /// Handle on the database. Cheap to clone.
 #[derive(Clone)]
@@ -35,6 +36,7 @@ impl Store {
             let mut db = lock(&store.inner.db);
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
             crate::messages::fail_interrupted(&tx)?;
+            crate::drafts::fail_interrupted(&tx)?;
             tx.commit()?;
         }
         Ok(store)
@@ -246,5 +248,28 @@ mod tests {
         migrate(&mut db, &[first, replace]).unwrap();
         db.execute("DELETE FROM a", []).unwrap();
         assert_eq!(count(&db), 0, "the keys are on again");
+    }
+
+    /// Problems made before statuses and priorities belonged to the workspace keep theirs.
+    #[tokio::test]
+    async fn an_older_database_keeps_its_statuses_and_priorities() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("agora.db");
+        let mut old = Connection::open(&path).unwrap();
+        migrate(&mut old, &MIGRATIONS[..2]).unwrap();
+        old.execute_batch(
+            "INSERT INTO users (id, name, role, status, color, created_at) VALUES ('ana', 'Ana', 'member', 'active', 'blue', 0);
+             INSERT INTO problems (id, number, title, icon, status, priority, tags, decided_at, created_by, created_at, updated_at) VALUES
+               ('p', 1, 'Pricing', '', 'decided', 'urgent', '[]', 7, 'ana', 0, 0),
+               ('q', 2, 'Hosting', '', 'to_decide', 'low', '[]', NULL, 'ana', 0, 0);",
+        )
+        .unwrap();
+        drop(old);
+        let store = Store::open(&path).unwrap();
+        let labels = store.labels().await.unwrap();
+        assert_eq!(labels.statuses.iter().map(|s| s.count).collect::<Vec<_>>(), [0, 0, 1, 1, 0]);
+        assert_eq!(labels.priorities.iter().map(|p| p.count).collect::<Vec<_>>(), [1, 0, 0, 1]);
+        let kept = store.patch_problem("p", "ana", ProblemPatch::default()).await.unwrap();
+        assert_eq!((kept.summary.status.as_str(), kept.decided_at), ("decided", Some(7)));
     }
 }

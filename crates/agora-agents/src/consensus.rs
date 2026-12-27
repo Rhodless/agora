@@ -109,7 +109,7 @@ fn find(text: &str) -> Option<Value> {
 }
 
 /// A raw line break inside a string is the most common mistake models make in JSON.
-fn escape_line_breaks(json: &str) -> String {
+pub(crate) fn escape_line_breaks(json: &str) -> String {
     let mut out = String::with_capacity(json.len());
     let (mut in_string, mut escaped) = (false, false);
     for c in json.chars() {

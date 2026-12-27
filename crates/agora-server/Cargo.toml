@@ -25,7 +25,6 @@ futures-util = "0.3.34"
 lettre = { version = "0.11.27", default-features = false, features = ["tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier", "smtp-transport", "builder"] }
 mime_guess = "2.0.5"
 nix = { version = "0.32.0", features = ["resource"] }
-pulldown-cmark = { version = "0.13.6", default-features = false }
 rand = "0.10.5"
 rust-embed = "8.14.0"
 serde = { version = "1.0.230", features = ["derive"] }

@@ -256,13 +256,16 @@ pub(crate) fn fail_interrupted(tx: &rusqlite::Transaction<'_>) -> Result<()> {
         params![error, now],
     )?;
     // Before the debates are closed: they tell which problems only the restart left in debate.
-    tx.execute(
-        "UPDATE problems SET status = iif(EXISTS (
-           SELECT 1 FROM debates cut JOIN debates ok ON ok.problem_id = cut.problem_id AND ok.status = 'done' AND ok.ended_at >= cut.created_at
-           WHERE cut.problem_id = problems.id AND cut.status IN ('running', 'synthesizing')), 'to_decide', 'open')
-         WHERE status = 'debating' AND id IN (SELECT problem_id FROM debates WHERE status IN ('running', 'synthesizing'))",
-        [],
+    let mut cut = tx.prepare(
+        "SELECT cut.problem_id, max(EXISTS (
+           SELECT 1 FROM debates ok WHERE ok.problem_id = cut.problem_id AND ok.status = 'done' AND ok.ended_at >= cut.created_at))
+         FROM debates cut WHERE cut.status IN ('running', 'synthesizing') GROUP BY cut.problem_id",
     )?;
+    for problem in cut.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?)))? {
+        let (id, reached) = problem?;
+        let to = if reached { StatusKind::ToDecide } else { StatusKind::Open };
+        problems::shift_status(tx, &id, &[StatusKind::Debating], to)?;
+    }
     tx.execute(
         "UPDATE debates SET status = 'error', error = ?, ended_at = ? WHERE status IN ('running', 'synthesizing')",
         params![error, now],

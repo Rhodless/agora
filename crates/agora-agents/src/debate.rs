@@ -58,7 +58,7 @@ impl Engine {
                 return Err(e);
             }
         };
-        self.store.move_status(&request.problem_id, &[ProblemStatus::Open], ProblemStatus::Debating).await?;
+        self.store.move_status(&request.problem_id, &[StatusKind::Open], StatusKind::Debating).await?;
         let session = Session { engine: self.clone(), debate, card, request: request.clone(), team, run };
         self.tasks.spawn(async move {
             session.conduct().await;
@@ -248,7 +248,7 @@ impl Session {
     /// The problem stays in debate while another debate goes on. One that overlapped this one may have reached a
     /// consensus even though this one did not.
     async fn settle(&self, reached: bool) -> Result<()> {
-        use ProblemStatus::{Debating, Open, ToDecide};
+        use StatusKind::{Debating, Open, ToDecide};
         let store = &self.engine.store;
         match store.sibling_debates(&self.debate.id).await? {
             (0, sibling_reached) if reached || sibling_reached => {

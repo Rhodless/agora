@@ -18,6 +18,8 @@ pub fn routes() -> Router<App> {
         .route("/problems/{id}/body", put(save_body))
         .route("/problems/{id}/favorite", put(favorite))
         .route("/problems/{id}/read", put(mark_read))
+        .route("/problems/{id}/draft", post(draft).delete(close_draft))
+        .route("/problems/{id}/draft/undo", post(undo_draft))
         .route("/problems/{id}/solutions", post(add_solution))
         .route("/solutions/{id}", patch(change_solution).delete(delete_solution))
         .route("/solutions/{id}/vote", put(vote))
@@ -88,6 +90,25 @@ async fn favorite(
 async fn mark_read(State(app): State<App>, Me(user): Me, Path(id): Path<String>) -> Done {
     app.store.mark_read(&id, &user.id).await?;
     DONE
+}
+
+async fn draft(
+    State(app): State<App>,
+    Me(user): Me,
+    Path(id): Path<String>,
+    Body(input): Body<NewDraft>,
+) -> Reply<Draft> {
+    Ok(Json(app.engine.draft(&id, &user.id, input).await?))
+}
+
+/// Stops the agent, or skips its questions once it is done.
+async fn close_draft(State(app): State<App>, _: Me, Path(id): Path<String>) -> Done {
+    app.engine.close_draft(&id).await?;
+    DONE
+}
+
+async fn undo_draft(State(app): State<App>, Me(user): Me, Path(id): Path<String>) -> Reply<ProblemDetail> {
+    Ok(Json(app.store.undo_draft(&id, &user.id).await?))
 }
 
 async fn add_solution(

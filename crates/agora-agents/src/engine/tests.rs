@@ -11,6 +11,8 @@ use tokio::time::{sleep, timeout};
 use super::*;
 use crate::{AgentError, Target, TextSink};
 
+mod draft;
+
 /// One call to a played model.
 struct Call {
     /// Name of the agent.
@@ -177,7 +179,7 @@ impl Stage {
         timeout(Duration::from_secs(600), wait).await.expect("nothing comes")
     }
 
-    async fn status(&self) -> ProblemStatus {
+    async fn status(&self) -> String {
         self.store.problem(&self.problem, &self.user).await.unwrap().summary.status
     }
 
@@ -400,7 +402,7 @@ async fn a_whole_debate() {
         (ActorKind::System, MessageKind::Debate, MessageStatus::Streaming)
     );
     assert_eq!((debate.question.as_str(), card.reply_to), ("SQLite or Postgres?", Some(question.id)));
-    assert_eq!(stage.status().await, ProblemStatus::Debating);
+    assert_eq!(stage.status().await, "debating");
 
     let end = stage.over(&card.id).await;
     let positions = stage.positions(&card.id).await;
@@ -421,7 +423,7 @@ async fn a_whole_debate() {
     assert_eq!((debate.status, debate.round, debate.message_id), (DebateStatus::Done, 3, card.id.clone()));
     let consensus = debate.consensus.unwrap();
     assert_eq!((consensus.outcome, consensus.proposals[0].votes.len()), (Outcome::Agreement, 4));
-    assert_eq!(stage.status().await, ProblemStatus::ToDecide);
+    assert_eq!(stage.status().await, "to_decide");
     let told = stage.store.notifications(&stage.user).await.unwrap();
     assert_eq!(told.len(), 1);
     assert_eq!((told[0].kind, told[0].message_id.as_ref()), (NotificationKind::Debate, Some(&card.id)));
@@ -452,7 +454,7 @@ async fn when_nobody_answers_the_debate_fails_and_the_problem_opens_again() {
     let end = stage.over(&stage.last().await.id).await;
     assert_eq!((end.status, end.error.unwrap().code.as_str()), (MessageStatus::Error, "debate_silent"));
     assert_eq!(end.debate.unwrap().status, DebateStatus::Error);
-    assert_eq!(stage.status().await, ProblemStatus::Open);
+    assert_eq!(stage.status().await, "open");
     let reply = stage.store.thread(&end.id).await.unwrap().replies.remove(0);
     assert_eq!(reply.error, Some(Note::new("agent_overloaded")));
     assert_eq!(reply.text, "Half", "what was written before the failure is kept");
@@ -562,7 +564,7 @@ async fn stopping_the_card_stops_everyone_and_retrying_opens_a_new_debate() {
     let end = stage.over(&card.id).await;
     assert_eq!((end.status, end.debate.unwrap().status), (MessageStatus::Stopped, DebateStatus::Stopped));
     assert_eq!(stage.positions(&card.id).await, ["1 Claude stopped", "1 Codex stopped"]);
-    assert_eq!(stage.status().await, ProblemStatus::Open);
+    assert_eq!(stage.status().await, "open");
 
     // A double click starts one debate.
     let (a, b) = tokio::join!(stage.engine.retry(&card.id, &stage.user), stage.engine.retry(&card.id, &stage.user));
@@ -741,11 +743,11 @@ async fn the_problem_stays_in_debate_until_the_last_one_ends() {
         cards.push(stage.last().await.id);
     }
     for card in &cards {
-        assert_eq!(stage.status().await, ProblemStatus::Debating);
+        assert_eq!(stage.status().await, "debating");
         stage.engine.stop(card);
         stage.over(card).await;
     }
-    assert_eq!(stage.status().await, ProblemStatus::Open);
+    assert_eq!(stage.status().await, "open");
 
     stage.post("@Claude @Codex three?", None).await;
     let third = stage.last().await.id;
@@ -753,10 +755,10 @@ async fn the_problem_stays_in_debate_until_the_last_one_ends() {
     stage.play(agree);
     stage.post("@Claude @Codex four?", None).await;
     assert_eq!(stage.over(&stage.last().await.id).await.status, MessageStatus::Done);
-    assert_eq!(stage.status().await, ProblemStatus::Debating, "a debate still runs");
+    assert_eq!(stage.status().await, "debating", "a debate still runs");
     stage.engine.stop(&third);
     stage.over(&third).await;
-    assert_eq!(stage.status().await, ProblemStatus::ToDecide, "its neighbour reached a consensus");
+    assert_eq!(stage.status().await, "to_decide", "its neighbour reached a consensus");
 }
 
 #[tokio::test(start_paused = true)]

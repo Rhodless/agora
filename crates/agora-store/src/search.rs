@@ -27,7 +27,7 @@ impl Store {
         self.read_apart(move |tx| {
             let names = people::names(tx)?;
             Ok(SearchResults {
-                problems: problems(tx, &words)?,
+                problems: problems(tx, &words, &names)?,
                 solutions: solutions(tx, &words)?,
                 messages: messages(tx, &words, &names)?,
             })
@@ -42,20 +42,22 @@ fn holds_all(text: &str) -> String {
 }
 
 /// Those found by their title first, then the latest.
-fn problems(db: &Connection, words: &[String]) -> Result<Vec<ProblemHit>> {
+fn problems(db: &Connection, words: &[String], names: &HashMap<String, String>) -> Result<Vec<ProblemHit>> {
     let mut query = db.prepare_cached(&format!(
-        "SELECT id, title, icon, status, decision || char(10) || body_text AS text FROM problems WHERE archived_at IS NULL AND {}
+        "SELECT id, title, icon, status, decision, body_text FROM problems WHERE archived_at IS NULL AND {}
          ORDER BY {} DESC, updated_at DESC LIMIT {LIMIT}",
         holds_all("title || char(10) || decision || char(10) || body_text"),
         holds_all("title"),
     ))?;
     let hits = query.query_map([row::to_json(&words)], |row| {
+        let text =
+            format!("{}\n{}", plain(&row.get::<_, String>("decision")?, names), row.get::<_, String>("body_text")?);
         Ok(ProblemHit {
             id: row.get("id")?,
             title: row.get("title")?,
             icon: row.get("icon")?,
-            status: row::text(row, "status")?,
-            excerpt: excerpt(&row.get::<_, String>("text")?, words),
+            status: row.get("status")?,
+            excerpt: excerpt(&text, words),
         })
     })?;
     Ok(hits.collect::<rusqlite::Result<_>>()?)
@@ -202,7 +204,7 @@ mod tests {
     async fn what_was_decided_is_found_and_what_was_deleted_is_not() {
         let store = store().await;
         let id = problem(&store).await;
-        let decision = ProblemPatch { decision: Some("We go with kumquat".to_owned()), ..Default::default() };
+        let decision = ProblemPatch { decision: Some("We go with **kumquat**".to_owned()), ..Default::default() };
         store.patch_problem(&id, "ana", decision).await.unwrap();
         let ana = Actor { kind: ActorKind::User, id: "ana".to_owned() };
         let solution = SolutionPatch {

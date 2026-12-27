@@ -112,7 +112,7 @@ impl Store {
     }
 }
 
-fn settings(tx: &Transaction<'_>) -> Result<Settings> {
+pub(crate) fn settings(tx: &Transaction<'_>) -> Result<Settings> {
     Ok(Settings {
         workspace_name: read(tx, "workspace_name")?.unwrap_or_else(|| "Agora".to_owned()),
         locale: read(tx, "locale")?.unwrap_or(Locale::En),

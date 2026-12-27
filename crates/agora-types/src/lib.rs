@@ -74,19 +74,13 @@ wire_enum! {
         Zh = "zh",
     }
 
-    pub enum ProblemStatus {
+    /// Stage of a problem: what Agora understands of a [`Status`], whose name and look belong to the workspace.
+    pub enum StatusKind {
         Open = "open",
         Debating = "debating",
         ToDecide = "to_decide",
         Decided = "decided",
         Dropped = "dropped",
-    }
-
-    pub enum Priority {
-        Urgent = "urgent",
-        High = "high",
-        Medium = "medium",
-        Low = "low",
     }
 
     pub enum SolutionStatus {
@@ -157,6 +151,13 @@ wire_enum! {
         Debate = "debate",
         Answer = "answer",
         Assigned = "assigned",
+    }
+
+    pub enum DraftStatus {
+        Writing = "writing",
+        Done = "done",
+        Stopped = "stopped",
+        Error = "error",
     }
 
     /// Who makes the models. `custom` is any OpenAI-compatible server (Ollama, vLLM, LM Studio…).
@@ -677,6 +678,105 @@ pub struct AgentPatch {
     pub position: Option<u32>,
 }
 
+/* ---------- Statuses and priorities ---------- */
+
+/// Where a problem stands, in the words of the workspace.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    /// The built-in ones are called after their kind: `open`, `debating`…
+    pub id: String,
+    /// `null`: a built-in one never renamed. The web app translates it, from its id.
+    pub name: Option<String>,
+    pub kind: StatusKind,
+    /// Tag color key, as in [`User::color`].
+    pub color: String,
+    /// Name of a glyph (`ICONS` in `web/src/lib/labels.tsx`), one emoji, or empty for none. An unknown name is a dot.
+    pub icon: String,
+    /// Place among all statuses, from 0. They are always grouped by kind, in the order of [`StatusKind`].
+    pub position: u32,
+    /// Problems that have it, archived ones included.
+    pub count: u32,
+}
+
+/// Most urgent first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct Priority {
+    /// Built in: `urgent`, `high`, `medium`, `low`.
+    pub id: String,
+    /// `null`: a built-in one never renamed.
+    pub name: Option<String>,
+    pub color: String,
+    pub icon: String,
+    pub position: u32,
+    /// Given to new problems. Exactly one is.
+    pub default: bool,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct Labels {
+    pub statuses: Vec<Status>,
+    pub priorities: Vec<Priority>,
+}
+
+/// Added at the end of its kind.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct NewStatus {
+    pub name: String,
+    pub kind: StatusKind,
+    pub color: String,
+    pub icon: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase", default)]
+#[ts(optional_fields)]
+pub struct StatusPatch {
+    /// `null` gives a built-in one its own words back.
+    #[serde(deserialize_with = "present")]
+    #[ts(optional = nullable, as = "Option<String>")]
+    pub name: Option<Option<String>>,
+    pub kind: Option<StatusKind>,
+    pub color: Option<String>,
+    pub icon: Option<String>,
+    /// Place wanted among all statuses, itself taken out. Kept inside its kind. Without it, a new kind means its end.
+    pub position: Option<u32>,
+}
+
+/// Added at the end: the least urgent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct NewPriority {
+    pub name: String,
+    pub color: String,
+    pub icon: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase", default)]
+#[ts(optional_fields)]
+pub struct PriorityPatch {
+    #[serde(deserialize_with = "present")]
+    #[ts(optional = nullable, as = "Option<String>")]
+    pub name: Option<Option<String>>,
+    pub color: Option<String>,
+    pub icon: Option<String>,
+    pub position: Option<u32>,
+    /// `true` takes it from the current one. `false` changes nothing: there is always one.
+    pub default: Option<bool>,
+}
+
 /* ---------- Problems ---------- */
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -688,8 +788,10 @@ pub struct ProblemSummary {
     pub title: String,
     /// An emoji, or empty.
     pub icon: String,
-    pub status: ProblemStatus,
-    pub priority: Priority,
+    /// Id of a [`Status`].
+    pub status: String,
+    /// Id of a [`Priority`].
+    pub priority: String,
     pub tags: Vec<String>,
     pub owner_id: Option<String>,
     pub created_by: String,
@@ -701,7 +803,7 @@ pub struct ProblemSummary {
     pub message_count: u32,
     pub favorite: bool,
     pub unread: bool,
-    /// An agent is answering or debating.
+    /// An agent is answering, debating or writing the page.
     pub busy: bool,
 }
 
@@ -719,6 +821,8 @@ pub struct ProblemDetail {
     pub decision: String,
     pub decided_at: Option<Millis>,
     pub solutions: Vec<Solution>,
+    /// Latest page an agent was asked to write here. It outlives its questions, for the way back.
+    pub draft: Option<Draft>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -728,8 +832,8 @@ pub struct ProblemDetail {
 pub struct ProblemPatch {
     pub title: Option<String>,
     pub icon: Option<String>,
-    pub status: Option<ProblemStatus>,
-    pub priority: Option<Priority>,
+    pub status: Option<String>,
+    pub priority: Option<String>,
     pub tags: Option<Vec<String>>,
     #[serde(deserialize_with = "present")]
     #[ts(optional = nullable, as = "Option<String>")]
@@ -825,6 +929,62 @@ pub struct SolutionPatch {
     pub position: Option<u32>,
     #[ts(optional, type = "Record<string, unknown>")]
     pub seen: Option<BTreeMap<String, serde_json::Value>>,
+}
+
+/* ---------- A page written by an agent ---------- */
+
+/// A page being written by an agent, then what is left of it: its questions, and the way back.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    pub agent_id: String,
+    pub status: DraftStatus,
+    /// What the person asked for, kept when the agent fails.
+    pub prompt: String,
+    /// Title and markdown written so far. Empty once they are on the page. They stay when the page could not take them:
+    /// the agent was cut, or someone edited meanwhile. The app then offers to add `text` at the end.
+    pub title: String,
+    pub text: String,
+    /// Three at most, empty once answered or skipped. With an `error`, those whose answers were not used: the page is as
+    /// it was, and they can be sent again.
+    pub questions: Vec<DraftQuestion>,
+    pub error: Option<Note>,
+    pub started_by: String,
+    /// Nobody has changed what the agent wrote since: `POST …/draft/undo` puts back what was there.
+    pub undoable: bool,
+    pub created_at: Millis,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct DraftQuestion {
+    /// One line of markdown: it may link to a problem that looks the same.
+    pub question: String,
+    /// Two to four short answers to choose from.
+    pub suggestions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct NewDraft {
+    pub agent_id: String,
+    pub prompt: String,
+    /// Two or three starting solutions are wanted too.
+    pub solutions: bool,
+    /// Answers to the questions of the draft before this one: the page is written again with them.
+    #[serde(default)]
+    pub answers: Vec<DraftAnswer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct DraftAnswer {
+    pub question: String,
+    pub answer: String,
 }
 
 /* ---------- Conversation ---------- */
@@ -1037,7 +1197,8 @@ pub struct ProblemHit {
     pub id: String,
     pub title: String,
     pub icon: String,
-    pub status: ProblemStatus,
+    /// Id of a [`Status`].
+    pub status: String,
     pub excerpt: String,
 }
 
@@ -1093,11 +1254,24 @@ pub enum Event {
         thread_id: Option<String>,
         text: String,
     },
+    /// The page an agent writes: sent when it starts, twice a second with everything written so far, and at its end.
+    /// `null`: it was dismissed.
+    Draft {
+        problem_id: String,
+        draft: Option<Box<Draft>>,
+    },
+    /// Text appended to `draft.text`.
+    DraftDelta {
+        problem_id: String,
+        text: String,
+    },
     MessageRemoved {
         id: String,
         problem_id: String,
         thread_id: Option<String>,
     },
+    /// Statuses or priorities changed.
+    Labels,
     /// The list of problems changed.
     Problems,
     Problem {
@@ -1161,10 +1335,10 @@ mod tests {
 
     #[test]
     fn enums_round_trip_through_text() {
-        for status in ProblemStatus::ALL {
-            assert_eq!(status.as_str().parse::<ProblemStatus>().unwrap(), *status);
+        for status in StatusKind::ALL {
+            assert_eq!(status.as_str().parse::<StatusKind>().unwrap(), *status);
             assert_eq!(serde_json::to_string(status).unwrap(), format!("\"{status}\""));
         }
-        assert!("nope".parse::<ProblemStatus>().is_err());
+        assert!("nope".parse::<StatusKind>().is_err());
     }
 }

@@ -5,7 +5,6 @@ mod error;
 mod extract;
 mod mail;
 mod mcp;
-mod page;
 mod password;
 mod routes;
 mod throttle;

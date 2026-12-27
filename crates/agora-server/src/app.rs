@@ -67,6 +67,7 @@ pub fn router(app: App) -> Router {
         .merge(routes::avatars::routes())
         .merge(routes::settings::routes())
         .merge(routes::agents::routes())
+        .merge(routes::labels::routes())
         .merge(routes::problems::routes())
         .merge(routes::conversation::routes())
         .merge(routes::inbox::routes())

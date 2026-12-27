@@ -8,6 +8,7 @@ mod backend;
 mod cli;
 mod consensus;
 mod debate;
+mod draft;
 mod engine;
 mod live;
 mod prompts;

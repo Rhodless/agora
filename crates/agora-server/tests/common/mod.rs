@@ -210,7 +210,7 @@ impl Person {
     pub async fn replies(&self, root: &str) -> Vec<Message> {
         self.get::<Thread>(&format!("/messages/{root}/thread")).await.replies
     }
-    pub async fn status_of(&self, problem: &str) -> ProblemStatus {
+    pub async fn status_of(&self, problem: &str) -> String {
         self.get::<ProblemDetail>(&format!("/problems/{problem}")).await.summary.status
     }
 

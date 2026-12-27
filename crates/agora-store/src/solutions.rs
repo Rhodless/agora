@@ -178,6 +178,37 @@ fn apply(before: &Solution, patch: &SolutionPatch) -> Result<Solution> {
     Ok(next)
 }
 
+/// Deletes some solutions and puts back others, deleted earlier. Those nobody voted on: votes are not put back.
+pub(crate) fn swap(db: &Connection, problem_id: &str, out: &[Solution], back: &[Solution]) -> Result<()> {
+    for solution in out {
+        db.execute("DELETE FROM solutions WHERE id = ?", [&solution.id])?;
+    }
+    for s in back {
+        db.execute(
+            "INSERT INTO solutions
+               (id, problem_id, title, summary, pros, cons, compromise, status, author_kind, author_id, debate_id, position, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            params![
+                s.id,
+                problem_id,
+                s.title,
+                s.summary,
+                row::to_json(&s.pros),
+                row::to_json(&s.cons),
+                s.compromise,
+                s.status.as_str(),
+                s.author_kind.as_str(),
+                s.author_id,
+                s.debate_id,
+                s.position,
+                s.created_at,
+                s.updated_at
+            ],
+        )?;
+    }
+    renumber(db, problem_id, None)
+}
+
 /// Lines of a list of pros or cons, trimmed, without the blank ones.
 fn points(lines: &[String]) -> Result<Vec<String>> {
     if lines.len() > MAX_POINTS {
@@ -204,7 +235,7 @@ fn renumber(db: &Connection, problem_id: &str, moved: Option<(&str, u32)>) -> Re
 
 /// A chosen solution decides the problem; when none is left, it is to decide again.
 fn sync_decision(db: &Connection, problem_id: &str, before: SolutionStatus, after: SolutionStatus) -> Result<()> {
-    use ProblemStatus::*;
+    use StatusKind::*;
     match (before == SolutionStatus::Chosen, after == SolutionStatus::Chosen) {
         (false, true) => problems::shift_status(db, problem_id, &[Open, Debating, ToDecide, Dropped], Decided)?,
         (true, false) if !has_chosen(db, problem_id)? => problems::shift_status(db, problem_id, &[Decided], ToDecide)?,
@@ -302,14 +333,14 @@ mod tests {
         };
         store.patch_solution(&a.id, status(SolutionStatus::Chosen)).await.unwrap();
         store.patch_solution(&b.id, status(SolutionStatus::Chosen)).await.unwrap();
-        assert_eq!(decision().await, (ProblemStatus::Decided, true));
+        assert_eq!(decision().await, ("decided".to_owned(), true));
         store.patch_solution(&a.id, status(SolutionStatus::Rejected)).await.unwrap();
-        assert_eq!(decision().await, (ProblemStatus::Decided, true));
+        assert_eq!(decision().await, ("decided".to_owned(), true));
 
         let refused = store.delete_solution(&b.id, &user("bob", Role::Member)).await.unwrap_err();
         assert_eq!(refused.note.code, "delete_solution_forbidden");
         store.delete_solution(&b.id, &user("eve", Role::Admin)).await.unwrap();
-        assert_eq!(decision().await, (ProblemStatus::ToDecide, false));
+        assert_eq!(decision().await, ("to_decide".to_owned(), false));
     }
 
     #[tokio::test]

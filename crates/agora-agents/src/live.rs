@@ -12,12 +12,13 @@ use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
 
 use crate::backend::state_after;
+use crate::draft::PageSheet;
 use crate::engine::public;
 use crate::{AgentError, Ask, Engine, Target, TextSink};
 
 /// Agents working at once, for the whole instance.
 const MAX_AGENTS: usize = 24;
-/// Answers and debates one person may have under way.
+/// Answers, debates and pages one person may have under way.
 const MAX_REQUESTS: usize = 3;
 /// Time between two pieces of text on screen: about thirty a second.
 const FRAME: Duration = Duration::from_millis(33);
@@ -26,7 +27,8 @@ const SAVE: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 pub(crate) struct Live {
-    /// Answers and debates under way, by message id, and providers being asked for their status, by provider id.
+    /// Answers and debates under way, by message id, pages being written, by problem id, and providers being asked for
+    /// their status, by provider id.
     runs: HashMap<String, CancellationToken>,
     /// Who asked, and how many agents are at work for them.
     requests: Vec<(String, usize)>,
@@ -62,6 +64,38 @@ impl Drop for Seat {
         if let Some(i) = requests.iter().position(|r| *r == self.request) {
             requests.swap_remove(i);
         }
+    }
+}
+
+/// What an agent is writing on.
+pub(crate) enum Sheet<'a> {
+    /// `sent`: how much of the text is on screen.
+    Message {
+        message: &'a Message,
+        sent: usize,
+    },
+    Page(PageSheet<'a>),
+}
+
+impl Sheet<'_> {
+    /// `text` is everything written so far.
+    async fn show(&mut self, engine: &Engine, text: &str, save: bool) {
+        let (message, sent) = match self {
+            Self::Message { message, sent } => (message, sent),
+            Self::Page(page) => return page.show(engine, text, save).await,
+        };
+        if save {
+            let status = Some(MessageStatus::Streaming);
+            engine.write(&message.id, MessageChange { text: Some(text.to_owned()), status, error: None }).await;
+        } else {
+            engine.store.emit(Event::Delta {
+                id: message.id.clone(),
+                problem_id: message.problem_id.clone(),
+                thread_id: message.thread_id.clone(),
+                text: text[*sent..].to_owned(),
+            });
+        }
+        *sent = text.len();
     }
 }
 
@@ -108,58 +142,57 @@ impl Engine {
         ask: &Ask,
         run: &Run,
     ) -> Result<String, AgentError> {
+        let (text, result) = self.listen(agent, ask, run, Sheet::Message { message, sent: 0 }).await;
+        let (status, error) = match &result {
+            Ok(_) => (MessageStatus::Done, None),
+            Err(AgentError::Stopped) => (MessageStatus::Stopped, None),
+            Err(AgentError::Failed(note)) => (MessageStatus::Error, Some(note.clone())),
+        };
+        self.write(&message.id, MessageChange { text: Some(text), status: Some(status), error: Some(error) }).await;
+        result
+    }
+
+    /// Asks an agent and copies its answer on `sheet` as it comes: thirty times a second to put it on screen, and twice
+    /// a second to save it. Returns the whole answer, or what there is of it, and how it ended.
+    pub(crate) async fn listen(
+        &self,
+        agent: &Agent,
+        ask: &Ask,
+        run: &Run,
+        mut sheet: Sheet<'_>,
+    ) -> (String, Result<String, AgentError>) {
         let (sink, mut pieces) = mpsc::unbounded_channel();
         let mut answer = pin!(self.ask(agent, ask, sink, run.token.clone()));
         let mut text = String::new();
-        let mut unsent = String::new();
+        let mut shown = 0;
         let mut frame_at = Instant::now();
         let mut save_at = None;
         let result = loop {
             tokio::select! {
                 result = &mut answer => break result,
-                Some(piece) = pieces.recv() => unsent.push_str(&piece),
-                () = sleep_until(frame_at), if !unsent.is_empty() => {
-                    text.push_str(&unsent);
-                    self.store.emit(Event::Delta {
-                        id: message.id.clone(),
-                        problem_id: message.problem_id.clone(),
-                        thread_id: message.thread_id.clone(),
-                        text: std::mem::take(&mut unsent),
-                    });
+                Some(piece) = pieces.recv() => text.push_str(&piece),
+                () = sleep_until(frame_at), if text.len() > shown => {
+                    sheet.show(self, &text, false).await;
+                    shown = text.len();
                     frame_at = Instant::now() + FRAME;
                     save_at.get_or_insert(Instant::now() + SAVE);
                 }
                 () = sleep_until(save_at.unwrap_or(frame_at)), if save_at.is_some() => {
                     save_at = None;
-                    text.push_str(&std::mem::take(&mut unsent));
-                    self.write(&message.id, MessageChange {
-                        text: Some(text.clone()),
-                        status: Some(MessageStatus::Streaming),
-                        error: None,
-                    })
-                    .await;
+                    sheet.show(self, &text, true).await;
+                    shown = text.len();
                 }
             }
         };
-        let result = result.map_err(|e| self.cut(e));
-        let (status, error) = match &result {
-            Ok(whole) => {
-                text.clone_from(whole);
-                (MessageStatus::Done, None)
-            }
-            Err(e) => {
+        match &result {
+            Ok(whole) => text.clone_from(whole),
+            Err(_) => {
                 while let Ok(piece) = pieces.try_recv() {
-                    unsent.push_str(&piece);
-                }
-                text.push_str(&unsent);
-                match e {
-                    AgentError::Stopped => (MessageStatus::Stopped, None),
-                    AgentError::Failed(note) => (MessageStatus::Error, Some(note.clone())),
+                    text.push_str(&piece);
                 }
             }
-        };
-        self.write(&message.id, MessageChange { text: Some(text), status: Some(status), error: Some(error) }).await;
-        result
+        }
+        (text, result.map_err(|e| self.cut(e)))
     }
 
     /// Nobody asked to stop when it is the server that does: people read why, and can ask again.

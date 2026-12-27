@@ -54,18 +54,21 @@ impl Live {
     async fn next(&mut self) -> Option<sse::Event> {
         loop {
             tokio::select! {
-                _ = self.beat.tick() => {
-                    // The session may have expired, or its owner been disabled.
-                    let user = signed_in(&self.app, &self.headers).await.ok()?;
-                    return (user.id == self.user_id).then(|| sse::Event::default().comment("beat"));
-                }
+                _ = self.beat.tick() => return self.still_here().await.then(|| sse::Event::default().comment("beat")),
                 // An error means that this client is too slow and lost events.
                 event = self.events.recv() => match event.ok()? {
+                    // Sent when a session ends too: the tabs that shared it hear nothing more.
+                    Event::Users if !self.still_here().await => return None,
                     event if concerns(&event, &self.user_id) => return Some(to_sse(&event)),
                     _ => {}
                 },
             }
         }
+    }
+
+    /// The session may have ended, or its owner been disabled.
+    async fn still_here(&self) -> bool {
+        signed_in(&self.app, &self.headers).await.is_ok_and(|user| user.id == self.user_id)
     }
 }
 

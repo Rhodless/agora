@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use agora_store::{Error, ErrorKind, text};
+use agora_store::{Error, ErrorKind, page, text};
 use agora_types::*;
 use axum::extract::{FromRequestParts, State};
 use axum::http::header::{AUTHORIZATION, WWW_AUTHENTICATE};
@@ -18,10 +18,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::time::{Instant, sleep};
 
+use crate::App;
 use crate::error::{Failure, english};
 use crate::extract::{Body, Visit};
 use crate::password::digest;
-use crate::{App, page};
 
 /// Newest first. An unknown version is answered with the newest.
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -163,8 +163,8 @@ fn tools() -> Vec<Value> {
     });
     let problem_fields = json!({
         "title": text("Asks a question, or names what is stuck"),
-        "status": { "type": "string", "enum": ProblemStatus::ALL },
-        "priority": { "type": "string", "enum": Priority::ALL },
+        "status": text("Name of a status of the workspace. A wrong one is answered with the list"),
+        "priority": text("Name of a priority of the workspace. A wrong one is answered with the list"),
         "tags": list,
         "icon": text("One emoji"),
         "owner": { "type": ["string", "null"], "description": "Name or email of a member, \"me\", or null for nobody" },
@@ -179,7 +179,7 @@ fn tools() -> Vec<Value> {
             "Lists the problems, most recently changed first.",
             &[],
             json!({
-                "status": { "type": "string", "enum": ProblemStatus::ALL },
+                "status": text("Name of a status of the workspace. A wrong one is answered with the list"),
             }),
         ),
         tool(
@@ -364,7 +364,8 @@ impl From<Error> for Refusal {
 
 async fn call(app: App, user: User, origin: String, name: &str, args: Value) -> Result<Value, Refusal> {
     let names = app.store.names().await?;
-    let desk = Desk { app, user, origin, names };
+    let labels = app.store.named_labels().await?;
+    let desk = Desk { app, user, origin, names, labels };
     Ok(match name {
         "list_problems" => desk.list_problems(serde_json::from_value(args)?).await,
         "read_problem" => desk.read_problem(serde_json::from_value(args)?).await,
@@ -383,7 +384,7 @@ async fn call(app: App, user: User, origin: String, name: &str, args: Value) -> 
 
 #[derive(Deserialize)]
 struct ListProblems {
-    status: Option<ProblemStatus>,
+    status: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -503,12 +504,15 @@ struct Desk {
     /// Address of the app, for links people can open.
     origin: String,
     names: HashMap<String, String>,
+    /// With every name filled in.
+    labels: Labels,
 }
 
 impl Desk {
     async fn list_problems(&self, ListProblems { status }: ListProblems) -> Answer {
+        let status = status.map(|s| self.status(&s)).transpose()?;
         let problems = self.app.store.problems(&self.user.id).await?;
-        let wanted = problems.iter().filter(|p| status.is_none_or(|s| p.status == s));
+        let wanted = problems.iter().filter(|p| status.as_ref().is_none_or(|s| p.status == *s));
         Ok(wanted
             .map(|p| {
                 merge(
@@ -544,7 +548,7 @@ impl Desk {
         let number = |id: &str| numbers.get(id);
         Ok(json!({
             "problems": found.problems.iter().map(|p| json!({
-                "number": number(&p.id), "title": p.title, "status": p.status, "excerpt": p.excerpt,
+                "number": number(&p.id), "title": p.title, "status": self.status_name(&p.status), "excerpt": p.excerpt,
             })).collect::<Vec<_>>(),
             "solutions": found.solutions.iter().map(|s| json!({
                 "id": s.id, "title": s.title, "status": s.status, "problem": number(&s.problem_id),
@@ -560,7 +564,7 @@ impl Desk {
             Some(name) => Some(Some(self.member(&name).await?)),
             None => None,
         };
-        let fields = ProblemPatch { title: Some(input.title), owner_id, ..input.fields };
+        let fields = ProblemPatch { title: Some(input.title), owner_id, ..self.by_id(input.fields)? };
         let page = (!input.text.trim().is_empty()).then(|| body(Vec::new(), &input.text, 0));
         let solutions = input.solutions.into_iter().map(SolutionPatch::from).collect();
         // In one go: after a refusal, the model corrects itself and calls again.
@@ -574,7 +578,7 @@ impl Desk {
             Some(Some(name)) => Some(Some(self.member(&name).await?)),
             nobody_or_absent => nobody_or_absent,
         };
-        let patch = ProblemPatch { owner_id, ..input.fields };
+        let patch = ProblemPatch { owner_id, ..self.by_id(input.fields)? };
         if patch != ProblemPatch::default() {
             problem = self.app.store.patch_problem(&problem.summary.id, &self.user.id, patch).await?;
         }
@@ -669,6 +673,21 @@ impl Desk {
         }
     }
 
+    /// The status and the priority may be given by name.
+    fn by_id(&self, fields: ProblemPatch) -> Result<ProblemPatch, Error> {
+        let status = fields.status.map(|s| self.status(&s)).transpose()?;
+        let priority = fields.priority.map(|p| self.priority(&p)).transpose()?;
+        Ok(ProblemPatch { status, priority, ..fields })
+    }
+
+    fn status(&self, wanted: &str) -> Result<String, Error> {
+        find_label(wanted, "status_unknown", self.labels.statuses.iter().map(|s| (&s.id, &s.name)))
+    }
+
+    fn priority(&self, wanted: &str) -> Result<String, Error> {
+        find_label(wanted, "priority_unknown", self.labels.priorities.iter().map(|p| (&p.id, &p.name)))
+    }
+
     async fn members(&self) -> Result<Vec<User>, Error> {
         let users = self.app.store.users().await?;
         Ok(users.into_iter().filter(|u| u.status == UserStatus::Active).collect())
@@ -741,13 +760,22 @@ impl Desk {
         self.names.get(id).map_or("unknown", String::as_str)
     }
 
+    fn status_name(&self, id: &str) -> Option<&str> {
+        self.labels.statuses.iter().find(|s| s.id == id)?.name.as_deref()
+    }
+
+    fn priority_name(&self, id: &str) -> Option<&str> {
+        self.labels.priorities.iter().find(|p| p.id == id)?.name.as_deref()
+    }
+
     fn link(&self, problem: &ProblemSummary) -> String {
         format!("{}/p/{}", self.origin, problem.id)
     }
 
     fn show_problem(&self, p: &ProblemSummary) -> Value {
         let mut shown = json!({
-            "number": p.number, "title": p.title, "status": p.status, "priority": p.priority, "tags": p.tags,
+            "number": p.number, "title": p.title, "status": self.status_name(&p.status),
+            "priority": self.priority_name(&p.priority), "tags": p.tags,
             "owner": p.owner_id.as_deref().map(|id| self.name(id)), "link": self.link(p),
         });
         if let Some(at) = p.archived_at {
@@ -808,6 +836,22 @@ impl Desk {
             "votes": p.votes.iter().map(|v| format!("{}: {}", self.name(&v.agent_id), v.value)).collect::<Vec<_>>(),
             "adopted": p.adopted_id.is_some(),
         })
+    }
+}
+
+/// Id of the label called `wanted`: its id or its name, in any case.
+fn find_label<'a>(
+    wanted: &str,
+    code: &str,
+    labels: impl Iterator<Item = (&'a String, &'a Option<String>)> + Clone,
+) -> Result<String, Error> {
+    let same = |known: &str| text::fold(known) == text::fold(wanted.trim());
+    let names = labels.clone().filter_map(|(_, name)| name.as_deref());
+    // A name wins over an id: someone may have called a new status like an old id.
+    let found = labels.clone().find(|(_, name)| name.as_deref().is_some_and(same));
+    match found.or_else(|| labels.clone().find(|(id, _)| same(id))) {
+        Some((id, _)) => Ok(id.clone()),
+        None => Err(Error::invalid(code).with("name", wanted).with("names", names.collect::<Vec<_>>().join(", "))),
     }
 }
 

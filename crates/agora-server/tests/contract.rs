@@ -107,7 +107,7 @@ fn every_sentence_is_used_and_gets_its_values() {
         if !is_code(&code) || !quoted(&code) {
             wrong.push(format!("nothing uses {code}"));
         }
-        let values = sentence.split('{').skip(1).filter_map(|s| s.split('}').next());
+        let values = sentence.split('{').skip(1).filter_map(|s| s.split(['}', ',']).next());
         wrong.extend(values.filter(|v| !quoted(v)).map(|v| format!("{code} shows {{{v}}}, which nothing provides")));
     }
     assert!(wrong.is_empty(), "in web/messages/en/errors.json: {wrong:#?}");

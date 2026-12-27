@@ -102,7 +102,9 @@ impl Engine {
         Ok(())
     }
 
+    /// Stops everything under way on a problem: its answers, its debates, and the page being written.
     pub async fn stop_problem(&self, problem_id: &str) -> Result<()> {
+        self.stop(problem_id);
         for id in self.store.running_messages(problem_id).await? {
             self.stop(&id);
         }
@@ -164,11 +166,7 @@ impl Engine {
 
     /// Has an agent write its answer again, in the same message.
     async fn answer_again(&self, message: Message, request: &Message, user_id: &str, run: Run) -> Result<()> {
-        let agents = self.store.agents().await?;
-        let Some(agent) = agents.iter().find(|a| a.id == message.author_id && a.enabled && !a.deleted).cloned() else {
-            let name = self.store.names().await?.remove(&message.author_id).unwrap_or_default();
-            return Err(Error::conflict("agents_off").with("agents", name));
-        };
+        let agent = self.on_duty(&message.author_id).await?;
         let scene = Scene::load(&self.store, request).await?;
         let ask = match (message.kind, message.round, &message.thread_id) {
             (MessageKind::Position, Some(round), Some(thread_id)) => {
@@ -185,6 +183,16 @@ impl Engine {
         let user_id = user_id.to_owned();
         self.tasks.spawn(async move { engine.answer(message, &agent, ask, &user_id, run, seat).await });
         Ok(())
+    }
+
+    /// The agent, unless it is turned off or removed.
+    pub(crate) async fn on_duty(&self, id: &str) -> Result<Agent> {
+        let agents = self.store.agents().await?;
+        if let Some(agent) = agents.into_iter().find(|a| a.id == id && a.enabled && !a.deleted) {
+            return Ok(agent);
+        }
+        let name = self.store.names().await?.remove(id).ok_or_else(|| Error::not_found("agent_not_found"))?;
+        Err(Error::conflict("agents_off").with("agents", name))
     }
 
     /// `_seat` is given back when the answer is over.

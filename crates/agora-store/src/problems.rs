@@ -6,7 +6,9 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::text::limited;
-use crate::{Error, ErrorKind, NewNotification, Result, Store, new_id, notifications, now, row, solutions};
+use crate::{
+    Error, ErrorKind, NewNotification, Result, Store, drafts, labels, new_id, notifications, now, row, solutions,
+};
 
 const MAX_TAGS: usize = 12;
 /// Longest page, in bytes, its plain text included.
@@ -79,8 +81,9 @@ impl Store {
             // Archived problems count: a number is never given twice.
             tx.execute(
                 "INSERT INTO problems (id, number, title, icon, status, priority, tags, created_by, created_at, updated_at)
-                 SELECT ?1, coalesce(max(number), 0) + 1, '', '', ?2, ?3, '[]', ?4, ?5, ?5 FROM problems",
-                params![id, ProblemStatus::Open.as_str(), Priority::Medium.as_str(), user, now()],
+                 SELECT ?1, coalesce(max(number), 0) + 1, '', '', ?2, (SELECT id FROM priorities WHERE is_default = 1), '[]', ?3, ?4, ?4
+                 FROM problems",
+                params![id, labels::first_of(tx, StatusKind::Open)?, user, now()],
             )?;
             change(tx, events, &id, &user, input)?;
             if let Some(page) = page {
@@ -168,8 +171,8 @@ impl Store {
         .await
     }
 
-    /// Moves the status only if it is currently one of `from`.
-    pub async fn move_status(&self, id: &str, from: &[ProblemStatus], to: ProblemStatus) -> Result<()> {
+    /// Moves the problem to a stage only if it is currently in one of `from`.
+    pub async fn move_status(&self, id: &str, from: &[StatusKind], to: StatusKind) -> Result<()> {
         let (id, from) = (id.to_owned(), from.to_vec());
         self.write(move |tx, events| {
             if shift_status(tx, &id, &from, to)? {
@@ -207,12 +210,15 @@ pub(crate) fn touch(db: &Connection, events: &mut Vec<Event>, id: &str) -> Resul
     Ok(())
 }
 
-/// Moves the status if it is one of `from`, and keeps the date of the decision in step. Returns whether it moved.
-pub(crate) fn shift_status(db: &Connection, id: &str, from: &[ProblemStatus], to: ProblemStatus) -> Result<bool> {
-    let decided_at = (to == ProblemStatus::Decided).then(now);
+/// Moves the problem to the first status of a stage if it is in one of `from`, and keeps the date of the decision in step.
+/// Returns whether it moved: a workspace may have no status for that stage.
+pub(crate) fn shift_status(db: &Connection, id: &str, from: &[StatusKind], to: StatusKind) -> Result<bool> {
+    let Some(status) = labels::first_of(db, to)? else { return Ok(false) };
+    let decided_at = (to == StatusKind::Decided).then(now);
     let moved = db.execute(
-        "UPDATE problems SET status = ?, decided_at = ? WHERE id = ? AND status IN (SELECT value FROM json_each(?))",
-        params![to.as_str(), decided_at, id, row::to_json(&from)],
+        "UPDATE problems SET status = ?, decided_at = ? WHERE id = ?
+           AND status IN (SELECT id FROM statuses WHERE kind IN (SELECT value FROM json_each(?)))",
+        params![status, decided_at, id, row::to_json(&from)],
     )?;
     Ok(moved > 0)
 }
@@ -239,7 +245,8 @@ fn select(columns: &str) -> String {
            EXISTS (SELECT 1 FROM messages m WHERE m.problem_id = p.id AND m.deleted_at IS NULL AND m.author_id != :user
              AND max(m.created_at, coalesce(m.done_at, 0)) > coalesce(r.read_at, 0)) AS unread,
            EXISTS (SELECT 1 FROM messages m
-             WHERE m.problem_id = p.id AND m.status IN ('pending', 'streaming') AND m.deleted_at IS NULL) AS busy
+             WHERE m.problem_id = p.id AND m.status IN ('pending', 'streaming') AND m.deleted_at IS NULL)
+             OR EXISTS (SELECT 1 FROM drafts d WHERE d.problem_id = p.id AND d.status = 'writing') AS busy
          FROM problems p
          LEFT JOIN favorites f ON f.problem_id = p.id AND f.user_id = :user
          LEFT JOIN reads r ON r.problem_id = p.id AND r.user_id = :user"
@@ -252,8 +259,8 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<ProblemSummary> {
         number: row.get("number")?,
         title: row.get("title")?,
         icon: row.get("icon")?,
-        status: row::text(row, "status")?,
-        priority: row::text(row, "priority")?,
+        status: row.get("status")?,
+        priority: row.get("priority")?,
         tags: row::json(row, "tags")?,
         owner_id: row.get("owner_id")?,
         created_by: row.get("created_by")?,
@@ -268,7 +275,7 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<ProblemSummary> {
     })
 }
 
-fn load(db: &Connection, id: &str, user_id: &str) -> Result<ProblemDetail> {
+pub(crate) fn load(db: &Connection, id: &str, user_id: &str) -> Result<ProblemDetail> {
     let mut query = db.prepare_cached(&format!("{} WHERE p.id = :id", select("p.*")))?;
     let problem = query
         .query_row(named_params! { ":user": user_id, ":id": id }, |row| {
@@ -279,14 +286,15 @@ fn load(db: &Connection, id: &str, user_id: &str) -> Result<ProblemDetail> {
                 decision: row.get("decision")?,
                 decided_at: row.get("decided_at")?,
                 solutions: Vec::new(),
+                draft: None,
             })
         })
         .optional()?
         .ok_or_else(not_found)?;
-    Ok(ProblemDetail { solutions: solutions::list(db, id)?, ..problem })
+    Ok(ProblemDetail { solutions: solutions::list(db, id)?, draft: drafts::find(db, id)?, ..problem })
 }
 
-fn change(
+pub(crate) fn change(
     db: &Connection,
     events: &mut Vec<Event>,
     id: &str,
@@ -296,14 +304,17 @@ fn change(
     require(db, id)?;
     // A patch never holds the page: no need to compare it.
     let before = ProblemDetail { body: Value::Null, ..load(db, id, user_id)? };
-    let next = apply(&before, &patch)?;
+    let mut next = apply(&before, &patch)?;
+    labels::require_priority(db, &next.summary.priority)?;
+    let decided = labels::kind_of(db, &next.summary.status)? == StatusKind::Decided;
+    next.decided_at = decided.then(|| before.decided_at.unwrap_or_else(now));
     if let Some(seen) = &patch.seen {
         refuse_stale(&before, &next, seen)?;
     }
     let ProblemDetail { summary: p, decision, decided_at, .. } = &next;
     db.execute(
         "UPDATE problems SET title = ?, icon = ?, status = ?, priority = ?, tags = ?, owner_id = ?, decision = ?, decided_at = ? WHERE id = ?",
-        params![p.title, p.icon, p.status.as_str(), p.priority.as_str(), row::to_json(&p.tags), p.owner_id, decision, decided_at, id],
+        params![p.title, p.icon, p.status, p.priority, row::to_json(&p.tags), p.owner_id, decision, decided_at, id],
     )?;
     if let Some(owner) = p.owner_id.as_ref().filter(|_| p.owner_id != before.summary.owner_id) {
         assign(db, events, &next, owner, user_id)?;
@@ -312,7 +323,7 @@ fn change(
     load(db, id, user_id)
 }
 
-/// The problem once patched, or what is wrong with the patch.
+/// The problem once patched, or what is wrong with the patch. Its status and its priority are checked by [`change`].
 fn apply(before: &ProblemDetail, patch: &ProblemPatch) -> Result<ProblemDetail> {
     let mut next = before.clone();
     let p = &mut next.summary;
@@ -328,12 +339,15 @@ fn apply(before: &ProblemDetail, patch: &ProblemPatch) -> Result<ProblemDetail> 
     if let Some(decision) = &patch.decision {
         next.decision = limited(decision, 20_000, "text_too_long")?;
     }
-    p.status = patch.status.unwrap_or(p.status);
-    p.priority = patch.priority.unwrap_or(p.priority);
+    if let Some(status) = &patch.status {
+        p.status.clone_from(status);
+    }
+    if let Some(priority) = &patch.priority {
+        p.priority.clone_from(priority);
+    }
     if let Some(owner) = &patch.owner_id {
         p.owner_id.clone_from(owner);
     }
-    next.decided_at = (p.status == ProblemStatus::Decided).then(|| before.decided_at.unwrap_or_else(now));
     Ok(next)
 }
 
@@ -372,7 +386,7 @@ fn assign(db: &Connection, events: &mut Vec<Event>, problem: &ProblemDetail, own
     Ok(())
 }
 
-fn save_page(db: &Connection, events: &mut Vec<Event>, id: &str, update: &BodyUpdate) -> Result<BodySaved> {
+pub(crate) fn save_page(db: &Connection, events: &mut Vec<Event>, id: &str, update: &BodyUpdate) -> Result<BodySaved> {
     require(db, id)?;
     let body = page(update)?;
     // The version is compared by the write itself: two saves cannot overwrite each other.
@@ -523,16 +537,17 @@ pub(crate) mod tests {
         let saved = patch(ProblemPatch { tags: Some(tags), ..Default::default() }).await.unwrap();
         assert_eq!(saved.summary.tags, ["price", "law"]);
 
-        let too_long = ProblemPatch { priority: Some(Priority::Low), ..titled(&"é".repeat(301)) };
+        let too_long = ProblemPatch { priority: Some("low".to_owned()), ..titled(&"é".repeat(301)) };
         assert_eq!(code(patch(too_long).await), "title_too_long");
-        assert_eq!(store.problem(&id, "ana").await.unwrap().summary.priority, Priority::Medium);
+        assert_eq!(store.problem(&id, "ana").await.unwrap().summary.priority, "medium");
         assert_eq!(patch(titled(&"é".repeat(300))).await.unwrap().summary.title.chars().count(), 300);
 
-        let status = |status| ProblemPatch { status: Some(status), ..Default::default() };
-        let decided_at = patch(status(ProblemStatus::Decided)).await.unwrap().decided_at;
+        let status = |status: &str| ProblemPatch { status: Some(status.to_owned()), ..Default::default() };
+        let decided_at = patch(status("decided")).await.unwrap().decided_at;
         assert!(decided_at.is_some());
         assert_eq!(patch(titled("Later")).await.unwrap().decided_at, decided_at);
-        assert_eq!(patch(status(ProblemStatus::Open)).await.unwrap().decided_at, None);
+        assert_eq!(patch(status("open")).await.unwrap().decided_at, None);
+        assert_eq!(code(patch(status("nope")).await), "status_not_found");
     }
 
     #[tokio::test]
@@ -644,10 +659,10 @@ pub(crate) mod tests {
         let store = store().await;
         let id = problem(&store).await;
         let mut events = store.events();
-        store.move_status(&id, &[ProblemStatus::Debating], ProblemStatus::ToDecide).await.unwrap();
+        store.move_status(&id, &[StatusKind::Debating], StatusKind::ToDecide).await.unwrap();
         assert!(events.try_recv().is_err());
-        let from = [ProblemStatus::Open, ProblemStatus::Debating];
-        store.move_status(&id, &from, ProblemStatus::ToDecide).await.unwrap();
-        assert_eq!(store.problem(&id, "ana").await.unwrap().summary.status, ProblemStatus::ToDecide);
+        let from = [StatusKind::Open, StatusKind::Debating];
+        store.move_status(&id, &from, StatusKind::ToDecide).await.unwrap();
+        assert_eq!(store.problem(&id, "ana").await.unwrap().summary.status, "to_decide");
     }
 }

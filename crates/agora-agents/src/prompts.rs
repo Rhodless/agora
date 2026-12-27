@@ -7,11 +7,14 @@ use agora_types::*;
 use time::OffsetDateTime;
 
 use crate::Ask;
+use crate::draft::Brief;
 
 /// Everything an agent may know about the discussion.
 pub(crate) struct Scene {
     pub settings: Settings,
     pub problem: ProblemDetail,
+    /// With every name filled in.
+    pub labels: Labels,
     pub page_text: String,
     /// Main conversation before the question, oldest first.
     pub conversation: Vec<Message>,
@@ -36,13 +39,6 @@ pub(crate) struct Mistake {
 
 impl Scene {
     pub(crate) async fn load(store: &Store, request: &Message) -> Result<Self> {
-        let names = store.names().await?;
-        let agents = store.agents().await?;
-        let users = store.users().await?;
-        let problem = store.problem(&request.problem_id, &request.author_id).await?;
-        if problem.summary.archived_at.is_some() {
-            return Err(Error::conflict("problem_archived"));
-        }
         let thread = match &request.thread_id {
             Some(id) => {
                 let Thread { root, replies } = store.thread(id).await?;
@@ -50,15 +46,34 @@ impl Scene {
             }
             None => Vec::new(),
         };
+        let scene = Self::now(store, &request.problem_id, &request.author_id, &request.text, request.created_at);
+        Ok(Self { thread, ..scene.await? })
+    }
+
+    /// For an agent asked to write the page.
+    pub(crate) async fn of_draft(store: &Store, problem_id: &str, draft: &Draft) -> Result<Self> {
+        Self::now(store, problem_id, &draft.started_by, &draft.prompt, draft.created_at).await
+    }
+
+    /// `text` was sent at `at`, in the main conversation.
+    async fn now(store: &Store, problem_id: &str, user_id: &str, text: &str, at: Millis) -> Result<Self> {
+        let names = store.names().await?;
+        let agents = store.agents().await?;
+        let users = store.users().await?;
+        let problem = store.problem(problem_id, user_id).await?;
+        if problem.summary.archived_at.is_some() {
+            return Err(Error::conflict("problem_archived"));
+        }
         Ok(Self {
             settings: store.config().await?.settings,
             problem,
-            page_text: store.problem_text(&request.problem_id).await?,
-            conversation: store.messages(&request.problem_id, Some(request.created_at), 40).await?,
-            thread,
+            labels: store.named_labels().await?,
+            page_text: store.problem_text(problem_id).await?,
+            conversation: store.messages(problem_id, Some(at), 40).await?,
+            thread: Vec::new(),
             people: users.into_iter().filter(|u| u.status == UserStatus::Active).map(|u| u.name).collect(),
-            question: question(&request.text, &agents, &names),
-            asked_by: names.get(&request.author_id).cloned().unwrap_or_else(|| "A teammate".to_owned()),
+            question: question(text, &agents, &names),
+            asked_by: names.get(user_id).cloned().unwrap_or_else(|| "A teammate".to_owned()),
             agents,
             names,
         })
@@ -119,6 +134,8 @@ const TAGS: &[&str] = &[
     "your_turn",
     "format",
     "correction",
+    "other_problems",
+    "answers",
 ];
 
 /// Quoted text can neither open nor close one of our tags: it would forge a request. Ordinary HTML is left alone.
@@ -168,11 +185,6 @@ fn and(names: &[&str]) -> String {
         [name] => (*name).to_owned(),
         [first @ .., last] => format!("{} and {last}", first.join(", ")),
     }
-}
-
-/// `to_decide` reads "to decide".
-fn words(value: &str) -> String {
-    value.replace('_', " ")
 }
 
 fn date(at: Millis) -> String {
@@ -248,8 +260,20 @@ fn problem(scene: &Scene) -> String {
     let mut facts = format!(
         "Problem {}: {title}\nStatus: {}. Priority: {}.",
         summary.number,
-        words(summary.status.as_str()),
-        summary.priority
+        scene
+            .labels
+            .statuses
+            .iter()
+            .find(|s| s.id == summary.status)
+            .and_then(|s| s.name.as_deref())
+            .unwrap_or_default(),
+        scene
+            .labels
+            .priorities
+            .iter()
+            .find(|p| p.id == summary.priority)
+            .and_then(|p| p.name.as_deref())
+            .unwrap_or_default(),
     );
     if !summary.tags.is_empty() {
         facts += &format!(" Tags: {}.", summary.tags.join(", "));
@@ -462,6 +486,88 @@ fn format(names: &[&str]) -> String {
 - votes: exactly one per agent and per proposal, from what the agent said. A position that was not expressed is a reserve, and the comment says so.
 - In the texts, call the agents by their name."#,
         votes.join(", ")
+    )
+}
+
+const PAGE: &str = "Write the page of this problem from the request. People will read it to understand the problem and decide: it must be clearer and more complete than what its author would write in five minutes.
+- Use everything the request says, with its exact numbers and names. Then add what a careful reader works out from it: who it touches, what it costs, where the difficulty really is, which goals pull against each other. Do the arithmetic when the numbers allow it.
+- Invent nothing: no fact, number, name, date, tool, cause or past attempt that the material does not give or that does not follow from it. A useful guess starts with the word for \"Assumption:\" in the language of the page. Two at most.
+- What nobody told you is not a fact and not a paragraph: write what must be checked as checkboxes (\"- [ ] …\"), each one an action someone can do this week, or ask it in the questions. Never write that something is unknown or was not specified.
+- Choose the headings (##) that fit this subject, 3 to 5 of them, in everyday words. Usual ones: what happens, what it costs, what was tried, constraints, what a good solution must do, to check. Leave out a heading you have nothing true to put under.
+- 150 to 350 words, fewer when the request gives little to work with. Short sentences, one idea each. What a good solution must do is a list, one requirement a line. No table, no bold in every line, no conclusion.
+- It is the page of the team, not an answer to someone: \"we\", never \"you\". Never mention the request, its author or yourself.
+- The page describes the problem. It does not choose a solution.";
+
+/// The page of a problem, for the first time or once more with answers. `draft/read.rs` reads what comes back.
+pub(crate) fn page(brief: &Brief, agent: &Agent) -> Ask {
+    let Brief { scene, others, answers, .. } = brief;
+    let part = "Someone describes a problem in a few words, and you write its page.";
+    let listed: Vec<_> = others.iter().filter(|p| !p.title.is_empty()).take(200).collect();
+    let listed = listed.iter().map(|p| format!("#{} {}", p.number, p.title)).collect::<Vec<_>>().join("\n");
+    let answers: Vec<_> = answers.iter().map(|a| format!("{}\n{}: {}", a.question, scene.asked_by, a.answer)).collect();
+    let again = if answers.is_empty() {
+        ""
+    } else {
+        "\n\nThe page and the solutions above are yours, from the same request. The team has now answered your questions. Write the whole page again with these answers: they are facts, put each one where it belongs and drop the guesses and checks they settle. Keep what the team added or corrected in the page. Do not mention the questions."
+    };
+    let prompt = join(&[
+        &problem(scene),
+        &history(scene),
+        &block("other_problems", &clip(&listed, 12_000)),
+        &request(scene),
+        &block("answers", &clip(&answers.join("\n\n"), 10_000)),
+        &block("your_turn", &format!("{PAGE}{again}")),
+        &block("format", &page_format(brief)),
+    ]);
+    ask(agent, system(scene, agent, part), prompt)
+}
+
+fn page_format(brief: &Brief) -> String {
+    let priorities: Vec<_> = brief.scene.labels.priorities.iter().filter_map(|p| p.name.as_deref()).collect();
+    let mut tags: Vec<&str> = Vec::new();
+    for tag in brief.others.iter().flat_map(|p| &p.tags) {
+        if tags.len() < 40 && !tags.contains(&tag.as_str()) {
+            tags.push(tag);
+        }
+    }
+    let tags = if tags.is_empty() { "none yet".to_owned() } else { quoted(&tags.join(", ")) };
+    let title = if brief.title.is_empty() {
+        "the question to settle, or what blocks, in 80 characters at most. Specific to this problem. A question ends with its question mark, anything else with nothing".to_owned()
+    } else {
+        format!("{}, exactly: the team chose it", quoted(&brief.title))
+    };
+    let solutions = if brief.solutions {
+        r#",
+  "solutions": [{ "title": "short, starts with a verb", "summary": "what is done, concretely, in 50 words at most", "pros": ["…"], "cons": ["…"] }]"#
+    } else {
+        ""
+    };
+    let about_solutions = if brief.solutions {
+        "\n- solutions: two or three starting ideas that are really different, one of them cheap and quick to try. One or two honest pros and cons each, about this problem."
+    } else {
+        ""
+    };
+    format!(
+        r#"Answer with these three parts and nothing before, between or after them. The first line of your answer is the title.
+
+Title: {title}
+Icon: one emoji
+Priority: one of {}
+Tags: one to three, separated by commas. Tags of the workspace: {tags}. Add a new one only when none fits
+---
+the page, in markdown, without its title
+```json
+{{
+  "questions": [{{ "question": "…?", "suggestions": ["…", "…"] }}]{solutions}
+}}
+```
+
+- The words Title, Icon, Priority and Tags, the priority, and the keys of the JSON stay exactly as written above, whatever the language. Every other text follows the language rule.
+- Priority: from the harm if nothing is done this week and from the deadline. A risk to data, money, safety or people is high at least. Without a sign of either, a middle one.
+- questions: three at most, the ones whose answer would change the page the most. One short sentence each, about one thing the person asking knows. Two to four suggestions each: short, plausible and different answers, written as that person would say them. Never "I do not know": they can skip it. An empty list when the request says enough.
+- When one of the other problems is about the same subject, the first question says so and cites it by its number alone, such as "Is this the same problem as #12?". Never cite one that is only close, nor cite one in the suggestions.{about_solutions}
+- Escape the quotation marks inside the JSON strings."#,
+        quoted(&priorities.join(", ")),
     )
 }
 

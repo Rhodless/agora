@@ -108,7 +108,7 @@ async fn a_tool_writes_a_problem_and_its_solutions() {
         json!({ "problem": format!("#{number}"), "owner": null, "text": "Added later.", "status": "to_decide" });
     let updated = tool.call("update_problem", change).await;
     assert_eq!(updated["updated"]["owner"], Value::Null);
-    assert_eq!(updated["updated"]["status"], "to_decide");
+    assert_eq!(updated["updated"]["status"], "To decide");
     let added = tool.call("add_solution", json!({ "problem": number, "title": "A cloud" })).await;
     let solution = &added["added"]["id"];
     tool.call("vote", json!({ "solution": solution, "value": "approve", "comment": "cheap" })).await;
@@ -118,13 +118,13 @@ async fn a_tool_writes_a_problem_and_its_solutions() {
 
     let read = tool.call("read_problem", json!({ "problem": id })).await;
     assert_eq!(read["text"], "Context\nbudget\nregion\nAdded later.");
-    assert_eq!(read["status"], "decided");
+    assert_eq!(read["status"], "Decided");
     assert_eq!(read["solutions"][1]["votes"], json!(["Ada Owner: approve, cheap"]));
     tool.call("update_problem", json!({ "problem": number, "text": "Fresh.", "text_mode": "replace" })).await;
     assert_eq!(tool.call("read_problem", json!({ "problem": number })).await["text"], "Fresh.");
 
     assert_eq!(tool.call("search", json!({ "query": "cloud" })).await["solutions"][0]["problem"], number);
-    assert_eq!(tool.call("list_problems", json!({ "status": "decided" })).await[0]["solutions"], 2);
+    assert_eq!(tool.call("list_problems", json!({ "status": "DECIDED" })).await[0]["solutions"], 2);
     assert_eq!(tool.call("list_problems", json!({ "status": "open" })).await, json!([]));
 
     let (text, failed) = tool.say("read_problem", json!({ "problem": 99 })).await;
@@ -132,7 +132,7 @@ async fn a_tool_writes_a_problem_and_its_solutions() {
     let (text, failed) = tool.say("update_problem", json!({ "problem": number, "owner": "Zoe" })).await;
     assert!(failed && text.contains("Zoe"), "{text}");
     let (text, failed) = tool.say("update_problem", json!({ "problem": number, "status": "maybe" })).await;
-    assert!(failed && text.contains("to_decide"), "the error lists what is accepted: {text}");
+    assert!(failed && text.contains("To decide, Decided"), "the error lists what is accepted: {text}");
 }
 
 #[tokio::test]
@@ -216,4 +216,30 @@ async fn a_tool_has_a_problem_debated_and_adopts_the_outcome() {
     let read = tool.call("read_conversation", json!({ "problem": problem.number, "wait": true })).await;
     let debate = &read["messages"].as_array().unwrap().last().unwrap()["debate"];
     assert!(debate["error"].as_str().unwrap().starts_with("No agent managed to write the consensus."), "{debate}");
+}
+
+#[tokio::test]
+async fn a_tool_uses_the_words_of_the_workspace() {
+    let server = Server::new().await;
+    let ada = server.solo().await;
+    let tool = Tool::of(&ada).await;
+    let _: Settings = ada.patch("/settings", json!({ "locale": "fr" })).await;
+    let _: Status = ada.patch("/statuses/open", json!({ "name": "À trier" })).await;
+    let _: Status =
+        ada.post("/statuses", json!({ "name": "En ligne", "kind": "decided", "color": "green", "icon": "" })).await;
+
+    // By name, whatever the case and the accents, or by id.
+    let input = json!({ "title": "Où héberger ?", "status": "a trier", "priority": "URGENT" });
+    let created = &tool.call("create_problem", input).await["created"];
+    assert_eq!((&created["status"], &created["priority"]), (&json!("À trier"), &json!("Urgente")));
+    let number = &created["number"];
+    let change = json!({ "problem": number, "status": "en LIGNE", "priority": "haute" });
+    let updated = &tool.call("update_problem", change).await["updated"];
+    assert_eq!((&updated["status"], &updated["priority"]), (&json!("En ligne"), &json!("Haute")));
+    assert_eq!(tool.call("list_problems", json!({ "status": "En ligne" })).await[0]["number"], *number);
+    assert_eq!(tool.call("search", json!({ "query": "heberger" })).await["problems"][0]["status"], "En ligne");
+    let (text, failed) = tool.say("list_problems", json!({ "status": "ouvert" })).await;
+    assert!(failed && text.contains("À trier") && text.contains("En ligne"), "{text}");
+    let (text, failed) = tool.say("update_problem", json!({ "problem": number, "priority": "vite" })).await;
+    assert!(failed && text.contains("Haute"), "{text}");
 }

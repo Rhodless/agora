@@ -14,7 +14,7 @@ const MAX_TOKENS: u32 = 20;
 /// Wrong tries before a sign-in code is dead.
 const MAX_TRIES: u32 = 5;
 const SEEN_EVERY: Millis = 60_000;
-const COLORS: [&str; 9] = ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"];
+pub(crate) const COLORS: [&str; 9] = ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"];
 
 pub struct NewUser {
     pub email: Option<String>,
@@ -200,8 +200,9 @@ impl Store {
 
     pub async fn delete_session(&self, token_hash: &str) -> Result<()> {
         let hash = token_hash.to_owned();
-        self.write(move |tx, _| {
+        self.write(move |tx, events| {
             tx.execute("DELETE FROM sessions WHERE token_hash = ?1", [hash])?;
+            events.push(Event::Users); // The tabs that shared it stop listening.
             Ok(())
         })
         .await
@@ -210,8 +211,9 @@ impl Store {
     /// Signs the user out everywhere, except from the session `keep`.
     pub async fn revoke_sessions(&self, user_id: &str, keep: Option<&str>) -> Result<()> {
         let (id, keep) = (user_id.to_owned(), keep.map(str::to_owned));
-        self.write(move |tx, _| {
+        self.write(move |tx, events| {
             tx.execute("DELETE FROM sessions WHERE user_id = ?1 AND token_hash IS NOT ?2", (id, keep))?;
+            events.push(Event::Users);
             Ok(())
         })
         .await
