@@ -1,0 +1,183 @@
+'use client';
+
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { useFormatter } from 'use-intl';
+import { Markdown } from '@/components/markdown';
+import { Mark } from '@/components/ui/display';
+import { useWho } from '@/lib/client/api';
+import { useT } from '@/lib/i18n';
+import type { Debate, DebateResult, Disagreement } from '@/lib/types';
+
+// What the models answer. Everything here is only read.
+
+/** "Claude, GPT and Muse", from their ids. */
+export function useNames() {
+  const who = useWho();
+  const format = useFormatter();
+  return (ids: string[]) => format.list(ids.map((id) => who(id).name));
+}
+
+/** The marks of some models, before a sentence that names them. */
+export function Marks({ ids }: { ids: string[] }) {
+  const who = useWho();
+  return (
+    <span className="mr-2.5 inline-flex gap-1.5 align-[-4px]">
+      {ids.map((id) => (
+        <Mark key={id} vendor={who(id).vendor} />
+      ))}
+    </span>
+  );
+}
+
+/** How far they agree, then why they say so. */
+export function Agreement({ debate, result }: { debate: Debate; result: DebateResult }) {
+  const t = useT('answer');
+  const names = useNames();
+  const last = debate.turns.filter((x) => x.kind === 'last_word' && x.status === 'done').map((x) => x.agentId);
+  // The debate can end before the final answers: then, everyone who has answered once.
+  const ids = last.length > 1 ? last : (result.options[0]?.stands.map((s) => s.agentId) ?? []);
+  const count = result.disagreements.length;
+  const how = result.agreement === 'split' ? 'split' : result.agreement === 'agree' && !count ? 'agree' : 'partly';
+  return (
+    <>
+      <p className="mt-3">
+        <Marks ids={ids} />
+        {t(how, { names: names(ids), count })}
+      </p>
+      <ThreeLines>
+        <Markdown text={result.why} />
+      </ThreeLines>
+    </>
+  );
+}
+
+function ThreeLines({ children }: { children: ReactNode }) {
+  const t = useT('answer');
+  const box = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = new ResizeObserver(() => setCut(el.scrollHeight > el.clientHeight + 2));
+    measure.observe(el);
+    return () => measure.disconnect();
+  }, []);
+  return (
+    <div className="mt-1.5 text-soft">
+      <div ref={box} className={open ? undefined : 'line-clamp-3'}>
+        {children}
+      </div>
+      {cut && !open && (
+        <button type="button" className="py-1 font-[500] text-blue-ink hover:underline" onClick={() => setOpen(true)}>
+          {t('readMore')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** What a single model would never have given: what each one gave up, why, and who had objected. */
+export function GaveUp({ debate }: { debate: Debate }) {
+  const t = useT('answer');
+  const who = useWho();
+  const names = useNames();
+  const last = debate.turns.filter((x) => x.kind === 'last_word' && x.status === 'done');
+  const moved = last.filter((x) => x.dropped.length);
+  const kept = last.filter((x) => !x.dropped.length);
+  const count = moved.reduce((n, x) => n + x.dropped.length, 0);
+  const failed = debate.turns.filter((x) => x.status === 'error');
+  let drawn = 0;
+  return (
+    <section className="mt-7">
+      {last.length > 0 && (
+        <h2 className="text-[20px] font-semibold">
+          {moved.length === 1
+            ? t('oneGaveUp', { name: names(moved.map((x) => x.agentId)), count })
+            : t('gaveUp', { count })}
+        </h2>
+      )}
+      <ul className="mt-1.5">
+        {moved.map((turn) => (
+          <li
+            key={turn.id}
+            className="grid border-line py-2 text-[16px] not-first:border-t md:grid-cols-[112px_1fr] md:gap-x-4 max-md:py-3"
+          >
+            <p className="flex gap-2.5 self-start font-[550]">
+              <Mark vendor={who(turn.agentId).vendor} className="mt-0.5" />
+              <span className="min-w-0 wrap-anywhere">{who(turn.agentId).name}</span>
+            </p>
+            <ul>
+              {turn.dropped.map((d) => (
+                <li
+                  key={d.what}
+                  className="grid gap-x-6 wrap-anywhere not-first:mt-1 md:grid-cols-[minmax(0,264px)_1fr] max-md:mt-1.5"
+                >
+                  <p>
+                    <s className="animate-draw" style={{ animationDelay: `${240 + 90 * drawn++}ms` }}>
+                      {d.what}
+                    </s>
+                  </p>
+                  <p>
+                    {d.because}{' '}
+                    <span className="text-soft">
+                      {d.movedBy ? t('movedBy', { name: who(d.movedBy).name }) : t('byItself')}
+                    </span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-soft">
+        {[
+          moved.length > 0 &&
+            kept.length > 0 &&
+            t('kept', { names: names(kept.map((x) => x.agentId)), count: kept.length }),
+          ...failed.map((x) => t(x.round === 1 ? 'cannotAnswer' : 'cannotGoOn', { name: who(x.agentId).name })),
+          ...debate.skipped.map((x) => t('leftOut', { name: who(x.agentId).name })),
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      </p>
+    </section>
+  );
+}
+
+export function Checks({ checks }: { checks: string[] }) {
+  const t = useT('answer');
+  if (!checks.length) return null;
+  return (
+    <section className="mt-10">
+      <h2 className="text-[20px] font-semibold">{t('before', { count: checks.length })}</h2>
+      <ul className="mt-2 list-disc space-y-1 pl-5 wrap-anywhere marker:text-icon">
+        {checks.map((c) => (
+          <li key={c}>{c}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function Disagreements({ disagreements }: { disagreements: Disagreement[] }) {
+  const names = useNames();
+  return (
+    <ul className="space-y-6 pt-1 pb-6 wrap-anywhere">
+      {disagreements.map((d) => (
+        <li key={d.about}>
+          <h3 className="font-semibold">{d.about}</h3>
+          {d.sides.map((side) => (
+            <div key={side.view} className="mt-2 grid gap-x-4 md:grid-cols-[minmax(0,220px)_1fr]">
+              <p className="font-[550]">
+                <Marks ids={side.agentIds} />
+                {names(side.agentIds)}
+              </p>
+              <p>{side.view}</p>
+            </div>
+          ))}
+        </li>
+      ))}
+    </ul>
+  );
+}
