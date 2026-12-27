@@ -2,12 +2,13 @@
 
 import { ArrowsLeftRightIcon, ChatCircleTextIcon, LightbulbIcon } from '@phosphor-icons/react';
 import { motion } from 'motion/react';
-import Link from 'next/link';
 import { type DragEvent, Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { useLocale } from 'use-intl';
 import { IconButton } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/display';
 import { cn } from '@/lib/cn';
-import { STATUS } from '@/lib/labels';
+import { useLabels, useT } from '@/lib/i18n';
+import { Link } from '@/lib/router';
 import { PROBLEM_STATUSES, type ProblemStatus, type ProblemSummary } from '@/lib/types';
 import { type Edit, GLIDE, NewLine, Signal, titleOf, useSettled } from './parts';
 import { Owner, PriorityPill, ProblemIcon, StatusPicker, StatusPill, TagPill } from './pickers';
@@ -24,10 +25,11 @@ const Head = ({ status, count }: { status: ProblemStatus; count?: number }) => (
 const CARD = 'rounded-lg bg-paper shadow-[inset_0_0_0_1px_var(--color-line)]';
 
 function Card({ p, held, onEdit, onHold, refocus }: { p: ProblemSummary; held: boolean; onEdit: Edit; onHold: (id: string | null) => void; refocus: RefObject<string | null> }) {
+  const t = useT('problems');
   const box = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLButtonElement>(null);
 
-  // Changée de colonne au clavier, la carte est remontée ailleurs : le focus la suit.
+  // Moved to another column from the keyboard, the card is mounted elsewhere: focus follows it.
   useEffect(() => {
     if (refocus.current !== p.id) return;
     refocus.current = null;
@@ -37,7 +39,7 @@ function Card({ p, held, onEdit, onHold, refocus }: { p: ProblemSummary; held: b
   const onDragStart = (e: DragEvent) => {
     e.dataTransfer.setData('text/plain', titleOf(p));
     e.dataTransfer.effectAllowed = 'move';
-    // Aperçu : une copie nette et légèrement inclinée, au lieu de la capture translucide du navigateur.
+    // Preview: a sharp, slightly tilted copy instead of the browser's translucent capture.
     const { left, top, width } = box.current!.getBoundingClientRect();
     const ghost = document.createElement('div');
     ghost.style.cssText = `position:fixed;top:-1000px;left:0;width:${width + 24}px;padding:12px;pointer-events:none`;
@@ -46,7 +48,7 @@ function Card({ p, held, onEdit, onHold, refocus }: { p: ProblemSummary; held: b
     ghost.append(copy);
     document.body.append(ghost);
     e.dataTransfer.setDragImage(ghost, e.clientX - left + 12, e.clientY - top + 12);
-    // Au tour suivant : retoucher la source pendant dragstart annule le glisser dans Chrome.
+    // On the next tick: touching the source during dragstart cancels the drag in Chrome.
     setTimeout(() => {
       ghost.remove();
       onHold(p.id);
@@ -76,14 +78,14 @@ function Card({ p, held, onEdit, onHold, refocus }: { p: ProblemSummary; held: b
         </div>
         <div className="mt-2 flex flex-wrap gap-1">
           <PriorityPill value={p.priority} />
-          {p.tags.map((t) => <TagPill key={t} value={t} />)}
+          {p.tags.map((tag) => <TagPill key={tag} value={tag} />)}
         </div>
         {(p.ownerId || p.solutionCount > 0 || p.messageCount > 0) && (
           <div className="mt-2.5 flex items-center gap-3 text-xs text-soft">
             {p.ownerId && <Owner id={p.ownerId} />}
             <span className="ml-auto flex shrink-0 items-center gap-2.5 tabular-nums">
-              {p.solutionCount > 0 && <span className="flex items-center gap-1"><LightbulbIcon size={14} weight="fill" className="text-faint" aria-label="Solutions" />{p.solutionCount}</span>}
-              {p.messageCount > 0 && <span className="flex items-center gap-1"><ChatCircleTextIcon size={14} weight="fill" className="text-faint" aria-label="Messages" />{p.messageCount}</span>}
+              {p.solutionCount > 0 && <span className="flex items-center gap-1"><LightbulbIcon size={14} weight="fill" className="text-faint" aria-label={t('columns.solutions')} />{p.solutionCount}</span>}
+              {p.messageCount > 0 && <span className="flex items-center gap-1"><ChatCircleTextIcon size={14} weight="fill" className="text-faint" aria-label={t('columns.messages')} />{p.messageCount}</span>}
             </span>
           </div>
         )}
@@ -93,12 +95,12 @@ function Card({ p, held, onEdit, onHold, refocus }: { p: ProblemSummary; held: b
           value={p.status}
           onChange={(status) => {
             refocus.current = p.id;
-            // Si un filtre masque la carte, elle ne doit pas reprendre le focus plus tard.
+            // If a filter hides the card, it must not take focus back later.
             setTimeout(() => (refocus.current = null), 500);
             onEdit(p.id, { status });
           }}
         >
-          <IconButton ref={menu} size={24} label="Changer le statut" className="bg-paper"><ArrowsLeftRightIcon size={14} weight="bold" /></IconButton>
+          <IconButton ref={menu} size={24} label={t('changeStatus')} className="bg-paper"><ArrowsLeftRightIcon size={14} weight="bold" /></IconButton>
         </StatusPicker>
       </div>
     </div>
@@ -106,6 +108,9 @@ function Card({ p, held, onEdit, onHold, refocus }: { p: ProblemSummary; held: b
 }
 
 export function ProblemBoard({ list, sort, onEdit }: { list: ProblemSummary[]; sort: Sort; onEdit: Edit }) {
+  const t = useT('problems');
+  const labels = useLabels();
+  const locale = useLocale();
   const [heldId, setHeld] = useState<string | null>(null);
   const [over, setOver] = useState<ProblemStatus | null>(null);
   const refocus = useRef<string | null>(null);
@@ -123,13 +128,13 @@ export function ProblemBoard({ list, sort, onEdit }: { list: ProblemSummary[]; s
         const items = list.filter((p) => p.status === status);
         const order = items.map((p) => p.id).join();
         const target = !!held && over === status && held.status !== status;
-        // Le tri décide de la place : le repère montre où la carte se posera vraiment, pas où est le curseur.
-        const landing = target ? sortProblems([...items, { ...held, status, updatedAt: Date.now() }], sort).findIndex((p) => p.id === held.id) : -1;
+        // The sort decides the place: the mark shows where the card will really land, not where the pointer is.
+        const landing = target ? sortProblems([...items, { ...held, status, updatedAt: Date.now() }], sort, locale).findIndex((p) => p.id === held.id) : -1;
         const mark = <span aria-hidden className="pointer-events-none relative z-10 block h-0"><span className="absolute inset-x-0 -top-[5px] h-0.5 animate-fade rounded-full bg-blue" /></span>;
         return (
           <section
             key={status}
-            aria-label={STATUS[status].label}
+            aria-label={labels.status(status)}
             onDragOver={(e) => {
               if (!held) return;
               e.preventDefault();
@@ -140,7 +145,7 @@ export function ProblemBoard({ list, sort, onEdit }: { list: ProblemSummary[]; s
             onDrop={(e) => {
               if (!held) return;
               e.preventDefault();
-              // La carte change de colonne avant dragend, qui n'arrivera donc pas : on relâche ici.
+              // The card changes column before dragend, which will therefore never come: release it here.
               hold(null);
               if (held.status !== status) onEdit(held.id, { status });
             }}
@@ -163,7 +168,7 @@ export function ProblemBoard({ list, sort, onEdit }: { list: ProblemSummary[]; s
               </Fragment>
             ))}
             {landing === items.length && mark}
-            <NewLine status={status} label="Nouveau" className="w-full" />
+            <NewLine status={status} label={t('new')} className="w-full" />
           </section>
         );
       })}

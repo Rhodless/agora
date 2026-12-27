@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import type { ReactNode } from 'react';
 
-/** Déplie et replie un bloc dans la page. La marge intérieure laisse la place à l'anneau de focus des champs. */
+/** Unfolds and folds a block of the page. The inner margin leaves room for the focus ring of the fields. */
 export const Reveal = ({ open, children }: { open: boolean; children: ReactNode }) => (
   <AnimatePresence initial={false}>
     {open && (

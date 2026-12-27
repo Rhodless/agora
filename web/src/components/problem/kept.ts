@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-/** `useState` gardé dans l'onglet : une saisie en cours survit à un changement de page et à un rechargement. */
+/** `useState` kept in the tab: text being typed survives a change of page and a reload. */
 export function useKept<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(() => {
     try {
@@ -11,7 +11,7 @@ export function useKept<T>(key: string, initial: T) {
       return initial;
     }
   });
-  // Un enregistrement peut finir après le départ de la page : l'effacement ne doit pas dépendre d'un rendu.
+  // A save can finish after the page is gone: clearing the draft must not depend on a render.
   const latest = useRef(value);
   const set = (next: (v: T) => T) => {
     latest.current = next(latest.current);
@@ -20,13 +20,13 @@ export function useKept<T>(key: string, initial: T) {
       if (JSON.stringify(latest.current) === JSON.stringify(initial)) sessionStorage.removeItem(key);
       else sessionStorage.setItem(key, JSON.stringify(latest.current));
     } catch {
-      // Stockage plein ou refusé : la saisie reste à l'écran.
+      // Storage full or refused: the text stays on screen.
     }
   };
   return [value, set] as const;
 }
 
-/** Un formulaire qui se ferme emporte le focus : il revient au bouton qui porte cette ref. */
+/** A form that closes takes the focus with it: the focus goes back to the button holding this ref. */
 export function useFocusBack(open: boolean) {
   const button = useRef<HTMLButtonElement>(null);
   const was = useRef(open);

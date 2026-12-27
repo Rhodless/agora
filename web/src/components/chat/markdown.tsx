@@ -6,11 +6,13 @@ import { type ComponentProps, memo, type ReactNode, useEffect, useRef, useState 
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
+import { useLocale } from 'use-intl';
 import { copyText } from '@/components/shell/links';
 import { IconButton } from '@/components/ui/controls';
 import { toast } from '@/components/ui/toast';
 import { useDirectory, useMe } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
+import { common, useT } from '@/lib/i18n';
 import { nbsp, remarkMentions } from './serialize';
 
 function Mention({ id }: { id: string }) {
@@ -20,19 +22,25 @@ function Mention({ id }: { id: string }) {
 }
 
 function Pre({ children }: { children?: ReactNode }) {
+  const t = useT('composer');
   const ref = useRef<HTMLPreElement>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(timer);
   }, [copied]);
-  const copy = async () => ((await copyText(ref.current?.textContent ?? '')) ? setCopied(true) : toast.error('La copie a échoué. Votre navigateur la bloque.'));
+  const copy = async () => {
+    const pre = ref.current!;
+    if (await copyText(pre.textContent ?? '')) return setCopied(true);
+    getSelection()?.selectAllChildren(pre);
+    toast.error(common('copyFailed'));
+  };
   return (
     <div className="group/code relative">
       <pre ref={ref}>{children}</pre>
       <IconButton
-        label={copied ? 'Code copié' : 'Copier le code'}
+        label={t(copied ? 'codeCopied' : 'copyCode')}
         side="top"
         size={26}
         onClick={() => void copy()}
@@ -44,15 +52,15 @@ function Pre({ children }: { children?: ReactNode }) {
   );
 }
 
-/** Espaces insécables hors code. Une image distante préviendrait son hébergeur à chaque lecture : on n'affiche que son lien. */
-const remarkDisplay = () => (tree: Root) => {
+/** Non-breaking spaces outside code. A remote image would tell its host about every reading: only its link is shown. */
+const remarkDisplay = (locale: string) => (tree: Root) => {
   const walk = (parent: Parent, inLink: boolean) => {
     parent.children = parent.children.map((n) => {
       if (n.type === 'image') {
         const text = { type: 'text' as const, value: n.alt || n.url };
         return inLink ? text : { type: 'link' as const, url: n.url, children: [text] };
       }
-      if (n.type === 'text') return { ...n, value: nbsp(n.value) };
+      if (n.type === 'text') return { ...n, value: nbsp(n.value, locale) };
       if ('children' in n) walk(n, inLink || n.type === 'link');
       return n;
     });
@@ -60,7 +68,7 @@ const remarkDisplay = () => (tree: Root) => {
   walk(tree, false);
 };
 
-const PLUGINS: ComponentProps<typeof ReactMarkdown>['remarkPlugins'] = [remarkGfm, remarkBreaks, remarkMentions, remarkDisplay];
+const plugins = (locale: string): ComponentProps<typeof ReactMarkdown>['remarkPlugins'] => [remarkGfm, remarkBreaks, remarkMentions, [remarkDisplay, locale]];
 
 const COMPONENTS: Components = {
   a: ({ href, children }) => (href ? <a href={href} {...(/^https?:/i.test(href) && { target: '_blank', rel: 'noopener noreferrer' })}>{children}</a> : <span>{children}</span>),
@@ -72,11 +80,12 @@ const COMPONENTS: Components = {
   },
 };
 
-/** Texte d'un message ou d'une solution. Mémoïsé : un message en cours d'écriture ne redessine que lui. */
+/** Text of a message or a solution. Memoized: a message being written only redraws itself. */
 export const Markdown = memo(function Markdown({ text, className }: { text: string; className?: string }) {
+  const locale = useLocale();
   return (
     <div className={cn('prose', className)}>
-      <ReactMarkdown remarkPlugins={PLUGINS} components={COMPONENTS}>{text}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={plugins(locale)} components={COMPONENTS}>{text}</ReactMarkdown>
     </div>
   );
 });

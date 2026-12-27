@@ -2,9 +2,6 @@
 
 import { CheckIcon, ChecksIcon, TrayIcon } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
-import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import type { ReactNode } from 'react';
 import { ProblemIcon } from '@/components/problems/pickers';
 import { messageHref } from '@/components/shell/links';
 import { TopBar } from '@/components/shell/topbar';
@@ -12,76 +9,77 @@ import { Button, IconButton } from '@/components/ui/controls';
 import { ActorAvatar, Empty, Skeleton } from '@/components/ui/display';
 import { useDirectory, useMarkNotifications, useNotifications, useUsers } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { formatAgo, formatDay, formatTime } from '@/lib/labels';
+import { useDates, useT } from '@/lib/i18n';
+import { Link, navigate, useSearch } from '@/lib/router';
 import type { Notification } from '@/lib/types';
 
-const FILTERS = [
-  { id: 'non-lues', label: 'Non lues' },
-  { id: 'toutes', label: 'Toutes' },
-] as const;
+const FILTERS = ['unread', 'all'] as const;
 
 export function Inbox() {
+  const t = useT('shell');
+  const words = useT('common');
+  const dates = useDates();
   const { data, isPending, error, refetch, isFetching } = useNotifications();
   const users = useUsers();
   const markAll = useMarkNotifications();
-  // Dans l'adresse : le retour arrière depuis une notification retrouve la même liste.
-  const filter = useSearchParams().get('voir') === 'toutes' ? 'toutes' : 'non-lues';
-  const setFilter = (f: typeof filter) => history.replaceState(null, '', f === 'toutes' ? '/boite?voir=toutes' : '/boite');
+  // In the address: going back from a notification finds the same list.
+  const filter = useSearch().get('show') === 'all' ? 'all' : 'unread';
+  const setFilter = (f: typeof filter) => navigate(f === 'all' ? '/inbox?show=all' : '/inbox', { replace: true });
 
   const unread = data?.filter((n) => !n.readAt).length ?? 0;
-  const list = data?.filter((n) => filter === 'toutes' || !n.readAt) ?? [];
-  // Une seule liste à plat, jours compris : une ligne qui part entraîne le reste sans saut.
+  const list = data?.filter((n) => filter === 'all' || !n.readAt) ?? [];
+  // One flat list, days included: a row that leaves pulls the rest up without a jump.
   const entries = list.flatMap((n, i) => {
-    const day = formatDay(n.createdAt);
-    return i && formatDay(list[i - 1].createdAt) === day ? [{ key: n.id, n }] : [{ key: day, day }, { key: n.id, n }];
+    const day = dates.day(n.createdAt);
+    return i && dates.day(list[i - 1].createdAt) === day ? [{ key: n.id, n }] : [{ key: day, day }, { key: n.id, n }];
   }) as ({ key: string; day: string; n?: undefined } | { key: string; n: Notification; day?: undefined })[];
 
   return (
     <>
-      <TopBar crumbs={[{ label: 'Boîte de réception', icon: <TrayIcon size={16} weight="fill" /> }]}>
+      <TopBar crumbs={[{ label: t('inbox'), icon: <TrayIcon size={16} weight="fill" /> }]}>
         {unread > 0 && (
           <Button size="sm" variant="ghost" loading={markAll.isPending} onClick={() => markAll.mutate({})}>
             <ChecksIcon size={14} weight="bold" />
-            Tout marquer comme lu
+            {t('inboxPage.markAll')}
           </Button>
         )}
       </TopBar>
-      <main className="mx-auto w-full max-w-[720px] px-3 pt-4 pb-20 sm:px-6 md:pt-8">
-        <h1 className="px-2 text-[28px] leading-tight font-[700] tracking-[-0.015em] md:text-[32px]">Boîte de réception</h1>
+      <div className="mx-auto w-full max-w-[720px] px-3 pt-4 pb-20 sm:px-6 md:pt-8">
+        <h1 className="px-2 text-[28px] leading-tight font-[700] tracking-[-0.015em] md:text-[32px]">{t('inbox')}</h1>
         <div className="mx-2 mt-4 flex gap-1 border-b border-line">
           {FILTERS.map((f) => (
             <button
-              key={f.id}
+              key={f}
               type="button"
-              aria-pressed={filter === f.id}
-              onClick={() => setFilter(f.id)}
+              aria-pressed={filter === f}
+              onClick={() => setFilter(f)}
               className={cn(
                 'relative mb-1 flex h-7 items-center gap-1.5 rounded-md px-2 text-sm transition-colors duration-100 hover:bg-hover pointer-coarse:h-10',
-                filter === f.id
+                filter === f
                   ? 'font-[550] text-ink after:absolute after:inset-x-2 after:-bottom-[5px] after:h-0.5 after:bg-ink'
                   : 'text-soft hover:text-ink',
               )}
             >
-              {f.label}
-              {f.id === 'non-lues' && unread > 0 && <span className="text-xs text-soft tabular-nums">{unread}</span>}
+              {t(`inboxPage.${f}`)}
+              {f === 'unread' && unread > 0 && <span className="text-xs text-soft tabular-nums">{unread}</span>}
             </button>
           ))}
         </div>
 
         {isPending || users.isPending ? (
-          <Loading />
+          <Loading label={t('inboxPage.loading')} />
         ) : error && !data ? (
           <div role="alert">
-            <Empty title="Vos notifications n’ont pas pu être chargées" action={<Button loading={isFetching} onClick={() => void refetch()}>Réessayer</Button>}>
+            <Empty title={t('inboxPage.failed')} action={<Button loading={isFetching} onClick={() => void refetch()}>{words('retry')}</Button>}>
               {error.message}
             </Empty>
           </div>
         ) : !list.length ? (
           <div className="animate-fade">
             {data?.length ? (
-              <Empty title="Vous avez tout lu" action={<Button onClick={() => setFilter('toutes')}>Voir toutes les notifications</Button>} />
+              <Empty title={t('inboxPage.allRead')} action={<Button onClick={() => setFilter('all')}>{t('inboxPage.seeAll')}</Button>} />
             ) : (
-              <Empty title="Aucune notification">Une mention, une réponse dans un de vos fils ou la fin d’un débat s’affichera ici.</Empty>
+              <Empty title={t('inboxPage.empty')}>{t('inboxPage.emptyText')}</Empty>
             )}
           </div>
         ) : (
@@ -95,47 +93,46 @@ export function Inbox() {
             </AnimatePresence>
           </ul>
         )}
-      </main>
+      </div>
     </>
   );
 }
 
 function Row({ n }: { n: Notification }) {
+  const t = useT('shell');
+  const words = useT('common');
+  const dates = useDates();
   const { name } = useDirectory();
   const mark = useMarkNotifications();
   const read = () => !n.readAt && mark.mutate({ ids: [n.id] });
-  const ago = formatDay(n.createdAt) === 'Aujourd’hui' ? formatAgo(n.createdAt) : formatTime(n.createdAt);
-
-  const who = <strong className="font-semibold">{n.actorId === 'agents' ? 'Les agents' : name(n.actorId)}</strong>;
-  const verb = n.actorId === 'agents' ? 'ont' : 'a';
-  const where = (
-    <span className="font-semibold">
-      {n.problemIcon && <span className="mr-0.5 inline-flex align-[-1px]"><ProblemIcon icon={n.problemIcon} size={14} /></span>}
-      {n.problemTitle || 'Sans titre'}
-    </span>
-  );
-  const sentence: Record<Notification['kind'], ReactNode> = {
-    mention: <>{who} vous {verb} mentionné dans {where}</>,
-    reply: <>{who} {verb} répondu dans un fil de {where}</>,
-    answer: <>{who} {verb} répondu dans {where}</>,
-    debate: <>Le débat est terminé dans {where}</>,
-    assigned: <>{who} vous {verb} confié {where}</>,
-  };
+  // Under a day heading the time is enough.
+  const ago = dates.day(n.createdAt) === dates.day(Date.now()) ? dates.ago(n.createdAt) : dates.time(n.createdAt);
+  const sentence = t.rich(`inboxPage.${n.kind}`, {
+    name: name(n.actorId),
+    title: n.problemTitle || words('untitled'),
+    b: (who) => <strong className="font-semibold">{who}</strong>,
+    place: (title) => (
+      <span className="font-semibold">
+        {n.problemIcon && <span className="mr-0.5 inline-flex align-[-1px]"><ProblemIcon icon={n.problemIcon} size={14} /></span>}
+        {title}
+      </span>
+    ),
+  });
 
   return (
     <div className="group relative rounded-md transition-colors duration-100 hover:bg-hover">
       <Link href={messageHref(n.problemId, n.messageId, n.threadId)} onClick={read} className="flex gap-3 rounded-md py-2.5 pr-3 pl-5 focus-visible:-outline-offset-2">
-        {!n.readAt && <span className="absolute top-[21px] left-1.5 size-2 rounded-full bg-blue"><span className="sr-only">Non lue</span></span>}
+        {!n.readAt && <span className="absolute top-[21px] left-1.5 size-2 rounded-full bg-blue"><span className="sr-only">{t('inboxPage.unread')}</span></span>}
         <ActorAvatar kind={n.actorKind} id={n.actorId} size={28} className="mt-0.5" />
         <span className="min-w-0 flex-1">
-          <span className={cn('block text-sm wrap-anywhere', n.readAt && 'text-soft')}>{sentence[n.kind]}</span>
+          <span className={cn('block text-sm wrap-anywhere', n.readAt && 'text-soft')}>{sentence}</span>
           {n.preview && n.kind !== 'assigned' && <span className="mt-0.5 line-clamp-2 text-[13px] wrap-anywhere text-soft">{n.preview}</span>}
         </span>
         <time dateTime={new Date(n.createdAt).toISOString()} className={cn('shrink-0 pt-0.5 text-xs text-faint', !n.readAt && 'group-hover:invisible group-has-[button:focus-visible]:invisible')}>{ago}</time>
       </Link>
       {!n.readAt && (
         <IconButton
-          label="Marquer comme lu"
+          label={t('inboxPage.mark')}
           disabled={mark.isPending}
           onClick={read}
           className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 hover:bg-active focus-visible:opacity-100 pointer-coarse:hidden"
@@ -147,8 +144,8 @@ function Row({ n }: { n: Notification }) {
   );
 }
 
-const Loading = () => (
-  <div role="status" aria-label="Chargement des notifications" className="pt-2">
+const Loading = ({ label }: { label: string }) => (
+  <div role="status" aria-label={label} className="pt-2">
     <div className="px-2 pt-4 pb-2"><Skeleton className="h-3 w-20" /></div>
     {[56, 68, 48, 62, 52].map((w) => (
       <div key={w} className="flex gap-3 py-2.5 pr-3 pl-5">

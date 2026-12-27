@@ -1,4 +1,4 @@
-/* Ce que .prose ne couvre pas : cases à cocher, texte d'attente, filtre du menu « / ». */
+/* What .prose does not cover: checkboxes, placeholders, the filter of the "/" menu. */
 .page-body { min-height: 5.5em; font-size: 16px; }
 
 .page-body p.is-empty::before,
@@ -20,7 +20,7 @@
 .page-body ul[data-type='taskList'] input { width: 16px; height: 16px; margin: 0; accent-color: var(--color-blue); cursor: pointer; }
 .page-body ul[data-type='taskList'] li[data-checked='true'] > div > p { color: var(--color-faint); text-decoration: line-through; }
 
-/* Au doigt, la zone de toucher déborde dans la marge sans changer le dessin. */
+/* For fingers, the touch area runs into the margin without changing the drawing. */
 @media (pointer: coarse) {
   .page-body ul[data-type='taskList'] li > label { position: relative; }
   .page-body ul[data-type='taskList'] li > label::after { content: ''; position: absolute; inset: -2px -8px -2px -12px; }
@@ -29,4 +29,4 @@
 .page-body hr.ProseMirror-selectednode { border-top-color: var(--color-blue); }
 
 .page-body .slash-query { background: var(--color-hover); border-radius: 4px; padding: 0.1em 0.25em; }
-.page-body .slash-query.is-empty::after { content: attr(data-decoration-content); color: var(--color-faint); }
+.page-body .slash-query.is-empty::after { content: var(--slash-filter); color: var(--color-faint); }

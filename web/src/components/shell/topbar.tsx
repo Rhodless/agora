@@ -1,10 +1,12 @@
 'use client';
 
 import { ListIcon } from '@phosphor-icons/react';
-import Link from 'next/link';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type ReactNode, useEffect } from 'react';
 import { IconButton } from '@/components/ui/controls';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/i18n';
+import { MOD } from '@/lib/platform';
+import { Link } from '@/lib/router';
 import { useShell } from './use-shell';
 
 export interface Crumb {
@@ -13,25 +15,30 @@ export interface Crumb {
   icon?: ReactNode;
 }
 
-/** Barre du haut : fil d'Ariane à gauche, actions de la page à droite. */
+/** Top bar: breadcrumb on the left, actions of the page on the right. The last crumb names the browser tab. */
 export function TopBar({ crumbs, children }: { crumbs: Crumb[]; children?: ReactNode }) {
+  const t = useT('shell');
   const { prefs, toggle, setPeek, mobile } = useShell();
+  const title = crumbs.at(-1)?.label;
+  useEffect(() => {
+    document.title = title ? `${title} · Agora` : 'Agora';
+  }, [title]);
   return (
     <header className="sticky top-0 z-20 flex h-11 shrink-0 items-center gap-1 bg-paper px-3">
       <IconButton
-        id="ouvrir-barre"
-        label="Ouvrir la barre latérale"
-        keys={mobile ? undefined : '⌘\\'}
+        id="open-sidebar"
+        label={t('openSidebar')}
+        keys={mobile ? undefined : `${MOD}\\`}
         onClick={toggle}
-        // Pas pointerenter : quand la barre se ferme, le bouton glisse sous une souris immobile et la rouvrirait.
+        // Not pointerenter: when the sidebar closes, the button slides under a still mouse and would open it again.
         onPointerMove={(e) => e.pointerType === 'mouse' && !mobile && setPeek(true)}
-        // Il cède sa place au même rythme que la barre, pour que le fil d'Ariane ne saute pas.
+        // It gives its place up at the pace of the sidebar, so the breadcrumb does not jump.
         inert={!mobile && prefs.open}
         className={cn('transition-[width,margin,opacity] duration-240 ease-out', prefs.open && 'md:-mr-1 md:w-0! md:opacity-0')}
       >
         <ListIcon size={16} weight="bold" />
       </IconButton>
-      <nav aria-label="Fil d’Ariane" className="flex min-w-0 flex-1 items-center text-sm">
+      <nav aria-label={t('breadcrumb')} className="flex min-w-0 flex-1 items-center text-sm">
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;
           const inner = (

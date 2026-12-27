@@ -2,43 +2,44 @@
 
 import { CaretRightIcon, CheckCircleIcon, CheckIcon, MinusIcon, PlusIcon } from '@phosphor-icons/react';
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
+import { useLocale } from 'use-intl';
 import { Button, HIT } from '@/components/ui/controls';
 import { ActorAvatar, Pill } from '@/components/ui/display';
 import { Popover, Tip } from '@/components/ui/overlay';
-import { useAdoptSolution, useDirectory, useThread } from '@/lib/client/api';
+import { useAdoptProposal, useDirectory, useThread } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { TAG_CLASS, type TagColor, VOTE } from '@/lib/labels';
-import type { AgentId, Consensus, Debate, Message, ProposedSolution } from '@/lib/types';
+import { noteText, useLabels, useT } from '@/lib/i18n';
+import { TAG_CLASS, type TagColor, VOTE_COLOR } from '@/lib/labels';
+import type { AgentVote, Consensus, Debate, Message, Outcome, Proposal as ProposalData } from '@/lib/types';
 import { Avatars, Dots, Elapsed, Notice, Retry, Stop, useSmoothHeight } from './bits';
 import { Markdown } from './markdown';
 import { nbsp } from './serialize';
 
-const OUTCOME: Record<Consensus['outcome'], { label: string; color: TagColor }> = {
-  accord: { label: 'Accord', color: 'green' },
-  compromis: { label: 'Compromis', color: 'yellow' },
-  desaccord: { label: 'Désaccord', color: 'red' },
-};
+const OUTCOME_COLOR: Record<Outcome, TagColor> = { agreement: 'green', compromise: 'yellow', disagreement: 'red' };
+
+const asActors = (ids: string[]) => ids.map((id) => ({ kind: 'agent' as const, id }));
 
 /**
- * Le débat vu de la conversation : son avancement tant qu'il dure, puis le consensus et ses solutions.
- * Les échanges eux-mêmes restent dans le fil.
+ * The debate seen from the conversation: its progress while it lasts, then the consensus and its solutions.
+ * The exchanges themselves stay in the thread.
  */
 export function DebateCard({ m, inThread, relaunched, onThread }: { m: Message; inThread: boolean; relaunched: boolean; onThread: (id: string | null) => void }) {
+  const t = useT('chat');
   const d = m.debate;
   const box = useSmoothHeight<HTMLDivElement>(d?.status);
   const before = useRef(d?.status);
   useEffect(() => {
-    // Le consensus arrive : la liste garde le haut de la carte à l'écran au lieu de filer à sa dernière ligne.
-    if (d?.status === 'done' && before.current && before.current !== 'done') box.current?.dispatchEvent(new CustomEvent('agora:arrivee', { bubbles: true }));
+    // The consensus arrives: the list keeps the top of the card on screen instead of running to its last line.
+    if (d?.status === 'done' && before.current && before.current !== 'done') box.current?.dispatchEvent(new CustomEvent('agora:arrived', { bubbles: true }));
     before.current = d?.status;
   }, [d?.status, box]);
 
-  if (!d) return <Notice tone="error">Ce débat est introuvable.</Notice>;
+  if (!d) return <Notice tone="error">{t('debateMissing')}</Notice>;
 
   const open = inThread ? undefined : () => onThread(m.id);
   const count = m.thread?.count ?? 0;
   const exchanges = open && (
-    <Button size="sm" onClick={open}>{count > 1 ? `Voir les ${count} échanges` : 'Voir les échanges'}</Button>
+    <Button size="sm" onClick={open}>{t('readExchanges', { count })}</Button>
   );
   const live = d.status === 'running' || d.status === 'synthesizing';
 
@@ -49,7 +50,7 @@ export function DebateCard({ m, inThread, relaunched, onThread }: { m: Message; 
         open &&
         ((e) => {
           const el = e.target as Element;
-          // Les boutons gardent leur effet, une sélection de texte reste une sélection, et un clic dans une bulle (portail) n'est pas un clic sur la carte.
+          // Buttons keep their effect, a text selection stays one, and a click in a popover (a portal) is not a click on the card.
           if (!e.currentTarget.contains(el) || el.closest('button, a') || window.getSelection()?.toString()) return;
           open();
         })
@@ -60,29 +61,32 @@ export function DebateCard({ m, inThread, relaunched, onThread }: { m: Message; 
         {live && (
           <>
             <Progress m={m} d={d} />
+            <LeftOut d={d} />
             <div className="mt-3 flex flex-wrap gap-2">{exchanges}<Stop id={m.id} /></div>
           </>
         )}
         {d.status === 'done' && d.consensus && (
           <>
             <Result d={d} consensus={d.consensus} />
+            <LeftOut d={d} />
             {exchanges && <div className="mt-4">{exchanges}</div>}
           </>
         )}
         {(d.status === 'error' || d.status === 'stopped' || (d.status === 'done' && !d.consensus)) && (
           <>
             <div className="flex items-center gap-2.5">
-              <Avatars actors={d.agents.map((id) => ({ kind: 'agent', id }))} />
-              <span className="text-[15px] font-semibold">{d.status === 'stopped' ? 'Débat arrêté' : 'Le débat n’a pas abouti'}</span>
+              <Avatars actors={asActors(d.agentIds)} />
+              <span className="text-[15px] font-semibold">{d.status === 'stopped' ? t('debateStopped') : t('debateFailed')}</span>
             </div>
             <div className="mt-2">
               <Notice tone={d.status === 'stopped' ? 'quiet' : 'error'}>
-                {d.error ?? (d.status === 'stopped' ? `Arrêté au tour ${d.round} sur ${d.rounds}, avant le consensus.` : 'Aucun consensus n’a été rédigé.')}
+                {d.error ? noteText(d.error) : d.status === 'stopped' ? t('stoppedAt', { round: d.round, rounds: d.rounds }) : t('noConsensus')}
               </Notice>
             </div>
+            <LeftOut d={d} />
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
               {exchanges}
-              {relaunched ? <span className="text-sm text-soft">Ce débat a été relancé.</span> : <Retry id={m.id} label="Relancer" />}
+              {relaunched ? <span className="text-sm text-soft">{t('ranAgain')}</span> : <Retry id={m.id} label={t('runAgain')} />}
             </div>
           </>
         )}
@@ -91,31 +95,62 @@ export function DebateCard({ m, inThread, relaunched, onThread }: { m: Message; 
   );
 }
 
-/* ---------- Pendant le débat ---------- */
+/** Agents that `@Agents` left out, and why: one quiet line, whatever their number. */
+function LeftOut({ d }: { d: Debate }) {
+  const t = useT('chat');
+  const { name } = useDirectory();
+  const [open, setOpen] = useState(false);
+  const box = useSmoothHeight<HTMLDivElement>(open);
+  if (!d.skipped.length) return null;
+  const lines = d.skipped.map((s) => <p key={s.agentId}>{t('leftOut', { name: name(s.agentId), reason: noteText(s.reason) })}</p>);
+  if (lines.length === 1) return <div className="mt-3 text-[13px] text-soft">{lines}</div>;
+  return (
+    <div ref={box} className="mt-2 text-[13px] text-soft">
+      <Toggle open={open} onClick={() => setOpen(!open)}>{t('leftOutCount', { count: lines.length })}</Toggle>
+      {open && <div className="animate-fade space-y-1 pt-0.5">{lines}</div>}
+    </div>
+  );
+}
+
+/* ---------- While it lasts ---------- */
 
 function Progress({ m, d }: { m: Message; d: Debate }) {
+  const t = useT('chat');
   const { name } = useDirectory();
-  // Lire le fil pendant le débat le met en cache : le flux y ajoute ensuite chaque prise de parole.
+  // Reading the thread during the debate puts it in the cache: the stream then adds each position to it.
   const { data } = useThread(m.threadId ?? m.id);
   const positions = data?.replies.filter((r) => r.kind === 'position' && r.createdAt >= m.createdAt) ?? [];
   const synthesis = d.status === 'synthesizing';
 
-  const agents = d.agents.map((id) => {
+  const agents = d.agentIds.map((id) => {
     const said = positions.filter((p) => p.authorId === id);
     const now = said.findLast((p) => p.round === d.round);
     const busy = now?.status === 'pending' || now?.status === 'streaming';
-    // Un agent en échec quitte le débat : il ne reparaît pas aux tours suivants.
-    return { id, busy, over: !busy && (!!now || said.at(-1)?.status === 'error'), ok: now?.status === 'done', phrase: phrase(id, now, said.at(-1), d, name) };
+    // An agent that fails leaves the debate: it does not come back in the next rounds.
+    return { id, busy, over: !busy && (!!now || said.at(-1)?.status === 'error'), ok: now?.status === 'done', phrase: phrase(id, now, said.at(-1)) };
   });
+
+  /** What an agent is doing, in one sentence. "Is answering Claude" is only written when its text really names Claude. */
+  function phrase(id: string, now: Message | undefined, last: Message | undefined) {
+    const who = { name: name(id) };
+    if (!now) return last?.status === 'error' ? t('agent.silent', who) : t('agent.waiting', who);
+    if (now.status === 'pending') return d.round > 1 ? t('agent.reading', who) : t('agent.thinking', who);
+    if (now.status === 'error') return t('agent.silent', who);
+    if (now.status === 'stopped') return t('agent.stopped', who);
+    if (now.status === 'done') return t('agent.answered', who);
+    const other = d.round > 1 && firstNamed(now.text, id, d.agentIds.map((o) => ({ id: o, name: name(o) })));
+    return other ? t('agent.answering', { ...who, other: name(other) }) : t('agent.writing', who);
+  }
+
   const share = agents.filter((a) => a.over).length / Math.max(1, agents.length);
 
   return (
     <>
-      {/* Carte étroite : la phrase prend sa propre ligne au lieu d'être coupée entre les logos et la durée. */}
+      {/* Narrow card: the sentence takes its own line instead of being cut between the marks and the time. */}
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-        <Avatars actors={d.agents.map((id) => ({ kind: 'agent', id }))} />
+        <Avatars actors={asActors(d.agentIds)} />
         <p role="status" className="order-last basis-full text-[15px] leading-5 font-semibold @min-[520px]:order-none @min-[520px]:min-w-0 @min-[520px]:flex-1">
-          {synthesis ? <>{name(d.synthesizer)} rédige le consensus<Dots /></> : `Tour ${d.round} sur ${d.rounds}`}
+          {synthesis ? <>{d.synthesizer ? t('agentWritesConsensus', { name: name(d.synthesizer) }) : t('writingConsensus')}<Dots /></> : t('round.progress', { round: d.round, rounds: d.rounds })}
         </p>
         <Elapsed from={d.createdAt} className="ml-auto" />
       </div>
@@ -136,7 +171,7 @@ function Progress({ m, d }: { m: Message; d: Debate }) {
               <span className="flex w-4 shrink-0 justify-center">
                 {a.ok ? <CheckIcon size={14} weight="bold" className="text-green" /> : <span className={cn('size-1.5 rounded-full', a.busy ? 'animate-pulse bg-blue' : 'bg-line-strong')} />}
               </span>
-              <span className={cn('truncate', a.busy ? 'text-ink' : 'text-soft')}>{a.phrase}</span>
+              <span title={a.phrase} className={cn('truncate', a.busy ? 'text-ink' : 'text-soft')}>{a.phrase}</span>
             </li>
           ))}
         </ul>
@@ -145,42 +180,41 @@ function Progress({ m, d }: { m: Message; d: Debate }) {
   );
 }
 
-/** Ce que fait un agent, en une phrase. « répond à Claude » n'est écrit que si son texte nomme vraiment Claude. */
-function phrase(id: AgentId, now: Message | undefined, last: Message | undefined, d: Debate, name: (id: string) => string) {
-  const who = name(id);
-  if (!now) return last?.status === 'error' ? `${who} n’a pas répondu` : `${who} attend son tour`;
-  if (now.status === 'pending') return d.round > 1 ? `${who} lit les réponses` : `${who} réfléchit`;
-  if (now.status === 'error') return `${who} n’a pas répondu`;
-  if (now.status === 'stopped') return `${who} a été arrêté`;
-  if (now.status === 'done') return `${who} a répondu`;
-  const target = d.agents
-    .filter((o) => o !== id)
-    .map((o) => ({ o, at: now.text.search(new RegExp(`<@${o}>|\\b${name(o)}\\b`)) }))
-    .filter((x) => x.at >= 0)
-    .sort((a, b) => a.at - b.at)[0];
-  return d.round > 1 && target ? `${who} répond à ${name(target.o)}` : `${who} écrit`;
+/**
+ * The first other agent a text names, by mention or by name. Longest names are tried first: "Claude Opus" is not "Claude".
+ * Only Latin letters and digits bound a name: Japanese writes the next word right after it.
+ */
+export function firstNamed(text: string, self: string, agents: { id: string; name: string }[]): string | undefined {
+  const names = agents.filter((a) => a.name).sort((a, b) => b.name.length - a.name.length);
+  const any = names.map((a) => a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  for (const [found, id] of text.matchAll(new RegExp(`<@([\\w-]+)>|(?<![\\p{Script=Latin}\\p{N}])(?:${any})(?![\\p{Script=Latin}\\p{N}])`, 'gu'))) {
+    const agent = agents.find((a) => (id ? a.id === id : a.name === found));
+    if (agent && agent.id !== self) return agent.id;
+  }
 }
 
 /* ---------- Consensus ---------- */
 
 function Result({ d, consensus: c }: { d: Debate; consensus: Consensus }) {
+  const t = useT('chat');
+  const locale = useLocale();
   return (
     <>
       <div className="flex items-center gap-2.5">
-        <Pill dot color={OUTCOME[c.outcome].color}>{OUTCOME[c.outcome].label}</Pill>
+        <Pill dot color={OUTCOME_COLOR[c.outcome]}>{t(`outcome.${c.outcome}`)}</Pill>
         <span className="flex-1" />
-        <Avatars actors={d.agents.map((id) => ({ kind: 'agent', id }))} />
+        <Avatars actors={asActors(d.agentIds)} />
       </div>
-      <h3 className="mt-2.5 text-[17px] leading-snug font-semibold tracking-[-0.01em] [overflow-wrap:anywhere] text-pretty">{nbsp(c.headline)}</h3>
+      <h3 className="mt-2.5 text-[17px] leading-snug font-semibold tracking-[-0.01em] [overflow-wrap:anywhere] text-pretty">{nbsp(c.headline, locale)}</h3>
       {c.text && <Markdown text={c.text} className="mt-2 text-[15px] leading-[23px]" />}
 
       {c.disagreements.length > 0 && <Disagreements items={c.disagreements} />}
 
-      {c.solutions.length > 0 && (
+      {c.proposals.length > 0 && (
         <section className="mt-4">
-          <h4 className="text-[13px] font-semibold text-soft">{c.solutions.length > 1 ? 'Solutions proposées' : 'Solution proposée'}</h4>
+          <h4 className="text-[13px] font-semibold text-soft">{t('proposals', { count: c.proposals.length })}</h4>
           <ul className="mt-2 divide-y divide-line border-t border-line">
-            {c.solutions.map((s, i) => <Proposal key={i} s={s} index={i} debate={d} />)}
+            {c.proposals.map((s, i) => <Proposal key={i} s={s} index={i} debate={d} />)}
           </ul>
         </section>
       )}
@@ -191,15 +225,16 @@ function Result({ d, consensus: c }: { d: Debate; consensus: Consensus }) {
 const FEW = 3;
 
 function Disagreements({ items }: { items: string[] }) {
+  const t = useT('chat');
   const [all, setAll] = useState(false);
   const box = useSmoothHeight<HTMLElement>(all);
   return (
     <section ref={box} className="mt-4">
-      <h4 className="text-[13px] font-semibold text-soft">Points de désaccord</h4>
+      <h4 className="text-[13px] font-semibold text-soft">{t('disagreements')}</h4>
       <ul className="mt-1 list-disc space-y-1 pl-5 text-[15px] leading-[22px] marker:text-faint">
-        {(all ? items : items.slice(0, FEW)).map((t, i) => <li key={i} className={cn(i >= FEW && 'animate-fade')}><Markdown text={t} /></li>)}
+        {(all ? items : items.slice(0, FEW)).map((item, i) => <li key={i} className={cn(i >= FEW && 'animate-fade')}><Markdown text={item} /></li>)}
       </ul>
-      {items.length > FEW && <Toggle open={all} onClick={() => setAll(!all)}>{all ? 'Réduire' : `Voir les ${items.length} désaccords`}</Toggle>}
+      {items.length > FEW && <Toggle open={all} onClick={() => setAll(!all)}>{all ? t('showLess') : t('allDisagreements', { count: items.length })}</Toggle>}
     </section>
   );
 }
@@ -211,30 +246,35 @@ const Toggle = ({ open, onClick, children }: { open: boolean; onClick: () => voi
   </button>
 );
 
-/** Une solution se lit d'un coup d'œil : son titre et qui la soutient. Le reste s'ouvre à la demande. */
-function Proposal({ s, index, debate }: { s: ProposedSolution; index: number; debate: Debate }) {
+/** A solution reads at a glance: its title and who supports it. The rest opens on demand. */
+function Proposal({ s, index, debate }: { s: ProposalData; index: number; debate: Debate }) {
+  const t = useT('chat');
+  const { agent } = useDirectory();
   const [open, setOpen] = useState(false);
   const box = useSmoothHeight<HTMLDivElement>(open);
-  const adopt = useAdoptSolution();
+  const adopt = useAdoptProposal();
+  // Marks say who votes only when each voter has its own. A custom server has none: names are then written, on every vote.
+  const vendors = s.votes.map((v) => agent(v.agentId)?.vendor);
+  const named = vendors.includes('custom') || new Set(vendors).size < vendors.length;
 
   return (
     <li className="py-3.5 last:pb-0">
       <p className="text-[15px] font-semibold [overflow-wrap:anywhere]">{s.title}</p>
       {(s.summary || s.compromise.trim() || s.pros.length + s.cons.length > 0) && (
         <div ref={box} className="mt-0.5">
-          <Toggle open={open} onClick={() => setOpen(!open)}>{open ? 'Réduire' : 'Voir le détail'}</Toggle>
+          <Toggle open={open} onClick={() => setOpen(!open)}>{open ? t('showLess') : t('showDetails')}</Toggle>
           {open && (
             <div className="animate-fade space-y-2 pt-1 pb-1 text-sm">
               {s.summary && <Markdown text={s.summary} />}
               {s.compromise.trim() && (
                 <div className="flex gap-2">
-                  <span className="shrink-0 font-semibold">Compromis</span>
+                  <span className="shrink-0 font-semibold">{t('compromise')}</span>
                   <Markdown text={s.compromise} className="min-w-0 flex-1 text-soft" />
                 </div>
               )}
               <div className="grid gap-x-6 gap-y-2 @min-[520px]:grid-cols-2">
-                <Points label="Pour" items={s.pros} />
-                <Points label="Contre" items={s.cons} />
+                <Points pro label={t('pros')} items={s.pros} />
+                <Points label={t('cons')} items={s.cons} />
               </div>
             </div>
           )}
@@ -244,19 +284,19 @@ function Proposal({ s, index, debate }: { s: ProposedSolution; index: number; de
       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
         {s.votes.length > 0 && (
           <div className="flex min-w-0 flex-1 basis-72 flex-wrap gap-1.5 pointer-coarse:gap-2">
-            {s.votes.map((v) => <Position key={v.agent} vote={v} />)}
+            {s.votes.map((v) => <Position key={v.agentId} vote={v} named={named} />)}
           </div>
         )}
-        {/* Le serveur seul sait si la solution est encore sur la page : supprimée, elle peut être ajoutée de nouveau. */}
+        {/* Only the server knows whether the solution is still on the page: once deleted, it can be added again. */}
         {s.adoptedId ? (
           <span role="status" className="inline-flex h-7 animate-fade items-center gap-1.5 text-[13px] font-[550] text-tag-green-ink">
             <CheckCircleIcon size={16} weight="fill" className="text-green" />
-            Ajoutée à la page
+            {t('addedToPage')}
           </span>
         ) : (
           <Button size="sm" loading={adopt.isPending} onClick={() => adopt.mutate({ debateId: debate.id, problemId: debate.problemId, index })}>
             <PlusIcon size={14} weight="bold" />
-            Ajouter à la page
+            {t('addToPage')}
           </Button>
         )}
       </div>
@@ -264,37 +304,41 @@ function Proposal({ s, index, debate }: { s: ProposedSolution; index: number; de
   );
 }
 
-const Points = ({ label, items }: { label: 'Pour' | 'Contre'; items: string[] }) => {
-  const Glyph = label === 'Pour' ? PlusIcon : MinusIcon;
+const Points = ({ pro, label, items }: { pro?: boolean; label: string; items: string[] }) => {
+  const Glyph = pro ? PlusIcon : MinusIcon;
   if (!items.length) return null;
   return (
     <ul aria-label={label} className="space-y-1">
-      {items.map((t, i) => (
+      {items.map((item, i) => (
         <li key={i} className="flex gap-2">
-          <Glyph size={12} weight="bold" className={cn('mt-[5px] shrink-0', label === 'Pour' ? 'text-green' : 'text-red')} />
-          <Markdown text={t} className="min-w-0 flex-1" />
+          <Glyph size={12} weight="bold" className={cn('mt-[5px] shrink-0', pro ? 'text-green' : 'text-red')} />
+          <Markdown text={item} className="min-w-0 flex-1" />
         </li>
       ))}
     </ul>
   );
 };
 
-/** Position d'un agent. Le commentaire se lit au survol, et s'ouvre au clic ou au toucher. */
-function Position({ vote }: { vote: ProposedSolution['votes'][number] }) {
+/** An agent's vote. The comment shows on hover, and opens on click or touch. */
+function Position({ vote, named }: { vote: AgentVote; named: boolean }) {
+  const t = useT('chat');
+  const labels = useLabels();
   const { name } = useDirectory();
-  const { label, color } = VOTE[vote.value];
+  const who = name(vote.agentId);
+  const label = labels.vote(vote.value);
   const inside = (
     <>
-      <ActorAvatar kind="agent" id={vote.agent} size={18} />
+      <ActorAvatar kind="agent" id={vote.agentId} size={18} />
+      {named && <span className="max-w-40 min-w-0 truncate font-[450]">{who}</span>}
       {label}
     </>
   );
-  const look = cn('inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md pr-2 pl-[3px] text-[13px] font-[550] whitespace-nowrap pointer-coarse:h-8', TAG_CLASS[color]);
+  const look = cn('inline-flex h-6 max-w-full shrink-0 items-center gap-1.5 rounded-md pr-2 pl-[3px] text-[13px] font-[550] whitespace-nowrap pointer-coarse:h-8', TAG_CLASS[VOTE_COLOR[vote.value]]);
   const comment = vote.comment.trim();
-  if (!comment) return <span className={look} aria-label={`${name(vote.agent)} : ${label}`}>{inside}</span>;
+  if (!comment) return <span role="img" className={look} aria-label={t('agentVote', { name: who, vote: label })}>{inside}</span>;
   return (
-    <Popover side="top" className="max-w-80 px-3 py-2 text-sm" trigger={<CommentButton tip={comment} aria-label={`${name(vote.agent)} : ${label}. ${comment}`} className={cn(look, HIT)}>{inside}</CommentButton>}>
-      <p className="font-semibold">{name(vote.agent)}</p>
+    <Popover side="top" className="max-w-80 px-3 py-2 text-sm" trigger={<CommentButton tip={comment} aria-label={t('agentVoteComment', { name: who, vote: label, comment })} className={cn(look, HIT)}>{inside}</CommentButton>}>
+      <p className="font-semibold">{who}</p>
       <p className="mt-0.5 text-soft">{comment}</p>
     </Popover>
   );

@@ -1,31 +1,32 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import Link from 'next/link';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/controls';
 import { Empty, Skeleton } from '@/components/ui/display';
 import { toast } from '@/components/ui/toast';
 import { loadOlder, useAgents, useMessages, useProblem, useSendMessage } from '@/lib/client/api';
-import { PAGE } from '@/lib/client/messages';
 import { cn } from '@/lib/cn';
-import type { Message } from '@/lib/types';
+import { useT } from '@/lib/i18n';
+import { Link } from '@/lib/router';
+import { ALL_AGENTS, type Message, MESSAGE_PAGE } from '@/lib/types';
 import { MessagesSkeleton } from './bits';
 import { Rows, Scroller } from './message-list';
 import { Footer, ThreadPanel } from './thread-panel';
 
-// Curseur au bout du texte en cours d'écriture, y compris au bout d'une liste.
-const CARET = `.ecriture .prose > :not(ul, ol, pre, table):last-child::after, .ecriture .prose > :is(ul, ol):last-child > li:last-child::after {
-  content: ''; display: inline-block; width: 2px; height: 1em; margin-left: 3px; vertical-align: -0.15em; background: var(--color-ink); animation: ecriture 1s steps(2, jump-none) infinite;
+// Caret at the end of a text being written, including at the end of a list.
+const CARET = `.writing .prose > :not(ul, ol, pre, table):last-child::after, .writing .prose > :is(ul, ol):last-child > li:last-child::after {
+  content: ''; display: inline-block; width: 2px; height: 1em; margin-left: 3px; vertical-align: -0.15em; background: var(--color-ink); animation: agora-caret 1s steps(2, jump-none) infinite;
 }
-@keyframes ecriture { to { opacity: 0; } }`;
+@keyframes agora-caret { to { opacity: 0; } }`;
 
-/** En dessous, un fil de 420 px à côté de la conversation la rendrait illisible : il passe par-dessus. */
+/** Under this, a 420 px thread next to the conversation would make it unreadable: it goes over it. */
 const SIDE_BY_SIDE = 860;
 
 export function Chat({
   problemId, threadId, onThread, layout, focusMessageId = null,
 }: { problemId: string; threadId: string | null; onThread: (id: string | null) => void; layout: 'panel' | 'full'; focusMessageId?: string | null }) {
+  const t = useT('chat');
   const box = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
   useLayoutEffect(() => {
@@ -38,8 +39,8 @@ export function Chat({
   }, []);
   const overlay = layout === 'panel' || narrow;
 
-  // Un lien vers une réponse vise deux endroits : la réponse dans son fil, et la racine du fil dans la conversation.
-  // Le message atteint, son id quitte l'adresse : le même lien y ramène alors une seconde fois.
+  // A link to a reply aims at two places: the reply in its thread, and the root of the thread in the conversation.
+  // Once the message is reached, its id leaves the address: the same link then works a second time.
   const [target, setTarget] = useState<{ main: { id: string }; thread: string | null; message: { id: string } } | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
   if (focusMessageId !== asked) {
@@ -52,24 +53,24 @@ export function Chat({
         onLost: () => {
           setTarget(null);
           onThread(threadId);
-          toast.error('Ce message n’existe plus.');
+          toast.error(t('messageGone'));
         },
       }
     : undefined;
 
-  // Fonction stable : un parent qui la recrée à chaque rendu ne doit pas redessiner toutes les lignes.
+  // Stable function: a parent that creates a new one on each render must not redraw every row.
   const parent = useRef(onThread);
   const opener = useRef<Element | null>(null);
   useLayoutEffect(() => void (parent.current = onThread));
   const go = useCallback((id: string | null) => {
-    // Au clavier, le bouton pressé disparaît avec la barre d'actions : le focus reviendra sur la ligne du message.
+    // From the keyboard, the pressed button goes away with the action bar: focus will return to the message row.
     const el = document.activeElement;
     if (id) opener.current = (el?.matches(':focus-visible') && el.closest('[data-message]')) || el;
     setTarget(null);
     parent.current(id);
   }, []);
 
-  // Le contenu du fil reste affiché pendant que le panneau se referme.
+  // The thread stays drawn while the panel closes.
   const [shown, setShown] = useState(threadId);
   if (threadId && threadId !== shown) setShown(threadId);
   const wasOpen = useRef(!!threadId);
@@ -80,8 +81,8 @@ export function Chat({
 
   useEffect(() => {
     if (!threadId) return;
-    // Un menu ou un dialogue ouvert consomme Échap (preventDefault) : le fil ne se ferme qu'ensuite.
-    // Dans la vue « Page », le chat est monté mais inerte : Échap ne le concerne pas.
+    // An open menu or dialog takes Escape (preventDefault): the thread only closes after it.
+    // In the page view, the chat is mounted but inert: Escape is not for it.
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !box.current?.closest('[inert]') && go(null);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -89,7 +90,7 @@ export function Chat({
 
   return (
     <div ref={box} className="relative flex h-full min-h-0 w-full overflow-clip bg-paper">
-      <style href="agora-ecriture" precedence="medium">{CARET}</style>
+      <style href="agora-caret" precedence="medium">{CARET}</style>
       <div className="@container h-full min-w-0 flex-1" inert={overlay && !!threadId}>
         <Conversation key={problemId} problemId={problemId} layout={layout} focus={target && target.main} {...(!target?.thread && search)} onThread={go} />
       </div>
@@ -111,9 +112,11 @@ export function Chat({
   );
 }
 
-/* ---------- Conversation principale ---------- */
+/* ---------- Main conversation ---------- */
 
 function Conversation({ problemId, layout, focus, onFound, onLost, onThread }: { problemId: string; layout: 'panel' | 'full'; focus: { id: string } | null; onFound?: () => void; onLost?: () => void; onThread: (id: string | null) => void }) {
+  const t = useT('chat');
+  const common = useT('common');
   const qc = useQueryClient();
   const { data: messages, error, isFetching, refetch } = useMessages(problemId);
   const box = useRef<HTMLElement>(null);
@@ -135,11 +138,11 @@ function Conversation({ problemId, layout, focus, onFound, onLost, onThread }: {
     }
   };
 
-  // Le panneau ne dépasse pas 720 px : garder la limite dans toutes les vues évite un saut quand on en change.
+  // The panel is never wider than 720 px: keeping the limit in every view avoids a jump when switching.
   const width = 'mx-auto w-full max-w-[880px]';
-  // Retenu une fois pour toutes : un message supprimé ferait repasser la liste sous une page pleine.
+  // Kept once and for all: a deleted message would bring the list back under a full page.
   const [paged, setPaged] = useState(false);
-  if (!paged && messages && messages.length >= PAGE) setPaged(true);
+  if (!paged && messages && messages.length >= MESSAGE_PAGE) setPaged(true);
   const more = paged && !!messages?.length && messages[0].id !== oldest;
 
   useEffect(() => {
@@ -147,19 +150,19 @@ function Conversation({ problemId, layout, focus, onFound, onLost, onThread }: {
   });
 
   return (
-    <section ref={box} aria-label="Conversation" className="flex h-full min-h-0 flex-col">
+    <section ref={box} aria-label={t('conversation')} className="flex h-full min-h-0 flex-col">
       {messages?.length ? (
         <Scroller messages={messages} focus={focus} onFound={onFound} more={more} onOlder={() => void older()} className={cn('flex min-h-full flex-col justify-end pt-5 pb-2', width)}>
           {(flash) => (
             <>
               {more &&
                 (olderFailed ? (
-                  <p className="flex h-12 items-center justify-center gap-2 text-sm text-soft">
-                    Les messages plus anciens n’ont pas pu être chargés.
-                    <Button size="sm" onClick={() => setOlderFailed(false)}>Réessayer</Button>
+                  <p className="flex min-h-12 items-center justify-center gap-2 px-4 text-sm text-soft">
+                    {t('olderFailed')}
+                    <Button size="sm" onClick={() => setOlderFailed(false)}>{common('retry')}</Button>
                   </p>
                 ) : (
-                  <div role="status" aria-label="Chargement des messages plus anciens" className="flex h-12 items-center gap-2.5 px-4">
+                  <div role="status" aria-label={t('loadingOlder')} className="flex h-12 items-center gap-2.5 px-4">
                     <Skeleton className="size-9 shrink-0" />
                     <Skeleton className="h-3.5 w-3/5" />
                   </div>
@@ -173,7 +176,7 @@ function Conversation({ problemId, layout, focus, onFound, onLost, onThread }: {
           {messages ? (
             <Starters problemId={problemId} />
           ) : error ? (
-            <Empty title="La conversation ne s’ouvre pas" action={<Button variant="primary" loading={isFetching} onClick={() => void refetch()}>Réessayer</Button>}>
+            <Empty title={t('openFailed')} action={<Button variant="primary" loading={isFetching} onClick={() => void refetch()}>{common('retry')}</Button>}>
               {error.message}
             </Empty>
           ) : (
@@ -182,16 +185,16 @@ function Conversation({ problemId, layout, focus, onFound, onLost, onThread }: {
         </div>
       )}
       <div className={cn('shrink-0', width)}>
-        <Footer problemId={problemId} threadId={null} placeholder="Écrire un message, @ pour mentionner" autoFocus={layout === 'full'} />
+        <Footer problemId={problemId} threadId={null} placeholder={t('write')} autoFocus={layout === 'full'} />
       </div>
     </section>
   );
 }
 
 /**
- * Ce qui est arrivé pendant que la conversation n'était pas à l'écran : page fermée, vue sans chat ou autre onglet.
- * Un message reçu sous les yeux n'est pas « nouveau ».
- * ponytail: ce repère vit dans le navigateur, il ne suit pas d'un poste à l'autre. Le faire renvoyer par l'API si cela manque.
+ * What arrived while the conversation was not on screen: page closed, view without chat, or another tab.
+ * A message received before one's eyes is not "new".
+ * ponytail: this mark lives in the browser and does not follow from one computer to the next. Have the API return it if that is missed.
  */
 function useNews(problemId: string, messages: Message[] | undefined, box: RefObject<HTMLElement | null>) {
   const [news, setNews] = useState<{ from: number; to: number } | null>(null);
@@ -213,7 +216,7 @@ function useNews(problemId: string, messages: Message[] | undefined, box: RefObj
 
   useLayoutEffect(() => {
     if (!visible || !latest) return void (away.current = true);
-    const key = `agora:vu:${problemId}`;
+    const key = `agora:seen:${problemId}`;
     const from = Number(localStorage.getItem(key));
     if (away.current && from && latest > from) setNews({ from, to: latest });
     away.current = false;
@@ -222,44 +225,37 @@ function useNews(problemId: string, messages: Message[] | undefined, box: RefObj
   return news;
 }
 
-/* ---------- Conversation vide ---------- */
+/* ---------- Empty conversation ---------- */
 
 function Starters({ problemId }: { problemId: string }) {
+  const t = useT('chat');
   const { data: problem } = useProblem(problemId);
   const { data: agents } = useAgents();
   const send = useSendMessage(problemId);
-  const on = agents?.filter((a) => a.enabled) ?? [];
-  const title = problem?.title.trim();
-  const [first, second = first] = on;
+  const on = agents?.filter((a) => a.enabled && !a.deleted) ?? [];
+  const ready = on.filter((a) => a.available);
+  const title = problem?.title.trim() ?? '';
+  const [first, second = first] = ready;
 
   const starters = first && [
-    {
-      label: `Demander un avis à ${first.name}`,
-      text: `<@${first.id}> Quel est votre avis sur « ${title} » ? Donnez une recommandation tranchée, ses risques, et ce qu’il faut vérifier avant de décider.`,
-    },
-    ...(on.length > 1
-      ? [{
-          label: 'Lancer un débat entre les agents',
-          text: `<@agents> Débattez de « ${title} ». Comparez au moins deux solutions, dites sur quoi chacun peut céder, et proposez un consensus applicable.`,
-        }]
-      : []),
-    {
-      label: `Faire chercher les angles morts par ${second.name}`,
-      text: `<@${second.id}> Sur « ${title} », quelles questions n’avons-nous pas posées ? Listez les hypothèses fragiles et les informations qui manquent, de la plus importante à la moins importante.`,
-    },
+    { label: t('start.opinion', { name: first.name }), text: t('start.opinionText', { mention: `<@${first.id}>`, title }) },
+    ready.length > 1
+      ? { label: t('start.debate'), text: t('start.debateText', { mention: `<@${ALL_AGENTS}>`, title }) }
+      : { label: t('start.compare', { name: first.name }), text: t('start.compareText', { mention: `<@${first.id}>`, title }) },
+    { label: t('start.blindSpots', { name: second.name }), text: t('start.blindSpotsText', { mention: `<@${second.id}>`, title }) },
   ];
 
   return (
     <div className="flex min-h-full flex-col justify-end px-4 pt-8 pb-2">
-      <p className="text-[17px] font-semibold">Ouvrez la discussion</p>
-      <p className="mt-1 max-w-prose text-sm text-soft">
-        Écrivez à l’équipe, mentionnez un agent pour avoir sa réponse, ou @Agents pour les faire débattre. Seul leur consensus arrive ici, les échanges restent dans un fil.
-      </p>
+      <p className="text-[17px] font-semibold">{t('start.title')}</p>
+      <p className="mt-1 max-w-prose text-sm text-soft">{t('start.intro')}</p>
       {!agents || !problem ? (
         <div className="mt-4 space-y-2"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
       ) : !starters ? (
         <p className="mt-4 text-sm text-soft">
-          Aucun agent n’est actif. <Link href="/reglages/agents" className="font-[550] text-blue-ink underline underline-offset-2">Activer un agent</Link>
+          {t.rich(on.length ? 'start.noneReady' : 'start.noAgent', {
+            link: (words) => <Link href="/settings/agents" className="font-[550] text-blue-ink underline underline-offset-2">{words}</Link>,
+          })}
         </p>
       ) : (
         <>
@@ -277,10 +273,10 @@ function Starters({ problemId }: { problemId: string }) {
               </li>
             ))}
           </ul>
-          {!title && <p className="mt-2 text-[13px] text-soft">Donnez d’abord un titre au problème : ces messages le reprennent.</p>}
+          {!title && <p className="mt-2 text-[13px] text-soft">{t('start.needsTitle')}</p>}
         </>
       )}
-      <p className="mt-3 text-[13px] text-soft">Les agents passent par des comptes externes : pas de données client.</p>
+      <p className="mt-3 text-[13px] text-soft">{t('start.privacy')}</p>
     </div>
   );
 }

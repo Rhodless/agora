@@ -1,23 +1,17 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { Button } from '@/components/ui/controls';
-import { Empty } from '@/components/ui/display';
+import { common } from '@/lib/i18n';
 
-export default function RootError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
-  const qc = useQueryClient();
+/** Last resort, for what `Boundary` (src/components/shell/states.tsx) could not catch: outside of every provider. */
+export default function RootError({ error }: { error: Error }) {
   useEffect(() => console.error(error), [error]);
-  // La donnée fautive est peut-être en cache : sans la relire, la même erreur reviendrait.
-  const again = () => {
-    void qc.resetQueries();
-    retry();
-  };
   return (
-    <main className="flex h-dvh items-center justify-center">
-      <Empty title="La page n’a pas pu s’afficher" action={<Button variant="primary" onClick={again}>Réessayer</Button>}>
-        Une erreur est survenue. Vos données enregistrées ne sont pas touchées.
-      </Empty>
+    <main className="flex h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
+      <p className="text-[15px] font-semibold">{common('crashed')}</p>
+      <button type="button" onClick={() => location.reload()} className="h-8 rounded-md bg-blue px-3 text-sm font-[550] text-white hover:bg-blue-hover">
+        {common('retry')}
+      </button>
     </main>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 
-/** Vrai quand la requête média correspond. `server` : la valeur du premier rendu, avant de connaître l'écran. */
+/** True when the media query matches. `server`: the value while prerendering, before the screen is known. */
 export const useMedia = (query: string, server = false) =>
   useSyncExternalStore(
     (f) => {

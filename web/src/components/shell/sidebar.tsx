@@ -1,20 +1,21 @@
 'use client';
 
 import {
-  ArchiveIcon, CaretDoubleLeftIcon, CaretDownIcon, CaretRightIcon, DotsThreeIcon, GearSixIcon, LinkIcon, ListChecksIcon, MagnifyingGlassIcon,
-  NotePencilIcon, PlusIcon, SignOutIcon, StarIcon, TrayIcon,
+  ArchiveIcon, ArrowClockwiseIcon, CaretDoubleLeftIcon, CaretDownIcon, CaretRightIcon, DotsThreeIcon, GearSixIcon, LinkIcon, ListChecksIcon,
+  MagnifyingGlassIcon, NotePencilIcon, PlusIcon, SignOutIcon, StarIcon, TranslateIcon, TrayIcon,
 } from '@phosphor-icons/react';
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ProblemIcon } from '@/components/problems/pickers';
 import { IconButton, Kbd, Spinner } from '@/components/ui/controls';
 import { ActorAvatar, Skeleton } from '@/components/ui/display';
-import { Menu, MenuItem, MenuSeparator } from '@/components/ui/overlay';
-import { signOut, useAgents, useFavorite, useMe, useNotifications, useProblems } from '@/lib/client/api';
+import { Menu, MenuItem, MenuSeparator, SubMenu } from '@/components/ui/overlay';
+import { signOut, useAgents, useFavorite, useInstance, useMe, useNotifications, usePatchMe, useProblems } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import type { ProblemSummary } from '@/lib/types';
+import { useT } from '@/lib/i18n';
+import { MOD } from '@/lib/platform';
+import { Link, navigate, usePath } from '@/lib/router';
+import { type Locale, LOCALES, type ProblemSummary } from '@/lib/types';
 import { ArchiveDialog } from './archive-dialog';
 import { copyAndSay } from './links';
 import { openPalette } from './palette';
@@ -23,11 +24,16 @@ import { useNewProblem } from './use-new-problem';
 import { useShell } from './use-shell';
 
 const MAX_ROWS = 12;
+/** Marks shown in the footer: the count beside them says the rest. */
+const MAX_MARKS = 4;
 
-export function Sidebar({ initial }: { initial: ProblemSummary[] }) {
+export const Logo = () => <img src="/logo.svg" alt="" width={20} height={20} className="size-5 shrink-0" />;
+
+export function Sidebar() {
+  const t = useT('shell');
   const { prefs, mobile, drawer, setDrawer, peek, setPeek } = useShell();
   const panel = useRef<HTMLElement>(null);
-  // La forme flottante survit à la fin du survol : la barre garde son contour pendant qu'elle glisse hors de l'écran.
+  // The floating shape outlives the hover: the sidebar keeps its outline while it slides off the screen.
   const [floating, setFloating] = useState(false);
   const shown = mobile ? drawer : prefs.open || peek;
   const float = !prefs.open && (peek || floating);
@@ -41,7 +47,7 @@ export function Sidebar({ initial }: { initial: ProblemSummary[] }) {
     setFloating(true);
     const onMove = (e: PointerEvent) => {
       const el = panel.current;
-      // Un menu ouvert depuis la barre la retient, même si le pointeur est sur le menu.
+      // A menu opened from the sidebar holds it, even with the pointer on the menu.
       if (!el || el.querySelector('[aria-haspopup=menu][aria-expanded=true]')) return;
       if (e.clientX > el.getBoundingClientRect().width + 16) setPeek(false);
     };
@@ -52,7 +58,7 @@ export function Sidebar({ initial }: { initial: ProblemSummary[] }) {
   useEffect(() => {
     if (!mobile || !drawer) return;
     panel.current?.focus();
-    return () => document.getElementById('ouvrir-barre')?.focus();
+    return () => document.getElementById('open-sidebar')?.focus();
   }, [mobile, drawer]);
 
   return (
@@ -73,7 +79,7 @@ export function Sidebar({ initial }: { initial: ProblemSummary[] }) {
       <aside
         ref={panel}
         tabIndex={-1}
-        aria-label="Barre latérale"
+        aria-label={t('sidebar')}
         inert={!shown}
         onClick={(e) => (e.target as Element).closest('a') && setDrawer(false)}
         onTransitionEnd={(e) => e.target === e.currentTarget && !shown && setFloating(false)}
@@ -88,7 +94,7 @@ export function Sidebar({ initial }: { initial: ProblemSummary[] }) {
       >
         <Header />
         <PrimaryNav />
-        <Problems initial={initial} />
+        <Problems />
         <Footer />
         {prefs.open && <Resizer />}
       </aside>
@@ -97,10 +103,11 @@ export function Sidebar({ initial }: { initial: ProblemSummary[] }) {
 }
 
 function Header() {
+  const t = useT('shell');
   const { data: me } = useMe();
+  const { data: instance } = useInstance();
   const { toggle, mobile, prefs } = useShell();
   const { create, pending } = useNewProblem();
-  const router = useRouter();
 
   return (
     <div className="flex h-11 shrink-0 items-center gap-0.5 px-2 pointer-coarse:gap-3">
@@ -108,8 +115,8 @@ function Header() {
         className="w-64"
         trigger={
           <button type="button" className="flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm font-semibold transition-colors duration-100 hover:bg-hover aria-expanded:bg-hover pointer-coarse:h-10">
-            <img src="/logo.svg" alt="" width={20} height={19} className="shrink-0" />
-            <span className="truncate">Agora</span>
+            <Logo />
+            <span className="truncate">{instance?.name || 'Agora'}</span>
             <CaretDownIcon size={12} weight="bold" className="shrink-0 text-faint" />
           </button>
         }
@@ -119,26 +126,48 @@ function Header() {
             <ActorAvatar kind="user" id={me.id} size={32} />
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold">{me.name}</p>
-              <p className="truncate text-xs text-soft">{me.email}</p>
+              {me.email && <p className="truncate text-xs text-soft">{me.email}</p>}
             </div>
           </div>
         )}
         <MenuSeparator />
-        <MenuItem icon={<GearSixIcon size={16} weight="fill" />} onSelect={() => router.push('/reglages')}>Réglages</MenuItem>
-        <MenuItem icon={<SignOutIcon size={16} weight="bold" />} onSelect={() => void signOut()}>Se déconnecter</MenuItem>
+        <Language />
+        <MenuItem icon={<GearSixIcon size={16} weight="fill" />} onSelect={() => navigate('/settings')}>{t('settings')}</MenuItem>
+        {/* Without sign-in there is no session to leave. */}
+        {instance?.signIn.mode === 'email' && (
+          <MenuItem icon={<SignOutIcon size={16} weight="bold" />} onSelect={() => void signOut()}>{t('signOut')}</MenuItem>
+        )}
       </Menu>
       <div className="flex-1" />
       <IconButton
-        label={mobile || prefs.open ? 'Fermer la barre latérale' : 'Garder la barre ouverte'}
-        keys={mobile ? undefined : '⌘\\'}
+        label={mobile || prefs.open ? t('closeSidebar') : t('keepSidebar')}
+        keys={mobile ? undefined : `${MOD}\\`}
         onClick={toggle}
       >
         <CaretDoubleLeftIcon size={14} weight="bold" className={cn(!mobile && !prefs.open && 'rotate-180')} />
       </IconButton>
-      <IconButton label="Nouveau problème" keys={mobile ? undefined : 'C'} onClick={() => create()} disabled={pending} aria-busy={pending}>
+      <IconButton label={t('newProblem')} keys={mobile ? undefined : 'C'} onClick={() => create()} disabled={pending} aria-busy={pending}>
         {pending ? <Spinner /> : <NotePencilIcon size={18} weight="fill" />}
       </IconButton>
     </div>
+  );
+}
+
+/** Each language in its own words, so that anyone finds the way back to theirs. */
+function Language() {
+  const t = useT('shell');
+  const { data: me } = useMe();
+  const { data: instance } = useInstance();
+  const patch = usePatchMe();
+  const mine = me?.locale ?? instance?.locale;
+  return (
+    <SubMenu icon={<TranslateIcon size={16} weight="bold" />} label={t('language')} hint={mine && LOCALES[mine]}>
+      {(Object.entries(LOCALES) as [Locale, string][]).map(([id, name]) => (
+        <MenuItem key={id} checked={id === mine} onSelect={() => id !== mine && patch.mutate({ locale: id })}>
+          <span lang={id}>{name}</span>
+        </MenuItem>
+      ))}
+    </SubMenu>
   );
 }
 
@@ -146,76 +175,104 @@ const ROW = 'flex h-[30px] w-full min-w-0 items-center gap-2 rounded-md px-2 tex
 const rowTone = (active: boolean) => (active ? 'bg-active text-ink' : 'text-soft hover:bg-hover hover:text-ink');
 
 function PrimaryNav() {
-  const path = usePathname();
+  const t = useT('shell');
+  const path = usePath();
   const { mobile, setDrawer } = useShell();
   const { data } = useNotifications();
   const unread = data?.filter((n) => !n.readAt).length ?? 0;
   return (
-    <nav aria-label="Principal" className="flex shrink-0 flex-col gap-px px-2 pt-1 pb-2">
+    <nav aria-label={t('main')} className="flex shrink-0 flex-col gap-px px-2 pt-1 pb-2">
       <button
         type="button"
         onClick={() => {
-          // Le résultat choisi peut être sur la page déjà ouverte : rien d'autre ne fermerait le tiroir.
-          // Fermé d'abord : le focus passe au bouton du tiroir, et la palette le lui rendra.
+          // The chosen result can be on the page already open: nothing else would close the drawer.
+          // Closed first: the focus goes to the button of the drawer, and the palette will give it back.
           flushSync(() => setDrawer(false));
           openPalette();
         }}
         className={cn(ROW, rowTone(false))}
       >
         <MagnifyingGlassIcon size={18} weight="bold" className="shrink-0 text-soft" />
-        <span className="flex-1">Rechercher</span>
-        {!mobile && <Kbd>⌘K</Kbd>}
+        <span className="flex-1 truncate">{t('search')}</span>
+        {!mobile && <Kbd>{MOD}K</Kbd>}
       </button>
-      <Link href="/boite" aria-current={path === '/boite' ? 'page' : undefined} className={cn(ROW, rowTone(path === '/boite'))}>
+      <Link href="/inbox" aria-current={path === '/inbox' ? 'page' : undefined} className={cn(ROW, rowTone(path === '/inbox'))}>
         <TrayIcon size={18} weight="fill" className="shrink-0 text-soft" />
-        <span className="flex-1 truncate">Boîte de réception</span>
+        <span className="flex-1 truncate">{t('inbox')}</span>
         {unread > 0 && (
           <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded bg-red px-1 text-[11px] font-semibold text-white tabular-nums">
-            {unread > 99 ? '99+' : unread}
-            <span className="sr-only"> non lues</span>
+            <span aria-hidden>{unread > 99 ? '99+' : unread}</span>
+            <span className="sr-only">{t('unread', { count: unread })}</span>
           </span>
         )}
       </Link>
       <Link href="/" aria-current={path === '/' ? 'page' : undefined} className={cn(ROW, rowTone(path === '/'))}>
         <ListChecksIcon size={18} weight="fill" className="shrink-0 text-soft" />
-        <span className="flex-1 truncate">Problèmes</span>
+        <span className="flex-1 truncate">{t('problems')}</span>
       </Link>
     </nav>
   );
 }
 
-function Problems({ initial }: { initial: ProblemSummary[] }) {
-  // Les lignes viennent avec la page : pas de squelette, et « En cours » ne descend pas quand les favoris arrivent.
-  const { data = initial } = useProblems();
+function Problems() {
+  const t = useT('shell');
+  const { data, isError, isFetching, refetch } = useProblems();
   const { create, pending } = useNewProblem();
-  const favorites = data.filter((p) => p.favorite);
-  const current = data.filter(isCurrent).sort((a, b) => b.updatedAt - a.updatedAt);
+  const favorites = data?.filter((p) => p.favorite) ?? [];
+  const current = data?.filter(isCurrent).sort((a, b) => b.updatedAt - a.updatedAt) ?? [];
+  const quiet = cn(ROW, 'text-faint hover:bg-hover hover:text-ink');
 
   return (
-    <nav aria-label="Pages" className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+    <nav aria-label={t('pages')} aria-busy={!data && !isError} className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
       {favorites.length > 0 && (
-        <Section id="favoris" label="Favoris">
+        <Section id="favorites" label={t('favorites')}>
           {favorites.map((p) => <ProblemRow key={p.id} problem={p} />)}
         </Section>
       )}
-      <Section id="en-cours" label="En cours">
+      <Section id="current" label={t('current')}>
         {current.slice(0, MAX_ROWS).map((p) => <ProblemRow key={p.id} problem={p} />)}
         {current.length > MAX_ROWS && (
-          <Link href="/" className={cn(ROW, 'text-faint hover:bg-hover hover:text-ink')}>
+          <Link href="/" className={quiet}>
             <DotsThreeIcon size={18} weight="bold" className="shrink-0" />
-            Tout voir
+            <span className="truncate">{t('seeAll')}</span>
           </Link>
         )}
-        {!current.length && (
-          <button type="button" disabled={pending} onClick={() => create()} className={cn(ROW, 'text-faint hover:bg-hover hover:text-ink')}>
+        {data && !current.length && (
+          <button type="button" disabled={pending} onClick={() => create()} className={quiet}>
             {pending ? <Spinner size={18} /> : <PlusIcon size={18} weight="bold" className="shrink-0" />}
-            Nouveau problème
+            <span className="truncate">{t('newProblem')}</span>
           </button>
         )}
+        {!data && (isError ? <Failed busy={isFetching} retry={() => void refetch()} /> : <RowsLoading />)}
       </Section>
     </nav>
   );
 }
+
+function Failed({ busy, retry }: { busy: boolean; retry: () => void }) {
+  const t = useT('shell');
+  const words = useT('common');
+  return (
+    <div role="alert" className="px-2 py-1 text-[13px] text-soft">
+      {t('problemsFailed')}
+      <button type="button" disabled={busy} onClick={retry} className="-mx-1.5 mt-0.5 flex h-7 items-center gap-1.5 rounded-md px-1.5 font-[550] text-ink hover:bg-hover pointer-coarse:h-10">
+        {busy ? <Spinner /> : <ArrowClockwiseIcon size={14} weight="bold" />}
+        {words('retry')}
+      </button>
+    </div>
+  );
+}
+
+export const RowsLoading = ({ widths = [68, 52, 76, 60, 44] }: { widths?: number[] }) => (
+  <div aria-hidden className="flex flex-col gap-px">
+    {widths.map((w) => (
+      <div key={w} className={ROW}>
+        <Skeleton className="size-[18px] shrink-0" />
+        <div style={{ width: `${w}%` }}><Skeleton className="h-3" /></div>
+      </div>
+    ))}
+  </div>
+);
 
 function Section({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   const { prefs, setPrefs } = useShell();
@@ -228,13 +285,13 @@ function Section({ id, label, children }: { id: string; label: string; children:
         aria-expanded={open}
         aria-controls={body}
         onClick={() => setPrefs({ closed: open ? [...prefs.closed, id] : prefs.closed.filter((s) => s !== id) })}
-        className="group/titre flex h-[26px] items-center gap-1 rounded-md px-2 text-xs font-[550] text-faint transition-colors duration-100 hover:bg-hover hover:text-soft pointer-coarse:h-10"
+        className="group/head flex h-[26px] items-center gap-1 rounded-md px-2 text-xs font-[550] text-faint transition-colors duration-100 hover:bg-hover hover:text-soft pointer-coarse:h-10"
       >
         {label}
         <CaretRightIcon
           size={12}
           weight="bold"
-          className={cn('transition-[rotate,opacity] duration-150 group-hover/titre:opacity-100 group-focus-visible/titre:opacity-100', open && 'rotate-90 opacity-0 pointer-coarse:opacity-100')}
+          className={cn('transition-[rotate,opacity] duration-150 group-hover/head:opacity-100 group-focus-visible/head:opacity-100', open && 'rotate-90 opacity-0 pointer-coarse:opacity-100')}
         />
       </button>
       <div id={body} inert={!open} className={cn('grid transition-[grid-template-rows] duration-240 ease-out', open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
@@ -245,36 +302,38 @@ function Section({ id, label, children }: { id: string; label: string; children:
 }
 
 function ProblemRow({ problem: p }: { problem: ProblemSummary }) {
-  const path = usePathname();
+  const t = useT('shell');
+  const words = useT('common');
+  const path = usePath();
   const { data: me } = useMe();
   const favorite = useFavorite();
   const [confirm, setConfirm] = useState(false);
   const href = `/p/${p.id}`;
   const active = path === href;
-  const title = p.title || 'Sans titre';
+  const title = p.title || words('untitled');
 
-  // Règle du serveur.
+  // The server's rule.
   const canArchive = me?.role === 'admin' || me?.id === p.createdBy;
 
   return (
-    <div className={cn('group/ligne flex h-[30px] shrink-0 items-center rounded-md pr-1 transition-colors duration-100 pointer-coarse:h-10', active ? 'bg-active' : 'hover:bg-hover has-[[aria-expanded=true]]:bg-hover')}>
+    <div className={cn('group/row flex h-[30px] shrink-0 items-center rounded-md pr-1 transition-colors duration-100 pointer-coarse:h-10', active ? 'bg-active' : 'hover:bg-hover has-[[aria-expanded=true]]:bg-hover')}>
       <Link
         href={href}
         aria-current={active ? 'page' : undefined}
-        className={cn('flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-sm', p.unread ? 'font-semibold text-ink' : cn('font-[500]', active ? 'text-ink' : 'text-soft group-hover/ligne:text-ink'))}
+        className={cn('flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-sm', p.unread ? 'font-semibold text-ink' : cn('font-[500]', active ? 'text-ink' : 'text-soft group-hover/row:text-ink'))}
       >
         <span className="flex w-[18px] shrink-0 justify-center"><ProblemIcon icon={p.icon} size={15} /></span>
         <span className="truncate">{title}</span>
-        {p.unread && <span className="sr-only">, non lu</span>}
+        {p.unread && <span className="sr-only">{t('unreadPage')}</span>}
       </Link>
-      {p.busy && <Typing />}
+      {p.busy && <Typing label={t('agentAnswering')} />}
       <Menu
         trigger={
           <button
             type="button"
-            aria-label={`Actions pour ${title}`}
-            // Replié et non `hidden` : le titre garde la largeur, et la tabulation peut encore atteindre le bouton.
-            className="flex h-6 w-0 shrink-0 items-center justify-center overflow-hidden rounded text-soft opacity-0 hover:bg-active hover:text-ink aria-expanded:w-6 aria-expanded:bg-active aria-expanded:opacity-100 group-hover/ligne:w-6 group-hover/ligne:opacity-100 group-has-[:focus-visible]/ligne:w-6 group-has-[:focus-visible]/ligne:opacity-100 pointer-coarse:h-10 pointer-coarse:min-w-10 pointer-coarse:opacity-100"
+            aria-label={t('actionsFor', { title })}
+            // Folded, not `hidden`: the title keeps the width, and the Tab key still reaches the button.
+            className="flex h-6 w-0 shrink-0 items-center justify-center overflow-hidden rounded text-soft opacity-0 hover:bg-active hover:text-ink aria-expanded:w-6 aria-expanded:bg-active aria-expanded:opacity-100 group-hover/row:w-6 group-hover/row:opacity-100 group-has-[:focus-visible]/row:w-6 group-has-[:focus-visible]/row:opacity-100 pointer-coarse:h-10 pointer-coarse:min-w-10 pointer-coarse:opacity-100"
           >
             <DotsThreeIcon size={16} weight="bold" />
           </button>
@@ -284,21 +343,21 @@ function ProblemRow({ problem: p }: { problem: ProblemSummary }) {
           icon={<StarIcon size={16} weight="fill" />}
           onSelect={() => favorite.mutate({ id: p.id, on: !p.favorite })}
         >
-          {p.favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+          {t(p.favorite ? 'removeFavorite' : 'addFavorite')}
         </MenuItem>
-        <MenuItem icon={<LinkIcon size={16} weight="bold" />} onSelect={() => void copyAndSay(location.origin + href)}>Copier le lien</MenuItem>
+        <MenuItem icon={<LinkIcon size={16} weight="bold" />} onSelect={() => void copyAndSay(location.origin + href)}>{words('copyLink')}</MenuItem>
         <MenuSeparator />
-        <MenuItem danger={canArchive} disabled={!canArchive} hint={canArchive ? undefined : 'Réservé à l’auteur'} icon={<ArchiveIcon size={16} weight="fill" />} onSelect={() => setConfirm(true)}>Archiver</MenuItem>
+        <MenuItem danger={canArchive} disabled={!canArchive} hint={canArchive ? undefined : t('authorOnly')} icon={<ArchiveIcon size={16} weight="fill" />} onSelect={() => setConfirm(true)}>{t('archive')}</MenuItem>
       </Menu>
       <ArchiveDialog problem={p} open={confirm} onOpenChange={setConfirm} />
     </div>
   );
 }
 
-/** Trois points : un agent répond dans ce problème. */
-const Typing = () => (
-  <span className="mx-1 flex shrink-0 gap-[3px] group-hover/ligne:hidden max-md:mr-2">
-    <span className="sr-only">Un agent répond</span>
+/** Three dots: an agent is answering in this problem. */
+const Typing = ({ label }: { label: string }) => (
+  <span className="mx-1 flex shrink-0 gap-[3px] group-hover/row:hidden max-md:mr-2">
+    <span className="sr-only">{label}</span>
     {[0, 160, 320].map((d) => (
       <span key={d} aria-hidden className="size-[5px] animate-pulse rounded-full bg-blue [animation-duration:1.1s]" style={{ animationDelay: `${d}ms` }} />
     ))}
@@ -306,56 +365,56 @@ const Typing = () => (
 );
 
 function Footer() {
-  const path = usePathname();
+  const t = useT('shell');
+  const path = usePath();
   const { data } = useAgents();
-  const agents = data?.filter((a) => a.enabled) ?? [];
-  const ok = agents.filter((a) => a.lastCheckOk !== false).length;
-  const onAgents = path === '/reglages/agents';
-  const onSettings = path.startsWith('/reglages') && !onAgents;
-  // « Disponible » se dit seulement d'un agent dont la dernière vérification a réussi.
-  const state = !agents.length
-    ? 'Aucun agent actif'
-    : ok < agents.length
-      ? `${ok} sur ${agents.length} disponibles`
-      : `${ok} agent${ok > 1 ? 's' : ''} ${agents.every((a) => a.lastCheckOk) ? 'disponible' : 'actif'}${ok > 1 ? 's' : ''}`;
+  const agents = data?.filter((a) => a.enabled && !a.deleted) ?? [];
+  const ready = agents.filter((a) => a.available).length;
+  const onAgents = path === '/settings/agents';
+  const onSettings = !!path?.startsWith('/settings') && !onAgents;
   return (
     <div className="flex shrink-0 flex-col gap-px border-t border-line p-2">
-      <Link href="/reglages" aria-current={onSettings ? 'page' : undefined} className={cn(ROW, rowTone(onSettings))}>
+      <Link href="/settings" aria-current={onSettings ? 'page' : undefined} className={cn(ROW, rowTone(onSettings))}>
         <GearSixIcon size={18} weight="fill" className="shrink-0 text-soft" />
-        Réglages
+        <span className="truncate">{t('settings')}</span>
       </Link>
-      <Link href="/reglages/agents" aria-current={onAgents ? 'page' : undefined} className={cn(ROW, rowTone(onAgents))}>
-        {data ? (
-          <>
-            {agents.length > 0 && (
-              <span className="flex shrink-0 gap-0.5">
-                {agents.map((a) => <ActorAvatar key={a.id} kind="agent" id={a.id} size={18} />)}
-              </span>
-            )}
-            <span className="truncate text-[13px]">{state}</span>
-          </>
-        ) : (
-          <>
-            <span className="flex shrink-0 gap-0.5">
-              {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="size-[18px]" />)}
+      {data ? (
+        <Link href="/settings/agents" aria-current={onAgents ? 'page' : undefined} className={cn(ROW, rowTone(onAgents))}>
+          {agents.length > 0 && (
+            // The words come first: the marks that do not fit beside them wrap out of sight.
+            <span className="flex h-[18px] min-w-[18px] flex-wrap gap-x-0.5 overflow-hidden">
+              {/* Those that can answer come first. */}
+              {agents.toSorted((a, b) => +b.available - +a.available).slice(0, MAX_MARKS).map((a) => <ActorAvatar key={a.id} kind="agent" id={a.id} size={18} />)}
             </span>
-            <Skeleton className="h-3 w-24" />
-          </>
-        )}
-      </Link>
+          )}
+          <span className="max-w-[calc(100%-26px)] shrink-0 truncate text-[13px]">
+            {!agents.length ? t('agentsNone') : ready < agents.length ? t('agentsPartly', { ready, total: agents.length }) : t('agentsReady', { count: ready })}
+          </span>
+        </Link>
+      ) : (
+        <FooterLoading />
+      )}
     </div>
   );
 }
 
-/** Poignée de redimensionnement : souris, doigt, ou flèches du clavier. */
+export const FooterLoading = () => (
+  <div aria-hidden className={ROW}>
+    <span className="flex shrink-0 gap-0.5">{[0, 1, 2].map((i) => <Skeleton key={i} className="size-[18px]" />)}</span>
+    <Skeleton className="h-3 w-24" />
+  </div>
+);
+
+/** Resize handle: mouse, finger, or the arrow keys. */
 function Resizer() {
+  const t = useT('shell');
   const { prefs, setPrefs } = useShell();
-  // Pendant le geste, seule la variable CSS change : aucun rendu React par pixel.
-  const start = (e: React.PointerEvent<HTMLDivElement>) => {
+  // During the gesture only the CSS variable changes: no React render per pixel.
+  const start = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button) return;
     e.preventDefault();
     const handle = e.currentTarget;
-    const shell = document.getElementById('coquille')!;
+    const shell = document.getElementById('shell')!;
     const from = e.clientX - prefs.width;
     let width = prefs.width;
     handle.setPointerCapture(e.pointerId);
@@ -379,7 +438,7 @@ function Resizer() {
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Largeur de la barre latérale"
+      aria-label={t('sidebarWidth')}
       aria-valuenow={prefs.width}
       aria-valuemin={SIDE_MIN}
       aria-valuemax={SIDE_MAX}
@@ -389,9 +448,9 @@ function Resizer() {
         const step = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
         if (step) setPrefs({ width: clampWidth(prefs.width + step) });
       }}
-      className="group/poignee absolute inset-y-0 -right-1.5 w-3 cursor-col-resize touch-none focus-visible:outline-none max-md:hidden"
+      className="group/handle absolute inset-y-0 -right-1.5 w-3 cursor-col-resize touch-none focus-visible:outline-none max-md:hidden"
     >
-      <span className="absolute inset-y-0 left-[4px] w-[3px] bg-line-strong opacity-0 transition-opacity duration-150 group-hover/poignee:opacity-100 group-focus-visible/poignee:bg-blue group-focus-visible/poignee:opacity-100 group-data-dragging/shell:opacity-100" />
+      <span className="absolute inset-y-0 left-[4px] w-[3px] bg-line-strong opacity-0 transition-opacity duration-150 group-hover/handle:opacity-100 group-focus-visible/handle:bg-blue group-focus-visible/handle:opacity-100 group-data-dragging/shell:opacity-100" />
     </div>
   );
 }

@@ -1,65 +1,70 @@
 import { fold } from '../../lib/fold.ts';
 import { PRIORITIES, PROBLEM_STATUSES, type Priority, type ProblemStatus, type ProblemSummary } from '../../lib/types.ts';
 
-// Filtres et tri de la page Problèmes. L'URL en est la seule source : un lien copié rouvre la même liste.
+// Filters and sort of the Problems page. The URL is their only source: a copied link opens the same list.
 
-/** Valeur du filtre « responsable » pour un problème sans responsable. */
-export const NOBODY = 'personne';
+/** Value of the owner filter for a problem without an owner. */
+export const NOBODY = 'nobody';
 
-export const SORT_KEYS = ['maj', 'creation', 'priorite', 'titre', 'statut'] as const;
+export const SORT_KEYS = ['updated', 'created', 'priority', 'title', 'status'] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 
 export interface Filters {
-  statut: ProblemStatus[];
-  priorite: Priority[];
-  responsable: string[];
-  etiquette: string[];
+  status: ProblemStatus[];
+  priority: Priority[];
+  owner: string[];
+  tag: string[];
 }
 export type FilterKey = keyof Filters;
-export const FILTER_KEYS: FilterKey[] = ['statut', 'priorite', 'responsable', 'etiquette'];
+export const FILTER_KEYS: FilterKey[] = ['status', 'priority', 'owner', 'tag'];
 
 export interface Sort {
   key: SortKey;
   reverse: boolean;
 }
 
-/** Lit l'URL en écartant les valeurs inconnues : une vieille adresse ne doit pas vider la liste. */
+/** Reads the URL and drops unknown values: an old address must not empty the list. */
 export function readParams(p: Pick<URLSearchParams, 'get' | 'getAll'>): { filters: Filters; sort: Sort } {
-  const tri = p.get('tri') as SortKey;
+  const key = p.get('sort') as SortKey;
   return {
     filters: {
-      statut: PROBLEM_STATUSES.filter((s) => p.getAll('statut').includes(s)),
-      priorite: PRIORITIES.filter((s) => p.getAll('priorite').includes(s)),
-      responsable: [...new Set(p.getAll('responsable'))],
-      etiquette: [...new Set(p.getAll('etiquette'))],
+      status: PROBLEM_STATUSES.filter((s) => p.getAll('status').includes(s)),
+      priority: PRIORITIES.filter((s) => p.getAll('priority').includes(s)),
+      owner: [...new Set(p.getAll('owner'))],
+      tag: [...new Set(p.getAll('tag'))],
     },
-    sort: { key: SORT_KEYS.includes(tri) ? tri : 'maj', reverse: p.get('ordre') === 'inverse' },
+    sort: { key: SORT_KEYS.includes(key) ? key : 'updated', reverse: p.get('order') === 'reverse' },
   };
 }
 
-/** Plusieurs valeurs d'un même filtre s'additionnent ; deux filtres différents se croisent. */
+/** Several values of one filter add up; two different filters intersect. */
 export function filterProblems(list: ProblemSummary[], f: Filters, q: string): ProblemSummary[] {
   const words = fold(q).split(/\s+/).filter(Boolean);
   const ok = (values: string[], v: string[]) => !values.length || v.some((x) => values.includes(x));
   return list.filter((p) => {
-    if (!ok(f.statut, [p.status]) || !ok(f.priorite, [p.priority]) || !ok(f.responsable, [p.ownerId ?? NOBODY]) || !ok(f.etiquette, p.tags)) return false;
+    if (!ok(f.status, [p.status]) || !ok(f.priority, [p.priority]) || !ok(f.owner, [p.ownerId ?? NOBODY]) || !ok(f.tag, p.tags)) return false;
     const text = fold(`${p.title} ${p.tags.join(' ')}`);
     return words.every((w) => text.includes(w));
   });
 }
 
-const COMPARE: Record<SortKey, (a: ProblemSummary, b: ProblemSummary) => number> = {
-  maj: (a, b) => b.updatedAt - a.updatedAt,
-  creation: (a, b) => b.createdAt - a.createdAt,
-  priorite: (a, b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority),
-  titre: (a, b) => a.title.localeCompare(b.title, 'fr', { numeric: true, sensitivity: 'base' }),
-  statut: (a, b) => PROBLEM_STATUSES.indexOf(a.status) - PROBLEM_STATUSES.indexOf(b.status),
+type Compare = (a: ProblemSummary, b: ProblemSummary) => number;
+const newest: Compare = (a, b) => b.updatedAt - a.updatedAt;
+const COMPARE: Record<Exclude<SortKey, 'title'>, Compare> = {
+  updated: newest,
+  created: (a, b) => b.createdAt - a.createdAt,
+  priority: (a, b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority),
+  status: (a, b) => PROBLEM_STATUSES.indexOf(a.status) - PROBLEM_STATUSES.indexOf(b.status),
 };
 
-export const sortProblems = (list: ProblemSummary[], { key, reverse }: Sort): ProblemSummary[] =>
-  list.toSorted((a, b) => (key === 'titre' && !a.title !== !b.title ? (a.title ? -1 : 1) : (reverse ? -1 : 1) * COMPARE[key](a, b) || COMPARE.maj(a, b)));
+/** `locale` decides the alphabet when sorting by title. Untitled problems stay last in both directions. */
+export function sortProblems(list: ProblemSummary[], { key, reverse }: Sort, locale: string): ProblemSummary[] {
+  const titles = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
+  const compare: Compare = key === 'title' ? (a, b) => titles.compare(a.title, b.title) : COMPARE[key];
+  return list.toSorted((a, b) => (key === 'title' && !a.title !== !b.title ? (a.title ? -1 : 1) : (reverse ? -1 : 1) * compare(a, b) || newest(a, b)));
+}
 
-/** Étiquettes modifiées dans un sélecteur resté ouvert : `draft` est parti de `base`, et ce que les autres ont changé depuis dans `now` est gardé. */
+/** Tags edited in a picker left open: `draft` started from `base`, and what others changed since in `now` is kept. */
 export const mergeTags = (base: string[], draft: string[], now: string[]): string[] => [
   ...now.filter((t) => draft.includes(t) || !base.includes(t)),
   ...draft.filter((t) => !base.includes(t) && !now.includes(t)),

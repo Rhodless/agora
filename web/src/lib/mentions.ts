@@ -11,8 +11,3 @@ export function mentionedAgents(text: string, agents: readonly Agent[]): Agent[]
   const all = ids.includes(ALL_AGENTS);
   return agents.filter((a) => !a.deleted && a.enabled && (ids.includes(a.id) || (all && a.available)));
 }
-
-/** Mentions become readable names, for previews and copies. */
-export function readableMentions(text: string, nameOf: (id: string) => string | undefined): string {
-  return text.replace(MENTION, (_, id: string) => `@${nameOf(id) ?? '?'}`);
-}

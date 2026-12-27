@@ -18,6 +18,8 @@ const config: NextConfig = {
     : { output: 'export' as const }),
   images: { unoptimized: true },
   devIndicators: false,
+  // `next dev` would write its own AGENTS.md and CLAUDE.md here; ours are at the root.
+  agentRules: false,
   turbopack: { root: __dirname },
   experimental: { optimizePackageImports: ['@phosphor-icons/react', 'radix-ui', 'motion'] },
 };

@@ -2,56 +2,60 @@
 
 import { ListChecksIcon } from '@phosphor-icons/react';
 import { motion } from 'motion/react';
-import { useSearchParams } from 'next/navigation';
-import { type FormEvent, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type FormEvent, type ReactNode, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useLocale } from 'use-intl';
 import { TopBar } from '@/components/shell/topbar';
 import { useNewProblem } from '@/components/shell/use-new-problem';
 import { useShell } from '@/components/shell/use-shell';
 import { Button, Input } from '@/components/ui/controls';
 import { Empty } from '@/components/ui/display';
 import { useProblems } from '@/lib/client/api';
+import { useT } from '@/lib/i18n';
+import { cameByHistory, navigate, useSearch } from '@/lib/router';
 import { BoardSkeleton, ProblemBoard } from './board';
 import { useEdit } from './parts';
 import { ListSkeleton, ProblemList, ProblemTable, TableSkeleton } from './table';
 import { Toolbar, type View } from './toolbar';
 import { FILTER_KEYS, filterProblems, readParams, type Sort, sortProblems } from './view';
 
-/* ---------- Mémoire de la vue ---------- */
+/* ---------- Remembered view ---------- */
 
 const onStorage = (f: () => void) => {
   window.addEventListener('storage', f);
   return () => window.removeEventListener('storage', f);
 };
-/** Préférence propre à ce navigateur, partagée entre ses onglets. */
+/** Preference of this browser, shared between its tabs. */
 function useStored(key: string, fallback: string) {
   const value = useSyncExternalStore(onStorage, () => localStorage.getItem(key) ?? fallback, () => fallback);
   const set = (v: string) => {
     localStorage.setItem(key, v);
-    // Le navigateur ne prévient que les autres onglets.
+    // The browser only tells the other tabs.
     window.dispatchEvent(new StorageEvent('storage', { key }));
   };
   return [value, set] as const;
 }
 
-/* ---------- Adresse ---------- */
+/* ---------- Address ---------- */
 
-/** Écrit l'adresse sans navigation. Part de `location`, pas du dernier rendu : deux choix rapprochés s'ajoutent. */
+/** Writes the address in place. Starts from `location`, not from the last render: two quick choices add up. */
 function writeParams(change: (p: URLSearchParams) => void) {
+  // The typing pause can end while the next page loads.
+  if (location.pathname !== '/') return;
   const p = new URLSearchParams(location.search);
   change(p);
   const qs = p.toString();
-  if (qs !== location.search.slice(1)) window.history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
+  if (qs !== location.search.slice(1)) navigate(qs ? `?${qs}` : location.pathname, { replace: true });
 }
 
 const writeSort = ({ key, reverse }: Sort) =>
   writeParams((p) => {
-    p.delete('tri');
-    p.delete('ordre');
-    if (key !== 'maj') p.set('tri', key);
-    if (reverse) p.set('ordre', 'inverse');
+    p.delete('sort');
+    p.delete('order');
+    if (key !== 'updated') p.set('sort', key);
+    if (reverse) p.set('order', 'reverse');
   });
 
-/** La frappe reste locale et immédiate ; l'adresse suit après une pause. */
+/** Typing stays local and immediate; the address follows after a pause. */
 function useQueryText(url: string) {
   const [q, setQ] = useState(url);
   const written = useRef(url);
@@ -62,7 +66,7 @@ function useQueryText(url: string) {
     }, 250);
     return () => clearTimeout(t);
   }, [q]);
-  // L'adresse a changé sans nous (lien « Problèmes » de la barre) : le champ la suit.
+  // The address changed without us (the sidebar's Problems link): the field follows it.
   useEffect(() => {
     if (url === written.current) return;
     written.current = url;
@@ -73,15 +77,23 @@ function useQueryText(url: string) {
 
 /* ---------- Page ---------- */
 
-/** Un seul défilement, dans les deux sens : l'en-tête reste à gauche, les noms de colonnes restent en haut. `relative` y retient les textes `sr-only`, qui agrandiraient sinon la colonne de la coquille. */
+/** Where the list was left: this page scrolls in its own box, which the shell does not restore. */
+let left = { top: 0, left: 0 };
+
+/** A single scroll in both directions: the header stays on the left, column names stay on top. `relative` holds the `sr-only` texts, which would otherwise stretch the shell. */
 function Frame({ minWidth, header, children }: { minWidth?: number; header: ReactNode; children: ReactNode }) {
+  const t = useT('problems');
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (cameByHistory()) box.current?.scrollTo(left);
+  }, []);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TopBar crumbs={[{ label: 'Problèmes', icon: <ListChecksIcon size={16} weight="fill" /> }]} />
-      <motion.div layoutScroll className="@container relative min-h-0 flex-1 overflow-auto">
+      <TopBar crumbs={[{ label: t('title'), icon: <ListChecksIcon size={16} weight="fill" /> }]} />
+      <motion.div ref={box} layoutScroll onScroll={(e) => (left = { top: e.currentTarget.scrollTop, left: e.currentTarget.scrollLeft })} className="@container relative min-h-0 flex-1 overflow-auto">
         <div style={{ minWidth }} className="pb-24">
           <header className="sticky left-0 w-[100cqw] px-4 pt-6 pb-3 md:px-10 md:pt-10">
-            <h1 className="mb-4 text-[28px] leading-tight font-[700] tracking-[-0.015em] md:text-[32px]">Problèmes</h1>
+            <h1 className="mb-4 text-[28px] leading-tight font-[700] tracking-[-0.015em] md:text-[32px]">{t('title')}</h1>
             {header}
           </header>
           <div className="px-4 md:px-10">{children}</div>
@@ -92,38 +104,41 @@ function Frame({ minWidth, header, children }: { minWidth?: number; header: Reac
 }
 
 export function Problems() {
-  const params = useSearchParams();
+  const t = useT('problems');
+  const retry = useT('common')('retry');
+  const locale = useLocale();
+  const params = useSearch();
   const { data, error, refetch, isFetching } = useProblems();
-  const [stored, setView] = useStored('agora.vue', 'tableau');
-  const [group, setGroup] = useStored('agora.groupe', '');
+  const [stored, setView] = useStored('agora.view', 'table');
+  const [group, setGroup] = useStored('agora.group', '');
   const [q, setQ] = useQueryText(params.get('q') ?? '');
   const { mobile: narrow } = useShell();
   const onEdit = useEdit();
 
-  const view: View = stored === 'colonnes' ? 'colonnes' : 'tableau';
-  const grouped = group === 'statut';
+  const view: View = stored === 'board' ? 'board' : 'table';
+  const grouped = group === 'status';
   const { filters, sort } = useMemo(() => readParams(params), [params]);
   const search = useDeferredValue(q);
-  const list = useMemo(() => data && sortProblems(filterProblems(data, filters, search), sort), [data, filters, search, sort]);
+  const list = useMemo(() => data && sortProblems(filterProblems(data, filters, search), sort, locale), [data, filters, search, sort, locale]);
 
   const clear = () => {
     setQ('');
     writeParams((p) => FILTER_KEYS.forEach((k) => p.delete(k)));
   };
-  const board = view === 'colonnes';
+  const board = view === 'board';
   const has = !!list?.length;
   const loading = !data && !error;
 
   let body: ReactNode;
-  if (loading) body = <div role="status" aria-label="Chargement des problèmes">{board ? <BoardSkeleton /> : narrow ? <ListSkeleton /> : <TableSkeleton />}</div>;
+  if (loading) body = <div role="status" aria-label={t('loading')}>{board ? <BoardSkeleton /> : narrow ? <ListSkeleton /> : <TableSkeleton />}</div>;
   else if (!data) {
     body = (
-      <Empty title="Les problèmes n’ont pas pu être chargés" action={<Button loading={isFetching} onClick={() => void refetch()}>Réessayer</Button>}>
+      <Empty title={t('loadFailed')} action={<Button loading={isFetching} onClick={() => void refetch()}>{retry}</Button>}>
         {error?.message}
       </Empty>
     );
   } else if (!data.length) body = <First />;
-  else if (!has) body = <Empty title="Aucun problème ne correspond" action={<Button onClick={clear}>Effacer les filtres</Button>}>Élargissez la recherche ou retirez un filtre.</Empty>;
+  else if (!has) body = <Empty title={t('noMatch')} action={<Button onClick={clear}>{t('clearFilters')}</Button>}>{t('noMatchHint')}</Empty>;
   else if (board) body = <ProblemBoard list={list!} sort={sort} onEdit={onEdit} />;
   else if (narrow) body = <ProblemList list={list!} grouped={grouped} onEdit={onEdit} />;
   else body = <ProblemTable list={list!} grouped={grouped} onEdit={onEdit} sort={sort} onSort={writeSort} />;
@@ -137,7 +152,7 @@ export function Problems() {
             view={view}
             onView={setView}
             grouped={grouped}
-            onGrouped={(g) => setGroup(g ? 'statut' : '')}
+            onGrouped={(g) => setGroup(g ? 'status' : '')}
             filters={filters}
             onFilter={(key, values) =>
               writeParams((p) => {
@@ -155,15 +170,16 @@ export function Problems() {
       }
     >
       <p aria-live="polite" className="sr-only">
-        {data && list && list.length !== data.length ? `${list.length} sur ${data.length} problèmes affichés` : ''}
+        {data && list && list.length !== data.length ? t('shown', { shown: list.length, total: data.length }) : ''}
       </p>
       {body}
     </Frame>
   );
 }
 
-/** Première visite : on écrit le problème tout de suite, sans passer par une page vide. */
+/** First visit: write the problem right away, without going through an empty page. */
 function First() {
+  const t = useT('problems');
   const { create, pending } = useNewProblem();
   const [title, setTitle] = useState('');
   const submit = (e: FormEvent) => {
@@ -172,11 +188,12 @@ function First() {
   };
   return (
     <form onSubmit={submit} className="max-w-xl pt-2">
-      <p className="mb-5 text-[15px] text-soft">Écrivez le premier problème. Vous pourrez ensuite le débattre avec les agents et comparer les solutions.</p>
+      <label htmlFor="first-problem" className="mb-2 block text-lg font-semibold">{t('first.question')}</label>
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Input big autoFocus aria-label="Quel est le problème ?" placeholder="Quel est le problème ?" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
-        <Button type="submit" variant="primary" size="lg" loading={pending} disabled={!title.trim()}>Créer le problème</Button>
+        <Input big autoFocus id="first-problem" className="text-ellipsis" aria-describedby="first-hint" placeholder={t('first.example')} value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
+        <Button type="submit" variant="primary" size="lg" loading={pending} disabled={!title.trim()}>{t('first.create')}</Button>
       </div>
+      <p id="first-hint" className="mt-3 text-sm text-soft">{t('first.hint')}</p>
     </form>
   );
 }

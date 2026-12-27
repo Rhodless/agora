@@ -309,7 +309,7 @@ export type SetupStage = "owner" | "configure" | "done";
 
 export type SignIn = { mode: SignInMode, 
 /**
- * Company domains allowed to sign in, without the `@`.
+ * Company domains, without the `@`. New members need an address in one of them; people already in keep theirs.
  */
 domains: Array<string>, join: JoinPolicy, 
 /**
@@ -381,7 +381,7 @@ export type Vendor = "anthropic" | "openai" | "google" | "meta" | "xai" | "mistr
 export type Vote = { voterKind: ActorKind, voterId: string, value: VoteValue, comment: string, createdAt: number, };
 
 /**
- * `value: null` takes the vote back.
+ * `value: null` takes the vote back. Leaving it out is an error, so that nobody loses a vote to a typo.
  */
 export type VoteInput = { value: VoteValue | null, comment: string | null, };
 

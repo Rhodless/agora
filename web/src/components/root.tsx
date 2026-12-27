@@ -1,13 +1,34 @@
 'use client';
 
-import { type ComponentType, lazy, Suspense, useEffect } from 'react';
-import { ApiError, useInstance, useMe } from '@/lib/client/api';
-import { guessLocale, setLocale } from '@/lib/i18n';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ComponentType, Suspense, use, useEffect, useState } from 'react';
+import { useLocale } from 'use-intl';
+import { api, ApiError, isRefusal, keys, useInstance, useMe } from '@/lib/client/api';
+import { setLocale } from '@/lib/i18n';
 import { navigate, usePath, useSearch } from '@/lib/router';
+import { safeReturn } from './auth/rules';
 import { Providers } from './providers';
-import { Down, NotFound } from './shell/states';
+import { Boundary, Down, NotFound } from './shell/states';
 
-const view = <P extends object>(load: () => Promise<ComponentType<P>>) => lazy(async () => ({ default: await load() }));
+/** A part of the app in its own files. Once `preload` is done it draws at once: `lazy` would leave the screen empty for a frame. */
+function view<P extends object>(load: () => Promise<ComponentType<P>>) {
+  let Ready: ComponentType<P> | undefined;
+  let coming: Promise<void> | undefined;
+  const fetch = () =>
+    (coming ??= load().then(
+      (c) => void (Ready = c),
+      (e) => {
+        coming = undefined;
+        throw e;
+      },
+    ));
+  function View(props: P) {
+    if (!Ready) use(fetch());
+    const Drawn = Ready!;
+    return <Drawn {...props} />;
+  }
+  return Object.assign(View, { preload: () => void fetch().catch(() => {}) });
+}
 
 const Setup = view(() => import('./setup/setup').then((m) => m.Setup));
 const SignIn = view(() => import('./auth/sign-in').then((m) => m.SignIn));
@@ -18,20 +39,40 @@ const Problem = view(() => import('./problem/view').then((m) => m.ProblemView));
 const Inbox = view(() => import('./inbox/inbox').then((m) => m.Inbox));
 const Settings = view(() => import('./settings/settings').then((m) => m.Settings));
 
+const isSettings = (path: string) => /^\/settings(\/|$)/.test(path);
+
+// The files of the view being opened come along with the first answers of the server, not after them.
+if (typeof window !== 'undefined') {
+  const path = location.pathname;
+  if (path.startsWith('/invite/')) Invite.preload();
+  else if (path === '/setup') Setup.preload();
+  else if (path === '/sign-in') SignIn.preload();
+  else {
+    Frame.preload();
+    (path.startsWith('/p/') ? Problem : path === '/inbox' ? Inbox : isSettings(path) ? Settings : Problems).preload();
+  }
+}
+
 export const Root = () => (
   <Providers>
-    <Suspense>
-      <Gate />
-    </Suspense>
+    <Boundary at={null}>
+      <Suspense>
+        <Gate />
+      </Suspense>
+    </Boundary>
   </Providers>
 );
 
-/** Address to come back to after signing in: only ever a path of this app. */
-export const safeReturn = (to: string | null) => (to && /^\/(?![/\\])/.test(to) && !/^\/(sign-in|invite|setup)\b/.test(to) ? to : '/');
+/** Where to go after signing in: a page of the app, never one of the doors. */
+const afterSignIn = (to: string | null) => {
+  const back = safeReturn(to);
+  return /^\/(sign-in|invite|setup)(\/|\?|$)/.test(back) ? '/' : back;
+};
 
 function Gate() {
+  const qc = useQueryClient();
   const path = usePath();
-  const back = useSearch().get('return');
+  const back = afterSignIn(useSearch().get('return'));
   const instance = useInstance();
   const { setup, signIn } = instance.data ?? {};
   const invite = path?.match(/^\/invite\/([\w-]+)$/)?.[1];
@@ -40,13 +81,17 @@ function Gate() {
   const signedOut = me.error instanceof ApiError && me.error.status === 401;
 
   const locale = me.data ? (me.data.locale ?? instance.data?.locale) : undefined;
-  useEffect(() => void setLocale(locale ?? guessLocale()), [locale]);
+  useEffect(() => void (locale && setLocale(locale)), [locale]);
+  // This browser may have guessed another language than the one of the account: the first page waits for the right words.
+  const shown = useLocale();
+  const [worded, setWorded] = useState(false);
+  if (!worded && locale && locale === shown) setWorded(true);
 
   const to =
     !path || !setup || invite ? null
     : setup === 'owner' || (setup === 'configure' && me.data?.role === 'admin') ? '/setup'
     : signedOut ? '/sign-in'
-    : me.data && (path === '/setup' || path === '/sign-in') ? safeReturn(back)
+    : me.data && (path === '/setup' || path === '/sign-in') ? back
     : null;
   const here = to === path;
   useEffect(() => {
@@ -54,12 +99,23 @@ function Gate() {
     navigate(to === '/sign-in' && path !== '/' ? `/sign-in?return=${encodeURIComponent(path + location.search)}` : to, { replace: true });
   }, [to, here, path]);
 
-  if (instance.isError && !instance.data) return <Down retry={() => void instance.refetch()} />;
+  // The next person to sign in on this tab must not see the lists of the previous one.
+  const left = signedOut && path === '/sign-in';
+  useEffect(() => {
+    if (left) qc.removeQueries({ predicate: ({ queryKey: [k] }) => k !== keys.instance[0] && k !== keys.me[0] });
+  }, [left, qc]);
+
+  // Both reads try again on their own. Asked by hand, the server must answer before the screen changes.
+  const lost = instance.data ? !me.data && !!me.failureReason && !isRefusal(me.failureReason) : !!instance.failureReason;
+  if (lost && path) return <Down retry={() => api('/instance').then(() => void (instance.data ? me : instance).refetch())} />;
   if (!path || !instance.data || (to && !here)) return null;
   if (invite) return <Invite token={invite} />;
-  if (path === '/setup') return <Setup />;
-  if (path === '/sign-in') return signIn && <SignIn signIn={signIn} to={safeReturn(back)} />;
-  if (!me.data) return me.isError ? <Down retry={() => void me.refetch()} /> : null;
+  if (path === '/setup' || path === '/sign-in') {
+    // Someone already signed in goes straight to the app: wait for the first answer before showing a door.
+    if (setup !== 'owner' && me.isPending && !me.errorUpdateCount) return null;
+    return path === '/setup' ? <Setup /> : signIn && <SignIn signIn={signIn} to={back} />;
+  }
+  if (locale && !worded) return null;
   return (
     <Frame>
       <Suspense>
@@ -70,11 +126,16 @@ function Gate() {
 }
 
 function Page({ path }: { path: string }) {
+  // The likely next views, once this one is drawn.
+  useEffect(() => {
+    const t = setTimeout(() => [Problems, Problem, Inbox, Settings].forEach((v) => v.preload()), 300);
+    return () => clearTimeout(t);
+  }, []);
   const problem = path.match(/^\/p\/([\w-]+)$/)?.[1];
   if (path === '/') return <Problems />;
   // The key starts each problem afresh: editor, drafts, forms.
   if (problem) return <Problem key={problem} id={problem} />;
   if (path === '/inbox') return <Inbox />;
-  if (/^\/settings(\/|$)/.test(path)) return <Settings section={path.split('/')[2] ?? 'account'} />;
+  if (isSettings(path)) return <Settings section={path.split('/')[2] ?? 'account'} />;
   return <NotFound />;
 }

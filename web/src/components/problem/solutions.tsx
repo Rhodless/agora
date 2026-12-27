@@ -6,25 +6,27 @@ import {
 } from '@phosphor-icons/react';
 import { motion } from 'motion/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useFormatter } from 'use-intl';
 import { Markdown } from '@/components/chat/markdown';
 import { Button, IconButton, Input } from '@/components/ui/controls';
 import { ActorAvatar, Pill } from '@/components/ui/display';
 import { ConfirmDialog, Menu, MenuItem, MenuSeparator, Tip } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
-import { keys, type SolutionInput, useCreateSolution, useDeleteSolution, useDirectory, useMe, usePatchSolution, useVote } from '@/lib/client/api';
+import { keys, useCreateSolution, useDeleteSolution, useDirectory, useMe, usePatchSolution, useVote } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { formatAgo, SOLUTION_STATUS, TAG_CLASS, VOTE } from '@/lib/labels';
-import { type ProblemDetail, type Solution, SOLUTION_STATUSES, type SolutionStatus, VOTE_VALUES, type VoteValue } from '@/lib/types';
+import { useDates, useLabels, useT } from '@/lib/i18n';
+import { SOLUTION_COLOR, TAG_CLASS, VOTE_COLOR } from '@/lib/labels';
+import { type ProblemDetail, type Solution, SOLUTION_STATUSES, type SolutionPatch, type SolutionStatus, VOTE_VALUES, type VoteValue } from '@/lib/types';
 import { changes, type SolutionDraft, valuesOf } from './edits';
 import { useFocusBack, useKept } from './kept';
 import { Reveal } from './reveal';
 import { SolutionForm } from './solution-form';
 
-const NEW = 'nouvelle';
-const RANK: Record<SolutionStatus, number> = { retenue: 0, proposee: 1, compromis: 1, ecartee: 2 };
-const VOTE_ICON = { valide: CheckCircleIcon, reserve: WarningCircleIcon, refuse: XCircleIcon };
+const NEW = 'new';
+const RANK: Record<SolutionStatus, number> = { chosen: 0, proposed: 1, compromise: 1, rejected: 2 };
+const VOTE_ICON = { approve: CheckCircleIcon, reserve: WarningCircleIcon, reject: XCircleIcon };
 
-/** Écrit tout de suite dans la page ouverte ; le serveur confirme par un rechargement. */
+/** Writes at once in the open page; the server confirms with a new read. */
 function usePaint(problemId: string) {
   const qc = useQueryClient();
   return {
@@ -34,19 +36,20 @@ function usePaint(problemId: string) {
 }
 
 export function Solutions({ problem, banner, onAsk }: { problem: ProblemDetail; banner: ReactNode; onAsk: (text: string) => void }) {
+  const t = useT('problem');
   const create = useCreateSolution();
   const reorder = usePatchSolution();
   const { paint, reload } = usePaint(problem.id);
-  // Formulaires ouverts, par solution ; NEW pour celle que l'on ajoute.
+  // Open forms, by solution; NEW for the one being added.
   const [drafts, setDrafts] = useKept<Record<string, SolutionDraft>>(`agora:solutions:${problem.id}`, {});
-  // Un brouillon retrouvé au chargement ne prend pas le focus : la page défilerait toute seule.
+  // A draft found on loading does not take the focus: the page would scroll by itself.
   const [fresh, setFresh] = useState(false);
   const add = useRef<HTMLButtonElement>(null);
   const list = [...problem.solutions].sort((a, b) => RANK[a.status] - RANK[b.status] || a.position - b.position || a.createdAt - b.createdAt);
   const order = list.map((s) => s.id).join();
 
   const adding = NEW in drafts;
-  // Un collègue a supprimé la solution pendant qu'on la modifiait : la saisie peut repartir en nouvelle solution.
+  // A colleague deleted the solution while it was being edited: the text can start again as a new solution.
   const orphans = Object.keys(drafts).filter((id) => id !== NEW && !list.some((s) => s.id === id) && Object.keys(changes(drafts[id])).length > 0);
 
   const write = (id: string, d: SolutionDraft) => setDrafts((all) => ({ ...all, [id]: d }));
@@ -58,11 +61,11 @@ export function Solutions({ problem, banner, onAsk }: { problem: ProblemDetail; 
     setDrafts(({ [id]: _, ...rest }) => rest);
     if (id === NEW) add.current?.focus();
   };
-  /** mutateAsync : la suite a lieu même si l'on a quitté la page entre-temps. */
-  const submitNew = (id: string, v: SolutionInput) =>
-    void create.mutateAsync({ ...v, problemId: problem.id }).then(() => (close(id), toast.ok('Solution ajoutée')), () => {});
+  /** mutateAsync: what follows happens even if the page was left in the meantime. */
+  const submitNew = (id: string, v: SolutionPatch) =>
+    void create.mutateAsync({ ...v, problemId: problem.id }).then(() => (close(id), toast.ok(t('solutions.added'))), () => {});
 
-  // Le serveur renumérote tout : prendre la place de la voisine suffit, dans les deux sens.
+  // The server renumbers everything: taking the neighbour's place is enough, both ways.
   const move = (s: Solution, to: Solution) => {
     const down = to.position > s.position;
     paint((x) => {
@@ -72,33 +75,33 @@ export function Solutions({ problem, banner, onAsk }: { problem: ProblemDetail; 
     });
     reorder.mutate({ id: s.id, problemId: problem.id, position: to.position }, { onError: reload });
   };
-  /** Voisine du même groupe : une solution retenue ne passe pas sous une proposée. */
+  /** Neighbour of the same group: a chosen solution does not go below a proposed one. */
   const near = (i: number, step: 1 | -1) => (list[i + step] && RANK[list[i + step].status] === RANK[list[i].status] ? () => move(list[i], list[i + step]) : undefined);
 
   return (
     <section aria-labelledby="solutions" className="mt-14">
       <header className="flex min-h-8 items-center gap-2 pb-3">
-        <h2 id="solutions" className="text-xl font-[650]">Solutions</h2>
+        <h2 id="solutions" className="text-xl font-[650]">{t('solutions.title')}</h2>
         {list.length > 0 && <span className="text-[15px] text-soft">{list.length}</span>}
         <Button ref={add} size="sm" variant="ghost" className="ml-auto" aria-expanded={adding} onClick={() => adding || open(NEW)}>
-          <PlusIcon size={14} weight="bold" /> Ajouter une solution
+          <PlusIcon size={14} weight="bold" /> {t('solutions.add')}
         </Button>
       </header>
 
       <Reveal open={adding}>
         <div className="border-t border-line pt-4 pb-6">
           {adding && (
-            <SolutionForm draft={drafts[NEW]} action="Ajouter la solution" loading={create.isPending} autoFocus={fresh} onChange={(d) => write(NEW, d)} onCancel={() => close(NEW)} onSubmit={(v) => submitNew(NEW, v)} />
+            <SolutionForm draft={drafts[NEW]} action={t('solutions.addAction')} loading={create.isPending} autoFocus={fresh} onChange={(d) => write(NEW, d)} onCancel={() => close(NEW)} onSubmit={(v) => submitNew(NEW, v)} />
           )}
         </div>
       </Reveal>
 
       {orphans.map((id) => (
         <div key={id} className="border-t border-line pt-4 pb-6">
-          <p role="status" className="mb-3 text-soft">Cette solution a été supprimée pendant que vous la modifiiez. Votre texte est gardé ici.</p>
+          <p role="status" className="mb-3 text-soft">{t('solutions.deletedMeanwhile')}</p>
           <SolutionForm
             draft={drafts[id]}
-            action="Ajouter la solution"
+            action={t('solutions.addAction')}
             loading={create.isPending}
             autoFocus={false}
             onChange={(d) => write(id, d)}
@@ -108,7 +111,7 @@ export function Solutions({ problem, banner, onAsk }: { problem: ProblemDetail; 
         </div>
       ))}
 
-      {!list.length && !adding && <p className="border-t border-line py-3 text-soft">Aucune solution pour l’instant.</p>}
+      {!list.length && !adding && <p className="border-t border-line py-3 text-soft">{t('solutions.none')}</p>}
       {banner}
 
       {list.map((s, i) => (
@@ -133,6 +136,10 @@ export function Solutions({ problem, banner, onAsk }: { problem: ProblemDetail; 
 function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose, onUp, onDown, onAsk }: {
   solution: Solution; draft?: SolutionDraft; autoFocus: boolean; onEdit: () => void; onDraft: (d: SolutionDraft) => void; onClose: () => void; onUp?: () => void; onDown?: () => void; onAsk: (text: string) => void;
 }) {
+  const t = useT('problem');
+  const c = useT('common');
+  const labels = useLabels();
+  const dates = useDates();
   const patch = usePatchSolution();
   const remove = useDeleteSolution();
   const { paint, reload } = usePaint(s.problemId);
@@ -141,12 +148,12 @@ function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose
   const canRemove = me?.role === 'admin' || s.authorKind === 'agent' || s.authorId === me?.id;
   const actions = useFocusBack(!!draft);
   const [removing, setRemoving] = useState(false);
-  // null : ouverte, sauf si la solution est écartée.
+  // null: open, unless the solution was rejected.
   const [opened, setOpened] = useState<boolean | null>(null);
-  const dropped = s.status === 'ecartee';
-  const open = opened ?? !dropped;
+  const rejected = s.status === 'rejected';
+  const open = opened ?? !rejected;
 
-  // Ouverte depuis la recherche : la page se charge après l'adresse, le navigateur ne trouve pas l'ancre tout seul.
+  // Opened from the search: the page loads after the address, the browser does not find the anchor by itself.
   const anchor = `solution-${s.id}`;
   useEffect(() => {
     if (location.hash !== `#${anchor}`) return;
@@ -167,23 +174,23 @@ function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose
         <SolutionForm
           draft={draft}
           current={s}
-          action="Enregistrer"
+          action={c('save')}
           loading={patch.isPending}
           autoFocus={autoFocus}
           onChange={onDraft}
           onCancel={onClose}
-          onSubmit={(v) => void patch.mutateAsync({ id: s.id, problemId: s.problemId, ...v, seen: s }).then(() => (onClose(), toast.ok('Solution enregistrée')), reload)}
+          onSubmit={(v) => void patch.mutateAsync({ id: s.id, problemId: s.problemId, ...v, seen: s }).then(() => (onClose(), toast.ok(t('solutions.saved'))), reload)}
         />
       </div>
     );
 
-  const title = <span className={cn('text-[17px] leading-snug font-semibold [overflow-wrap:anywhere]', dropped && 'text-soft')}>{s.title}</span>;
+  const title = <span className={cn('text-[17px] leading-snug font-semibold [overflow-wrap:anywhere]', rejected && 'text-soft')}>{s.title}</span>;
 
   return (
-    <article id={anchor} className={cn('border-t py-4 transition-colors duration-200', s.status === 'retenue' ? '-mx-4 mb-2 rounded-lg border-transparent bg-[#f0f8f2] px-4' : 'border-line')}>
+    <article id={anchor} className={cn('border-t py-4 transition-colors duration-200', s.status === 'chosen' ? '-mx-4 mb-2 rounded-lg border-transparent bg-[#f0f8f2] px-4' : 'border-line')}>
       <header className="flex items-start gap-2">
         <h3 className="min-w-0 flex-1">
-          {dropped ? (
+          {rejected ? (
             <button type="button" aria-expanded={open} onClick={() => setOpened(!open)} className="-ml-1 flex items-start gap-1.5 rounded-md px-1 text-left hover:bg-hover pointer-coarse:-my-2 pointer-coarse:py-2">
               <CaretRightIcon size={14} weight="bold" className={cn('mt-[5px] shrink-0 text-soft transition-transform duration-200', open && 'rotate-90')} />
               {title}
@@ -195,49 +202,49 @@ function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose
         <Menu
           align="end"
           trigger={
-            <button type="button" aria-label={`Statut : ${SOLUTION_STATUS[s.status].label}`} className="relative mt-0.5 inline-flex rounded-full pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-2.5">
-              <Pill dot color={SOLUTION_STATUS[s.status].color}>{SOLUTION_STATUS[s.status].label}</Pill>
+            <button type="button" aria-label={t('solutions.status', { status: labels.solution(s.status) })} className="relative mt-0.5 inline-flex rounded-full pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-2.5">
+              <Pill dot color={SOLUTION_COLOR[s.status]}>{labels.solution(s.status)}</Pill>
             </button>
           }
         >
           {SOLUTION_STATUSES.map((v) => (
             <MenuItem key={v} checked={v === s.status} onSelect={() => setStatus(v)}>
-              <Pill dot color={SOLUTION_STATUS[v].color}>{SOLUTION_STATUS[v].label}</Pill>
+              <Pill dot color={SOLUTION_COLOR[v]}>{labels.solution(v)}</Pill>
             </MenuItem>
           ))}
         </Menu>
-        <Menu align="end" trigger={<IconButton ref={actions} label="Actions sur la solution" size={24} className="pointer-coarse:-my-2 pointer-coarse:-mr-2 pointer-coarse:size-10!"><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
-          <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={onEdit}>Modifier</MenuItem>
+        <Menu align="end" trigger={<IconButton ref={actions} label={t('solutions.actions')} size={24} className="pointer-coarse:-my-2 pointer-coarse:-mr-2 pointer-coarse:size-10!"><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
+          <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={onEdit}>{t('edit')}</MenuItem>
           <MenuItem
             icon={<UsersThreeIcon size={16} weight="fill" />}
-            onSelect={() => onAsk(`Que pensez-vous de la solution « ${s.title} » ? Dites si vous la validez, avec ou sans réserve, et ce qu’il faudrait changer pour qu’elle tienne.`)}
+            onSelect={() => onAsk(t('ask.solution', { title: s.title }))}
           >
-            Demander l’avis des agents
+            {t('solutions.ask')}
           </MenuItem>
-          {onUp && <MenuItem icon={<ArrowUpIcon size={14} weight="bold" />} onSelect={onUp}>Monter</MenuItem>}
-          {onDown && <MenuItem icon={<ArrowDownIcon size={14} weight="bold" />} onSelect={onDown}>Descendre</MenuItem>}
+          {onUp && <MenuItem icon={<ArrowUpIcon size={14} weight="bold" />} onSelect={onUp}>{t('solutions.up')}</MenuItem>}
+          {onDown && <MenuItem icon={<ArrowDownIcon size={14} weight="bold" />} onSelect={onDown}>{t('solutions.down')}</MenuItem>}
           <MenuSeparator />
-          <MenuItem danger={canRemove} disabled={!canRemove} hint={canRemove ? undefined : 'Réservé à l’auteur'} icon={<TrashIcon size={16} weight="fill" />} onSelect={() => setRemoving(true)}>Supprimer</MenuItem>
+          <MenuItem danger={canRemove} disabled={!canRemove} hint={canRemove ? undefined : t('authorOnly')} icon={<TrashIcon size={16} weight="fill" />} onSelect={() => setRemoving(true)}>{c('delete')}</MenuItem>
         </Menu>
       </header>
 
       <p className="mt-1 flex items-center gap-1.5 text-[13px] text-soft">
         <ActorAvatar kind={s.authorKind} id={s.authorId} size={18} />
         <span className="font-[550] text-ink">{name(s.authorId)}</span>
-        <time dateTime={new Date(s.createdAt).toISOString()}>{formatAgo(s.createdAt)}</time>
+        <time dateTime={new Date(s.createdAt).toISOString()}>{dates.ago(s.createdAt)}</time>
       </p>
 
       <Reveal open={open}>
         {s.summary && <Markdown text={s.summary} className="mt-2 text-[15px]" />}
         {(s.pros.length > 0 || s.cons.length > 0) && (
           <div className="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2">
-            <Points label="Pour" items={s.pros} icon={<PlusIcon size={12} weight="bold" className="mt-[5px] shrink-0 text-green" />} />
-            <Points label="Contre" items={s.cons} icon={<MinusIcon size={12} weight="bold" className="mt-[5px] shrink-0 text-red" />} />
+            <Points label={t('fields.pros')} items={s.pros} icon={<PlusIcon size={12} weight="bold" className="mt-[5px] shrink-0 text-green" />} />
+            <Points label={t('fields.cons')} items={s.cons} icon={<MinusIcon size={12} weight="bold" className="mt-[5px] shrink-0 text-red" />} />
           </div>
         )}
         {s.compromise && (
           <div className="mt-4">
-            <h4 className="flex items-center gap-1.5 text-[13px] font-semibold"><HandshakeIcon size={16} weight="fill" className="text-soft" /> Compromis</h4>
+            <h4 className="flex items-center gap-1.5 text-[13px] font-semibold"><HandshakeIcon size={16} weight="fill" className="text-soft" /> {t('fields.compromise')}</h4>
             <Markdown text={s.compromise} className="mt-1 text-[15px]" />
           </div>
         )}
@@ -247,11 +254,11 @@ function SolutionBlock({ solution: s, draft, autoFocus, onEdit, onDraft, onClose
       <ConfirmDialog
         open={removing}
         onOpenChange={setRemoving}
-        title="Supprimer cette solution ?"
-        description={`« ${s.title} » et ses votes seront supprimés pour toute l’équipe.`}
-        action="Supprimer"
+        title={t('solutions.deleteTitle')}
+        description={t('solutions.deleteText', { title: s.title })}
+        action={c('delete')}
         loading={remove.isPending}
-        onConfirm={() => remove.mutate({ id: s.id, problemId: s.problemId }, { onSuccess: () => (setRemoving(false), toast.ok('Solution supprimée')) })}
+        onConfirm={() => remove.mutate({ id: s.id, problemId: s.problemId }, { onSuccess: () => (setRemoving(false), toast.ok(t('solutions.deleted'))) })}
       />
     </article>
   );
@@ -273,6 +280,9 @@ const Points = ({ label, items, icon }: { label: string; items: string[]; icon: 
   );
 
 function Votes({ solution: s }: { solution: Solution }) {
+  const t = useT('problem');
+  const labels = useLabels();
+  const format = useFormatter();
   const { data: me } = useMe();
   const { name } = useDirectory();
   const vote = useVote();
@@ -283,13 +293,13 @@ function Votes({ solution: s }: { solution: Solution }) {
   const mine = s.votes.find(isMine);
   const comments = s.votes.filter((v) => v.comment);
   const group = useRef<HTMLDivElement>(null);
-  /** Le champ emporte le focus en se repliant : il revient au vote que l'on commentait. */
+  /** The field takes the focus with it when it folds: the focus goes back to the vote being commented. */
   const closeComment = () => {
     setCommenting(false);
     group.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
   };
 
-  // Un commentaire justifie un vote précis : changer d'avis l'efface.
+  // A comment explains one vote: changing one's mind clears it.
   const cast = (value: VoteValue | null, comment = '') => {
     if (!me) return;
     paint((x) =>
@@ -303,13 +313,13 @@ function Votes({ solution: s }: { solution: Solution }) {
   return (
     <div className="mt-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div ref={group} role="group" aria-label="Votes" className="flex flex-wrap gap-2">
+        <div ref={group} role="group" aria-label={t('votes.label')} className="flex flex-wrap gap-2">
           {VOTE_VALUES.map((value) => {
             const voters = s.votes.filter((v) => v.value === value);
             const on = mine?.value === value;
             const Icon = VOTE_ICON[value];
             return (
-              <Tip key={value} side="top" label={on ? 'Cliquez pour retirer votre vote' : voters.length ? voters.map((v) => name(v.voterId)).join(', ') : 'Aucun vote'}>
+              <Tip key={value} side="top" label={on ? t('votes.takeBack') : voters.length ? format.list(voters.map((v) => name(v.voterId))) : t('votes.none')}>
                 <button
                   type="button"
                   aria-pressed={on}
@@ -320,11 +330,11 @@ function Votes({ solution: s }: { solution: Solution }) {
                   }}
                   className={cn(
                     'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] font-[550] transition-colors duration-100 pointer-coarse:h-10',
-                    on ? TAG_CLASS[VOTE[value].color] : 'bg-paper text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-hover active:bg-active',
+                    on ? TAG_CLASS[VOTE_COLOR[value]] : 'bg-paper text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)] hover:bg-hover active:bg-active',
                   )}
                 >
                   <Icon size={16} weight="fill" className={on ? undefined : 'text-soft'} />
-                  {VOTE[value].label}
+                  {labels.vote(value)}
                   {voters.length > 0 && (
                     <>
                       <span className="tabular-nums">{voters.length}</span>
@@ -341,14 +351,14 @@ function Votes({ solution: s }: { solution: Solution }) {
         {comments.length > 0 && (
           <Button size="sm" variant="ghost" className="px-1.5 text-soft" aria-expanded={showComments} onClick={() => setShowComments(!showComments)}>
             <CaretRightIcon size={12} weight="bold" className={cn('transition-transform duration-200', showComments && 'rotate-90')} />
-            {comments.length} {comments.length > 1 ? 'commentaires' : 'commentaire'}
+            {t('votes.comments', { count: comments.length })}
           </Button>
         )}
       </div>
 
       <Reveal open={commenting && !!mine}>
         <form
-          className="mt-1 flex items-center gap-2"
+          className="mt-1 flex flex-wrap items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             const comment = String(new FormData(e.currentTarget).get('comment')).trim();
@@ -358,14 +368,14 @@ function Votes({ solution: s }: { solution: Solution }) {
             if (comment) setShowComments(true);
           }}
           onKeyDown={(e) => {
-            if (e.key !== 'Escape') return;
+            if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
             e.preventDefault();
             closeComment();
           }}
         >
-          <Input autoFocus name="comment" aria-label="Commentaire de votre vote" placeholder="Dites pourquoi, si vous voulez" defaultValue={mine?.comment} maxLength={500} className="h-7 min-w-0 flex-1" />
-          <Button type="submit" size="sm">Commenter</Button>
-          <Button size="sm" variant="ghost" onClick={closeComment}>Passer</Button>
+          <Input autoFocus name="comment" aria-label={t('votes.yourComment')} placeholder={t('votes.placeholder')} defaultValue={mine?.comment} maxLength={500} className="h-7 min-w-40 flex-1" />
+          <Button type="submit" size="sm">{t('votes.comment')}</Button>
+          <Button size="sm" variant="ghost" onClick={closeComment}>{t('votes.skip')}</Button>
         </form>
       </Reveal>
 
@@ -377,9 +387,9 @@ function Votes({ solution: s }: { solution: Solution }) {
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-x-2 text-[13px]">
                   <span className="font-semibold">{name(v.voterId)}</span>
-                  <Pill color={VOTE[v.value].color}>{VOTE[v.value].label}</Pill>
+                  <Pill color={VOTE_COLOR[v.value]}>{labels.vote(v.value)}</Pill>
                   {isMine(v) && !commenting && (
-                    <button type="button" onClick={() => setCommenting(true)} className="relative rounded px-1 text-soft hover:bg-hover hover:text-ink pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-2.5">Modifier</button>
+                    <button type="button" onClick={() => setCommenting(true)} className="relative rounded px-1 text-soft hover:bg-hover hover:text-ink pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-2.5">{t('edit')}</button>
                   )}
                 </p>
                 <Markdown text={v.comment} className="mt-0.5 text-sm" />

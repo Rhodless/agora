@@ -1,22 +1,15 @@
 import type { EditorState, Transaction } from '@tiptap/pm/state';
-import type { SolutionInput } from '../../lib/client/api.ts';
-import type { Solution } from '../../lib/types.ts';
+import type { Solution, SolutionPatch } from '../../lib/types.ts';
 
-/** Champs d'un formulaire de solution : les listes s'y écrivent un argument par ligne. */
-export interface Values {
-  title: string;
-  summary: string;
-  pros: string;
-  cons: string;
-  compromise: string;
-}
-/** Saisie en cours, et les valeurs dont elle est partie. */
+/** Fields of a solution form: the lists are written one argument per line. Labels: `problem.fields`. */
+export const FIELDS = ['title', 'summary', 'pros', 'cons', 'compromise'] as const;
+export type FieldKey = (typeof FIELDS)[number];
+export type Values = Record<FieldKey, string>;
+/** Text being typed, and the values it started from. */
 export interface SolutionDraft {
   start: Values;
   v: Values;
 }
-
-export const FIELDS: Record<keyof Values, string> = { title: 'Titre', summary: 'Résumé', pros: 'Pour', cons: 'Contre', compromise: 'Compromis' };
 
 export const valuesOf = (s?: Solution): Values => ({
   title: s?.title ?? '',
@@ -28,24 +21,24 @@ export const valuesOf = (s?: Solution): Values => ({
 
 const toLines = (text: string) => text.split('\n').map((l) => l.replace(/^\s*[-*•]\s+/, '').trim()).filter(Boolean);
 
-/** Ce que l'on a vraiment changé : renvoyer le reste effacerait le travail d'un collègue. */
-export function changes({ start, v }: SolutionDraft): SolutionInput {
+/** What was really changed: sending the rest would erase a colleague's work. */
+export function changes({ start, v }: SolutionDraft): SolutionPatch {
   const all = { title: v.title.trim(), summary: v.summary.trim(), pros: toLines(v.pros), cons: toLines(v.cons), compromise: v.compromise.trim() };
-  return Object.fromEntries(Object.entries(all).filter(([k]) => v[k as keyof Values] !== start[k as keyof Values]));
+  return Object.fromEntries(Object.entries(all).filter(([k]) => v[k as FieldKey] !== start[k as FieldKey]));
 }
 
-/** Champs que l'on a changés et qu'un collègue a changés aussi, autrement. */
+/** Fields changed here that a colleague also changed, differently. */
 export const clashes = ({ start, v }: SolutionDraft, now: Values) =>
-  (Object.keys(FIELDS) as (keyof Values)[]).filter((k) => v[k] !== start[k] && now[k] !== start[k] && now[k].trim() !== v[k].trim());
+  FIELDS.filter((k) => v[k] !== start[k] && now[k] !== start[k] && now[k].trim() !== v[k].trim());
 
-/** Amène l'éditeur au document du serveur en ne remplaçant que ce qui diffère : le curseur et l'annulation restent justes. */
+/** Brings the editor to the server's document, replacing only what differs: the cursor and the undo history stay right. */
 export function toRemote(state: EditorState, body: unknown): Transaction {
   const { doc, schema } = state;
   const next = body ? schema.nodeFromJSON(body) : schema.topNodeType.createAndFill()!;
   const from = doc.content.findDiffStart(next.content);
   if (from === null) return state.tr;
   let { a, b } = doc.content.findDiffEnd(next.content)!;
-  // Un texte répété fait se croiser les deux recherches.
+  // A repeated text makes the two searches cross.
   const over = from - Math.min(a, b);
   if (over > 0) {
     a += over;

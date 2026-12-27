@@ -1,34 +1,35 @@
 'use client';
 
 import {
-  ArrowElbowDownLeftIcon, GearSixIcon, LightbulbIcon, ListChecksIcon, MagnifyingGlassIcon, PlusIcon, TrayIcon, UsersIcon,
+  ArrowElbowDownLeftIcon, GearSixIcon, LightbulbIcon, ListChecksIcon, MagnifyingGlassIcon, PlusIcon, SparkleIcon, TrayIcon, UsersIcon,
 } from '@phosphor-icons/react';
-import { useRouter } from 'next/navigation';
 import { Dialog } from 'radix-ui';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { ProblemIcon } from '@/components/problems/pickers';
 import { Kbd, Spinner } from '@/components/ui/controls';
 import { ActorAvatar, Pill, Skeleton } from '@/components/ui/display';
 import { useReturnFocus } from '@/components/ui/overlay';
-import { useDirectory, useMe, useProblems, useSearch } from '@/lib/client/api';
+import { useDirectory, useInstance, useMe, useProblems, useSearch } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { fold } from '@/lib/fold';
-import { formatAgo, SOLUTION_STATUS, STATUS } from '@/lib/labels';
+import { useDates, useLabels, useT } from '@/lib/i18n';
+import { SOLUTION_COLOR, STATUS_COLOR } from '@/lib/labels';
+import { navigate } from '@/lib/router';
 import { highlight } from './highlight';
 import { messageHref } from './links';
-import { canNavigate } from './stream';
 import { useNewProblem } from './use-new-problem';
 
 const OPEN = 'agora:palette';
 export const openPalette = () => void window.dispatchEvent(new Event(OPEN));
 
 export function Palette() {
+  const t = useT('shell');
   const [open, setOpen] = useState(false);
   const returnFocus = useReturnFocus(open);
   useEffect(() => {
     const show = () => setOpen(true);
     const onKey = (e: globalThis.KeyboardEvent) => {
-      // Un éditeur peut garder ⌘K pour un lien : il annule l'évènement et la palette reste fermée.
+      // An editor can keep ⌘K for a link: it cancels the event and the palette stays closed.
       if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return;
       e.preventDefault();
       setOpen((o) => !o);
@@ -50,7 +51,7 @@ export function Palette() {
           onCloseAutoFocus={returnFocus}
           className="fixed inset-x-0 top-[12vh] z-50 mx-auto flex max-h-[min(560px,76vh)] w-[calc(100vw-24px)] max-w-[640px] flex-col overflow-hidden rounded-xl bg-paper shadow-dialog outline-none data-[state=closed]:animate-dialog-out data-[state=open]:animate-dialog"
         >
-          <Dialog.Title className="sr-only">Rechercher</Dialog.Title>
+          <Dialog.Title className="sr-only">{t('search')}</Dialog.Title>
           <Body close={() => setOpen(false)} />
         </Dialog.Content>
       </Dialog.Portal>
@@ -58,25 +59,30 @@ export function Palette() {
   );
 }
 
-const CREATE = 'nouveau-titre';
+const CREATE = 'create-named';
 interface Item {
   id: string;
   icon: ReactNode;
   title: string;
   detail?: string;
-  /** Titre fixe d'une action : pas de surlignage. */
+  /** Fixed title of an action: nothing to highlight. */
   plain?: boolean;
   aside?: ReactNode;
   run: () => unknown;
 }
 
 function Body({ close }: { close: () => void }) {
-  const router = useRouter();
+  const t = useT('shell');
+  const words = useT('common');
+  const labels = useLabels();
+  const dates = useDates();
+  const untitled = words('untitled');
   const listId = useId();
   const [text, setText] = useState('');
   const [term, setTerm] = useState('');
   const [active, setActive] = useState(0);
   const { data: me } = useMe();
+  const { data: instance } = useInstance();
   const { name } = useDirectory();
   const problems = useProblems();
   const search = useSearch(term);
@@ -89,63 +95,66 @@ function Body({ close }: { close: () => void }) {
 
   const query = text.trim();
   const searching = query.length > 1;
-  const go = (href: string) => () => canNavigate() && router.push(href);
+  const go = (href: string) => () => navigate(href);
   const data = searching ? search.data : undefined;
-  // Résultats d'une frappe précédente : affichés, mais ni « aucun résultat » ni Entrée ne s'y fient.
+  // Results of an earlier keystroke: shown, but neither "no results" nor Enter relies on them.
   const stale = searching && !search.isError && (term !== query || search.isPlaceholderData || !data);
   const waiting = searching && !data && !search.isError;
 
   const actions: Item[] = [
-    { id: 'nouveau', icon: <PlusIcon size={16} weight="bold" />, title: 'Nouveau problème', aside: <Kbd>C</Kbd>, run: () => create() },
-    { id: 'problemes', icon: <ListChecksIcon size={18} weight="fill" />, title: 'Problèmes', run: go('/') },
-    { id: 'boite', icon: <TrayIcon size={18} weight="fill" />, title: 'Boîte de réception', run: go('/boite') },
-    { id: 'reglages', icon: <GearSixIcon size={18} weight="fill" />, title: 'Réglages', run: go('/reglages') },
-    ...(me?.role === 'admin' ? [{ id: 'membres', icon: <UsersIcon size={18} weight="fill" />, title: 'Membres', run: go('/reglages/membres') }] : []),
+    { id: 'create', icon: <PlusIcon size={16} weight="bold" />, title: t('newProblem'), aside: <Kbd>C</Kbd>, run: () => create() },
+    { id: 'problems', icon: <ListChecksIcon size={18} weight="fill" />, title: t('problems'), run: go('/') },
+    { id: 'inbox', icon: <TrayIcon size={18} weight="fill" />, title: t('inbox'), run: go('/inbox') },
+    { id: 'settings', icon: <GearSixIcon size={18} weight="fill" />, title: t('settings'), run: go('/settings') },
+    { id: 'agents', icon: <SparkleIcon size={18} weight="fill" />, title: t('palette.agents'), run: go('/settings/agents') },
+    ...(me?.role === 'admin' && instance?.signIn.mode === 'email'
+      ? [{ id: 'members', icon: <UsersIcon size={18} weight="fill" />, title: t('palette.members'), run: go('/settings/members') }]
+      : []),
   ];
 
   const groups: { label: string; items: Item[] }[] = searching
     ? [
         {
-          label: 'Problèmes',
+          label: t('problems'),
           items: (data?.problems ?? []).map((p) => ({
             id: `p-${p.id}`,
             icon: <ProblemIcon icon={p.icon} size={15} />,
-            title: p.title || 'Sans titre',
+            title: p.title || untitled,
             detail: p.excerpt,
-            aside: <Pill dot color={STATUS[p.status].color}>{STATUS[p.status].label}</Pill>,
+            aside: <Pill dot color={STATUS_COLOR[p.status]}>{labels.status(p.status)}</Pill>,
             run: go(`/p/${p.id}`),
           })),
         },
         {
-          label: 'Solutions',
+          label: t('palette.solutions'),
           items: (data?.solutions ?? []).map((s) => ({
             id: `s-${s.id}`,
             icon: <LightbulbIcon size={18} weight="fill" />,
-            title: s.title || 'Sans titre',
-            detail: s.problemTitle || 'Sans titre',
-            aside: <Pill color={SOLUTION_STATUS[s.status].color}>{SOLUTION_STATUS[s.status].label}</Pill>,
-            run: go(`/p/${s.problemId}?vue=page#solution-${s.id}`),
+            title: s.title || untitled,
+            detail: s.problemTitle || untitled,
+            aside: <Pill color={SOLUTION_COLOR[s.status]}>{labels.solution(s.status)}</Pill>,
+            run: go(`/p/${s.problemId}?view=page#solution-${s.id}`),
           })),
         },
         {
-          label: 'Messages',
+          label: t('palette.messages'),
           items: (data?.messages ?? []).map((m) => ({
             id: `m-${m.id}`,
             icon: <ActorAvatar kind={m.authorKind} id={m.authorId} size={18} />,
             title: m.excerpt,
-            detail: `${name(m.authorId)} dans ${m.problemTitle || 'Sans titre'}`,
-            aside: <span className="text-xs text-faint">{formatAgo(m.createdAt)}</span>,
+            detail: t('palette.messageIn', { name: name(m.authorId), title: m.problemTitle || untitled }),
+            aside: <span className="text-xs text-faint">{dates.ago(m.createdAt)}</span>,
             run: go(messageHref(m.problemId, m.id, m.threadId)),
           })),
         },
         {
-          label: 'Actions',
+          label: t('palette.actions'),
           items: [
-            ...actions.filter((a) => a.id !== 'nouveau' && fold(a.title).includes(fold(query))),
+            ...actions.filter((a) => a.id !== 'create' && fold(a.title).includes(fold(query))),
             {
               id: CREATE,
               icon: <PlusIcon size={16} weight="bold" />,
-              title: `Nouveau problème « ${query} »`,
+              title: t('palette.createNamed', { title: query }),
               plain: true,
               run: () => create({ title: query }),
             },
@@ -154,19 +163,19 @@ function Body({ close }: { close: () => void }) {
       ].filter((g) => g.items.length)
     : [
         {
-          label: 'Récents',
+          label: t('palette.recent'),
           items: (problems.data ?? [])
             .toSorted((a, b) => b.updatedAt - a.updatedAt)
             .slice(0, 6)
             .map((p) => ({
               id: `p-${p.id}`,
               icon: <ProblemIcon icon={p.icon} size={15} />,
-              title: p.title || 'Sans titre',
-              aside: <span className="text-xs text-faint">{formatAgo(p.updatedAt)}</span>,
+              title: p.title || untitled,
+              aside: <span className="text-xs text-faint">{dates.ago(p.updatedAt)}</span>,
               run: go(`/p/${p.id}`),
             })),
         },
-        { label: 'Actions', items: actions },
+        { label: t('palette.actions'), items: actions },
       ].filter((g) => g.items.length);
 
   const items = groups.flatMap((g) => g.items);
@@ -183,7 +192,7 @@ function Body({ close }: { close: () => void }) {
     close();
     item.run();
   };
-  // Entrée tapée avant la réponse : on ouvre le premier résultat dès qu'il arrive. Sans résultat, on ne crée rien à la place de la personne.
+  // Enter typed before the response: the first result opens as soon as it arrives. Without one, nothing is created on the person's behalf.
   const queued = useRef(false);
   useEffect(() => {
     if (!queued.current || stale) return;
@@ -212,8 +221,8 @@ function Body({ close }: { close: () => void }) {
           aria-controls={listId}
           aria-activedescendant={items[index] && optionId(items[index].id)}
           aria-autocomplete="list"
-          aria-label="Rechercher un problème, une solution ou un message"
-          placeholder="Rechercher un problème, une solution, un message"
+          aria-label={t('palette.label')}
+          placeholder={t('palette.placeholder')}
           autoComplete="off"
           spellCheck={false}
           value={text}
@@ -228,10 +237,10 @@ function Body({ close }: { close: () => void }) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-        {none && <p role="status" className="px-2.5 pt-2 pb-3 text-sm text-soft">Aucun résultat pour « {query} ».</p>}
+        {none && <p role="status" className="px-2.5 pt-2 pb-3 text-sm wrap-anywhere text-soft">{t('palette.none', { query })}</p>}
         {searching && search.isError && <p role="alert" className="px-2.5 pt-2 pb-3 text-sm text-red">{search.error.message}</p>}
         {(waiting || (!searching && problems.isPending)) && (
-          <div role="status" aria-label="Chargement">
+          <div role="status" aria-label={words('loading')}>
             {[58, 72, 44, 64].map((w) => (
               <div key={w} className="flex h-10 items-center gap-2.5 px-2.5">
                 <Skeleton className="size-[18px] shrink-0" />
@@ -240,7 +249,7 @@ function Body({ close }: { close: () => void }) {
             ))}
           </div>
         )}
-        <div role="listbox" id={listId} aria-label="Résultats">
+        <div role="listbox" id={listId} aria-label={t('palette.results')}>
           {groups.map((g) => (
             <div key={g.label} role="group" aria-labelledby={`${listId}-${g.label}`} className="pb-1.5">
               <p id={`${listId}-${g.label}`} className="px-2.5 pt-1.5 pb-1 text-xs font-[550] text-faint">{g.label}</p>
@@ -272,9 +281,9 @@ function Body({ close }: { close: () => void }) {
       </div>
 
       <footer className="flex h-9 shrink-0 items-center gap-4 border-t border-line px-4 text-xs text-soft max-md:hidden">
-        <span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> Parcourir</span>
-        <span className="flex items-center gap-1"><Kbd>↵</Kbd> Ouvrir</span>
-        <span className="flex items-center gap-1"><Kbd>Échap</Kbd> Fermer</span>
+        <span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> {t('palette.browse')}</span>
+        <span className="flex items-center gap-1"><Kbd>↵</Kbd> {t('palette.open')}</span>
+        <span className="flex items-center gap-1"><Kbd>{t('palette.escape')}</Kbd> {t('palette.close')}</span>
       </footer>
     </>
   );

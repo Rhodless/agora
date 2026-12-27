@@ -2,7 +2,7 @@
 
 import { CircleNotchIcon } from '@phosphor-icons/react';
 import { Switch as RSwitch } from 'radix-ui';
-import { type ComponentProps, type ReactNode, useLayoutEffect, useRef } from 'react';
+import { type ComponentProps, createContext, type ReactNode, useContext, useId, useLayoutEffect, useRef } from 'react';
 import { cn } from '@/lib/cn';
 import { Tip } from './overlay';
 
@@ -10,7 +10,7 @@ export const Spinner = ({ size = 14, className }: { size?: number; className?: s
   <CircleNotchIcon size={size} weight="bold" className={cn('animate-spin', className)} aria-hidden />
 );
 
-/** Au doigt, la zone de toucher atteint 40 px autour du contrôle, sans changer son dessin ni la mise en page. */
+/** With a finger, the touch area reaches 40 px around the control, without changing its drawing or the layout. */
 export const HIT = 'relative pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0px,50%-20px)]';
 
 const VARIANTS = {
@@ -22,7 +22,7 @@ const VARIANTS = {
 
 export type ButtonProps = ComponentProps<'button'> & { variant?: keyof typeof VARIANTS; size?: 'sm' | 'md' | 'lg'; loading?: boolean };
 
-/** Une seule forme de bouton : rayon 6, hauteur 28 / 32 / 40. `loading` garde la largeur et bloque le double envoi. */
+/** One shape of button: radius 6, height 28 / 32 / 40. `loading` keeps the width and blocks a double submit. */
 export function Button({ variant = 'secondary', size = 'md', loading, disabled, className, children, type = 'button', ...p }: ButtonProps) {
   return (
     <button
@@ -45,7 +45,7 @@ export function Button({ variant = 'secondary', size = 'md', loading, disabled, 
   );
 }
 
-/** Bouton icône carré, toujours nommé : `label` sert d'infobulle et de nom accessible. */
+/** Square icon button, always named: `label` is both the tooltip and the accessible name. */
 export function IconButton({
   label, size = 28, active, keys, side, className, children, ...p
 }: ComponentProps<'button'> & { label: string; size?: number; active?: boolean; keys?: string; side?: 'top' | 'bottom' | 'left' | 'right' }) {
@@ -70,33 +70,45 @@ export function IconButton({
   );
 }
 
-// 16 px au doigt : en dessous, Safari zoome sur le champ.
+// 16 px with a finger: below that, Safari zooms in on the field.
 const FIELD =
   'w-full rounded-md bg-paper text-ink pointer-coarse:text-base placeholder:text-faint shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-shadow duration-100 focus:shadow-[inset_0_0_0_1px_var(--color-blue),0_0_0_3px_#d3e6f9] disabled:bg-wash disabled:text-faint aria-invalid:shadow-[inset_0_0_0_1px_var(--color-red)]';
 
+/** Inside a `Field`, a control is named by the label alone; the hint or the error is read after it. */
+const Named = createContext<{ label: string; note?: string } | null>(null);
+function useNamed(own?: string) {
+  const field = useContext(Named);
+  return field && { 'aria-labelledby': own ? undefined : field.label, 'aria-describedby': field.note };
+}
+
 export const Input = ({ className, big, ...p }: ComponentProps<'input'> & { big?: boolean }) => (
-  <input className={cn(FIELD, big ? 'h-10 px-3 text-[15px]' : 'h-8 px-2.5 text-sm pointer-coarse:h-10', className)} {...p} />
+  <input className={cn(FIELD, big ? 'h-10 px-3 text-[15px]' : 'h-8 px-2.5 text-sm pointer-coarse:h-10', className)} {...useNamed(p['aria-label'])} {...p} />
 );
 
-/** Zone de texte qui grandit avec son contenu. */
+/** Text area that grows with its content. */
 export function Textarea({ className, value, ...p }: ComponentProps<'textarea'>) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const named = useNamed(p['aria-label']);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
   }, [value]);
-  return <textarea ref={ref} rows={2} value={value} className={cn(FIELD, 'resize-none px-2.5 py-1.5 text-sm leading-normal', className)} {...p} />;
+  return <textarea ref={ref} rows={2} value={value} className={cn(FIELD, 'resize-none px-2.5 py-1.5 text-sm leading-normal', className)} {...named} {...p} />;
 }
 
 export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: string | null; children: ReactNode }) {
+  const id = useId();
+  const note = error || hint ? `${id}-note` : undefined;
   return (
-    <label className="block">
-      <span className="mb-1 block text-[13px] font-[550] text-ink">{label}</span>
-      {children}
-      {error ? <span role="alert" className="mt-1 block text-[13px] text-red">{error}</span> : hint && <span className="mt-1 block text-[13px] text-soft">{hint}</span>}
-    </label>
+    <div>
+      <label className="block">
+        <span id={id} className="mb-1 block text-[13px] font-[550] text-ink">{label}</span>
+        <Named value={{ label: id, note }}>{children}</Named>
+      </label>
+      {note && <p id={note} role={error ? 'alert' : undefined} className={cn('mt-1 text-[13px]', error ? 'text-red' : 'text-soft')}>{error || hint}</p>}
+    </div>
   );
 }
 

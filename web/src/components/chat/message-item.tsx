@@ -5,6 +5,7 @@ import {
 } from '@phosphor-icons/react';
 import { DropdownMenu } from 'radix-ui';
 import { memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useFormatter } from 'use-intl';
 import { copyAndSay, messageHref } from '@/components/shell/links';
 import { HIT, IconButton } from '@/components/ui/controls';
 import { ActorAvatar } from '@/components/ui/display';
@@ -12,9 +13,9 @@ import { ConfirmDialog, Menu, MenuItem, MenuSeparator, Tip } from '@/components/
 import { useDeleteMessage, useDirectory, useMe, useReact } from '@/lib/client/api';
 import { useMedia } from '@/lib/client/use-media';
 import { cn } from '@/lib/cn';
-import { agoInSentence, formatTime } from '@/lib/labels';
+import { noteText, useDates, useT } from '@/lib/i18n';
 import type { Message } from '@/lib/types';
-import { Avatars, Dots, Elapsed, Notice, plural, Retry, Stop, useSmoothHeight } from './bits';
+import { Avatars, Dots, Elapsed, Notice, Retry, Stop, useSmoothHeight } from './bits';
 import { Composer } from './composer';
 import { DebateCard } from './debate-card';
 import { EmojiPicker } from './emoji-picker';
@@ -22,25 +23,26 @@ import { Markdown } from './markdown';
 import { plainText } from './serialize';
 
 const QUICK = ['👍', '✅', '👀', '🎉', '❤️', '🤔'];
-const fullDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full', timeStyle: 'short' });
 
 export interface MessageItemProps {
   m: Message;
-  /** Suite d'un message du même auteur : ni avatar ni nom. */
+  /** Follows a message by the same author: no avatar, no name. */
   compact: boolean;
-  /** Affiché dans le panneau de fil. */
+  /** Shown in the thread panel. */
   inThread: boolean;
   flash: boolean;
-  /** Débat terminé ou absent : une prise de parole en échec peut être relancée seule. */
+  /** Debate over, or none: a failed position can be retried on its own. */
   settled: boolean;
-  /** Débat déjà relancé dans une carte plus récente. */
+  /** Debate already run again in a newer card. */
   relaunched: boolean;
-  /** Point d'entrée au clavier : une seule ligne est dans l'ordre de tabulation, les flèches font le reste. */
+  /** Keyboard entry point: a single row is in the tab order, the arrows do the rest. */
   entry: boolean;
   onThread: (id: string | null) => void;
 }
 
 export const MessageItem = memo(function MessageItem({ m, compact, inThread, flash, settled, relaunched, entry, onThread }: MessageItemProps) {
+  const t = useT('chat');
+  const dates = useDates();
   const { name } = useDirectory();
   const { data: me } = useMe();
   const [hover, setHover] = useState(false);
@@ -48,16 +50,16 @@ export const MessageItem = memo(function MessageItem({ m, compact, inThread, fla
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const blur = useRef(0);
-  // Écran tactile : pas de survol, les actions passent par un bouton toujours visible.
+  // Touch screen: no hover, actions go through a button that is always visible.
   const coarse = useMedia('(pointer: coarse)');
   const row = useRef<HTMLDivElement>(null);
   const sending = m.id.startsWith('tmp-');
-  // Seul un message qui vient d'arriver apparaît en fondu : ni l'historique, ni mon message quand le serveur confirme son envoi.
+  // Only a message that just arrived fades in: not the history, nor my message when the server confirms it.
   const [fresh] = useState(() => Date.now() - m.createdAt < 2500 && (sending || m.authorId !== me?.id));
   const active = hover || focus;
-  // Dernier geste à la souris : le focus qu'un menu refermé rend à son bouton ne doit pas garder la barre ouverte.
+  // Last gesture was with the mouse: the focus a closed menu gives back to its button must not keep the bar open.
   const mouse = useRef(false);
-  // Écoute native : pour React, entrer dans un menu ouvert depuis la ligne (portail) serait entrer dans la ligne.
+  // Native listener: for React, entering a menu opened from the row (a portal) would be entering the row.
   useEffect(() => {
     const el = row.current!;
     const onHover = (e: PointerEvent) => setHover(e.type === 'pointerenter' && e.pointerType === 'mouse');
@@ -71,8 +73,9 @@ export const MessageItem = memo(function MessageItem({ m, compact, inThread, fla
   const actions = !sending && !m.deleted && !editing && (active || coarse);
   const author = name(m.authorId);
   const time = (
-    <time dateTime={new Date(m.createdAt).toISOString()} title={fullDate.format(m.createdAt)}>
-      {formatTime(m.createdAt)}
+    <time dateTime={new Date(m.createdAt).toISOString()} title={dates.full(m.createdAt)}>
+      {/* The margin of a grouped message has no room for AM or PM. */}
+      {compact ? dates.time(m.createdAt).replace(/\s?[AP]M$/i, '') : dates.time(m.createdAt)}
     </time>
   );
 
@@ -80,20 +83,20 @@ export const MessageItem = memo(function MessageItem({ m, compact, inThread, fla
     <div
       ref={row}
       role="article"
-      aria-label={`${author}, ${formatTime(m.createdAt)}`}
+      aria-label={t('messageBy', { name: author, time: dates.time(m.createdAt) })}
       data-message={m.id}
       tabIndex={entry ? 0 : -1}
       onPointerDown={() => void (mouse.current = true)}
       onKeyDown={() => void (mouse.current = false)}
       onFocus={(e) => {
         window.clearTimeout(blur.current);
-        // Le focus passé dans un menu ou un sélecteur (portail) garde la barre ouverte ; un simple clic de souris, non.
+        // Focus moved into a menu or a picker (a portal) keeps the bar open; a mere mouse click does not.
         const inside = e.currentTarget.contains(e.target);
         setFocus(!inside || (!mouse.current && e.target.matches(':focus-visible')));
         if (inside) mouse.current = false;
       }}
       onBlur={() => {
-        // Un menu qui s'ouvre au clavier déplace le focus deux fois de suite : un minuteur oublié refermerait la barre, et le menu avec elle.
+        // A menu opened from the keyboard moves focus twice in a row: a forgotten timer would close the bar, and the menu with it.
         window.clearTimeout(blur.current);
         blur.current = window.setTimeout(() => setFocus(false));
       }}
@@ -123,7 +126,7 @@ export const MessageItem = memo(function MessageItem({ m, compact, inThread, fla
 
         {editing ? (
           <div className="py-1">
-            <Composer problemId={m.problemId} threadId={m.threadId} placeholder="Modifier le message" autoFocus edit={{ message: m, onDone: () => (setEditing(false), row.current?.focus()) }} />
+            <Composer problemId={m.problemId} threadId={m.threadId} placeholder={t('editPlaceholder')} autoFocus edit={{ message: m, onDone: () => (setEditing(false), row.current?.focus()) }} />
           </div>
         ) : (
           <Body m={m} inThread={inThread} settled={settled} relaunched={relaunched} sending={sending} author={author} onThread={onThread} />
@@ -138,8 +141,8 @@ export const MessageItem = memo(function MessageItem({ m, compact, inThread, fla
             className="mt-1 mb-0.5 -ml-1 flex max-w-full items-center gap-2 rounded-md px-1 py-1 text-[13px] transition-colors duration-100 hover:bg-active pointer-coarse:min-h-10"
           >
             <Avatars actors={m.thread.participants} />
-            <span className="shrink-0 font-semibold text-blue-ink">{plural(m.thread.count, 'réponse')}</span>
-            <span className="truncate text-soft">Dernière réponse {agoInSentence(m.thread.lastAt)}</span>
+            <span className="shrink-0 font-semibold text-blue-ink">{t('replies', { count: m.thread.count })}</span>
+            <span className="truncate text-soft">{t('lastReply', { when: dates.ago(m.thread.lastAt) })}</span>
           </button>
         )}
       </div>
@@ -152,50 +155,52 @@ export const MessageItem = memo(function MessageItem({ m, compact, inThread, fla
   );
 });
 
-/* ---------- Contenu ---------- */
+/* ---------- Content ---------- */
 
 function Body({ m, inThread, settled, relaunched, sending, author, onThread }: { m: Message; inThread: boolean; settled: boolean; relaunched: boolean; sending: boolean; author: string; onThread: (id: string | null) => void }) {
-  // Une réponse relancée garde sa date : son attente se compte depuis la relance.
+  const t = useT('chat');
+  const common = useT('common');
+  // A retried answer keeps its date: its wait is counted from the retry.
   const [wait, setWait] = useState({ status: m.status, from: m.createdAt });
   if (m.status !== wait.status) setWait({ status: m.status, from: wait.status === 'error' || wait.status === 'stopped' ? Date.now() : wait.from });
 
-  if (m.deleted) return <p className="py-0.5 text-[15px] text-faint">Message supprimé</p>;
+  if (m.deleted) return <p className="py-0.5 text-[15px] text-faint">{t('deleted')}</p>;
   if (m.kind === 'debate') return <DebateCard m={m} inThread={inThread} relaunched={relaunched} onThread={onThread} />;
 
   const writing = m.status === 'streaming' && !!m.text;
   const waiting = m.status === 'pending' || (m.status === 'streaming' && !m.text);
-  // Une prise de parole appartient à un débat : on arrête le débat entier, depuis sa carte.
+  // A position belongs to a debate: the whole debate is stopped, from its card.
   const single = m.kind === 'text';
   return (
     <>
       {waiting && (
         <div className="flex min-h-7 flex-wrap items-center gap-x-3 text-[15px] text-soft">
-          <span role="status">{author} réfléchit<Dots /></span>
+          <span role="status">{t('thinking', { name: author })}<Dots /></span>
           <Elapsed from={wait.from} />
           {single && <Stop id={m.id} />}
         </div>
       )}
       {!waiting && m.text && (
         <Fold live={writing} off={inThread}>
-          <div className={cn('text-[15px] leading-[22px]', sending && 'text-soft', writing && 'ecriture')}>
-            {/* Le dernier paragraphe passe en ligne pour que « (modifié) » suive le texte ; après une liste ou du code, il a sa ligne. */}
+          <div className={cn('text-[15px] leading-[22px]', sending && 'text-soft', writing && 'writing')}>
+            {/* The last paragraph goes inline so that "(edited)" follows the text; after a list or code, it has its own line. */}
             <Markdown text={m.text} className={m.editedAt ? 'inline [&>p:last-child]:inline' : undefined} />
-            {m.editedAt && <span className="ml-1.5 text-xs text-faint">(modifié)</span>}
+            {m.editedAt && <span className="ml-1.5 text-xs text-faint">{t('edited')}</span>}
           </div>
         </Fold>
       )}
       {writing && single && <div className="-ml-2.5"><Stop id={m.id} /></div>}
       {m.status === 'error' && (
-        <Notice tone="error" action={(single || settled) && m.replyTo && <Retry id={m.id} label="Réessayer" />}>{m.error ?? `${author} n’a pas pu répondre.`}</Notice>
+        <Notice tone="error" action={(single || settled) && m.replyTo && <Retry id={m.id} label={common('retry')} />}>{m.error ? noteText(m.error) : t('noAnswer', { name: author })}</Notice>
       )}
-      {m.status === 'stopped' && <Notice tone="quiet" action={single && <Retry id={m.id} label="Relancer" />}>Réponse arrêtée</Notice>}
+      {m.status === 'stopped' && <Notice tone="quiet" action={single && <Retry id={m.id} label={t('runAgain')} />}>{t('answerStopped')}</Notice>}
     </>
   );
 }
 
 const FOLDED = 320;
 
-/** Hauteur de la dernière ligne qui tient entière dans `FOLDED` : un texte replié ne coupe jamais ses lettres en deux. */
+/** Height of the last line that fits whole in `FOLDED`: a folded text never cuts its letters in half. */
 function lastLine(el: HTMLElement) {
   const range = document.createRange();
   range.selectNodeContents(el);
@@ -204,10 +209,11 @@ function lastLine(el: HTMLElement) {
   return Math.max(0, ...bottoms) || FOLDED;
 }
 
-/** Replie un texte de plus de 14 lignes. Une réponse qu'on a vue s'écrire reste ouverte : la replier sous les yeux ferait sauter la page. */
+/** Folds a text longer than 14 lines. An answer one saw being written stays open: folding it before one's eyes would make the page jump. */
 function Fold({ live, off, children }: { live: boolean; off: boolean; children: ReactNode }) {
+  const t = useT('chat');
   const [open, setOpen] = useState(live);
-  /** Hauteur une fois replié, ou null si le texte tient en entier. */
+  /** Height once folded, or null when the whole text fits. */
   const [cut, setCut] = useState<number | null>(null);
   const text = useRef<HTMLDivElement>(null);
   const box = useSmoothHeight<HTMLDivElement>(open);
@@ -227,7 +233,7 @@ function Fold({ live, off, children }: { live: boolean; off: boolean; children: 
   const folded = cut !== null && !open;
   const toggle = () => {
     if (open) {
-      // En repliant, on ramène le début du message à l'écran au lieu de laisser le lecteur plus bas.
+      // When folding, the start of the message comes back on screen instead of leaving the reader further down.
       const row = box.current?.closest('[data-message]');
       const scroller = row?.closest('[data-scroll]');
       if (row && scroller && row.getBoundingClientRect().top < scroller.getBoundingClientRect().top) row.scrollIntoView({ block: 'start' });
@@ -246,16 +252,18 @@ function Fold({ live, off, children }: { live: boolean; off: boolean; children: 
       </div>
       {cut !== null && !live && (
         <button type="button" aria-expanded={open} onClick={toggle} className="-ml-1 rounded-md px-1 py-0.5 text-[13px] font-semibold text-blue-ink transition-colors duration-100 hover:bg-active pointer-coarse:min-h-10">
-          {open ? 'Réduire' : 'Lire la suite'}
+          {open ? t('showLess') : t('showMore')}
         </button>
       )}
     </>
   );
 }
 
-/* ---------- Réactions ---------- */
+/* ---------- Reactions ---------- */
 
 function Reactions({ m }: { m: Message }) {
+  const t = useT('chat');
+  const format = useFormatter();
   const { data: me } = useMe();
   const { name } = useDirectory();
   const react = useReact();
@@ -263,13 +271,13 @@ function Reactions({ m }: { m: Message }) {
     <div className="mt-1 mb-0.5 flex flex-wrap items-center gap-1 pointer-coarse:gap-2">
       {m.reactions.map((r) => {
         const mine = !!me && r.userIds.includes(me.id);
-        const names = r.userIds.map((id) => (id === me?.id ? 'Vous' : name(id))).join(', ');
+        const names = format.list(r.userIds.map((id) => (id === me?.id ? t('you') : name(id))));
         return (
           <Tip key={r.emoji} side="top" label={names}>
             <button
               type="button"
               aria-pressed={mine}
-              aria-label={`${r.emoji} ${r.userIds.length} : ${names}. ${mine ? 'Retirer votre réaction' : 'Réagir aussi'}`}
+              aria-label={t('reaction', { emoji: r.emoji, count: r.userIds.length, names, mine: mine ? 'yes' : 'no' })}
               onClick={() => react.mutate({ id: m.id, emoji: r.emoji })}
               className={cn(
                 'inline-flex h-6 items-center gap-1 rounded-full px-2 text-[13px] tabular-nums transition-colors duration-100 pointer-coarse:h-8 pointer-coarse:px-2.5',
@@ -284,7 +292,7 @@ function Reactions({ m }: { m: Message }) {
         );
       })}
       <EmojiPicker onPick={(emoji) => react.mutate({ id: m.id, emoji })}>
-        <IconButton label="Ajouter une réaction" size={24} className="rounded-full pointer-coarse:size-8!"><SmileyStickerIcon size={16} weight="fill" /></IconButton>
+        <IconButton label={t('addReaction')} size={24} className="rounded-full pointer-coarse:size-8!"><SmileyStickerIcon size={16} weight="fill" /></IconButton>
       </EmojiPicker>
     </div>
   );
@@ -302,20 +310,22 @@ interface ActionsProps {
 }
 
 function Actions({ m, inThread, coarse, onThread, onEdit, onDelete }: ActionsProps) {
+  const t = useT('chat');
+  const common = useT('common');
   const { data: me } = useMe();
   const { name } = useDirectory();
   const react = useReact();
   const mine = m.authorKind === 'user' && m.authorId === me?.id;
   const text = m.debate?.consensus ? `${m.debate.consensus.headline}\n\n${m.debate.consensus.text}` : m.text;
 
-  const copyMessage = () => void copyAndSay(plainText(text, name), 'Message copié');
+  const copyMessage = () => void copyAndSay(plainText(text, name), t('textCopied'));
   const reply = !inThread && (() => onThread(m.id));
   const canDelete = m.authorKind !== 'user' || mine || me?.role === 'admin';
 
   const menu = (
     <Menu
       align="end"
-      trigger={<IconButton label="Autres actions" size={coarse ? 40 : 28} side="top"><DotsThreeIcon size={18} weight="bold" /></IconButton>}
+      trigger={<IconButton label={t('moreActions')} size={coarse ? 40 : 28} side="top"><DotsThreeIcon size={18} weight="bold" /></IconButton>}
     >
       {coarse && (
         <>
@@ -323,7 +333,7 @@ function Actions({ m, inThread, coarse, onThread, onEdit, onDelete }: ActionsPro
             {QUICK.map((emoji) => (
               <DropdownMenu.Item
                 key={emoji}
-                aria-label={`Réagir avec ${emoji}`}
+                aria-label={t('reactWith', { emoji })}
                 onSelect={() => react.mutate({ id: m.id, emoji })}
                 className="flex size-10 items-center justify-center rounded-md text-xl outline-none data-[highlighted]:bg-hover"
               >
@@ -332,21 +342,21 @@ function Actions({ m, inThread, coarse, onThread, onEdit, onDelete }: ActionsPro
             ))}
           </div>
           <MenuSeparator />
-          {reply && <MenuItem icon={<ChatTeardropTextIcon size={16} weight="fill" />} onSelect={reply}>Répondre dans un fil</MenuItem>}
-          {text && <MenuItem icon={<CopyIcon size={16} weight="fill" />} onSelect={copyMessage}>Copier le texte</MenuItem>}
+          {reply && <MenuItem icon={<ChatTeardropTextIcon size={16} weight="fill" />} onSelect={reply}>{t('replyInThread')}</MenuItem>}
+          {text && <MenuItem icon={<CopyIcon size={16} weight="fill" />} onSelect={copyMessage}>{t('copyText')}</MenuItem>}
         </>
       )}
       <MenuItem
         icon={<LinkSimpleIcon size={16} weight="bold" />}
         onSelect={() => void copyAndSay(location.origin + messageHref(m.problemId, m.id, m.threadId))}
       >
-        Copier le lien
+        {t('copyLink')}
       </MenuItem>
-      {mine && m.kind === 'text' && <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={onEdit}>Modifier</MenuItem>}
+      {mine && m.kind === 'text' && <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={onEdit}>{t('edit')}</MenuItem>}
       {canDelete && (
         <>
           <MenuSeparator />
-          <MenuItem danger icon={<TrashIcon size={16} weight="fill" />} onSelect={onDelete}>Supprimer</MenuItem>
+          <MenuItem danger icon={<TrashIcon size={16} weight="fill" />} onSelect={onDelete}>{common('delete')}</MenuItem>
         </>
       )}
     </Menu>
@@ -354,32 +364,34 @@ function Actions({ m, inThread, coarse, onThread, onEdit, onDelete }: ActionsPro
 
   if (coarse) return <div className="-my-1 -mr-3 -ml-1 shrink-0">{menu}</div>;
   return (
-    <div role="toolbar" aria-label="Actions sur le message" className="absolute -top-4 right-4 z-10 flex animate-fade gap-0.5 rounded-lg bg-paper p-0.5 shadow-[0_0_0_1px_var(--color-line-strong)]">
+    <div role="toolbar" aria-label={t('messageActions')} className="absolute -top-4 right-4 z-10 flex animate-fade gap-0.5 rounded-lg bg-paper p-0.5 shadow-[0_0_0_1px_var(--color-line-strong)]">
       <EmojiPicker onPick={(emoji) => react.mutate({ id: m.id, emoji })}>
-        <IconButton label="Réagir" side="top"><SmileyStickerIcon size={18} weight="fill" /></IconButton>
+        <IconButton label={t('react')} side="top"><SmileyStickerIcon size={18} weight="fill" /></IconButton>
       </EmojiPicker>
-      {reply && <IconButton label="Répondre dans un fil" side="top" onClick={reply}><ChatTeardropTextIcon size={18} weight="fill" /></IconButton>}
-      {text && <IconButton label="Copier le texte" side="top" onClick={copyMessage}><CopyIcon size={18} weight="fill" /></IconButton>}
+      {reply && <IconButton label={t('replyInThread')} side="top" onClick={reply}><ChatTeardropTextIcon size={18} weight="fill" /></IconButton>}
+      {text && <IconButton label={t('copyText')} side="top" onClick={copyMessage}><CopyIcon size={18} weight="fill" /></IconButton>}
       {menu}
     </div>
   );
 }
 
 function DeleteDialog({ m, open, onOpenChange, onDeleted }: { m: Message; open: boolean; onOpenChange: (o: boolean) => void; onDeleted: () => void }) {
+  const t = useT('chat');
+  const common = useT('common');
   const remove = useDeleteMessage();
   const running = m.status === 'pending' || m.status === 'streaming' || m.debate?.status === 'running' || m.debate?.status === 'synthesizing';
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={m.kind === 'debate' ? 'Supprimer ce débat ?' : 'Supprimer ce message ?'}
+      title={m.kind === 'debate' ? t('deleteDebate') : t('deleteMessage')}
       description={
         <>
-          {running && 'La réponse en cours sera arrêtée. '}
-          {m.thread ? `Son fil reste lisible, avec ${plural(m.thread.count, 'réponse')}.` : 'Personne ne pourra le retrouver.'}
+          {running && `${t('deleteStops')} `}
+          {m.thread ? t('deleteKeepsThread', { count: m.thread.count }) : t('deleteForGood')}
         </>
       }
-      action="Supprimer"
+      action={common('delete')}
       loading={remove.isPending}
       onConfirm={() => remove.mutate(m.id, { onSuccess: () => (onOpenChange(false), onDeleted()) })}
     />

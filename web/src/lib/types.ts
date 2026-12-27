@@ -1,7 +1,7 @@
 import type { Locale, Priority, ProblemStatus, SolutionStatus, VoteValue } from './types.gen';
 
 // The contract is written in Rust (crates/agora-types) and generated here. This file only adds what types cannot carry.
-export * from './types.gen';
+export type * from './types.gen.ts';
 
 /** Mention id that summons every available agent: `<@agents>`. */
 export const ALL_AGENTS = 'agents';

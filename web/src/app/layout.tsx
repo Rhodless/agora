@@ -5,6 +5,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'Agora',
   description: 'Write down a problem, compare solutions, let agents debate them, decide.',
+  icons: { icon: '/logo.svg', apple: '/apple-touch-icon.png' },
   robots: { index: false, follow: false },
 };
 // `resizes-content`: a virtual keyboard shrinks the page, so the message field stays above it.

@@ -6,6 +6,8 @@ import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus';
 import type { Selection } from '@tiptap/pm/state';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, IconButton, Input } from '@/components/ui/controls';
+import { useT } from '@/lib/i18n';
+import { MOD } from '@/lib/platform';
 
 const toHref = (raw: string) => {
   const v = raw.trim();
@@ -13,14 +15,15 @@ const toHref = (raw: string) => {
   return /^[^\s/@]+@[^\s/@]+$/.test(v) ? `mailto:${v}` : `https://${v}`;
 };
 
-const MENU = 'mise-en-forme';
+const MENU = 'formatting';
 
-/** Mise en forme de la sélection, et adresse du lien quand le curseur est dessus. */
+/** Formatting of the selection, and address of the link when the cursor is on it. */
 export function Toolbar({ editor }: { editor: Editor }) {
+  const t = useT('problem');
   const [linking, setLinking] = useState(false);
-  // Change à chaque fermeture : le champ repart de l'adresse du lien, jamais d'une saisie abandonnée.
+  // Changes at each closing: the field starts again from the address of the link, never from an abandoned text.
   const [round, setRound] = useState(0);
-  // Échap ferme le champ d'un lien tant que le curseur ne bouge pas.
+  // Escape closes the field of a link until the cursor moves.
   const dismissed = useRef<Selection | null>(null);
   const on = useEditorState({
     editor,
@@ -46,7 +49,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
     [],
   );
 
-  /** Tiptap ignore le premier départ qui suit un clic dans la barre, et ceux du champ de lien : on ferme nous-mêmes. */
+  /** Tiptap ignores the first blur after a click in the bar, and those of the link field: we close it ourselves. */
   const leave = useCallback((to: EventTarget | null) => {
     if (editor.isDestroyed || (to instanceof Element && (to.closest('[data-editor-menu]') || editor.view.dom.contains(to)))) return;
     editor.view.dispatch(editor.state.tr.setMeta(MENU, 'hide'));
@@ -59,7 +62,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
 
   return (
     <BubbleMenu
-      // Posé par la ref : passé en prop, l'attribut disparaît du build de production (Tiptap 3.35, minification), et ouvrir le champ de lien fermait la barre.
+      // Set by the ref: passed as a prop, the attribute vanishes from the production build (Tiptap 3.35, minification), and opening the link field closed the bar.
       ref={(el) => void el?.setAttribute('data-editor-menu', '')}
       pluginKey={MENU}
       editor={editor}
@@ -69,9 +72,9 @@ export function Toolbar({ editor }: { editor: Editor }) {
       className="z-40"
     >
       <div
-        // Un bouton ne prend pas le focus au clic : la sélection reste visible, le champ de lien aussi.
+        // A button does not take the focus on click: the selection stays visible, and so does the link field.
         onMouseDown={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}
-        // Changer d'onglet pour copier une adresse garde le champ ouvert : il reste l'élément actif.
+        // Switching tabs to copy an address keeps the field open: it is still the active element.
         onBlur={(e) => document.activeElement === e.target || leave(e.relatedTarget)}
       >
         {linking || on.caret ? (
@@ -88,12 +91,12 @@ export function Toolbar({ editor }: { editor: Editor }) {
             }}
           />
         ) : (
-          <div role="toolbar" aria-label="Mise en forme" className="flex animate-fade gap-0.5 rounded-lg bg-paper p-1 shadow-pop pointer-coarse:gap-0 pointer-coarse:*:size-10!">
-            <IconButton label="Gras" keys="⌘B" side="top" active={on.bold} onClick={() => editor.chain().focus().toggleBold().run()}><TextBIcon size={16} weight="bold" /></IconButton>
-            <IconButton label="Italique" keys="⌘I" side="top" active={on.italic} onClick={() => editor.chain().focus().toggleItalic().run()}><TextItalicIcon size={16} weight="bold" /></IconButton>
-            <IconButton label="Barré" keys="⌘⇧S" side="top" active={on.strike} onClick={() => editor.chain().focus().toggleStrike().run()}><TextStrikethroughIcon size={16} weight="bold" /></IconButton>
-            <IconButton label="Code" keys="⌘E" side="top" active={on.code} onClick={() => editor.chain().focus().toggleCode().run()}><CodeIcon size={16} weight="bold" /></IconButton>
-            <IconButton label="Lien" side="top" active={!!on.href} onClick={() => setLinking(true)}><LinkIcon size={16} weight="bold" /></IconButton>
+          <div role="toolbar" aria-label={t('format.label')} className="flex animate-fade gap-0.5 rounded-lg bg-paper p-1 shadow-pop pointer-coarse:gap-0 pointer-coarse:*:size-10!">
+            <IconButton label={t('format.bold')} keys={`${MOD}B`} side="top" active={on.bold} onClick={() => editor.chain().focus().toggleBold().run()}><TextBIcon size={16} weight="bold" /></IconButton>
+            <IconButton label={t('format.italic')} keys={`${MOD}I`} side="top" active={on.italic} onClick={() => editor.chain().focus().toggleItalic().run()}><TextItalicIcon size={16} weight="bold" /></IconButton>
+            <IconButton label={t('format.strike')} keys={`${MOD}⇧S`} side="top" active={on.strike} onClick={() => editor.chain().focus().toggleStrike().run()}><TextStrikethroughIcon size={16} weight="bold" /></IconButton>
+            <IconButton label={t('format.code')} keys={`${MOD}E`} side="top" active={on.code} onClick={() => editor.chain().focus().toggleCode().run()}><CodeIcon size={16} weight="bold" /></IconButton>
+            <IconButton label={t('format.link')} side="top" active={!!on.href} onClick={() => setLinking(true)}><LinkIcon size={16} weight="bold" /></IconButton>
           </div>
         )}
       </div>
@@ -102,6 +105,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
 }
 
 function LinkForm({ editor, href, autoFocus, onDone, onEscape }: { editor: Editor; href: string; autoFocus: boolean; onDone: () => void; onEscape: () => void }) {
+  const t = useT('problem');
   const [refused, setRefused] = useState(false);
   const link = () => editor.chain().focus().extendMarkRange('link');
 
@@ -111,33 +115,33 @@ function LinkForm({ editor, href, autoFocus, onDone, onEscape }: { editor: Edito
       onSubmit={(e) => {
         e.preventDefault();
         const next = toHref(String(new FormData(e.currentTarget).get('href')));
-        // Vérifiée avant de toucher au texte : un refus laisse le champ et la sélection en place.
+        // Checked before touching the text: a refusal leaves the field and the selection in place.
         if (next && !editor.can().setLink({ href: next })) return setRefused(true);
         if (next) link().setLink({ href: next }).run();
         else link().unsetLink().run();
         onDone();
       }}
       onKeyDown={(e) => {
-        if (e.key !== 'Escape') return;
+        if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
         e.preventDefault();
         onEscape();
       }}
     >
       <div className="flex items-center gap-1 pointer-coarse:*:h-10! pointer-coarse:[&>button]:min-w-10">
-        <Input name="href" aria-label="Adresse du lien" placeholder="Collez une adresse" defaultValue={href} autoFocus={autoFocus} aria-invalid={refused || undefined} onChange={() => setRefused(false)} className="h-7 min-w-0 flex-1" />
-        <Button type="submit" size="sm" variant="primary">Appliquer</Button>
+        <Input name="href" aria-label={t('format.address')} placeholder={t('format.addressPlaceholder')} defaultValue={href} autoFocus={autoFocus} aria-invalid={refused || undefined} onChange={() => setRefused(false)} className="h-7 min-w-0 flex-1" />
+        <Button type="submit" size="sm" variant="primary">{t('format.apply')}</Button>
         {href && (
           <>
-            <IconButton label="Ouvrir le lien" side="top" onClick={() => window.open(href, '_blank', 'noopener,noreferrer')}>
+            <IconButton label={t('format.openLink')} side="top" onClick={() => window.open(href, '_blank', 'noopener,noreferrer')}>
               <ArrowSquareOutIcon size={16} weight="bold" />
             </IconButton>
-            <IconButton label="Retirer le lien" side="top" onClick={() => (link().unsetLink().run(), onDone())}>
+            <IconButton label={t('format.removeLink')} side="top" onClick={() => (link().unsetLink().run(), onDone())}>
               <LinkBreakIcon size={16} weight="bold" />
             </IconButton>
           </>
         )}
       </div>
-      {refused && <p role="alert" className="px-1.5 pt-1 pb-0.5 text-[13px] text-red">Cette adresse n’est pas acceptée.</p>}
+      {refused && <p role="alert" className="px-1.5 pt-1 pb-0.5 text-[13px] text-red">{t('format.refused')}</p>}
     </form>
   );
 }

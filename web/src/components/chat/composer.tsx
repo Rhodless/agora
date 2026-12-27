@@ -12,14 +12,18 @@ import { type Editor, EditorContent, type JSONContent, useEditor, useEditorState
 import { StarterKit } from '@tiptap/starter-kit';
 import { exitSuggestion } from '@tiptap/suggestion';
 import { AnimatePresence, motion } from 'motion/react';
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { useFormatter } from 'use-intl';
 import { sendTyping } from '@/components/shell/stream';
 import { Button, IconButton, Input } from '@/components/ui/controls';
 import { Popover } from '@/components/ui/overlay';
 import { useAgents, useDirectory, useEditMessage, useMe, useSendMessage, useSettings } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { mentionedAgents } from '@/lib/mentions';
-import type { Message } from '@/lib/types';
+import { noteText, useT } from '@/lib/i18n';
+import { MOD } from '@/lib/platform';
+import { mentionedAgents, mentionIds } from '@/lib/mentions';
+import { Link } from '@/lib/router';
+import { ALL_AGENTS, type Agent, type Message } from '@/lib/types';
 import { EmojiPicker } from './emoji-picker';
 import { MentionList, type MentionListHandle } from './mention-list';
 import { fromMarkdown, toMarkdown } from './serialize';
@@ -30,17 +34,17 @@ interface ComposerProps {
   placeholder: string;
   autoFocus?: boolean;
   onSent?: () => void;
-  /** Échap dans le champ, liste de mentions fermée. ProseMirror garde cette touche pour lui : la page ne la voit pas. */
+  /** Escape in the field, with the mention list closed. ProseMirror keeps this key for itself: the page does not see it. */
   onEscape?: () => void;
   edit?: { message: Message; onDone: () => void };
 }
 
-/** Un champ par lieu : changer de problème ou de fil remonte le composant et retrouve son brouillon. */
+/** One field per place: going to another problem or thread mounts the component again and finds its draft. */
 export const Composer = (p: ComposerProps) => <Field key={p.edit?.message.id ?? `${p.problemId}:${p.threadId}`} {...p} />;
 
-/* ---------- Brouillon ---------- */
+/* ---------- Draft ---------- */
 
-const draftKey = (problemId: string, threadId: string | null) => `agora:brouillon:${problemId}:${threadId ?? ''}`;
+const draftKey = (problemId: string, threadId: string | null) => `agora:draft:${problemId}:${threadId ?? ''}`;
 function readDraft(key: string): JSONContent | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -54,16 +58,19 @@ function writeDraft(key: string, doc: JSONContent) {
   else sessionStorage.removeItem(key);
 }
 
-/* ---------- Saisie ---------- */
+/* ---------- Text field ---------- */
 
 const MENTION_KEY = new PluginKey('mention');
 
-/** Colle du texte brut, une ligne par paragraphe. Une copie venue d'un champ d'Agora garde ses mentions. */
+/** Right after a word, "@" belongs to an address. Chinese and Japanese put no space between words, so there it still opens the list. */
+const GLUED = /(?![\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}])[\p{L}\p{N}_.+-]$/u;
+
+/** Pastes plain text, one line per paragraph. A copy from one of Agora's fields keeps its mentions. */
 function pastePlain(view: EditorView, e: ClipboardEvent) {
   const text = e.clipboardData?.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
   const { selection, schema, storedMarks, tr } = view.state;
   if (!text || e.clipboardData!.getData('text/html').includes('data-pm-slice') || selection.$from.parent.type.spec.code) return false;
-  // Une adresse collée sur du texte sélectionné : l'extension Link en fait un lien.
+  // An address pasted over selected text: the Link extension makes it a link.
   if (!selection.empty && /^https?:\/\/\S+$/.test(text)) return false;
   const marks = storedMarks ?? selection.$from.marks();
   const lines = text.split('\n').map((l) => schema.nodes.paragraph.create(null, l ? schema.text(l, marks) : null));
@@ -72,6 +79,8 @@ function pastePlain(view: EditorView, e: ClipboardEvent) {
 }
 
 function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, edit }: ComposerProps) {
+  const t = useT('composer');
+  const common = useT('common');
   const { name } = useDirectory();
   const { data: me } = useMe();
   const send = useSendMessage(problemId, threadId);
@@ -82,7 +91,7 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
   const [mention, setMention] = useState<{ query: string; command: (item: { id: string; label: string }) => void } | null>(null);
   const list = useRef<MentionListHandle>(null);
 
-  // Les extensions sont créées une fois : elles lisent ici les valeurs du dernier rendu.
+  // Extensions are created once: they read the values of the last render here.
   const live = useRef({ placeholder, me: me?.id, submit: () => {}, cancel: edit?.onDone ?? onEscape, mentioning: false });
 
   const [extensions] = useState(() => [
@@ -97,11 +106,11 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
       suggestion: {
         pluginKey: MENTION_KEY,
         allowSpaces: true,
-        allowedPrefixes: [' ', '\u00a0', '(', '"', '«', "'", '’', '/', ',', ':'],
+        allowedPrefixes: null,
         decorationClass: 'text-blue-ink',
         allow: ({ state, range }) => {
-          const { parent } = state.doc.resolve(range.from);
-          return !parent.type.spec.code && !state.doc.rangeHasMark(range.from, range.to, state.schema.marks.code);
+          const { parent, parentOffset } = state.doc.resolve(range.from);
+          return !GLUED.test(parent.textBetween(Math.max(0, parentOffset - 1), parentOffset)) && !parent.type.spec.code && !state.doc.rangeHasMark(range.from, range.to, state.schema.marks.code);
         },
         render: () => ({
           onStart: (s) => setMention({ query: s.query, command: s.command }),
@@ -144,10 +153,10 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
       if (text === edit.message.text) return edit.onDone();
       return save.mutate({ id: edit.message.id, text }, { onSuccess: edit.onDone });
     }
-    // Vidé avant l'appel : une seconde frappe sur Entrée n'a plus rien à envoyer.
+    // Cleared before the call: a second press on Enter has nothing left to send.
     editor.commands.clearContent(true);
     send.mutateAsync({ text }).catch(() => {
-      // Le texte revient, devant ce qui a pu être tapé depuis, même si l'on a changé de page.
+      // The text comes back, before anything typed since, even after moving to another page.
       const now = editor.isDestroyed ? readDraft(draft) : editor.getJSON();
       const back = { type: 'doc', content: [...(doc.content ?? []), ...(now && toMarkdown(now) ? (now.content ?? []) : [])] };
       if (editor.isDestroyed) writeDraft(draft, back);
@@ -163,16 +172,16 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
 
   function onKey(e: KeyboardEvent): boolean {
     const ed = instance.current;
-    // Une composition (accent mort, clavier asiatique) valide son texte avec Entrée : ce n'est pas un envoi.
+    // A composition (dead key, Asian keyboard) confirms its text with Enter: this is not a send.
     if (!ed || e.isComposing || e.keyCode === 229) return false;
     const mod = e.metaKey || e.ctrlKey;
     if (!mod && !e.shiftKey && list.current?.onKey(e.key)) return true;
     if (e.key === 'Escape' && live.current.cancel && !live.current.mentioning) return live.current.cancel(), true;
     if (e.key !== 'Enter') return false;
     if (mod) return live.current.submit(), true;
-    // « ``` » puis Entrée ouvre un bloc de code.
+    // "```" then Enter opens a code block.
     if (/^(```|~~~)[a-z]*$/.test(ed.state.selection.$from.parent.textContent)) return false;
-    // Sans Maj au clavier, un écran tactile garde Entrée pour la ligne suivante et envoie par le bouton.
+    // Without a handy Shift, a touch screen keeps Enter for the next line and sends with the button.
     if (e.shiftKey || matchMedia('(pointer: coarse)').matches) {
       if (!e.shiftKey && ed.isActive('listItem')) return false;
       return ed.commands.first(({ commands }) => [() => commands.newlineInCode(), () => commands.splitBlock()]);
@@ -205,7 +214,7 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
 
   const insert = (text: string) => {
     if (!editor) return;
-    // Focus immédiat : le menu qui se ferme ne le rend alors pas à son bouton.
+    // Focus at once: the closing menu then does not give it back to its button.
     editor.view.focus();
     editor.chain().focus().command(({ tr }) => !!tr.insertText(text)).run();
   };
@@ -232,27 +241,27 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
           />
           <div
             role="toolbar"
-            aria-label="Mise en forme"
-            // Le curseur reste dans le texte. Les champs des menus, rendus ailleurs dans la page, gardent leur clic.
+            aria-label={t('toolbar')}
+            // The caret stays in the text. The fields of the menus, rendered elsewhere in the page, keep their click.
             onMouseDown={(e) => e.currentTarget.contains(e.target as Node) && e.preventDefault()}
-            // Au doigt : 40 px par bouton, resserrés en largeur quand les dix ne tiennent pas sur la ligne.
+            // By touch: 40 px per button, narrower when the ten do not fit on the line.
             className="flex items-center gap-0.5 px-1.5 pb-1.5 pointer-coarse:gap-0 pointer-coarse:*:size-10! pointer-coarse:*:min-w-0 pointer-coarse:*:shrink"
           >
-            <IconButton label="Gras" keys="⌘B" side="top" active={!!state?.bold} onClick={() => editor?.chain().focus().toggleBold().run()}><TextBIcon size={16} weight="bold" /></IconButton>
-            <IconButton label="Italique" keys="⌘I" side="top" active={!!state?.italic} onClick={() => editor?.chain().focus().toggleItalic().run()}><TextItalicIcon size={16} weight="bold" /></IconButton>
+            <IconButton label={t('bold')} keys={`${MOD}B`} side="top" active={!!state?.bold} onClick={() => editor?.chain().focus().toggleBold().run()}><TextBIcon size={16} weight="bold" /></IconButton>
+            <IconButton label={t('italic')} keys={`${MOD}I`} side="top" active={!!state?.italic} onClick={() => editor?.chain().focus().toggleItalic().run()}><TextItalicIcon size={16} weight="bold" /></IconButton>
             <LinkButton editor={editor} active={!!state?.link} />
-            <IconButton label="Liste à puces" keys="⌘⇧8" side="top" active={!!state?.bullets} onClick={() => editor?.chain().focus().toggleBulletList().run()}><ListBulletsIcon size={16} weight="bold" /></IconButton>
-            <IconButton label="Liste numérotée" keys="⌘⇧7" side="top" active={!!state?.numbers} onClick={() => editor?.chain().focus().toggleOrderedList().run()}><ListNumbersIcon size={16} weight="bold" /></IconButton>
-            <IconButton label="Code" keys="⌘E" side="top" active={!!state?.code} onClick={() => editor?.chain().focus().toggleCode().run()}><CodeIcon size={16} weight="bold" /></IconButton>
-            <IconButton label="Bloc de code" side="top" active={!!state?.block} onClick={() => editor?.chain().focus().toggleCodeBlock().run()}><CodeBlockIcon size={16} weight="fill" /></IconButton>
+            <IconButton label={t('bullets')} keys={`${MOD}⇧8`} side="top" active={!!state?.bullets} onClick={() => editor?.chain().focus().toggleBulletList().run()}><ListBulletsIcon size={16} weight="bold" /></IconButton>
+            <IconButton label={t('numbers')} keys={`${MOD}⇧7`} side="top" active={!!state?.numbers} onClick={() => editor?.chain().focus().toggleOrderedList().run()}><ListNumbersIcon size={16} weight="bold" /></IconButton>
+            <IconButton label={t('code')} keys={`${MOD}E`} side="top" active={!!state?.code} onClick={() => editor?.chain().focus().toggleCode().run()}><CodeIcon size={16} weight="bold" /></IconButton>
+            <IconButton label={t('codeBlock')} side="top" active={!!state?.block} onClick={() => editor?.chain().focus().toggleCodeBlock().run()}><CodeBlockIcon size={16} weight="fill" /></IconButton>
             <EmojiPicker onPick={insert}>
-              <IconButton label="Emoji" side="top"><SmileyStickerIcon size={16} weight="fill" /></IconButton>
+              <IconButton label={t('emoji')} side="top"><SmileyStickerIcon size={16} weight="fill" /></IconButton>
             </EmojiPicker>
-            <IconButton label="Mentionner" side="top" onClick={openMentions}><AtIcon size={16} weight="bold" /></IconButton>
+            <IconButton label={t('mention')} side="top" onClick={openMentions}><AtIcon size={16} weight="bold" /></IconButton>
             {!edit && (
               <IconButton
-                label={filled ? 'Envoyer' : 'Écrivez un message pour l’envoyer'}
-                keys={filled ? 'Entrée' : undefined}
+                label={t(filled ? 'send' : 'sendEmpty')}
+                keys={filled ? t('enterKey') : undefined}
                 side="top"
                 aria-disabled={!filled}
                 onClick={submit}
@@ -265,10 +274,10 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
         </div>
       </MentionList>
       {edit ? (
-        <div className="mt-1.5 flex items-center justify-end gap-2">
-          {editor && !filled && <span className="mr-auto text-[13px] text-soft">Un message ne peut pas être vide.</span>}
-          <Button size="sm" onClick={edit.onDone}>Annuler</Button>
-          <Button size="sm" variant="primary" loading={save.isPending} disabled={!filled} onClick={submit}>Enregistrer</Button>
+        <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2">
+          {editor && !filled && <span className="mr-auto text-[13px] text-soft">{t('emptyEdit')}</span>}
+          <Button size="sm" onClick={edit.onDone}>{common('cancel')}</Button>
+          <Button size="sm" variant="primary" loading={save.isPending} disabled={!filled} onClick={submit}>{common('save')}</Button>
         </div>
       ) : (
         <Hint mentions={state?.mentions ?? ''} inThread={!!threadId} />
@@ -277,28 +286,49 @@ function Field({ problemId, threadId, placeholder, autoFocus, onSent, onEscape, 
   );
 }
 
-/* ---------- Aide sous le champ ---------- */
+/* ---------- Line under the field ---------- */
 
-const names = new Intl.ListFormat('fr', { type: 'conjunction' });
-
-/** Dit ce que l'envoi va déclencher quand le brouillon mentionne des agents. */
+/** Says what sending will start when the draft mentions agents, and who would not take part. */
 function Hint({ mentions, inThread }: { mentions: string; inThread: boolean }) {
-  const { data: agents = [] } = useAgents();
+  const t = useT('composer');
+  const format = useFormatter();
+  const { isSuccess } = useAgents();
+  const { agents } = useDirectory();
   const { data: settings } = useSettings();
-  const ids = mentionedAgents(mentions, agents.filter((a) => a.enabled).map((a) => a.id));
-  const called = ids.map((id) => agents.find((a) => a.id === id)!.name);
-  const rounds = settings?.debateRounds;
-  let text: ReactNode = null;
-  if (called.length === 1) text = `${called[0]} répondra ici.`;
-  else if (called.length > 1) {
-    text = `Débat ${rounds ? `en ${rounds} tour${rounds > 1 ? 's' : ''} ` : ''}entre ${names.format(called)}. ${inThread ? 'Les échanges et le consensus arrivent dans ce fil.' : 'Le consensus arrive ici, les échanges dans un fil.'}`;
+  const names = (list: Agent[]) => format.list(list.map((a) => a.name), { type: 'conjunction' });
+
+  const ids = mentionIds(mentions);
+  const all = ids.includes(ALL_AGENTS);
+  const called = mentionedAgents(mentions, agents);
+  const nobody = all && !called.length;
+  // Called by name, they are asked even when their provider does not answer.
+  const unavailable = called.filter((a) => !a.available);
+  const leftOut = all && !nobody ? agents.filter((a) => a.enabled && !called.includes(a)) : [];
+  const off = agents.filter((a) => !a.enabled && ids.includes(a.id));
+
+  const lines = !isSuccess ? [] : [
+    nobody && t.rich('hint.nobody', { link: (text) => <Link href="/settings/models" className="text-blue hover:underline">{text}</Link> }),
+    called.length === 1 && !unavailable.length && t('hint.answer', { name: called[0].name }),
+    called.length > 1 && t(inThread ? 'hint.debateInThread' : 'hint.debateHere', { rounds: settings?.debateRounds ?? 0, names: names(called) }),
+    missing('unavailable', unavailable),
+    missing('leftOut', leftOut),
+    off.length > 0 && t('hint.off', { count: off.length, names: names(off) }),
+  ].filter(Boolean);
+
+  /** Alone, an agent comes with its reason. The mention list gives the others. */
+  function missing(key: 'unavailable' | 'leftOut', list: Agent[]) {
+    if (list.length === 1 && list[0].unavailable) return t(`hint.${key}`, { name: list[0].name, reason: noteText(list[0].unavailable) });
+    return list.length > 0 && t(`hint.${key}Many`, { count: list.length, names: names(list) });
   }
+
   return (
     <div aria-live="polite">
       <AnimatePresence initial={false}>
-        {text && (
+        {lines.length > 0 && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18, ease: [0.22, 0.8, 0.24, 1] }} className="overflow-hidden">
-            <p className="px-1 pt-1.5 text-[13px] leading-[18px] text-soft">{text}</p>
+            <div className="px-1 pt-1.5 text-[13px] leading-[18px] text-soft">
+              {lines.map((line, i) => <p key={i}>{line}</p>)}
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -306,9 +336,10 @@ function Hint({ mentions, inThread }: { mentions: string; inThread: boolean }) {
   );
 }
 
-/* ---------- Lien ---------- */
+/* ---------- Link ---------- */
 
 function LinkButton({ editor, active }: { editor: Editor | null; active: boolean }) {
+  const t = useT('composer');
   const [open, setOpen] = useState(false);
   const [href, setHref] = useState('');
   const [error, setError] = useState(false);
@@ -331,7 +362,7 @@ function LinkButton({ editor, active }: { editor: Editor | null; active: boolean
     if (editor.state.selection.empty && !active) {
       editor.chain().focus().insertContent([{ type: 'text', text: typed, marks: [{ type: 'link', attrs: { href: url } }] }, { type: 'text', text: ' ' }]).run();
     } else {
-      // Le curseur sort du lien : la suite du texte n'en fait pas partie.
+      // The caret leaves the link: the text that follows is not part of it.
       editor.chain().focus().extendMarkRange('link').setLink({ href: url }).command(({ tr, commands }) => commands.setTextSelection(tr.selection.to)).unsetMark('link').run();
     }
     setOpen(false);
@@ -349,14 +380,14 @@ function LinkButton({ editor, active }: { editor: Editor | null; active: boolean
       onOpenChange={onOpenChange}
       side="top"
       className="w-72 p-2"
-      trigger={<IconButton label="Lien" side="top" active={active}><LinkSimpleIcon size={16} weight="bold" /></IconButton>}
+      trigger={<IconButton label={t('link')} side="top" active={active}><LinkSimpleIcon size={16} weight="bold" /></IconButton>}
     >
       <form onSubmit={apply}>
-        <Input aria-label="Adresse du lien" placeholder="Coller une adresse" inputMode="url" autoComplete="off" value={href} aria-invalid={error} onChange={(e) => (setHref(e.target.value), setError(false))} />
-        {error && <p role="alert" className="mt-1 text-[13px] text-red">Cette adresse n’est pas valide.</p>}
-        <div className="mt-2 flex justify-end gap-2">
-          {active && <Button size="sm" onClick={remove}>Retirer le lien</Button>}
-          <Button size="sm" variant="primary" type="submit">{active ? 'Modifier le lien' : 'Ajouter le lien'}</Button>
+        <Input aria-label={t('linkAddress')} placeholder={t('linkPlaceholder')} inputMode="url" autoComplete="off" value={href} aria-invalid={error} onChange={(e) => (setHref(e.target.value), setError(false))} />
+        {error && <p role="alert" className="mt-1 text-[13px] text-red">{t('linkInvalid')}</p>}
+        <div className="mt-2 flex flex-wrap justify-end gap-2">
+          {active && <Button size="sm" onClick={remove}>{t('removeLink')}</Button>}
+          <Button size="sm" variant="primary" type="submit">{t(active ? 'changeLink' : 'addLink')}</Button>
         </div>
       </form>
     </Popover>

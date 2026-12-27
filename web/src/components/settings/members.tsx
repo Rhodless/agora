@@ -1,37 +1,38 @@
 'use client';
 
 import {
-  ArrowCounterClockwiseIcon, CaretDownIcon, DotsThreeIcon, LinkSimpleIcon, MagnifyingGlassIcon, PencilSimpleIcon, PlusIcon, ProhibitIcon, TrashIcon, UserCircleIcon,
+  ArrowCounterClockwiseIcon, CaretDownIcon, DotsThreeIcon, EnvelopeSimpleIcon, LinkSimpleIcon, MagnifyingGlassIcon, PencilSimpleIcon, PlusIcon, ProhibitIcon, TrashIcon, UserCircleIcon,
 } from '@phosphor-icons/react';
-import { useRouter } from 'next/navigation';
+import { useLocale } from 'use-intl';
 import { type FormEvent, useState } from 'react';
 import { Button, Field, IconButton, Input } from '@/components/ui/controls';
-import { ActorAvatar, Pill, Skeleton } from '@/components/ui/display';
+import { ActorAvatar, Empty, Pill, Skeleton } from '@/components/ui/display';
 import { ConfirmDialog, Dialog, Menu, MenuItem, MenuSeparator, Tip } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
-import { useDeleteUser, useMe, usePatchUser, useUserLink, useUsers } from '@/lib/client/api';
+import { useDeleteUser, useInstance, useMe, usePatchUser, useUserLink, useUsers } from '@/lib/client/api';
 import { fold } from '@/lib/fold';
-import { formatAgo, type TagColor } from '@/lib/labels';
-import { ADMIN_EMAIL, type Role, type User, type UserStatus } from '@/lib/types';
+import { useDates, useT } from '@/lib/i18n';
+import type { TagColor } from '@/lib/labels';
+import { Link, navigate } from '@/lib/router';
+import type { Role, User, UserStatus } from '@/lib/types';
 import { InviteDialog, LinkDialog } from './invite';
 import { LoadError, PageHead, ReadOnlyNote } from './parts';
 
-const ROLE: Record<Role, string> = { admin: 'Administrateur', member: 'Membre' };
-const STATE: Record<UserStatus, { label: string; color: TagColor }> = {
-  active: { label: 'Actif', color: 'green' },
-  invited: { label: 'Invité', color: 'yellow' },
-  disabled: { label: 'Désactivé', color: 'gray' },
-};
+const STATE_COLOR: Record<UserStatus, TagColor> = { active: 'green', invited: 'yellow', disabled: 'gray' };
 
 type Action = 'rename' | 'disable' | 'enable' | 'remove';
 
 export function MembersSettings() {
+  const t = useT('settings.members');
+  const s = useT('settings');
+  const locale = useLocale();
   const me = useMe();
   const users = useUsers();
+  const signIn = useInstance().data?.signIn;
   const admin = me.data?.role === 'admin';
   const [inviting, setInviting] = useState(false);
   const [q, setQ] = useState('');
-  // `open` est séparé de la cible pour que le texte reste en place pendant l'animation de fermeture.
+  // `open` is apart from the target so that the text stays in place while the dialog closes.
   const [target, setTarget] = useState<{ action: Action; user: User } | null>(null);
   const [open, setOpen] = useState(false);
   const [link, setLink] = useState<{ user: User; link: string } | null>(null);
@@ -40,7 +41,7 @@ export function MembersSettings() {
   const remove = useDeleteUser();
 
   const list = users.data ?? [];
-  const shown = list.filter((u) => fold(`${u.name} ${u.email}`).includes(fold(q.trim())));
+  const shown = list.filter((u) => fold(`${u.name} ${u.email ?? ''}`).includes(fold(q.trim())));
   const is = (a: Action) => open && target?.action === a;
   const name = target?.user.name ?? '';
   const act = (action: Action, user: User) => {
@@ -54,20 +55,34 @@ export function MembersSettings() {
   const ready = users.data && me.data;
   const error = users.error ?? me.error;
 
+  // Without accounts there is nobody to list: what opens this page is a choice made elsewhere.
+  if (signIn?.mode === 'none')
+    return (
+      <>
+        <PageHead title={t('title')} />
+        <div className="border-y border-line">
+          <Empty title={t('aloneTitle')} action={<Button variant="primary" onClick={() => navigate('/settings/sign-in')}>{t('aloneAction')}</Button>}>{t('aloneText')}</Empty>
+        </div>
+      </>
+    );
+
+  const domains = signIn?.domains.length ? new Intl.ListFormat(locale, { type: 'disjunction' }).format(signIn.domains) : null;
   return (
     <>
       <PageHead
-        title="Membres"
-        action={admin && <Button variant="primary" onClick={() => setInviting(true)}><PlusIcon size={14} weight="bold" />Inviter</Button>}
+        title={t('title')}
+        action={admin && <Button variant="primary" onClick={() => setInviting(true)}><PlusIcon size={14} weight="bold" />{t('invite')}</Button>}
       >
-        Seules les adresses @example.com peuvent entrer, sur invitation d’un administrateur.
+        {signIn && domains && (signIn.join === 'domain' ? t('leadDomain', { domains }) : t('leadInvite', { domains }))}
+        {signIn && !domains && t('leadAny')}{' '}
+        {admin && <Link href="/settings/sign-in" className="rounded font-[550] text-blue-ink hover:underline">{t('changeWho')}</Link>}
       </PageHead>
-      {me.data && !admin && <ReadOnlyNote>Vous consultez l’annuaire. Seul un administrateur peut inviter ou modifier un membre.</ReadOnlyNote>}
+      {me.data && !admin && <ReadOnlyNote>{t('readOnly')}</ReadOnlyNote>}
 
       {list.length > 8 && (
         <div className="relative mb-3 @md:max-w-72">
           <MagnifyingGlassIcon size={14} weight="bold" className="pointer-events-none absolute top-[9px] left-2.5 pointer-coarse:top-[13px] text-faint" />
-          <Input type="search" aria-label="Rechercher un membre" placeholder="Rechercher un membre" value={q} onChange={(e) => setQ(e.target.value)} className="pl-8" />
+          <Input type="search" aria-label={t('search')} placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} className="pl-8" />
         </div>
       )}
 
@@ -77,18 +92,18 @@ export function MembersSettings() {
         <table className="w-full text-left text-sm" aria-busy={!ready}>
           <thead>
             <tr className="border-b border-line text-[13px] text-soft [&>th]:py-2 [&>th]:pr-3 [&>th]:font-[400] [&>th]:whitespace-nowrap">
-              <th>Nom</th>
-              <th className="hidden @2xl:table-cell">Adresse</th>
-              <th>Rôle</th>
-              <th className="hidden @md:table-cell">État</th>
-              <th className="hidden @2xl:table-cell">Dernière activité</th>
-              {admin && <th className="w-7 pr-0!"><span className="sr-only">Actions</span></th>}
+              <th>{s('name')}</th>
+              <th className="hidden @2xl:table-cell">{s('email')}</th>
+              <th>{s('role')}</th>
+              <th className="hidden @md:table-cell">{t('state')}</th>
+              <th className="hidden @2xl:table-cell">{t('lastSeen')}</th>
+              {admin && <th className="w-7 pr-0!"><span className="sr-only">{t('actions')}</span></th>}
             </tr>
           </thead>
           <tbody>
             {ready
               ? shown.map((u) => (
-                  <MemberRow key={u.id} user={u} me={me.data!} onAction={(a) => act(a, u)} onLink={(l) => { setLink({ user: u, link: l }); setLinkOpen(true); }} />
+                  <MemberRow key={u.id} user={u} me={me.data!} onAction={(a) => act(a, u)} mailed={!!signIn?.emailCodes} onLink={(l) => { setLink({ user: u, link: l }); setLinkOpen(true); }} />
                 ))
               : [0, 1, 2, 3].map((i) => <SkeletonRow key={i} />)}
           </tbody>
@@ -96,50 +111,61 @@ export function MembersSettings() {
       )}
       {ready && q.trim() && !shown.length && (
         <p className="py-8 text-center text-sm text-soft">
-          Aucun membre ne correspond à « {q.trim()} ». <button type="button" className="rounded font-[550] text-blue-ink hover:underline" onClick={() => setQ('')}>Effacer la recherche</button>
+          {t('noMatch', { q: q.trim() })} <button type="button" className="rounded font-[550] text-blue-ink hover:underline" onClick={() => setQ('')}>{t('clearSearch')}</button>
         </p>
       )}
 
-      <InviteDialog open={inviting} onOpenChange={setInviting} members={list} />
+      {signIn && <InviteDialog open={inviting} onOpenChange={setInviting} members={list} signIn={signIn} />}
       {link && <LinkDialog open={linkOpen} onOpenChange={setLinkOpen} user={link.user} link={link.link} />}
 
-      <Dialog open={is('rename')} onOpenChange={setOpen} title={`Renommer ${name}`} className="max-w-[400px]">
-        {target && <RenameForm user={target.user} onCancel={() => setOpen(false)} onDone={done('Membre renommé')} />}
+      <Dialog open={is('rename')} onOpenChange={setOpen} title={t('renameTitle', { name })} className="max-w-[400px]">
+        {target && <RenameForm user={target.user} onCancel={() => setOpen(false)} onDone={done(t('renamed'))} />}
       </Dialog>
       <ConfirmDialog
         open={is('disable')}
         onOpenChange={setOpen}
-        title={`Désactiver ${name} ?`}
-        description="Ce compte est déconnecté partout et ne peut plus entrer. Ses messages et ses votes restent."
-        action="Désactiver"
+        title={t('disableTitle', { name })}
+        description={t('disableText')}
+        action={t('disable')}
         loading={patch.isPending}
-        onConfirm={() => target && patch.mutate({ id: target.user.id, status: 'disabled' }, { onSuccess: done('Compte désactivé') })}
+        onConfirm={() => target && patch.mutate({ id: target.user.id, status: 'disabled' }, { onSuccess: done(t('disabled')) })}
       />
       <ConfirmDialog
         open={is('enable')}
         onOpenChange={setOpen}
-        title={`Réactiver ${name} ?`}
-        description="Ce compte pourra se connecter à nouveau avec son mot de passe habituel."
-        action="Réactiver"
+        title={t('enableTitle', { name })}
+        description={t('enableText')}
+        action={t('enable')}
         danger={false}
         loading={patch.isPending}
-        onConfirm={() => target && patch.mutate({ id: target.user.id, status: 'active' }, { onSuccess: done('Compte réactivé') })}
+        onConfirm={() => target && patch.mutate({ id: target.user.id, status: 'active' }, { onSuccess: done(t('enabled')) })}
       />
       <ConfirmDialog
         open={is('remove')}
         onOpenChange={setOpen}
-        title={`Supprimer l’invitation de ${name} ?`}
-        description="Son lien ne marchera plus. Vous pourrez inviter cette adresse à nouveau."
-        action="Supprimer l’invitation"
+        title={t('removeTitle', { name })}
+        description={t('removeText')}
+        action={t('remove')}
         loading={remove.isPending}
-        onConfirm={() => target && remove.mutate(target.user.id, { onSuccess: done('Invitation supprimée') })}
+        onConfirm={() => target && remove.mutate(target.user.id, { onSuccess: done(t('removed')) })}
       />
     </>
   );
 }
 
-function MemberRow({ user, me, onAction, onLink }: { user: User; me: User; onAction: (a: Action) => void; onLink: (link: string) => void }) {
-  const state = STATE[user.status];
+interface RowProps {
+  user: User;
+  me: User;
+  /** Links leave by email; otherwise they are shown to be passed on. */
+  mailed: boolean;
+  onAction: (a: Action) => void;
+  onLink: (link: string) => void;
+}
+
+function MemberRow(p: RowProps) {
+  const { user, me } = p;
+  const t = useT('settings.members');
+  const { ago } = useDates();
   return (
     <tr className="border-b border-line [&>td]:py-2 [&>td]:pr-3">
       <td className="w-full max-w-0 @2xl:w-auto @2xl:max-w-48">
@@ -147,76 +173,77 @@ function MemberRow({ user, me, onAction, onLink }: { user: User; me: User; onAct
           <ActorAvatar kind="user" id={user.id} size={28} />
           <div className="min-w-0">
             <p className="truncate font-[550]">
-              {user.name}
-              {user.id === me.id && <span className="font-[400] text-soft"> (vous)</span>}
+              {user.id === me.id ? t.rich('you', { name: user.name, soft: (x) => <span className="font-[400] text-soft">{x}</span> }) : user.name}
             </p>
             <p className="truncate text-[13px] text-soft @2xl:hidden">{user.email}</p>
-            {user.status !== 'active' && <p className="text-[13px] text-soft @md:hidden">{state.label}</p>}
+            {user.status !== 'active' && <p className="text-[13px] text-soft @md:hidden">{t(`states.${user.status}`)}</p>}
           </div>
         </div>
       </td>
       <td className="hidden max-w-56 truncate text-soft @2xl:table-cell">{user.email}</td>
       <td className="whitespace-nowrap"><RoleCell user={user} me={me} /></td>
-      <td className="hidden @md:table-cell"><Pill dot color={state.color}>{state.label}</Pill></td>
-      <td className="hidden whitespace-nowrap text-soft @2xl:table-cell">{user.lastSeenAt ? formatAgo(user.lastSeenAt) : 'Jamais'}</td>
-      {me.role === 'admin' && <td className="w-7 pr-0!"><MemberMenu user={user} me={me} onAction={onAction} onLink={onLink} /></td>}
+      <td className="hidden @md:table-cell"><Pill dot color={STATE_COLOR[user.status]}>{t(`states.${user.status}`)}</Pill></td>
+      <td className="hidden whitespace-nowrap text-soft @2xl:table-cell">{user.lastSeenAt ? ago(user.lastSeenAt) : t('never')}</td>
+      {me.role === 'admin' && <td className="w-7 pr-0!"><MemberMenu {...p} /></td>}
     </tr>
   );
 }
 
 function RoleCell({ user, me }: { user: User; me: User }) {
+  const t = useT('settings.members');
+  const c = useT('common');
   const patch = usePatchUser();
-  if (me.role !== 'admin') return <span className="text-soft">{ROLE[user.role]}</span>;
+  const role = c(`role.${user.role}`);
+  if (me.role !== 'admin') return <span className="text-soft">{role}</span>;
   const self = user.id === me.id;
-  const locked =
-    user.email === ADMIN_EMAIL
-      ? self ? 'Ce compte reste toujours administrateur.' : `Seul ${ADMIN_EMAIL} peut modifier ce compte.`
-      : self ? 'Un autre administrateur peut changer votre rôle.' : null;
-  if (locked) return <Tip label={locked}><span tabIndex={0} className="rounded text-soft">{ROLE[user.role]}</span></Tip>;
-  const set = (role: Role) => {
-    if (role !== user.role) patch.mutate({ id: user.id, role }, { onSuccess: () => toast.ok(`${user.name} est maintenant ${ROLE[role].toLowerCase()}`) });
+  const locked = user.owner ? (self ? t('ownerSelf') : t('ownerOnly', { name: user.name })) : self ? t('roleSelf') : null;
+  if (locked) return <Tip label={locked}><span tabIndex={0} className="rounded text-soft">{role}</span></Tip>;
+  const set = (next: Role) => {
+    if (next !== user.role) patch.mutate({ id: user.id, role: next }, { onSuccess: () => toast.ok(t(next === 'admin' ? 'nowAdmin' : 'nowMember', { name: user.name })) });
   };
   return (
     <Menu
       trigger={
-        <Button variant="ghost" size="sm" loading={patch.isPending} aria-label={`Rôle de ${user.name} : ${ROLE[user.role]}`} className="-ml-2 px-2 text-sm font-[400]">
-          {ROLE[user.role]}
+        <Button variant="ghost" size="sm" loading={patch.isPending} aria-label={t('roleOf', { name: user.name, role })} className="-ml-2 px-2 text-sm font-[400]">
+          {role}
           <CaretDownIcon size={12} weight="bold" className="text-faint" />
         </Button>
       }
     >
-      <MenuItem checked={user.role === 'admin'} onSelect={() => set('admin')}>Administrateur</MenuItem>
-      <MenuItem checked={user.role === 'member'} onSelect={() => set('member')}>Membre</MenuItem>
+      {(['admin', 'member'] as const).map((r) => <MenuItem key={r} checked={user.role === r} onSelect={() => set(r)}>{c(`role.${r}`)}</MenuItem>)}
     </Menu>
   );
 }
 
-function MemberMenu({ user, me, onAction, onLink }: { user: User; me: User; onAction: (a: Action) => void; onLink: (link: string) => void }) {
-  const router = useRouter();
+function MemberMenu({ user, me, mailed, onAction, onLink }: RowProps) {
+  const t = useT('settings.members');
   const link = useUserLink();
   const self = user.id === me.id;
-  // Le compte principal ne se modifie que par lui-même : pas de menu, le rôle en donne la raison.
-  if (user.email === ADMIN_EMAIL && !self) return null;
+  // Nobody else edits the owner: no menu, the role says why.
+  if (user.owner && !self) return null;
+  const kind = user.status === 'invited' ? 'invite' : 'reset';
+  const send = () =>
+    link.mutate(user.id, { onSuccess: (r) => (r.emailed ? toast.ok(t('linkEmailed', { email: user.email ?? user.name })) : onLink(r.link)) });
   return (
     <Menu
       align="end"
-      trigger={<IconButton label={`Actions pour ${user.name}`} aria-busy={link.isPending || undefined} className="aria-busy:text-line-strong"><DotsThreeIcon size={18} weight="bold" /></IconButton>}
+      trigger={<IconButton label={t('actionsFor', { name: user.name })} aria-busy={link.isPending || undefined} className="aria-busy:text-line-strong"><DotsThreeIcon size={18} weight="bold" /></IconButton>}
     >
       {self ? (
-        <MenuItem icon={<UserCircleIcon size={16} weight="fill" />} onSelect={() => router.push('/reglages')}>Ouvrir mon compte</MenuItem>
+        <MenuItem icon={<UserCircleIcon size={16} weight="fill" />} onSelect={() => navigate('/settings/account')}>{t('openAccount')}</MenuItem>
       ) : (
         <>
-          <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={() => onAction('rename')}>Renommer</MenuItem>
+          <MenuItem icon={<PencilSimpleIcon size={16} weight="fill" />} onSelect={() => onAction('rename')}>{t('rename')}</MenuItem>
           {user.status !== 'disabled' && (
-            // C'est la ligne qui attend, pas le bouton du menu : désactivé, il ne reprendrait pas le focus et la fenêtre du lien ne saurait où le rendre.
-            <MenuItem disabled={link.isPending} icon={<LinkSimpleIcon size={16} weight="bold" />} onSelect={() => link.mutate(user.id, { onSuccess: (r) => onLink(r.link) })}>
-              {user.status === 'invited' ? 'Nouveau lien d’invitation' : 'Lien de nouveau mot de passe'}
+            // The row waits, not the menu's button: disabled, it would not take the focus back and the link dialog would not know where to return it.
+            <MenuItem disabled={link.isPending} icon={mailed ? <EnvelopeSimpleIcon size={16} weight="fill" /> : <LinkSimpleIcon size={16} weight="bold" />} onSelect={send}>
+              {t(`${kind}${mailed ? 'Mail' : 'Link'}`)}
             </MenuItem>
           )}
           <MenuSeparator />
-          {user.status === 'active' && <MenuItem danger icon={<ProhibitIcon size={16} weight="bold" />} onSelect={() => onAction('disable')}>Désactiver</MenuItem>}
-          {user.status === 'disabled' && <MenuItem icon={<ArrowCounterClockwiseIcon size={16} weight="bold" />} onSelect={() => onAction('enable')}>Réactiver</MenuItem>}
-          {user.status === 'invited' && <MenuItem danger icon={<TrashIcon size={16} weight="fill" />} onSelect={() => onAction('remove')}>Supprimer l’invitation</MenuItem>}
+          {user.status === 'active' && <MenuItem danger icon={<ProhibitIcon size={16} weight="bold" />} onSelect={() => onAction('disable')}>{t('disable')}</MenuItem>}
+          {user.status === 'disabled' && <MenuItem icon={<ArrowCounterClockwiseIcon size={16} weight="bold" />} onSelect={() => onAction('enable')}>{t('enable')}</MenuItem>}
+          {user.status === 'invited' && <MenuItem danger icon={<TrashIcon size={16} weight="fill" />} onSelect={() => onAction('remove')}>{t('remove')}</MenuItem>}
         </>
       )}
     </Menu>
@@ -224,6 +251,9 @@ function MemberMenu({ user, me, onAction, onLink }: { user: User; me: User; onAc
 }
 
 function RenameForm({ user, onCancel, onDone }: { user: User; onCancel: () => void; onDone: () => void }) {
+  const t = useT('settings.members');
+  const s = useT('settings');
+  const c = useT('common');
   const patch = usePatchUser();
   const [name, setName] = useState(user.name);
   const submit = (e: FormEvent) => {
@@ -232,12 +262,12 @@ function RenameForm({ user, onCancel, onDone }: { user: User; onCancel: () => vo
   };
   return (
     <form onSubmit={submit} className="space-y-4 pb-1">
-      <Field label="Nom">
+      <Field label={s('name')}>
         <Input autoFocus maxLength={80} value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />
       </Field>
       <div className="flex justify-end gap-2">
-        <Button onClick={onCancel}>Annuler</Button>
-        <Button type="submit" variant="primary" loading={patch.isPending} disabled={!name.trim() || name.trim() === user.name}>Renommer</Button>
+        <Button onClick={onCancel}>{c('cancel')}</Button>
+        <Button type="submit" variant="primary" loading={patch.isPending} disabled={!name.trim() || name.trim() === user.name}>{t('rename')}</Button>
       </div>
     </form>
   );

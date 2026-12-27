@@ -4,37 +4,39 @@ import {
   ArrowDownIcon, ArrowUpIcon, CaretDownIcon, ChatCircleTextIcon, CircleHalfIcon, ClockIcon, FlagIcon, type Icon, LightbulbIcon, SidebarSimpleIcon, TagIcon, TextAaIcon, UserIcon,
 } from '@phosphor-icons/react';
 import { motion } from 'motion/react';
-import Link from 'next/link';
 import { Fragment, memo, type ReactNode, useState } from 'react';
 import { Skeleton } from '@/components/ui/display';
 import { cn } from '@/lib/cn';
-import { formatAgo, PRIORITY, STATUS } from '@/lib/labels';
+import { useDates, useLabels, useT } from '@/lib/i18n';
+import { Link } from '@/lib/router';
 import { PROBLEM_STATUSES, type ProblemStatus, type ProblemSummary } from '@/lib/types';
 import { type Edit, GLIDE, NewLine, Signal, titleOf, useSettled } from './parts';
-import { IconPicker, Owner, OwnerPicker, PriorityPicker, PriorityPill, ProblemIcon, StatusPicker, StatusPill, TagList, TagsPicker, ValueButton } from './pickers';
+import { IconPicker, Owner, OwnerPicker, PriorityPicker, PriorityPill, ProblemIcon, StatusPicker, StatusPill, TagList, TagsPicker, useProperty, ValueButton } from './pickers';
 import type { Sort, SortKey } from './view';
 
-/** `short` : l'icône suffit, la place revient au titre. */
-const COLUMNS: { label: string; Icon: Icon; width?: number; sort?: SortKey; short?: boolean }[] = [
-  { label: 'Titre', Icon: TextAaIcon, sort: 'titre' },
-  { label: 'Statut', Icon: CircleHalfIcon, width: 128, sort: 'statut' },
-  { label: 'Priorité', Icon: FlagIcon, width: 108, sort: 'priorite' },
-  { label: 'Responsable', Icon: UserIcon, width: 140 },
-  { label: 'Étiquettes', Icon: TagIcon, width: 168 },
-  { label: 'Solutions', Icon: LightbulbIcon, width: 56, short: true },
-  { label: 'Messages', Icon: ChatCircleTextIcon, width: 60, short: true },
-  { label: 'Mis à jour', Icon: ClockIcon, width: 118, sort: 'maj' },
+/** `short`: the icon is enough, the room goes to the title. Widths leave space for longer languages. */
+const COLUMNS: { id: 'title' | 'status' | 'priority' | 'owner' | 'tags' | 'solutions' | 'messages' | 'updated'; Icon: Icon; width?: number; sort?: SortKey; short?: boolean }[] = [
+  { id: 'title', Icon: TextAaIcon, sort: 'title' },
+  { id: 'status', Icon: CircleHalfIcon, width: 148, sort: 'status' },
+  { id: 'priority', Icon: FlagIcon, width: 112, sort: 'priority' },
+  { id: 'owner', Icon: UserIcon, width: 140 },
+  { id: 'tags', Icon: TagIcon, width: 160 },
+  { id: 'solutions', Icon: LightbulbIcon, width: 56, short: true },
+  { id: 'messages', Icon: ChatCircleTextIcon, width: 60, short: true },
+  { id: 'updated', Icon: ClockIcon, width: 118, sort: 'updated' },
 ];
 const CELL = 'border-r border-b border-line p-0 last:border-r-0';
 
 function Table({ sort, onSort, children }: { sort?: Sort; onSort?: (s: Sort) => void; children: ReactNode }) {
+  const t = useT('problems');
   return (
-    // Bordures séparées : en mode fusionné, les filets ne suivraient ni l'en-tête collant ni les lignes qui glissent.
+    // Separate borders: collapsed, the rules would follow neither the sticky header nor the gliding rows.
     <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
-      <colgroup>{COLUMNS.map((c) => <col key={c.label} style={{ width: c.width }} />)}</colgroup>
+      <colgroup>{COLUMNS.map((c) => <col key={c.id} style={{ width: c.width }} />)}</colgroup>
       <thead>
         <tr>
-          {COLUMNS.map(({ label, Icon, sort: key, short }) => {
+          {COLUMNS.map(({ id, Icon, sort: key, short }) => {
+            const label = t(`columns.${id}`);
             const on = !!key && sort?.key === key;
             const inner = (
               <>
@@ -45,7 +47,7 @@ function Table({ sort, onSort, children }: { sort?: Sort; onSort?: (s: Sort) => 
             );
             const box = cn('flex h-8 w-full items-center gap-1.5 px-2 text-[13px] font-[400] text-soft pointer-coarse:h-10', short && 'justify-end');
             return (
-              <th key={label} scope="col" title={short ? label : undefined} aria-sort={on ? ((key === 'maj') !== sort.reverse ? 'descending' : 'ascending') : undefined} className={cn(CELL, 'sticky top-0 z-10 bg-paper text-left')}>
+              <th key={id} scope="col" title={label} aria-sort={on ? ((key === 'updated') !== sort.reverse ? 'descending' : 'ascending') : undefined} className={cn(CELL, 'sticky top-0 z-10 bg-paper text-left')}>
                 {key && onSort ? (
                   <button type="button" onClick={() => onSort({ key, reverse: on && !sort.reverse })} className={cn(box, 'transition-colors duration-100 hover:bg-hover active:bg-active')}>{inner}</button>
                 ) : (
@@ -63,49 +65,53 @@ function Table({ sort, onSort, children }: { sort?: Sort; onSort?: (s: Sort) => 
 
 const VALUE = 'flex h-9 w-full rounded-none px-2';
 
-/** Cellules d'une ligne : mémorisées, un changement de tri ne redessine que l'enveloppe qui glisse. */
+/** Cells of a row, memoized: a new sort only redraws the wrapper that glides. */
 const Cells = memo(function Cells({ p, onEdit }: { p: ProblemSummary; onEdit: Edit }) {
+  const t = useT('problems');
+  const labels = useLabels();
+  const dates = useDates();
+  const property = useProperty();
   const title = titleOf(p);
   return (
     <>
       <td className={CELL}>
         <div className="relative isolate flex h-9 items-center gap-1 pr-2 pl-1 pointer-coarse:h-10">
           <IconPicker value={p.icon} onChange={(icon) => onEdit(p.id, { icon })}>
-            <ValueButton aria-label={`Changer l’icône de « ${title} »`} className="relative shrink-0 px-1 pointer-coarse:after:absolute pointer-coarse:after:inset-y-0 pointer-coarse:after:-right-2 pointer-coarse:after:-left-1"><ProblemIcon icon={p.icon} /></ValueButton>
+            <ValueButton aria-label={t('changeIcon', { title })} className="relative shrink-0 px-1 pointer-coarse:after:absolute pointer-coarse:after:inset-y-0 pointer-coarse:after:-right-2 pointer-coarse:after:-left-1"><ProblemIcon icon={p.icon} /></ValueButton>
           </IconPicker>
           <Link href={`/p/${p.id}`} title={title} className={cn('flex h-full min-w-0 flex-1 items-center gap-2 rounded-md', p.unread ? 'font-semibold' : 'font-[550]', !p.title && 'text-faint')}>
             <span className="truncate decoration-line-strong underline-offset-[3px] group-hover:underline">{title}</span>
             <Signal p={p} />
           </Link>
-          {/* Posé sur la fin du titre, qui garde sa largeur. Même destination que lui : inutile de s'y arrêter au clavier. */}
+          {/* Laid over the end of the title, which keeps its width. Same destination: no need to stop here with the keyboard. */}
           <Link
             href={`/p/${p.id}`}
             tabIndex={-1}
             aria-hidden
             className="absolute top-1.5 right-1.5 z-10 hidden h-6 items-center gap-1 rounded bg-paper px-1.5 text-xs font-[550] text-soft shadow-[inset_0_0_0_1px_var(--color-line-strong)] group-hover:inline-flex hover:bg-hover hover:text-ink"
           >
-            <SidebarSimpleIcon size={14} weight="bold" /> Ouvrir
+            <SidebarSimpleIcon size={14} weight="bold" /> {t('open')}
           </Link>
         </div>
       </td>
       <td className={CELL}>
         <StatusPicker value={p.status} onChange={(status) => onEdit(p.id, { status })}>
-          <ValueButton className={VALUE} aria-label={`Statut : ${STATUS[p.status].label}`}><StatusPill value={p.status} /></ValueButton>
+          <ValueButton className={VALUE} aria-label={property('status', labels.status(p.status))}><StatusPill value={p.status} /></ValueButton>
         </StatusPicker>
       </td>
       <td className={CELL}>
         <PriorityPicker value={p.priority} onChange={(priority) => onEdit(p.id, { priority })}>
-          <ValueButton className={VALUE} aria-label={`Priorité : ${PRIORITY[p.priority].label}`}><PriorityPill value={p.priority} /></ValueButton>
+          <ValueButton className={VALUE} aria-label={property('priority', labels.priority(p.priority))}><PriorityPill value={p.priority} /></ValueButton>
         </PriorityPicker>
       </td>
       <td className={CELL}>
         <OwnerPicker value={p.ownerId} onChange={(ownerId) => onEdit(p.id, { ownerId })}>
-          <ValueButton className={VALUE}><span className="sr-only">Responsable :</span><Owner id={p.ownerId} /></ValueButton>
+          <ValueButton className={VALUE}><span className="sr-only">{t('columns.owner')}</span><Owner id={p.ownerId} /></ValueButton>
         </OwnerPicker>
       </td>
       <td className={CELL}>
         <TagsPicker value={p.tags} onChange={(tags) => onEdit(p.id, { tags })}>
-          <ValueButton className={cn(VALUE, 'overflow-hidden')} aria-label={`Étiquettes : ${p.tags.join(', ') || 'aucune'}`}>
+          <ValueButton className={cn(VALUE, 'overflow-hidden')} aria-label={property('tags', p.tags)}>
             <TagList tags={p.tags} />
           </ValueButton>
         </TagsPicker>
@@ -113,13 +119,13 @@ const Cells = memo(function Cells({ p, onEdit }: { p: ProblemSummary; onEdit: Ed
       <td className={cn(CELL, 'px-2 text-right tabular-nums', !p.solutionCount && 'text-faint')}>{p.solutionCount}</td>
       <td className={cn(CELL, 'px-2 text-right tabular-nums', !p.messageCount && 'text-faint')}>{p.messageCount}</td>
       <td className={cn(CELL, 'truncate px-2 text-soft')}>
-        <time dateTime={new Date(p.updatedAt).toISOString()} title={new Date(p.updatedAt).toLocaleString('fr-FR')}>{formatAgo(p.updatedAt)}</time>
+        <time dateTime={new Date(p.updatedAt).toISOString()} title={dates.full(p.updatedAt)}>{dates.ago(p.updatedAt)}</time>
       </td>
     </>
   );
 });
 
-/** Problèmes par statut, dans l'ordre du parcours, sans les groupes vides. Sans regroupement : un seul groupe anonyme. */
+/** Problems by status, in the order of the flow, without empty groups. Ungrouped: a single unnamed group. */
 function groupsOf(list: ProblemSummary[], grouped: boolean): { status: ProblemStatus | null; items: ProblemSummary[] }[] {
   if (!grouped) return [{ status: null, items: list }];
   return PROBLEM_STATUSES.map((status) => ({ status, items: list.filter((p) => p.status === status) })).filter((g) => g.items.length);
@@ -130,7 +136,7 @@ function useGroups(list: ProblemSummary[], grouped: boolean) {
   const groups = groupsOf(list, grouped).map((g) => ({ ...g, open: !g.status || !closed.includes(g.status) }));
   return {
     groups,
-    /** Change quand une ligne change de place : seul moment où il faut mesurer pour faire glisser. */
+    /** Changes when a row changes place: the only time to measure for the glide. */
     order: groups.map((g) => `${g.status}:${g.open ? g.items.map((p) => p.id).join() : ''}`).join('|'),
     toggle: (s: ProblemStatus) => setClosed((c) => (c.includes(s) ? c.filter((x) => x !== s) : [...c, s])),
   };
@@ -156,7 +162,7 @@ export function ProblemTable({ list, grouped, onEdit, sort, onSort }: ListProps 
   const glide = { layout: 'position' as const, layoutDependency: order, transition: GLIDE, initial: settled.current ? { opacity: 0 } : false, animate: { opacity: 1 } };
   return (
     <Table sort={sort} onSort={onSort}>
-      {/* Un seul tbody : une ligne qui change de groupe garde son identité, donc glisse au lieu de réapparaître. */}
+      {/* A single tbody: a row that changes group keeps its identity, so it glides instead of reappearing. */}
       {groups.flatMap((g) => [
         g.status && (
           <motion.tr key={g.status} {...glide}>
@@ -171,22 +177,23 @@ export function ProblemTable({ list, grouped, onEdit, sort, onSort }: ListProps 
           </motion.tr>
         )),
       ])}
-      <motion.tr key="nouveau" {...glide} initial={false}>
+      <motion.tr key="new" {...glide} initial={false}>
         <td colSpan={COLUMNS.length} className="border-b border-line p-0"><NewLine className="w-full rounded-none" /></td>
       </motion.tr>
     </Table>
   );
 }
 
-/** Écran étroit : une ligne par problème, titre puis propriétés. */
+/** Narrow screen: one row per problem, title then properties. */
 export function ProblemList({ list, grouped, onEdit }: ListProps) {
+  const dates = useDates();
   const { groups, order, toggle } = useGroups(list, grouped);
   const settled = useSettled();
   const glide = { layout: 'position' as const, layoutDependency: order, transition: GLIDE, initial: settled.current ? { opacity: 0 } : false, animate: { opacity: 1 } };
   return (
     <div>
       {groups.map((g) => (
-        <Fragment key={g.status ?? 'tous'}>
+        <Fragment key={g.status ?? 'all'}>
           {g.status && <div className="border-b border-line pt-4 pb-1.5"><GroupToggle status={g.status} count={g.items.length} open={g.open} onToggle={() => toggle(g.status!)} /></div>}
           <ul>
             {(g.open ? g.items : []).map((p) => (
@@ -196,9 +203,9 @@ export function ProblemList({ list, grouped, onEdit }: ListProps) {
                   <div className="flex items-center gap-2">
                     <Link href={`/p/${p.id}`} className={cn('min-w-0 truncate text-[15px] after:absolute after:inset-0', p.unread ? 'font-semibold' : 'font-[550]', !p.title && 'text-faint')}>{titleOf(p)}</Link>
                     <Signal p={p} />
-                    <span className="ml-auto shrink-0 text-xs text-faint">{formatAgo(p.updatedAt)}</span>
+                    <span className="ml-auto shrink-0 text-xs text-faint">{dates.ago(p.updatedAt)}</span>
                   </div>
-                  {/* Au doigt, le statut fait 40 px de haut : les marges négatives gardent la hauteur de la ligne. */}
+                  {/* On touch the status is 40 px high: negative margins keep the row height. */}
                   <div className="mt-0.5 -ml-1.5 flex items-center gap-1 overflow-hidden pointer-coarse:-mt-1 pointer-coarse:-mb-1.5">
                     <span className="relative z-10 shrink-0"><StatusPicker value={p.status} onChange={(status) => onEdit(p.id, { status })} /></span>
                     <PriorityPill value={p.priority} />
@@ -215,7 +222,7 @@ export function ProblemList({ list, grouped, onEdit }: ListProps) {
   );
 }
 
-/* ---------- Chargement ---------- */
+/* ---------- Loading ---------- */
 
 const WIDTHS = ['w-3/5', 'w-2/5', 'w-1/2', 'w-3/4', 'w-1/3', 'w-3/5', 'w-1/2', 'w-2/5'];
 

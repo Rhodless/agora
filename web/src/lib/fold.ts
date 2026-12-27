@@ -1,4 +1,4 @@
-/** Forme comparable d'un texte, la même pour toutes les recherches : sans accents, en minuscules, ligatures et apostrophes ramenées au clavier. */
+/** Comparable form of a text, the same for every search: no accents, lower case, ligatures and apostrophes as typed on a keyboard. */
 export const fold = (s: string) =>
   s
     .normalize('NFD')

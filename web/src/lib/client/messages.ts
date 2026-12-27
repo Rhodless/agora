@@ -32,17 +32,17 @@ export function inThread(t: Thread, c: Change): Thread {
   return c.message.threadId === t.root.id ? { ...t, replies: put(t.replies, c.message) } : t;
 }
 
-/** Une relecture ne rend que la dernière page : on garde les messages plus anciens déjà chargés, seulement s'ils la rejoignent. */
+/** A new read only returns the last page: the older messages already loaded stay, as long as they join it. */
 export function joinPages(loaded: Message[], recent: Message[]): Message[] {
   const at = recent.length < PAGE ? -1 : loaded.findIndex((m) => m.id === recent[0].id);
   return at > 0 ? [...loaded.slice(0, at), ...recent] : recent;
 }
 
 const reads = new Set<Change[]>();
-/** À appeler pour chaque changement reçu, en plus de l'écrire dans le cache. */
+/** To call for every change received, on top of writing it in the cache. */
 export const passing = (c: Change) => reads.forEach((late) => late.push(c));
 
-/** Une réponse peut dater d'avant un évènement déjà reçu : on rejoue sur elle ce qui est passé pendant son trajet. */
+/** A response can be older than an event already received: what happened on its way is replayed on it. */
 export async function reading<T>(read: () => Promise<T>, replay: (value: T, c: Change) => T): Promise<T> {
   const late: Change[] = [];
   reads.add(late);

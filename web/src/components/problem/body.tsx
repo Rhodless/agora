@@ -6,13 +6,14 @@ import { TaskList } from '@tiptap/extension-task-list';
 import { Placeholder } from '@tiptap/extensions';
 import { type Content, type Editor, EditorContent, useEditor } from '@tiptap/react';
 import { StarterKit } from '@tiptap/starter-kit';
-import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { type CSSProperties, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/display';
 import { toast } from '@/components/ui/toast';
 import { api, ApiError, keys, saveBody } from '@/lib/client/api';
+import { useT } from '@/lib/i18n';
 import type { ProblemDetail } from '@/lib/types';
-import { SlashMenu } from './blocks';
+import { slashMenu, type Words } from './blocks';
 import { toRemote } from './edits';
 import { Toolbar } from './toolbar';
 import './editor.css';
@@ -20,7 +21,7 @@ import './editor.css';
 export type SaveState = 'saved' | 'saving' | 'failed' | 'conflict';
 export interface BodyHandle {
   focus: () => void;
-  /** Enregistre tout de suite ce qui attend. */
+  /** Saves at once what is waiting. */
   flush: () => Promise<void>;
 }
 
@@ -29,26 +30,27 @@ interface Draft {
   version: number;
 }
 
-const EXTENSIONS = [
+/** `words` gives the current language, which can change while the editor lives. */
+const extensions = (words: () => Words) => [
   StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false, defaultProtocol: 'https' } }),
   TaskList,
-  TaskItem.configure({ nested: true, a11y: { checkboxLabel: (node) => node.firstChild?.textContent || 'Case sans texte' } }),
+  TaskItem.configure({ nested: true, a11y: { checkboxLabel: (node) => node.firstChild?.textContent || words()('body.emptyCheckbox') } }),
   Placeholder.configure({
     placeholder: ({ editor, node }) =>
       node.type.name === 'heading'
-        ? `Titre ${node.attrs.level}`
+        ? words()('body.placeholderHeading', { level: String(node.attrs.level) })
         : editor.isEmpty
-          ? 'Décrivez le problème, le contexte, ce qui bloque. Tapez / pour les blocs.'
-          : 'Tapez / pour les blocs',
+          ? words()('body.placeholder')
+          : words()('body.placeholderLine'),
   }),
-  SlashMenu,
+  slashMenu(words),
 ];
 
-/** La page n'a pas de tableau : chaque rangée collée devient une ligne, ses cellules séparées par « | ». */
+/** The page has no tables: each pasted row becomes a line, its cells separated by "|". */
 const flattenTables = (html: string) => {
   if (!/<table/i.test(html)) return html;
   const page = new DOMParser().parseFromString(html, 'text/html');
-  // Un tableau de mise en page (courriel, site) garde ses blocs.
+  // A layout table (email, website) keeps its blocks.
   for (const table of page.querySelectorAll<HTMLTableElement>('table:not(:has(table, ul, ol, pre, blockquote, h1, h2, h3))')) {
     const rows = [...table.rows];
     if (rows.every((r) => r.cells.length < 2)) continue;
@@ -66,18 +68,16 @@ const flattenTables = (html: string) => {
   return page.body.innerHTML;
 };
 
-const EDITOR_PROPS = { attributes: { class: 'prose page-body outline-none', 'aria-label': 'Description du problème' }, transformPastedHTML: flattenTables };
-
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const contentOf = (e: Editor): Content => (e.isEmpty ? null : e.getJSON());
 
-// Copie locale de ce que le serveur n'a pas encore confirmé : elle survit à un conflit, une panne ou une fermeture.
-const draftKey = (id: string) => `agora:brouillon:${id}`;
+// Local copy of what the server has not confirmed yet: it survives a conflict, an outage or a closed tab.
+const draftKey = (id: string) => `agora:draft:${id}`;
 function readDraft(p: ProblemDetail): Draft | null {
   try {
     const d = JSON.parse(localStorage.getItem(draftKey(p.id)) ?? 'null') as Draft | null;
     if (!d || !same(d.body, p.body)) return d;
-    // Déjà enregistrée, mais la page s'est fermée avant la réponse : gardée, elle passerait plus tard pour un conflit.
+    // Already saved, but the page closed before the answer: kept, it would later look like a conflict.
     localStorage.removeItem(draftKey(p.id));
     return null;
   } catch {
@@ -87,11 +87,20 @@ function readDraft(p: ProblemDetail): Draft | null {
 
 export function Body({ problem, onState, ref }: { problem: ProblemDetail; onState: (s: SaveState) => void; ref?: Ref<BodyHandle> }) {
   const qc = useQueryClient();
+  const t = useT('problem');
+  const words = useRef(t);
+  words.current = t;
   const { id } = problem;
   const [draft] = useState(() => readDraft(problem));
+  const [parts] = useState(() => extensions(() => words.current));
+  // A new object when the language changes: the editor redraws its placeholders with it.
+  const editorProps = useMemo(
+    () => ({ attributes: { class: 'prose page-body outline-none', 'aria-label': t('body.label') }, transformPastedHTML: flattenTables }),
+    [t],
+  );
   const [conflict, setConflict] = useState(false);
   const [resolving, setResolving] = useState<'theirs' | 'mine' | null>(null);
-  // État de l'enregistrement, hors du rendu : `version` est celle dont part le texte affiché, jamais celle du cache.
+  // State of the save, outside the render: `version` is the one the text on screen started from, never the one in the cache.
   const s = useRef({
     editor: null as Editor | null,
     version: draft?.version ?? problem.bodyVersion,
@@ -109,7 +118,7 @@ export function Body({ problem, onState, ref }: { problem: ProblemDetail; onStat
     try {
       localStorage.setItem(draftKey(id), JSON.stringify({ body: contentOf(s.editor), version: s.version } satisfies Draft));
     } catch {
-      // Stockage plein ou refusé : le texte reste à l'écran.
+      // Storage full or refused: the text stays on screen.
     }
   };
 
@@ -131,7 +140,7 @@ export function Body({ problem, onState, ref }: { problem: ProblemDetail; onStat
 
   const send = async (editor: Editor) => {
     const body = contentOf(editor);
-    // Lu dans le document : `getText` échoue quand on a quitté la page et que l'éditeur est détruit.
+    // Read from the document: `getText` fails once the page is left and the editor destroyed.
     const { doc } = editor.state;
     try {
       const { bodyVersion } = await saveBody(id, { body, bodyText: doc.textBetween(0, doc.content.size, '\n', '\n'), bodyVersion: s.version });
@@ -145,7 +154,7 @@ export function Body({ problem, onState, ref }: { problem: ProblemDetail; onStat
       stash();
       if (e instanceof ApiError && e.status === 409) {
         const theirs = await latest().catch(() => null);
-        // Même texte des deux côtés : notre envoi précédent était passé, seule sa réponse s'est perdue.
+        // Same text on both sides: our previous request went through, only its answer was lost.
         if (theirs && same(theirs.body, body)) {
           s.version = theirs.bodyVersion;
         } else {
@@ -161,7 +170,7 @@ export function Body({ problem, onState, ref }: { problem: ProblemDetail; onStat
     }
   };
 
-  /** Prend la version du serveur, même sous un curseur posé, sauf si une saisie attend d'être enregistrée. */
+  /** Takes the server's version, even under a resting cursor, unless some text is waiting to be saved. */
   const sync = () => {
     const { editor } = s;
     const now = qc.getQueryData<ProblemDetail>(keys.problem(id));
@@ -171,10 +180,10 @@ export function Body({ problem, onState, ref }: { problem: ProblemDetail; onStat
   };
 
   const editor = useEditor({
-    extensions: EXTENSIONS,
+    extensions: parts,
     content: (draft ? draft.body : problem.body) as Content,
     immediatelyRender: false,
-    editorProps: EDITOR_PROPS,
+    editorProps,
     onUpdate: () => {
       s.dirty = true;
       if (s.conflict) return stash();
@@ -190,7 +199,7 @@ export function Body({ problem, onState, ref }: { problem: ProblemDetail; onStat
 
   const focus = () => {
     s.editor?.commands.focus('start');
-    // La commande attend une image : les premières lettres tapées resteraient dans le titre.
+    // The command waits for a frame: the first letters typed would stay in the title.
     s.editor?.view.focus();
   };
   useImperativeHandle(ref, () => ({ focus, flush: save }));
@@ -208,7 +217,7 @@ export function Body({ problem, onState, ref }: { problem: ProblemDetail; onStat
       stash();
       void save();
     };
-    // Onglet masqué, fermé ou quitté : c'est le dernier évènement que tous les navigateurs garantissent.
+    // Tab hidden, closed or left: this is the last event every browser guarantees.
     const onHide = () => document.visibilityState === 'hidden' && leave();
     document.addEventListener('visibilitychange', onHide);
     return () => {
@@ -233,18 +242,18 @@ export function Body({ problem, onState, ref }: { problem: ProblemDetail; onStat
     editor.commands.setContent((theirs.body ?? '') as Content, { emitUpdate: false });
     localStorage.removeItem(draftKey(id));
     onState('saved');
-    toast.ok('Sa version est chargée', { label: 'Reprendre la mienne', onClick: () => !s.gone && editor.commands.setContent(mine, { emitUpdate: true }) });
+    toast.ok(t('body.theirsLoaded'), { label: t('body.restoreMine'), onClick: () => !s.gone && editor.commands.setContent(mine, { emitUpdate: true }) });
   };
 
   return (
-    <div>
+    <div style={{ '--slash-filter': JSON.stringify(t('blocks.filter')) } as CSSProperties}>
       {conflict && (
         <div role="alert" className="mb-4 flex animate-fade flex-wrap items-center gap-2 rounded-md bg-tag-yellow px-3 py-2 text-sm text-tag-yellow-ink">
           <p className="min-w-52 flex-1">
-            <span className="font-semibold">Quelqu’un a modifié cette page.</span> Votre texte est gardé ici, mais pas encore enregistré.
+            {t.rich('body.conflict', { b: (c) => <span className="font-semibold">{c}</span> })}
           </p>
-          <Button size="sm" loading={resolving === 'theirs'} disabled={!!resolving} onClick={() => resolve('theirs')}>Charger sa version</Button>
-          <Button size="sm" loading={resolving === 'mine'} disabled={!!resolving} onClick={() => resolve('mine')}>Garder la mienne</Button>
+          <Button size="sm" loading={resolving === 'theirs'} disabled={!!resolving} onClick={() => resolve('theirs')}>{t('body.loadTheirs')}</Button>
+          <Button size="sm" loading={resolving === 'mine'} disabled={!!resolving} onClick={() => resolve('mine')}>{t('body.keepMine')}</Button>
         </div>
       )}
       {editor ? (

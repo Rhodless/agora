@@ -5,29 +5,30 @@ import type { ReactNode } from 'react';
 import { useDirectory } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { TAG_CLASS, type TagColor } from '@/lib/labels';
-import type { ActorKind, AgentId } from '@/lib/types';
+import { type ActorKind, ALL_AGENTS, type Vendor } from '@/lib/types';
 
-const AGENT_LOGO: Record<AgentId, string> = {
-  claude: '/agents/claude.svg',
-  codex: '/agents/codex.svg',
-  muse: '/agents/muse.png',
-  gemini: '/agents/gemini.svg',
-};
+/** Mark of a maker of models, from public/agents. */
+export const VendorMark = ({ vendor, size = 16, className }: { vendor: Vendor; size?: number; className?: string }) => (
+  <img src={`/agents/${vendor}.svg`} alt="" width={size} height={size} className={cn('shrink-0 object-contain', className)} style={{ width: size, height: size }} />
+);
 
-/** Pastille carrée d'un auteur, comme dans Slack : initiale d'une personne, logo d'un agent, groupe pour un débat. */
+/** Square tile of an author: initial of a person, mark of an agent's vendor, group for a debate. */
 export function ActorAvatar({ kind, id, size = 20, className }: { kind: ActorKind; id: string; size?: number; className?: string }) {
-  const { user } = useDirectory();
+  const { user, agent } = useDirectory();
   const box = { width: size, height: size, borderRadius: Math.max(4, Math.round(size / 5)) };
-  if (id in AGENT_LOGO) {
+  const base = cn('inline-flex shrink-0 items-center justify-center', className);
+  if (kind === 'agent' && id !== ALL_AGENTS) {
+    // Until the directory is loaded the tile stays empty: a mark never replaces another.
+    const vendor = agent(id)?.vendor;
     return (
-      <span style={box} className={cn('inline-flex shrink-0 items-center justify-center bg-paper shadow-[inset_0_0_0_1px_var(--color-line-strong)]', className)}>
-        <img src={AGENT_LOGO[id as AgentId]} alt="" width={size * 0.62} height={size * 0.62} className="object-contain" style={{ width: size * 0.62, height: size * 0.62 }} />
+      <span aria-hidden style={box} className={cn(base, 'bg-paper shadow-[inset_0_0_0_1px_var(--color-line-strong)]')}>
+        {vendor && <VendorMark vendor={vendor} size={size * 0.62} />}
       </span>
     );
   }
   if (kind !== 'user') {
     return (
-      <span style={box} className={cn('inline-flex shrink-0 items-center justify-center bg-ink text-white', className)}>
+      <span aria-hidden style={box} className={cn(base, 'bg-ink text-white')}>
         <UsersThreeIcon size={size * 0.62} weight="fill" />
       </span>
     );
@@ -37,14 +38,14 @@ export function ActorAvatar({ kind, id, size = 20, className }: { kind: ActorKin
     <span
       aria-hidden
       style={{ ...box, fontSize: Math.max(9, size * 0.46) }}
-      className={cn('inline-flex shrink-0 items-center justify-center leading-none font-semibold select-none', TAG_CLASS[(u?.color as TagColor) ?? 'gray'] ?? TAG_CLASS.gray, className)}
+      className={cn(base, 'leading-none font-semibold select-none', TAG_CLASS[(u?.color as TagColor) ?? 'gray'] ?? TAG_CLASS.gray)}
     >
-      {(u?.name ?? '?').trim()[0]?.toUpperCase() ?? '?'}
+      {[...(u?.name ?? '?').trim()][0]?.toUpperCase() ?? '?'}
     </span>
   );
 }
 
-/** Étiquette Notion. `dot` pour un statut, sans pour une étiquette libre. */
+/** Notion tag. With `dot` for a status, without for a free tag. */
 export const Pill = ({ color, dot, className, children }: { color: TagColor; dot?: boolean; className?: string; children: ReactNode }) => (
   <span className={cn('inline-flex h-5 max-w-full shrink-0 items-center gap-1.5 text-[13px] leading-none whitespace-nowrap', dot ? 'rounded-full px-2' : 'rounded px-1.5', TAG_CLASS[color], className)}>
     {dot && <span className="size-2 shrink-0 rounded-full bg-current" />}
@@ -54,7 +55,7 @@ export const Pill = ({ color, dot, className, children }: { color: TagColor; dot
 
 export const Skeleton = ({ className }: { className?: string }) => <span aria-hidden className={cn('skeleton block h-4', className)} />;
 
-/** État vide : ce qui manque et l'action pour commencer. */
+/** Empty state: what is missing and the action to start. */
 export const Empty = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => (
   <div className="flex flex-col items-center px-6 py-14 text-center">
     <p className="text-[15px] font-semibold">{title}</p>

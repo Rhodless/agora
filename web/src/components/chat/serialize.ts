@@ -2,16 +2,15 @@ import type { JSONContent } from '@tiptap/react';
 import type { Nodes, Parent } from 'mdast';
 import { type Extension as TreeExtension, fromMarkdown as parse } from 'mdast-util-from-markdown';
 import type { Code, Extension as SyntaxExtension, State, Tokenizer } from 'micromark-util-types';
-import { readableMentions } from '../../lib/mentions.ts';
 
-// Document du champ de saisie <-> markdown d'un message. Dans le champ, un paragraphe est une ligne :
-// deux paragraphes donnent « a\nb », un paragraphe vide donne la ligne blanche. Lecture et affichage
-// partagent le même analyseur : ce qui est écrit ici est relu à l'identique.
+// Document of the composer <-> markdown of a message. In the composer a paragraph is a line: two
+// paragraphs give "a\nb", an empty one gives the blank line. Reading and display share the same
+// parser: what is written here is read back exactly.
 
-/* ---------- Mention `<@id>` : une vraie syntaxe markdown ---------- */
+/* ---------- Mention `<@id>`: a real markdown syntax ---------- */
 
-// Un id peut contenir `-_x_-`, que markdown lirait comme de l'italique : la mention est donc reconnue
-// avant l'emphase, au niveau de l'analyseur, et jamais dans du code.
+// An id may contain `-_x_-`, which markdown would read as italics: the mention is therefore recognised
+// before emphasis, by the parser itself, and never inside code.
 const idChar = (c: Code) => c !== null && ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 45 || c === 95);
 
 const tokenizeMention: Tokenizer = (effects, ok, nok) => {
@@ -52,24 +51,24 @@ const mentionTree = {
   },
 } as unknown as TreeExtension;
 
-/** Plugin remark : `<@id>` devient `<span data-mention="id">`. */
+/** Remark plugin: `<@id>` becomes `<span data-mention="id">`. */
 export function remarkMentions(this: unknown) {
   const data = (this as { data(): { micromarkExtensions?: unknown[]; fromMarkdownExtensions?: unknown[] } }).data();
   (data.micromarkExtensions ??= []).push(mentionSyntax);
   (data.fromMarkdownExtensions ??= []).push(mentionTree);
 }
 
-/* ---------- Espacement entre blocs ---------- */
+/* ---------- Space between blocks ---------- */
 
 type Kind = 'p' | 'ul' | 'ol' | 'ol1' | 'code';
 
-/** Lignes blanches sans lesquelles markdown rattacherait `next` au bloc précédent. */
+/** Blank lines without which markdown would attach `next` to the block before it. */
 const minGap = (prev: Kind, next: Kind) => ((next === 'p' && prev !== 'p' && prev !== 'code') || (next === 'ol' && prev !== 'code') ? 1 : 0);
 
-/* ---------- Document vers markdown ---------- */
+/* ---------- Document to markdown ---------- */
 
 const URL_RE = /https?:\/\/[^\s<>]*[^\s<>.,;:!?()[\]{}'"’”»*_~`|\\]/g;
-/** L'adresse trouvée, avec les parenthèses finales qui ferment une des siennes : `…/Paris_(homonymie)`. */
+/** The address found, with the final parentheses that close one of its own: `…/Agora_(disambiguation)`. */
 function wholeUrl(url: string, rest: string) {
   const count = (c: string) => url.split(c).length;
   for (let i = 0; rest[i] === ')' && count('(') > count(')'); i++) url += ')';
@@ -78,14 +77,14 @@ function wholeUrl(url: string, rest: string) {
 const isUrl = (s: string) => /^https?:\/\/[^\s<>]+$/.test(s);
 
 const ws = (c: string | undefined) => c !== undefined && /\s/.test(c);
-// Une unité UTF-16 à la fois, comme micromark : la moitié d'un emoji compte pour une lettre.
+// One UTF-16 unit at a time, like micromark: half an emoji counts as a letter.
 const letter = (c: string | undefined) => c !== undefined && !/[\s\p{P}\p{S}]/u.test(c);
 const entity = (char: string) => `&#x${char.codePointAt(0)!.toString(16)};`;
 
 interface Piece {
   kind: 'text' | 'space' | 'code' | 'mention' | 'url';
   text: string;
-  /** Du plus extérieur au plus intérieur : lien, gras, italique. */
+  /** From the outside in: link, bold, italic. */
   marks: string[];
 }
 
@@ -103,7 +102,7 @@ function pieces(nodes: JSONContent[]): Piece[] {
       out.push({ kind: 'code', text, marks: marks.filter((m) => m.startsWith('link:')) });
       continue;
     }
-    // Les espaces de bord sortent des marques : `** a**` ne serait pas du gras.
+    // Spaces at the edges leave the marks: `** a**` would not be bold.
     const [, before, core, after] = text.match(/^(\s*)(.*?)(\s*)$/s)!;
     if (before) out.push({ kind: 'space', text: before, marks });
     if (core && href) out.push({ kind: 'text', text: core, marks });
@@ -125,7 +124,7 @@ function pieces(nodes: JSONContent[]): Piece[] {
   };
   return out.map((p, i) => {
     if (p.kind === 'space') {
-      // Une espace ne garde que les marques restées ouvertes autour d'elle : jamais au bord d'une marque.
+      // A space keeps only the marks open on both sides of it: never at the edge of a mark.
       const [a, b] = [solid(i, -1)?.marks ?? [], solid(i, 1)?.marks ?? []];
       return { ...p, marks: a.slice(0, a.findIndex((m, j) => m !== b[j]) >>> 0) };
     }
@@ -159,13 +158,13 @@ function codeSpan(s: string) {
 function inline(nodes: JSONContent[]): string {
   const list = pieces(nodes);
   while (list.at(-1)?.kind === 'space') list.pop();
-  // L'indentation tapée ou collée survit en espaces insécables : markdown effacerait les autres.
+  // Typed or pasted indentation survives as non-breaking spaces: markdown would drop the others.
   let indent = '';
   while (list[0]?.kind === 'space') indent += list.shift()!.text.replace(/\t/g, '    ').replace(/\s/g, '\u00a0');
 
   let out = '';
   let open: string[] = [];
-  /** La marque qu'on vient de fermer ne se ferme que devant une espace ou une ponctuation. */
+  /** The mark just closed only closes before a space or a punctuation sign. */
   let guard = false;
 
   const close = (mark: string) => {
@@ -185,7 +184,7 @@ function inline(nodes: JSONContent[]): string {
       out += '[';
       return;
     }
-    // Même règle à l'ouverture : la lettre collée devant passe en entité, seul moyen de garder la marque.
+    // Same rule when opening: the letter right before becomes an entity, the only way to keep the mark.
     if (letter(out.at(-1)) && (mark === '_' || !letter(next))) {
       const last = [...out].at(-1)!;
       out = out.slice(0, -last.length) + entity(last);
@@ -248,7 +247,7 @@ function blocks(nodes: JSONContent[]): string {
   let empty = 0;
   for (const n of nodes) {
     const kind = docKind(n);
-    // Deux listes voisines de même type fusionneraient : la seconde change de puce.
+    // Two neighbouring lists of the same type would merge: the second one changes its marker.
     const nextAlt: boolean = kind !== 'p' && kind !== 'code' && prev?.slice(0, 2) === kind.slice(0, 2) && !alt;
     const text = block(n, nextAlt);
     if (!text) {
@@ -264,10 +263,10 @@ function blocks(nodes: JSONContent[]): string {
   return out;
 }
 
-/** Markdown du document, ou chaîne vide s'il n'y a rien à envoyer. */
+/** Markdown of the document, or an empty string when there is nothing to send. */
 export const toMarkdown = (doc: JSONContent): string => blocks(doc.content ?? []);
 
-/* ---------- Markdown vers document ---------- */
+/* ---------- Markdown to document ---------- */
 
 type Marks = NonNullable<JSONContent['marks']>;
 const paragraph = (content: JSONContent[]): JSONContent => (content.length ? { type: 'paragraph', content } : { type: 'paragraph' });
@@ -317,7 +316,7 @@ export function fromMarkdown(md: string, nameOf: (id: string) => string): JSONCo
         });
         out.push(n.ordered ? { type: 'orderedList', attrs: { start: n.start ?? 1 }, content } : { type: 'bulletList', content });
       }
-      // Titre, citation, tableau : le champ ne les édite pas, leur source reste lisible telle quelle.
+      // Heading, quote, table: the composer does not edit them, their source stays readable as is.
       else out.push(...source(n).split('\n').map((l) => paragraph(l ? [{ type: 'text', text: l }] : [])));
     }
     return out;
@@ -327,12 +326,12 @@ export function fromMarkdown(md: string, nameOf: (id: string) => string): JSONCo
   return { type: 'doc', content: content.length ? content : [paragraph([])] };
 }
 
-/* ---------- Markdown vers texte simple ---------- */
+/* ---------- Markdown to plain text ---------- */
 
-/** Le texte tel qu'on le lit, sans marques ni échappements : copie d'un message, aperçu d'une notification. */
+/** The text as people read it, without marks or escapes: copy of a message, preview of a notification. */
 export function plainText(md: string, nameOf: (id: string) => string | undefined): string {
   const inline = (n: Nodes): string => {
-    if ((n.type as string) === 'mention') return readableMentions(`<@${(n as unknown as { id: string }).id}>`, nameOf);
+    if ((n.type as string) === 'mention') return `@${nameOf((n as unknown as { id: string }).id) ?? '?'}`;
     if (n.type === 'break') return '\n';
     if (n.type === 'image') return n.alt || n.url;
     if ('children' in n) return (n.children as Nodes[]).map(inline).join('');
@@ -347,18 +346,20 @@ export function plainText(md: string, nameOf: (id: string) => string | undefined
     }
     return n.type === 'root' || n.type === 'listItem' || n.type === 'blockquote' ? stack(n.children, block) : inline(n);
   };
-  // Les lignes blanches de la source sont gardées : deux blocs collés le restent.
+  // Blank lines of the source are kept: two blocks without one stay together.
   const stack = <T extends Nodes>(nodes: T[], one: (n: T, i: number) => string) =>
     nodes.map((n, i) => (i ? '\n'.repeat(Math.max(1, n.position!.start.line - nodes[i - 1].position!.end.line)) : '') + one(n, i)).join('');
   return block(parse(md, { extensions: [mentionSyntax], mdastExtensions: [mentionTree] }));
 }
 
-/* ---------- Typographie ---------- */
+/* ---------- Typography ---------- */
 
-/** Espaces insécables du français : « 9 h 30 », « 100 % », « 12 € », ponctuation double. Pour l'affichage seulement. */
-export const nbsp = (s: string) =>
-  s
-    .replace(/(\d) (?=h(?!\p{L}))/gu, '$1\u00a0')
-    .replace(/(\d\u00a0?h) (?=\d)/g, '$1\u00a0')
-    .replace(/ (?=[%€:;?!»](?![\p{L}\p{N}]))/gu, '\u00a0')
-    .replace(/« /g, '«\u00a0');
+/** Non-breaking spaces of French: « 9 h 30 », « 100 % », « 12 € », double punctuation. For display only; other languages are left alone. */
+export const nbsp = (s: string, locale: string) =>
+  locale !== 'fr'
+    ? s
+    : s
+        .replace(/(\d) (?=h(?!\p{L}))/gu, '$1\u00a0')
+        .replace(/(\d\u00a0?h) (?=\d)/g, '$1\u00a0')
+        .replace(/ (?=[%€:;?!»](?![\p{L}\p{N}]))/gu, '\u00a0')
+        .replace(/« /g, '«\u00a0');

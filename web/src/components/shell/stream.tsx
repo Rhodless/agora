@@ -3,12 +3,14 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { WifiSlashIcon } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { toast } from '@/components/ui/toast';
 import { api, applyEvent, keys, useNotifications } from '@/lib/client/api';
-import type { StreamEvent, User } from '@/lib/types';
+import { noteText, useT } from '@/lib/i18n';
+import { setGuard } from '@/lib/router';
+import type { Event as StreamEvent, User } from '@/lib/types';
 
-/* ---------- Qui est en train d'écrire ---------- */
+/* ---------- Who is typing ---------- */
 
 const NONE: string[] = [];
 let typing: Record<string, string[]> = {};
@@ -27,7 +29,7 @@ function setTyping(key: string, userId: string, on: boolean) {
   subs.forEach((f) => f());
 }
 
-/** Identifiants des autres personnes en train d'écrire à cet endroit. */
+/** Ids of the other people typing in this place. */
 export const useTyping = (problemId: string, threadId: string | null): string[] =>
   useSyncExternalStore(
     (f) => (subs.add(f), () => void subs.delete(f)),
@@ -36,7 +38,7 @@ export const useTyping = (problemId: string, threadId: string | null): string[] 
   );
 
 const sent = new Map<string, number>();
-/** À appeler à chaque frappe : un envoi au plus toutes les 3 s. */
+/** To call at every keystroke: sends at most once every 3 s. */
 export function sendTyping(problemId: string, threadId: string | null) {
   const key = place(problemId, threadId);
   if (Date.now() - (sent.get(key) ?? 0) < 3000) return;
@@ -44,23 +46,25 @@ export function sendTyping(problemId: string, threadId: string | null) {
   void api('/typing', { body: { problemId, threadId } }).catch(() => {});
 }
 
-/* ---------- Flux ---------- */
+/* ---------- Live events ---------- */
 
 let down = false;
-/** Serveur injoignable : Next remplacerait l'app par la page d'erreur du navigateur. On reste ici et on le dit. */
+/** With the server away, another page would only show errors: stay here and say so. */
 export function canNavigate(): boolean {
-  if (down) toast.error('Le serveur ne répond pas. Réessayez dans un instant.');
+  if (down) toast.error(noteText({ code: 'unreachable', params: {} }));
   return !down;
 }
 
 export function StreamProvider({ children }: { children: ReactNode }) {
+  const t = useT('shell');
   const qc = useQueryClient();
   const [offline, setOffline] = useState(false);
 
   useEffect(() => {
     if (!offline) return;
     down = true;
-    // Sur window et en capture : avant les liens de Next.
+    setGuard(canNavigate);
+    // On window, in the capture phase: before the link's own handler, and for the plain links of a message too.
     const hold = (e: MouseEvent) => {
       if (!(e.target as Element).closest?.('a[href^="/"]') || canNavigate()) return;
       e.preventDefault();
@@ -69,6 +73,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
     window.addEventListener('click', hold, true);
     return () => {
       down = false;
+      setGuard(() => true);
       window.removeEventListener('click', hold, true);
     };
   }, [offline]);
@@ -100,7 +105,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         frame ||= requestAnimationFrame(flush);
         return;
       }
-      // Un message complet contient déjà les fragments en attente : les appliquer après lui les doublerait.
+      // A full message already holds the pending fragments: applied after it, they would show twice.
       flush();
       if (e.type === 'typing') {
         if (e.userId !== me()) setTyping(place(e.problemId, e.threadId), e.userId, true);
@@ -116,7 +121,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         window.clearTimeout(lost);
         lost = 0;
         setOffline(false);
-        // Ce qui s'est passé pendant la coupure n'est pas rejoué : on relit tout.
+        // What happened while disconnected is not replayed: read everything again.
         if (dropped) void qc.invalidateQueries();
         dropped = false;
       };
@@ -125,16 +130,16 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         dropped = true;
         lost ||= window.setTimeout(() => setOffline(true), 4000);
         if (source.readyState !== EventSource.CLOSED) return;
-        // Refus du serveur : le navigateur abandonne. La lecture de /me renvoie à la connexion si la session a expiré.
-        void api('/me').catch(() => {});
+        // Refused by the server: the browser gives up. Reading the account sends to the sign-in page if the session ended.
+        void qc.invalidateQueries({ queryKey: keys.me });
         window.clearTimeout(retry);
         retry = window.setTimeout(connect, 3000);
       };
     };
     connect();
 
-    // Le navigateur n'ouvre que 6 connexions par adresse en http : un onglet caché rend la sienne, sinon le septième resterait bloqué.
-    // Caché, il ne relit plus que les notifications, pour le compteur de son titre.
+    // Over http a browser opens 6 connections per address: a hidden tab gives its own back, or the seventh would hang.
+    // Hidden, it only reads the notifications, for the count in its title.
     const onVisibility = () => {
       window.clearTimeout(nap);
       if (document.hidden) {
@@ -179,7 +184,7 @@ export function StreamProvider({ children }: { children: ReactNode }) {
               className="flex h-8 items-center gap-2 rounded-md bg-tag-yellow px-3 text-[13px] font-[550] text-tag-yellow-ink"
             >
               <WifiSlashIcon size={14} weight="bold" />
-              Connexion perdue. Nouvelle tentative…
+              {t('offline')}
             </motion.p>
           )}
         </AnimatePresence>
@@ -188,20 +193,25 @@ export function StreamProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Ajoute « (3) » devant le titre de l'onglet, quelle que soit la page qui l'a écrit. */
+/** Puts "(3)" before the title of the tab, whichever page wrote it, and reads the title of a new page aloud, as a browser does. */
 function TabTitle() {
   const { data } = useNotifications();
   const unread = data?.filter((n) => !n.readAt).length ?? 0;
+  const at = useRef(location.pathname);
+  const [arrived, setArrived] = useState('');
   useEffect(() => {
     const apply = () => {
       const bare = document.title.replace(/^\(\d+\) /, '');
       const title = unread ? `(${unread}) ${bare}` : bare;
       if (bare && document.title !== title) document.title = title;
+      if (at.current === location.pathname) return;
+      at.current = location.pathname;
+      setArrived(bare);
     };
     apply();
     const watch = new MutationObserver(apply);
     watch.observe(document.head, { childList: true, subtree: true, characterData: true });
     return () => watch.disconnect();
   }, [unread]);
-  return null;
+  return <p role="status" className="sr-only">{arrived}</p>;
 }

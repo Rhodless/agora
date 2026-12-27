@@ -5,30 +5,31 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMe } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { formatDay } from '@/lib/labels';
+import { useDates, useT } from '@/lib/i18n';
 import type { Message } from '@/lib/types';
 import { MessageItem } from './message-item';
 
-/* ---------- Défilement ---------- */
+/* ---------- Scrolling ---------- */
 
 /**
- * Zone qui défile. Collée en bas, elle suit ce qui s'écrit ; dès qu'on remonte, elle ne bouge plus et propose d'y revenir.
- * `children` reçoit l'identifiant du message à surligner.
+ * Scrolling area. Stuck to the bottom, it follows what is being written; once scrolled up, it stays still and offers to go back.
+ * `children` receives the id of the message to highlight.
  */
 export function Scroller({
   messages, start = 'bottom', focus, onFound, more = false, onOlder, className, children,
 }: {
   messages: Message[];
   start?: 'top' | 'bottom';
-  /** Message visé par un lien. Un nouvel objet y ramène, même pour un message déjà visé. */
+  /** Message a link aims at. A new object goes there again, even for the same message. */
   focus?: { id: string } | null;
   onFound?: () => void;
-  /** Il reste des messages plus anciens à charger. */
+  /** There are older messages left to load. */
   more?: boolean;
   onOlder?: () => void;
   className?: string;
   children: (flash: string | null) => ReactNode;
 }) {
+  const t = useT('chat');
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const stuck = useRef(start === 'bottom');
@@ -38,7 +39,7 @@ export function Scroller({
   const [unseen, setUnseen] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
 
-  // Suit le contenu qui grandit : jetons, images, blocs dépliés, champ de saisie qui s'agrandit.
+  // Follows content that grows: tokens, images, unfolded blocks, a taller composer.
   useLayoutEffect(() => {
     const el = box.current!;
     let card: { el: Element; until: number } | null = null;
@@ -52,22 +53,22 @@ export function Scroller({
       height.current = el.scrollHeight;
       setAway(max - el.scrollTop > 120);
     };
-    // La ligne entière, avec son auteur, et pas seulement le cadre de la carte.
+    // The whole row, with its author, not only the frame of the card.
     const arrive = (e: Event) => void (card = { el: (e.target as Element).closest('[data-message]')!, until: Date.now() + 1000 });
     follow();
     const ro = new ResizeObserver(follow);
     ro.observe(el);
     ro.observe(inner.current!);
-    el.addEventListener('agora:arrivee', arrive);
+    el.addEventListener('agora:arrived', arrive);
     return () => {
       ro.disconnect();
-      el.removeEventListener('agora:arrivee', arrive);
+      el.removeEventListener('agora:arrived', arrive);
     };
   }, []);
 
   const older = () => {
     if (!more || !onOlder) return;
-    // L'ancrage du navigateur et le nôtre se cumuleraient au moment où les anciens messages arrivent.
+    // The browser's scroll anchoring and ours would add up when the older messages arrive.
     box.current!.style.overflowAnchor = 'none';
     onOlder();
   };
@@ -84,7 +85,7 @@ export function Scroller({
     if (el.scrollTop < 400) older();
   };
 
-  // Des messages plus anciens s'ajoutent au-dessus : on compense leur hauteur pour que la lecture ne bouge pas.
+  // Older messages are added above: their height is made up for, so that what is being read does not move.
   const first = messages[0]?.id;
   const head = useRef({ first, more });
   useLayoutEffect(() => {
@@ -108,7 +109,7 @@ export function Scroller({
     } else if (!stuck.current) setUnseen(true);
   }, [last]);
 
-  // Message visé par un lien : on charge plus ancien jusqu'à le trouver.
+  // Message a link aims at: older pages are loaded until it is found.
   const reached = useRef<{ id: string } | null>(null);
   useLayoutEffect(() => {
     if (!focus || reached.current === focus) return;
@@ -124,8 +125,8 @@ export function Scroller({
   });
   useEffect(() => {
     if (!flash) return;
-    const t = setTimeout(() => setFlash(null), 1500);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setFlash(null), 1500);
+    return () => clearTimeout(timer);
   }, [flash]);
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -143,7 +144,7 @@ export function Scroller({
         data-scroll
         onScroll={onScroll}
         onKeyDown={onKeyDown}
-        // Déplier un bloc agrandit la page à l'endroit qu'on lit : ce n'est pas le moment de filer en bas.
+        // Unfolding a block makes the page grow where one is reading: not the time to run to the bottom.
         onClickCapture={(e) => {
           if ((e.target as Element).closest('[aria-expanded]:not([aria-haspopup])')) stuck.current = false;
         }}
@@ -167,12 +168,12 @@ export function Scroller({
                 box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: 'smooth' });
               }}
               className={cn(
-                'pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-[550] transition-colors duration-100 pointer-coarse:h-10',
+                'pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-full whitespace-nowrap px-3 text-[13px] font-[550] transition-colors duration-100 pointer-coarse:h-10',
                 unseen ? 'bg-blue text-white hover:bg-blue-hover' : 'bg-paper text-ink shadow-[0_0_0_1px_var(--color-line-strong)] hover:bg-hover',
               )}
             >
               <ArrowDownIcon size={14} weight="bold" />
-              {unseen ? 'Nouveaux messages' : 'Revenir en bas'}
+              {unseen ? t('newMessages') : t('backToLatest')}
             </button>
           </motion.div>
         )}
@@ -181,28 +182,30 @@ export function Scroller({
   );
 }
 
-/* ---------- Lignes ---------- */
+/* ---------- Rows ---------- */
 
 const GROUP_MS = 5 * 60_000;
 const dayOf = (t: number) => new Date(t).setHours(0, 0, 0, 0);
 
-/** Une relance ouvre une nouvelle carte pour la même demande : l'ancienne n'a plus rien à relancer. */
+/** Running a debate again opens a new card for the same request: the old one has nothing left to run. */
 export const isRelaunched = (m: Message, list: Message[] = []) =>
   m.kind === 'debate' && list.some((o) => o.kind === 'debate' && !o.deleted && o.replyTo === m.replyTo && o.createdAt > m.createdAt);
 
-/** Regroupe les messages qui se suivent et pose les repères : jour, nouveaux messages, tour de débat. */
+/** Groups messages in a row and places the marks: day, new messages, debate round. */
 export function Rows({
   messages, news = null, root, inThread = false, flash, onThread,
 }: {
   messages: Message[];
-  /** Messages arrivés pendant l'absence : après `from`, jusqu'à `to` compris. */
+  /** Messages that arrived while away: after `from`, up to and including `to`. */
   news?: { from: number; to: number } | null;
-  /** Racine du fil affiché, pour reprendre son jour et les tours de son débat. */
+  /** Root of the thread on screen, for its day and the rounds of its debate. */
   root?: Message;
   inThread?: boolean;
   flash: string | null;
   onThread: (id: string | null) => void;
 }) {
+  const t = useT('chat');
+  const dates = useDates();
   const { data: me } = useMe();
   const firstNew = me && news && messages.find((m) => m.createdAt > news.from && m.createdAt <= news.to && m.authorId !== me.id)?.id;
   let debate = root?.debate ?? null;
@@ -223,18 +226,16 @@ export function Rows({
       !prev.deleted && !m.deleted && m.createdAt - prev.createdAt < GROUP_MS;
     return (
       <Fragment key={m.id}>
-        {newDay && <Mark>{formatDay(m.createdAt)}</Mark>}
-        {m.id === firstNew && <Mark tone="new">Nouveaux messages</Mark>}
-        {newRound && <Mark align="left">{roundTitle(round, debate?.rounds)}</Mark>}
+        {newDay && <Mark>{dates.day(m.createdAt)}</Mark>}
+        {m.id === firstNew && <Mark tone="new">{t('newMessages')}</Mark>}
+        {newRound && <Mark align="left">{round === 1 ? t('round.positions') : round === debate?.rounds ? t('round.convergence') : t('round.critiques', { round })}</Mark>}
         <MessageItem m={m} compact={compact} inThread={inThread} flash={flash === m.id} settled={debate?.status !== 'running' && debate?.status !== 'synthesizing'} relaunched={isRelaunched(m, messages)} entry={i === messages.length - 1} onThread={onThread} />
       </Fragment>
     );
   });
 }
 
-const roundTitle = (n: number, rounds?: number) => (n === 1 ? 'Tour 1, positions' : n === rounds ? 'Dernier tour, convergence' : `Tour ${n}, critiques`);
-
-/** Intertitre posé sur un filet. */
+/** Heading set on a rule. */
 export const Mark = ({ children, tone, align }: { children: ReactNode; tone?: 'new'; align?: 'left' }) => (
   <div role="separator" className={cn('flex items-center gap-3 px-4 pt-4 pb-1 text-[13px] font-semibold', tone === 'new' ? 'text-red' : align ? 'text-ink' : 'text-soft')}>
     {!align && <span className={cn('h-px flex-1', tone === 'new' ? 'bg-red' : 'bg-line')} />}

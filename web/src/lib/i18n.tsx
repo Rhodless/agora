@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useMemo, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { createTranslator, IntlProvider, useLocale, useTranslations } from 'use-intl';
 import { loadMessages, type Messages } from '../../messages';
 import { type Locale, LOCALES, type Note, type Priority, type ProblemStatus, type SolutionStatus, type VoteValue } from './types';
@@ -36,8 +36,14 @@ export function guessLocale(): Locale {
 export async function setLocale(locale: Locale) {
   if (wanted === locale) return;
   wanted = locale;
-  const messages = await loadMessages(locale);
+  const messages = await loadMessages(locale).catch(() => null);
   if (wanted !== locale) return; // A later choice won.
+  if (!messages) {
+    wanted = null;
+    // Not a single file came. With no words at all the page is blank: ask again until the server is back.
+    if (!current) setTimeout(() => void setLocale(locale), 2000);
+    return;
+  }
   localStorage.setItem(STORED, locale);
   document.documentElement.lang = locale;
   current = { locale, messages };
@@ -51,6 +57,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     () => current,
     () => null,
   );
+  useEffect(() => {
+    if (!wanted) void setLocale(guessLocale());
+  }, []);
   if (!c) return null;
   return (
     <IntlProvider locale={c.locale} messages={c.messages} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}>
@@ -93,13 +102,17 @@ export function useDates() {
   const locale = useLocale();
   const t = useT('common');
   return useMemo(() => {
-    const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, o);
-    const time = f({ hour: '2-digit', minute: '2-digit' });
+    // "en-GB" writes dates its own way: the region set in the browser counts when it is one of this language.
+    const region = navigator.languages.find((l) => l.split('-')[0] === locale) ?? locale;
+    const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(region, o);
+    const time = f({ timeStyle: 'short' });
     const day = f({ day: 'numeric', month: 'short' });
     const dayYear = f({ day: 'numeric', month: 'short', year: 'numeric' });
     const long = f({ weekday: 'long', day: 'numeric', month: 'long' });
+    const longYear = f({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const full = f({ dateStyle: 'long', timeStyle: 'short' });
     const relative = new Intl.RelativeTimeFormat(locale, { style: 'short' });
+    const sameYear = (at: number, now: number) => new Date(at).getFullYear() === new Date(now).getFullYear();
     const days = (at: number, now: number) => Math.round((midnight(now) - midnight(at)) / DAY);
     return {
       time: (at: number) => time.format(at),
@@ -112,14 +125,14 @@ export function useDates() {
         const d = days(at, now);
         if (d === 0) return time.format(at);
         if (d === 1) return t('yesterday');
-        return new Date(at).getFullYear() === new Date(now).getFullYear() ? day.format(at) : dayYear.format(at);
+        return (sameYear(at, now) ? day : dayYear).format(at);
       },
       /** Day separator of a conversation. */
       day(at: number, now = Date.now()) {
         const d = days(at, now);
         if (d === 0) return t('dayToday');
         if (d === 1) return t('dayYesterday');
-        const s = long.format(at);
+        const s = (sameYear(at, now) ? long : longYear).format(at);
         return s[0].toLocaleUpperCase(locale) + s.slice(1);
       },
     };

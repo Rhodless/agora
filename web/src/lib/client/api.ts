@@ -3,8 +3,8 @@
 import { type QueryClient, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { common, noteText } from '@/lib/i18n';
 import type {
-  Agent, AgentPatch, ApiToken, BodySaved, BodyUpdate, Event, Instance, MailSettings, MailUpdate, Message, NewAgent, NewProvider, Note, Notification,
-  ProblemDetail, ProblemPatch, ProblemSummary, Provider, ProviderPatch, Role, SearchResults, Settings, SettingsPatch, SetupOwner, SignIn, SignInUpdate,
+  Agent, AgentPatch, ApiToken, BodySaved, BodyUpdate, Event, Instance, MailSettings, MailUpdate, Message, NewAgent, Note, Notification,
+  ProblemDetail, ProblemPatch, ProblemSummary, Provider, Role, SearchResults, Settings, SettingsPatch, SignIn, SignInUpdate,
   Solution, SolutionPatch, User, VoteValue,
 } from '../types';
 import { toast } from '@/components/ui/toast';
@@ -19,6 +19,9 @@ export class ApiError extends Error {
     super(noteText(note));
   }
 }
+
+/** The server answered no: asking again changes nothing. */
+export const isRefusal = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.status < 500;
 
 export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const body = init?.body === undefined ? undefined : JSON.stringify(init.body);
@@ -58,8 +61,10 @@ export const keys = {
 
 /* ---------- Reads ---------- */
 
-export const useInstance = () => useQuery({ queryKey: keys.instance, queryFn: () => api<Instance>('/instance'), staleTime: Infinity });
-export const useMe = ({ enabled = true } = {}) => useQuery({ queryKey: keys.me, queryFn: () => api<User>('/me'), staleTime: Infinity, enabled });
+// Nothing can be drawn without these two: they are asked for until the server answers.
+const vital = { staleTime: Infinity, retry: (_: number, e: Error) => !isRefusal(e), retryDelay: (n: number) => Math.min(1000 * (n + 1), 5000) };
+export const useInstance = () => useQuery({ queryKey: keys.instance, queryFn: () => api<Instance>('/instance'), ...vital });
+export const useMe = ({ enabled = true } = {}) => useQuery({ queryKey: keys.me, queryFn: () => api<User>('/me'), ...vital, enabled });
 export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: () => api<User[]>('/users') });
 export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: () => api<Agent[]>('/agents') });
 /** Command line tools found on the host and API keys, with their state and models. */
@@ -263,11 +268,27 @@ export const usePatchUser = () =>
   });
 export const useDeleteUser = () => useWrite((id: string) => api(`/users/${id}`, { method: 'DELETE' }), refresh(keys.users));
 export const useUserLink = () => useWrite((id: string) => api<{ link: string; emailed: boolean }>(`/users/${id}/link`, { body: {} }));
-export const usePatchMe = () =>
-  useWrite((v: Partial<Pick<User, 'name' | 'color' | 'locale'>>) => api<User>('/me', { method: 'PATCH', body: v }), (qc, _, me) => {
-    qc.setQueryData(keys.me, me);
-    refresh(keys.users)(qc);
+/** Optimistic: a new language or name shows at once, and goes back if the server refuses it. */
+export function usePatchMe() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: Partial<Pick<User, 'name' | 'color' | 'locale'>>) => api<User>('/me', { method: 'PATCH', body: v }),
+    onMutate: (v) => {
+      void qc.cancelQueries({ queryKey: keys.me });
+      const before = qc.getQueryData<User>(keys.me);
+      qc.setQueryData<User>(keys.me, (me) => me && { ...me, ...v });
+      return before;
+    },
+    onSuccess: (me) => {
+      qc.setQueryData(keys.me, me);
+      refresh(keys.users)(qc);
+    },
+    onError: (e, _, before) => {
+      qc.setQueryData(keys.me, before);
+      fail(e);
+    },
   });
+}
 
 /** `secret` is only returned here: copy it at once. */
 export const useCreateToken = () => useWrite((v: { name: string }) => api<{ token: ApiToken; secret: string }>('/tokens', { body: v }), refresh(keys.tokens));
@@ -275,12 +296,6 @@ export const useDeleteToken = () => useWrite((id: string) => api(`/tokens/${id}`
 
 /* Setup and workspace */
 
-/** Creates the workspace and its owner, signed in at once. */
-export const useSetupOwner = () =>
-  useWrite((v: SetupOwner) => api<User>('/setup/owner', { body: v }), (qc, _, me) => {
-    qc.setQueryData(keys.me, me);
-    refresh(keys.instance, keys.settings)(qc);
-  });
 export const useFinishSetup = () => useWrite((_: void) => api('/setup/finish', { body: {} }), refresh(keys.instance));
 export const usePatchSettings = () =>
   useWrite((v: SettingsPatch) => api<Settings>('/settings', { method: 'PATCH', body: v }), (qc, _, s) => {
@@ -298,8 +313,6 @@ const putProvider = (qc: QueryClient, _: unknown, p: Provider) => {
   qc.setQueryData<Provider[]>(keys.providers, (l) => l && (l.some((x) => x.id === p.id) ? l.map((x) => (x.id === p.id ? p : x)) : [...l, p]));
   refresh(keys.agents)(qc);
 };
-export const useAddProvider = () => useWrite((v: NewProvider) => api<Provider>('/providers', { body: v }), putProvider);
-export const usePatchProvider = () => useWrite(({ id, ...v }: ProviderPatch & { id: string }) => api<Provider>(`/providers/${id}`, { method: 'PATCH', body: v }), putProvider);
 export const useDeleteProvider = () => useWrite((id: string) => api(`/providers/${id}`, { method: 'DELETE' }), refresh(keys.providers, keys.agents));
 /** Asks one provider for its state and models. Spends no token. */
 export const useRefreshProvider = () => useWrite((id: string) => api<Provider>(`/providers/${id}/refresh`, { body: {} }), putProvider);
@@ -354,6 +367,8 @@ export function applyEvent(qc: QueryClient, e: Event, myId: string | undefined) 
     case 'problems':
       return refreshProblems(qc);
     case 'problem':
+      // Archived from this tab: its page is closing, and another read would only answer 404.
+      if (qc.getMutationCache().find({ mutationKey: ARCHIVE, predicate: (m) => m.state.variables === e.id && m.state.status !== 'error' })) return;
       return void qc.invalidateQueries({ queryKey: keys.problem(e.id) });
     case 'notification':
       return e.userId === myId ? void qc.invalidateQueries({ queryKey: keys.notifications }) : undefined;

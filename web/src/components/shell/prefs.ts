@@ -1,29 +1,29 @@
 import type { ProblemStatus, ProblemSummary } from '../../lib/types.ts';
 
-// Lu par le serveur et par le client : la barre a la bonne largeur et les bonnes lignes dès le premier rendu.
-export const SHELL_COOKIE = 'agora_shell';
+/** Where the browser keeps them. Read during the first render: the sidebar has its width and its folded sections at once. */
+export const SHELL_KEY = 'agora-shell';
 export const SIDE_MIN = 200;
 export const SIDE_MAX = 360;
 
 export interface ShellPrefs {
   width: number;
   open: boolean;
-  /** Sections repliées de la barre latérale. */
+  /** Folded sections of the sidebar. */
   closed: string[];
 }
 
-const OPEN: ProblemStatus[] = ['ouvert', 'debat', 'a_trancher'];
-/** Section « En cours » de la barre. */
-export const isCurrent = (p: ProblemSummary) => OPEN.includes(p.status);
+const CURRENT: ProblemStatus[] = ['open', 'debating', 'to_decide'];
+/** "In progress" section of the sidebar. */
+export const isCurrent = (p: ProblemSummary) => CURRENT.includes(p.status);
 
 export const clampWidth = (w: number) => Math.min(SIDE_MAX, Math.max(SIDE_MIN, Math.round(w)));
 
-export function readPrefs(raw: string | undefined): ShellPrefs {
+export function readPrefs(raw: string | null): ShellPrefs {
   let p: Partial<ShellPrefs> | null = null;
   try {
     p = JSON.parse(raw ?? 'null');
   } catch {
-    // Cookie illisible : valeurs par défaut.
+    // Unreadable: defaults.
   }
   return {
     width: typeof p?.width === 'number' ? clampWidth(p.width) : 248,

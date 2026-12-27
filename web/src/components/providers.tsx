@@ -1,22 +1,32 @@
 'use client';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { type ReactNode, useState } from 'react';
-import { ApiError } from '@/lib/client/api';
+import { ApiError, isRefusal, keys } from '@/lib/client/api';
 import { I18nProvider } from '@/lib/i18n';
 import { TooltipProvider } from './ui/overlay';
 import { Toaster } from './ui/toast';
 
+function createClient(): QueryClient {
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({
+      // The session ended while the app was open: reading the account again sends to the sign-in page (root.tsx).
+      onError: (e, q) => {
+        if (e instanceof ApiError && e.status === 401 && q.queryKey[0] !== keys.me[0] && client.getQueryData(keys.me)) void client.invalidateQueries({ queryKey: keys.me });
+      },
+    }),
+    defaultOptions: {
+      // `always`: the server can be on this machine or on the local network, with no internet at all.
+      queries: { staleTime: 30_000, networkMode: 'always', retry: (n, e) => n < 2 && !isRefusal(e) },
+      mutations: { networkMode: 'always' },
+    },
+  });
+  return client;
+}
+
 export function Providers({ children }: { children: ReactNode }) {
-  const [client] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: { staleTime: 30_000, retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status >= 400 && e.status < 500) },
-        },
-      }),
-  );
+  const [client] = useState(createClient);
   return (
     <QueryClientProvider client={client}>
       <I18nProvider>

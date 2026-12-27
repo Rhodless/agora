@@ -1,11 +1,11 @@
-/** Une unité pour une unité : les positions trouvées dans le texte plié valent dans le texte d'origine. */
+/** One unit for one unit: a position found in the folded text is valid in the original. */
 const fold = (s: string) =>
   s
     .split('')
     .map((c) => (c === '’' ? "'" : (c.normalize('NFD')[0].toLowerCase()[0] ?? c)))
     .join('');
 
-/** Découpe un texte autour des mots cherchés, sans tenir compte des accents ni de la casse. */
+/** Cuts a text around the words searched for, whatever their accents and case. */
 export function highlight(text: string, query: string): { text: string; hit: boolean }[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   const folded = fold(text);

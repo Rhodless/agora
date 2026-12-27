@@ -1,22 +1,22 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useMedia } from '@/lib/client/use-media';
-import { SHELL_COOKIE, type ShellPrefs } from './prefs';
+import { usePath } from '@/lib/router';
+import { readPrefs, SHELL_KEY, type ShellPrefs } from './prefs';
 import { useNewProblem } from './use-new-problem';
 
 interface Shell {
   prefs: ShellPrefs;
   setPrefs: (patch: Partial<ShellPrefs>) => void;
   mobile: boolean;
-  /** Tiroir ouvert, sur mobile. */
+  /** Drawer open, on a phone. */
   drawer: boolean;
   setDrawer: (o: boolean) => void;
-  /** Barre repliée qui réapparaît en flottant au survol du bord gauche. */
+  /** Folded sidebar that floats back when the mouse reaches the left edge. */
   peek: boolean;
   setPeek: (o: boolean) => void;
-  /** Ouvre ou ferme la barre, ou le tiroir sur mobile. */
+  /** Opens or closes the sidebar, or the drawer on a phone. */
   toggle: () => void;
 }
 
@@ -24,27 +24,25 @@ const Ctx = createContext<Shell | null>(null);
 
 export function useShell(): Shell {
   const shell = useContext(Ctx);
-  if (!shell) throw new Error('useShell doit être appelé dans (app)/layout.');
+  if (!shell) throw new Error('useShell must be called inside <Frame>.');
   return shell;
 }
 
-/** Vrai quand une touche seule doit rester du texte, ou qu'une fenêtre est ouverte. */
+/** True when a single key must stay text, or when a window is open. */
 const isBusy = (el: EventTarget | null) =>
   (el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) ||
   !!document.querySelector('[role=dialog],[role=alertdialog],[role=menu]');
 
-export function ShellProvider({ initial, children }: { initial: ShellPrefs; children: ReactNode }) {
-  const [prefs, set] = useState(initial);
+export function ShellProvider({ children }: { children: ReactNode }) {
+  const [prefs, set] = useState(() => readPrefs(localStorage.getItem(SHELL_KEY)));
   const [drawer, setDrawer] = useState(false);
   const [peek, setPeek] = useState(false);
   const mobile = useMedia('(max-width: 767px)');
-  const pathname = usePathname();
+  const path = usePath();
   const { create } = useNewProblem();
 
   const setPrefs = useCallback((patch: Partial<ShellPrefs>) => set((p) => ({ ...p, ...patch })), []);
-  useEffect(() => {
-    document.cookie = `${SHELL_COOKIE}=${encodeURIComponent(JSON.stringify(prefs))}; path=/; max-age=31536000; samesite=lax`;
-  }, [prefs]);
+  useEffect(() => localStorage.setItem(SHELL_KEY, JSON.stringify(prefs)), [prefs]);
 
   const toggle = useCallback(() => {
     if (mobile) return setDrawer((o) => !o);
@@ -52,12 +50,12 @@ export function ShellProvider({ initial, children }: { initial: ShellPrefs; chil
     set((p) => ({ ...p, open: !p.open }));
   }, [mobile]);
 
-  useEffect(() => setDrawer(false), [pathname]);
+  useEffect(() => setDrawer(false), [path]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat) return;
-      // Sur un clavier français, « \ » n'est pas une touche directe : on accepte aussi sa position physique.
+      // On many keyboards "\" is not a direct key: its physical place counts too.
       if ((e.metaKey || e.ctrlKey) && (e.key === '\\' || e.code === 'Backslash')) {
         e.preventDefault();
         toggle();

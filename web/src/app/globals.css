@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-/* Papier blanc, encre chaude, un seul bleu. Toutes les couleurs sont pleines : aucune opacité sur une surface ou une icône. */
+/* White paper, warm ink, one blue. Every color is solid: no opacity on a surface or an icon. */
 @theme {
   --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
@@ -14,7 +14,7 @@
   --color-line-strong: #d5d3ce;
   --color-ink: #2c2b28;
   --color-soft: #5f5e59;
-  /* Le texte le plus clair, le blanc sur bleu, le rouge et le vert gardent 4,5:1 sur les fonds où ils servent. */
+  /* The lightest text, white on blue, red and green keep 4.5:1 on the backgrounds they are used on. */
   --color-faint: #6e6c67;
   --color-blue: #1d75cc;
   --color-blue-hover: #1762ad;
@@ -25,7 +25,7 @@
   --color-red-wash: #fdebea;
   --color-green: #347a55;
 
-  /* Paires de la palette Notion pour les étiquettes : fond et encre. */
+  /* Pairs for tags: background and ink. */
   --color-tag-gray: #e3e2de;
   --color-tag-gray-ink: #4d4b46;
   --color-tag-brown: #f0e4dc;
@@ -52,6 +52,8 @@
   --animate-pop: pop 140ms var(--ease-out);
   --animate-pop-out: pop-out 100ms var(--ease-out) forwards;
   --animate-fade: fade 140ms var(--ease-out);
+  /* Page skeleton: a quick answer never shows it. */
+  --animate-late: fade 160ms var(--ease-out) 200ms backwards;
   --animate-fade-out: fade-out 110ms var(--ease-out) forwards;
   --animate-dialog: dialog 200ms var(--ease-out);
   --animate-dialog-out: dialog-out 120ms var(--ease-out) forwards;
@@ -60,7 +62,7 @@
   @keyframes pop {
     from { opacity: 0; transform: translateY(-4px) scale(0.985); }
   }
-  /* Une sortie porte son propre nom : Radix compare les noms, et retire l'élément sans attendre quand c'est celui de l'entrée. */
+  /* An exit has its own name: Radix compares names, and removes the element at once when it is the one of the entrance. */
   @keyframes pop-out {
     to { opacity: 0; transform: translateY(-4px) scale(0.985); }
   }
@@ -91,10 +93,12 @@
     font-size: 14px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
-    /* Chrome ajoute un faux gras à la police système entre 501 et 599 : un texte en 550 sortait plus gras qu'en 600. */
+    /* Chrome fakes bold on the system font between 501 and 599: text at 550 came out heavier than at 600. */
     font-synthesis-weight: none;
     overscroll-behavior: none;
   }
+  /* Japanese has no spaces: lines break between phrases, where the browser can tell, instead of leaving one character alone. */
+  :lang(ja) { word-break: auto-phrase; }
   button, [role='button'], [role='menuitem'], [role='option'], summary, label[for] { cursor: pointer; }
   button:disabled { cursor: default; }
   ::selection { background: #cfe4f8; }
@@ -111,7 +115,7 @@
     animation: var(--animate-shimmer);
   }
 
-  /* Texte riche : corps de page, solutions, messages. */
+  /* Rich text: page body, solutions, messages. */
   .prose { overflow-wrap: anywhere; }
   .prose > :first-child { margin-top: 0; }
   .prose > :last-child { margin-bottom: 0; }

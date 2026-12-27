@@ -2,7 +2,6 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { ArchiveIcon, DotsThreeIcon, LinkIcon, PlusIcon, StarIcon } from '@phosphor-icons/react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Chat } from '@/components/chat/chat';
 import { ProblemIcon } from '@/components/problems/pickers';
@@ -14,26 +13,24 @@ import { Button, IconButton } from '@/components/ui/controls';
 import { Empty } from '@/components/ui/display';
 import { Menu, MenuItem, MenuSeparator } from '@/components/ui/overlay';
 import { toast } from '@/components/ui/toast';
-import { ApiError, markRead, useAgents, useArchiving, useFavorite, useMarkNotifications, useMe, useNotifications, useProblem, useProblems, useSendMessage } from '@/lib/client/api';
+import { ApiError, markRead, useArchiving, useFavorite, useMarkNotifications, useMe, useNotifications, useProblem, useProblems, useSendMessage } from '@/lib/client/api';
 import { useMedia } from '@/lib/client/use-media';
 import { cn } from '@/lib/cn';
-import type { Notification, ProblemDetail } from '@/lib/types';
+import { useT } from '@/lib/i18n';
+import { navigate, useSearch } from '@/lib/router';
+import { ALL_AGENTS, type Notification, type ProblemDetail } from '@/lib/types';
 import type { BodyHandle, SaveState } from './body';
-import { ProblemDocument } from './document';
-import { ProblemLoading, ProblemSkeleton, type View, viewOf } from './skeleton';
+import { ProblemDocument, useSummoned } from './document';
+import { ProblemSkeleton, type View, viewOf } from './skeleton';
 
-const VIEWS: { id: View; label: string }[] = [
-  { id: 'page', label: 'Page' },
-  { id: 'double', label: 'Page et chat' },
-  { id: 'chat', label: 'Chat' },
-];
+const VIEWS: View[] = ['page', 'split', 'chat'];
 
-const WIDTH_KEY = 'agora:largeur-chat';
+const WIDTH_KEY = 'agora:chat-width';
 const MIN = 360;
 const MAX = 720;
 const DEFAULT = 440;
 const clamp = (w: number) => Math.round(Math.min(MAX, Math.max(MIN, w)));
-// La page garde toujours 360 px, même si la largeur mémorisée vient d'un écran plus grand.
+// The page always keeps 360 px, even if the remembered width comes from a larger screen.
 const CHAT_WIDTH = `max(${MIN}px, min(var(--chat), 100% - 360px))`;
 
 const useTabVisible = () =>
@@ -46,66 +43,61 @@ const useTabVisible = () =>
     () => true,
   );
 
-const never = () => () => {};
-/**
- * La page est hydratée après la barre latérale (frontière de loading.tsx), quand leurs données communes sont déjà là :
- * le premier rendu doit rester celui du serveur.
- */
-export const ProblemView = ({ id }: { id: string }) => (useSyncExternalStore(never, () => true, () => false) ? <Problem id={id} /> : <ProblemLoading />);
-
-function Problem({ id }: { id: string }) {
+export function ProblemView({ id }: { id: string }) {
+  const t = useT('problem');
+  const c = useT('common');
   const qc = useQueryClient();
-  const router = useRouter();
-  const pathname = usePathname();
-  const params = useSearchParams();
+  const params = useSearch();
   const wide = useMedia('(min-width: 1100px)', true);
   const tabVisible = useTabVisible();
   const { data: problem, error, refetch, isFetching } = useProblem(id);
   const unread = !!useProblems().data?.find((p) => p.id === id)?.unread;
-  const { data: agents } = useAgents();
+  const { why } = useSummoned();
   const send = useSendMessage(id);
   const body = useRef<BodyHandle>(null);
   const [saveState, setSaveState] = useState<SaveState | null>(null);
   const [asking, setAsking] = useState(false);
 
-  const thread = params.get('fil');
+  const thread = params.get('thread');
   const focusMessage = params.get('message');
   const view = viewOf(params, wide);
 
-  /** Remplace l'adresse sans ajouter d'étape à l'historique, sauf avec `push`. */
+  /** Replaces the address without adding a step to the history, except with `push`. */
   const setParams = (patch: Record<string, string | null>, push = false) => {
     const next = new URLSearchParams(location.search);
     for (const [k, v] of Object.entries(patch)) v ? next.set(k, v) : next.delete(k);
-    // `etape` : le fil ouvert a sa propre étape dans l'historique.
-    const state = { etape: next.has('fil') && (push || !!history.state?.etape) };
-    history[push ? 'pushState' : 'replaceState'](state, '', next.size ? `${pathname}?${next}` : pathname);
+    // `step`: the open thread has its own step in the history.
+    const step = next.has('thread') && (push || !!history.state?.step);
+    navigate(next.size ? `/p/${id}?${next}` : `/p/${id}`, { replace: !push, state: { step } });
   };
 
-  /** En onglets, un fil couvre tout l'écran : il s'ouvre comme une page, et le retour du navigateur le ferme. */
-  const showThread = (fil: string | null) => {
-    if (!wide && thread && !fil && history.state?.etape) return history.back();
-    // Fermer un fil ouvert par un lien laisse sur le chat.
-    setParams({ fil, message: null, ...(!wide && { vue: 'chat' }) }, !wide && !!fil && !thread);
+  /** With tabs, a thread covers the whole screen: it opens like a page, and the browser's back button closes it. */
+  const showThread = (next: string | null) => {
+    if (!wide && thread && !next && history.state?.step) return history.back();
+    // Closing a thread opened by a link stays on the chat.
+    setParams({ thread: next, message: null, ...(!wide && { view: 'chat' }) }, !wide && !!next && !thread);
   };
 
   const ask = async (text: string) => {
     if (asking) return;
-    if (agents && !agents.some((a) => a.enabled)) return toast.error('Aucun agent n’est actif. Activez-en un dans Réglages, Agents.');
+    if (why) return toast.error(t.markup(why, { link: (words) => words }));
     setAsking(true);
-    setParams({ vue: !wide ? 'chat' : view === 'page' ? 'double' : view, fil: null, message: null });
+    setParams({ view: !wide ? 'chat' : view === 'page' ? 'split' : view, thread: null, message: null });
     try {
-      // Les agents lisent la page côté serveur : elle doit être à jour avant leur convocation.
+      // The agents read the page on the server: it must be up to date before they are summoned.
       await body.current?.flush();
-      await send.mutateAsync({ text: `<@agents> ${text}` });
+      await send.mutateAsync({ text: `<@${ALL_AGENTS}> ${text}` });
     } catch {
-      // L'envoi affiche déjà son erreur.
+      // Sending already shows its error.
     }
     setAsking(false);
   };
 
-  const title = problem && (problem.title || 'Sans titre');
+  const title = problem && (problem.title || c('untitled'));
   useEffect(() => {
-    if (title) document.title = `${title} · Agora`;
+    if (!title) return;
+    document.title = `${title} · Agora`;
+    return () => void (document.title = 'Agora');
   }, [title]);
 
   const loaded = !!problem;
@@ -117,7 +109,7 @@ function Problem({ id }: { id: string }) {
     markRead(qc, id);
   }, [chatVisible, unread, qc, id]);
 
-  // La page à l'écran lit « vous a confié ce problème » ; un fil à l'écran lit les siennes. Y compris celles qui arrivent entre-temps.
+  // The page on screen reads "assigned this problem to you"; a thread on screen reads its own. Including those that arrive in the meantime.
   const { data: notes } = useNotifications();
   const { mutate: readNotes } = useMarkNotifications();
   const onScreen = (n: Notification) => (n.kind === 'assigned' ? n.problemId === id : chatVisible && !!thread && n.threadId === thread);
@@ -131,14 +123,14 @@ function Problem({ id }: { id: string }) {
   if (!leaving && (missing || (error && !problem))) {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <TopBar crumbs={[{ label: 'Problèmes', href: '/' }]} />
+        <TopBar crumbs={[{ label: t('problems'), href: '/' }]} />
         <div className="flex flex-1 items-center justify-center pb-24">
           {missing ? (
-            <Empty title="Ce problème n’existe pas" action={<Button onClick={() => router.push('/')}>Voir les problèmes</Button>}>
-              Il a peut-être été archivé, ou le lien est incomplet.
+            <Empty title={t('missing.title')} action={<Button onClick={() => navigate('/')}>{t('missing.action')}</Button>}>
+              {t('missing.text')}
             </Empty>
           ) : (
-            <Empty title="La page ne s’est pas chargée" action={<Button loading={isFetching} onClick={() => refetch()}>Réessayer</Button>}>
+            <Empty title={t('loadFailed')} action={<Button loading={isFetching} onClick={() => refetch()}>{c('retry')}</Button>}>
               {error.message}
             </Empty>
           )}
@@ -151,15 +143,15 @@ function Problem({ id }: { id: string }) {
     <div className="flex h-full min-h-0 flex-col">
       <TopBar
         crumbs={[
-          { label: 'Problèmes', href: '/' },
+          { label: t('problems'), href: '/' },
           ...(problem ? [{ label: title!, icon: <ProblemIcon icon={problem.icon} size={16} /> }] : []),
         ]}
       >
         {problem && <SaveNote state={saveState} onRetry={() => void body.current?.flush()} />}
-        {wide && <ViewSwitch view={view} dot={unread && view === 'page'} onChange={(vue) => setParams({ vue })} />}
+        {wide && <ViewSwitch view={view} dot={unread && view === 'page'} onChange={(v) => setParams({ view: v })} />}
         {problem && <Actions problem={problem} />}
       </TopBar>
-      {!wide && <ViewSwitch tabs view={view} dot={unread && view === 'page'} onChange={(vue) => setParams({ vue })} />}
+      {!wide && <ViewSwitch tabs view={view} dot={unread && view === 'page'} onChange={(v) => setParams({ view: v })} />}
       <Panes
         view={view}
         wide={wide}
@@ -179,28 +171,30 @@ function Problem({ id }: { id: string }) {
 }
 
 function SaveNote({ state, onRetry }: { state: SaveState | null; onRetry: () => void }) {
+  const t = useT('problem');
   if (state === 'failed')
     return (
       <button type="button" onClick={onRetry} className="h-7 shrink-0 rounded-md px-1.5 text-[13px] text-red hover:bg-red-wash pointer-coarse:h-10">
-        Non enregistré, réessayer
+        {t('save.failed')}
       </button>
     );
-  if (state === 'conflict') return <span className="shrink-0 px-1.5 text-[13px] text-red">Non enregistré</span>;
-  return state && <span className="shrink-0 px-1.5 text-[13px] text-faint max-sm:hidden">{state === 'saving' ? 'Enregistrement…' : 'Enregistré'}</span>;
+  if (state === 'conflict') return <span className="shrink-0 px-1.5 text-[13px] text-red">{t('save.conflict')}</span>;
+  return state && <span className="shrink-0 px-1.5 text-[13px] text-faint max-sm:hidden">{state === 'saving' ? t('save.saving') : t('save.saved')}</span>;
 }
 
-/** Trois vues sur grand écran, deux onglets en dessous de 1100 px. */
+/** Three views on a large screen, two tabs below 1100 px. */
 function ViewSwitch({ view, tabs, dot, onChange }: { view: View; tabs?: boolean; dot: boolean; onChange: (v: View) => void }) {
+  const t = useT('problem');
   return (
-    <div role="group" aria-label="Affichage" className={tabs ? 'flex h-10 shrink-0 border-b border-line px-2' : 'mx-1 flex h-7 shrink-0 items-center rounded-md bg-hover p-0.5'}>
-      {VIEWS.filter((v) => !tabs || v.id !== 'double').map((v) => {
-        const on = v.id === view;
+    <div role="group" aria-label={t('view.label')} className={tabs ? 'flex h-10 shrink-0 border-b border-line px-2' : 'mx-1 flex h-7 shrink-0 items-center rounded-md bg-hover p-0.5'}>
+      {VIEWS.filter((v) => !tabs || v !== 'split').map((v) => {
+        const on = v === view;
         return (
           <button
-            key={v.id}
+            key={v}
             type="button"
             aria-pressed={on}
-            onClick={() => onChange(v.id)}
+            onClick={() => onChange(v)}
             className={cn(
               'relative inline-flex items-center justify-center gap-1.5 font-[550] transition-colors duration-150',
               tabs ? 'flex-1 text-sm' : 'h-6 rounded px-2 text-[13px] pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2',
@@ -209,8 +203,8 @@ function ViewSwitch({ view, tabs, dot, onChange }: { view: View; tabs?: boolean;
               on && tabs && 'after:absolute after:inset-x-4 after:-bottom-px after:h-0.5 after:bg-ink',
             )}
           >
-            {v.label}
-            {dot && v.id === 'chat' && <span role="img" aria-label="Nouveaux messages" className="size-2 rounded-full bg-blue" />}
+            {t(`view.${v}`)}
+            {dot && v === 'chat' && <span role="img" aria-label={t('view.newMessages')} className="size-2 rounded-full bg-blue" />}
           </button>
         );
       })}
@@ -219,6 +213,7 @@ function ViewSwitch({ view, tabs, dot, onChange }: { view: View; tabs?: boolean;
 }
 
 function Actions({ problem: p }: { problem: ProblemDetail }) {
+  const t = useT('problem');
   const favorite = useFavorite();
   const { create } = useNewProblem();
   const { data: me } = useMe();
@@ -228,17 +223,17 @@ function Actions({ problem: p }: { problem: ProblemDetail }) {
 
   return (
     <>
-      <IconButton label={p.favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'} onClick={() => favorite.mutate({ id: p.id, on: !p.favorite })}>
+      <IconButton label={p.favorite ? t('menu.unfavorite') : t('menu.favorite')} onClick={() => favorite.mutate({ id: p.id, on: !p.favorite })}>
         <StarIcon size={18} weight={p.favorite ? 'fill' : 'bold'} className={p.favorite ? 'text-[#e0a526]' : undefined} />
       </IconButton>
-      <IconButton label="Copier le lien" className="max-sm:hidden" onClick={() => void copy()}>
+      <IconButton label={t('menu.copyLink')} className="max-sm:hidden" onClick={() => void copy()}>
         <LinkIcon size={18} weight="bold" />
       </IconButton>
-      <Menu align="end" trigger={<IconButton label="Autres actions"><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
-        <MenuItem icon={<LinkIcon size={16} weight="bold" />} onSelect={() => void copy()}>Copier le lien</MenuItem>
-        <MenuItem icon={<PlusIcon size={16} weight="bold" />} onSelect={() => create()}>Nouveau problème</MenuItem>
+      <Menu align="end" trigger={<IconButton label={t('menu.more')}><DotsThreeIcon size={18} weight="bold" /></IconButton>}>
+        <MenuItem icon={<LinkIcon size={16} weight="bold" />} onSelect={() => void copy()}>{t('menu.copyLink')}</MenuItem>
+        <MenuItem icon={<PlusIcon size={16} weight="bold" />} onSelect={() => create()}>{t('menu.new')}</MenuItem>
         <MenuSeparator />
-        <MenuItem danger={canArchive} disabled={!canArchive} hint={canArchive ? undefined : 'Réservé à l’auteur'} icon={<ArchiveIcon size={16} weight="fill" />} onSelect={() => setConfirming(true)}>Archiver</MenuItem>
+        <MenuItem danger={canArchive} disabled={!canArchive} hint={canArchive ? undefined : t('authorOnly')} icon={<ArchiveIcon size={16} weight="fill" />} onSelect={() => setConfirming(true)}>{t('menu.archive')}</MenuItem>
       </Menu>
       <ArchiveDialog problem={p} open={confirming} onOpenChange={setConfirming} />
     </>
@@ -247,11 +242,12 @@ function Actions({ problem: p }: { problem: ProblemDetail }) {
 
 const SLIDE = 'transition-[width,transform,visibility] duration-[240ms] ease-out group-data-[dragging]/panes:transition-none';
 
-/** Page et chat restent montés dans toutes les vues : le chat glisse par-dessus la page, les brouillons survivent. */
+/** Page and chat stay mounted in every view: the chat slides over the page, drafts survive. */
 function Panes({ view, wide, page, chat }: { view: View; wide: boolean; page: ReactNode; chat: ReactNode }) {
+  const t = useT('problem');
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(DEFAULT);
-  // Avant la première peinture, pour ne pas voir la colonne changer de largeur.
+  // Before the first paint, so that nobody sees the column change width.
   useLayoutEffect(() => {
     const saved = Number(localStorage.getItem(WIDTH_KEY));
     if (saved) setWidth(clamp(saved));
@@ -272,7 +268,7 @@ function Panes({ view, wide, page, chat }: { view: View; wide: boolean; page: Re
     let w = width;
     handle.setPointerCapture(e.pointerId);
     el.dataset.dragging = '';
-    // Pendant le geste, seule la variable CSS bouge : ni la page ni le chat ne sont rendus à nouveau.
+    // During the gesture only the CSS variable moves: neither the page nor the chat renders again.
     const move = (m: globalThis.PointerEvent) => {
       w = clamp(Math.min(rect.right - m.clientX - grip, rect.width - MIN));
       el.style.setProperty('--chat', `${w}px`);
@@ -286,7 +282,7 @@ function Panes({ view, wide, page, chat }: { view: View; wide: boolean; page: Re
     handle.addEventListener('lostpointercapture', end, { once: true });
   };
 
-  // Largeur à l'écran : la fenêtre peut être trop étroite pour celle qui est mémorisée.
+  // Width on screen: the window can be too narrow for the remembered one.
   const fit = (w: number) => clamp(Math.min(w, box.current!.offsetWidth - MIN));
   const onKeyDown = (e: KeyboardEvent) => {
     const step = e.shiftKey ? 80 : 20;
@@ -300,7 +296,7 @@ function Panes({ view, wide, page, chat }: { view: View; wide: boolean; page: Re
   return (
     <div ref={box} style={{ '--chat': `${width}px` } as CSSProperties} className={cn('group/panes relative min-h-0 flex-1 overflow-clip border-line data-[dragging]:cursor-col-resize data-[dragging]:select-none', wide && 'border-t')}>
       <section
-        aria-label="Page"
+        aria-label={t('view.page')}
         inert={view === 'chat'}
         style={{ width: split ? `calc(100% - ${CHAT_WIDTH})` : '100%', visibility: view === 'chat' ? 'hidden' : 'visible' }}
         className={cn('absolute inset-y-0 left-0 overflow-x-hidden overflow-y-auto', SLIDE)}
@@ -308,7 +304,7 @@ function Panes({ view, wide, page, chat }: { view: View; wide: boolean; page: Re
         {page}
       </section>
       <section
-        aria-label="Chat"
+        aria-label={t('view.chat')}
         inert={view === 'page'}
         style={{
           width: wide && view !== 'chat' ? CHAT_WIDTH : '100%',
@@ -317,17 +313,17 @@ function Panes({ view, wide, page, chat }: { view: View; wide: boolean; page: Re
         }}
         className={cn('absolute inset-y-0 right-0 border-l bg-paper', wide && view !== 'chat' ? 'border-line' : 'border-transparent', SLIDE)}
       >
-        {wide && view === 'double' && (
+        {wide && view === 'split' && (
           <div
             role="separator"
             tabIndex={0}
             aria-orientation="vertical"
-            aria-label="Largeur du chat"
+            aria-label={t('view.chatWidth')}
             aria-valuemin={MIN}
             aria-valuemax={MAX}
             aria-valuenow={width}
             onPointerDown={onPointerDown}
-            // La valeur annoncée part de ce que l'on voit, sans changer la largeur mémorisée.
+            // The value read aloud starts from what is seen, without changing the remembered width.
             onFocus={() => setWidth(fit(width))}
             onKeyDown={onKeyDown}
             onDoubleClick={() => commit(DEFAULT)}

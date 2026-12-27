@@ -2,13 +2,16 @@
 
 import { ArrowClockwiseIcon, StopIcon } from '@phosphor-icons/react';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useFormatter } from 'use-intl';
 import { Button } from '@/components/ui/controls';
 import { ActorAvatar, Skeleton } from '@/components/ui/display';
-import { useRetryMessage, useStopMessage } from '@/lib/client/api';
+import { Tip } from '@/components/ui/overlay';
+import { useDirectory, useRetryMessage, useStopMessage } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import type { ActorKind } from '@/lib/types';
+import { useT } from '@/lib/i18n';
+import type { Actor } from '@/lib/types';
 
-/** Trois points qui respirent, à la fin d'une phrase d'attente. */
+/** Three breathing dots, at the end of a waiting sentence. */
 export const Dots = () => (
   <span aria-hidden className="ml-1 inline-flex items-center gap-[3px]">
     {[0, 160, 320].map((d) => (
@@ -18,11 +21,12 @@ export const Dots = () => (
 );
 
 export function Stop({ id }: { id: string }) {
+  const t = useT('chat');
   const stop = useStopMessage();
   return (
     <Button size="sm" variant="ghost" loading={stop.isPending} onClick={() => stop.mutate(id)}>
       <StopIcon size={14} weight="fill" className="text-soft" />
-      Arrêter
+      {t('stop')}
     </Button>
   );
 }
@@ -38,34 +42,46 @@ export function Retry({ id, label }: { id: string; label: string }) {
 }
 
 /**
- * Temps écoulé depuis `from` : « 12 s », puis « 1 min 05 s ».
- * Au-delà d'une heure, plus que le délai maximal d'un agent, `from` est la date d'avant une relance : on compte depuis l'affichage.
+ * Time since `from`: "12 s", then "1 min 05 s".
+ * Past an hour, longer than any agent may take, `from` is the date before a retry: we count from when it showed.
  */
 export function Elapsed({ from: date, className }: { from: number; className?: string }) {
+  const t = useT('chat');
   const [shown] = useState(() => Date.now());
   const from = shown - date > 3_600_000 ? shown : date;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
   }, []);
   const s = Math.max(0, Math.floor((now - from) / 1000));
   return (
-    <span className={cn('text-[13px] text-faint tabular-nums', className)}>
-      {s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`}
+    <span className={cn('text-[13px] whitespace-nowrap text-faint tabular-nums', className)}>
+      {s < 60 ? t('elapsedSeconds', { s }) : t('elapsedMinutes', { m: Math.floor(s / 60), s: String(s % 60).padStart(2, '0') })}
     </span>
   );
 }
 
-export const Avatars = ({ actors }: { actors: { kind: ActorKind; id: string }[] }) => (
-  <span className="inline-flex shrink-0 gap-1">
-    {actors.map((a) => (
-      <ActorAvatar key={a.id} kind={a.kind} id={a.id} size={20} />
-    ))}
-  </span>
-);
+/** Up to six marks, then a count. Two agents can share a mark: their names are one hover away, and read aloud. */
+export function Avatars({ actors }: { actors: Actor[] }) {
+  const { name } = useDirectory();
+  const format = useFormatter();
+  if (!actors.length) return null;
+  const names = format.list(actors.map((a) => name(a.id)));
+  const few = actors.length > 6 ? actors.slice(0, 5) : actors;
+  return (
+    <Tip side="top" label={names}>
+      <span role="img" aria-label={names} className="inline-flex shrink-0 items-center gap-1">
+        {few.map((a) => (
+          <ActorAvatar key={a.id} kind={a.kind} id={a.id} size={20} />
+        ))}
+        {few.length < actors.length && <span className="pl-0.5 text-[13px] text-soft tabular-nums">+{actors.length - few.length}</span>}
+      </span>
+    </Tip>
+  );
+}
 
-/** Encart d'un incident : la raison, et l'action pour repartir. */
+/** What went wrong, and the action to start again. */
 export const Notice = ({ tone, children, action }: { tone: 'error' | 'quiet'; children: ReactNode; action?: ReactNode }) => (
   <div
     role={tone === 'error' ? 'alert' : undefined}
@@ -76,11 +92,9 @@ export const Notice = ({ tone, children, action }: { tone: 'error' | 'quiet'; ch
   </div>
 );
 
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
-
 /**
- * Anime la hauteur d'un bloc quand `state` change, puis la rend au contenu.
- * La hauteur de départ vient d'un ResizeObserver : au moment de l'effet, le DOM a déjà sa nouvelle taille.
+ * Animates the height of a block when `state` changes, then gives it back to the content.
+ * The starting height comes from a ResizeObserver: when the effect runs, the DOM already has its new size.
  */
 export function useSmoothHeight<T extends HTMLElement>(state: unknown) {
   const ref = useRef<T>(null);
@@ -108,17 +122,20 @@ export function useSmoothHeight<T extends HTMLElement>(state: unknown) {
   return ref;
 }
 
-export const MessagesSkeleton = ({ rows = 5 }: { rows?: number }) => (
-  <div role="status" aria-label="Chargement des messages" className="flex flex-col gap-5 px-4 py-4">
-    {['w-4/5', 'w-3/5', 'w-11/12', 'w-2/5', 'w-3/4', 'w-1/2'].slice(0, rows).map((w, i) => (
-      <div key={w} className="flex gap-2.5">
-        <Skeleton className="size-9 shrink-0" />
-        <div className="min-w-0 flex-1 space-y-2 pt-0.5">
-          <Skeleton className="h-3.5 w-28" />
-          <Skeleton className={cn('h-3.5', w)} />
-          {i % 2 === 0 && <Skeleton className="h-3.5 w-1/2" />}
+export function MessagesSkeleton({ rows = 5 }: { rows?: number }) {
+  const t = useT('chat');
+  return (
+    <div role="status" aria-label={t('loading')} className="flex flex-col gap-5 px-4 py-4">
+      {['w-4/5', 'w-3/5', 'w-11/12', 'w-2/5', 'w-3/4', 'w-1/2'].slice(0, rows).map((w, i) => (
+        <div key={w} className="flex gap-2.5">
+          <Skeleton className="size-9 shrink-0" />
+          <div className="min-w-0 flex-1 space-y-2 pt-0.5">
+            <Skeleton className="h-3.5 w-28" />
+            <Skeleton className={cn('h-3.5', w)} />
+            {i % 2 === 0 && <Skeleton className="h-3.5 w-1/2" />}
+          </div>
         </div>
-      </div>
-    ))}
-  </div>
-);
+      ))}
+    </div>
+  );
+}

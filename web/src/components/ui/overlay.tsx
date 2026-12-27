@@ -1,23 +1,25 @@
 'use client';
 
-import { CheckIcon, XIcon } from '@phosphor-icons/react';
+import { CaretRightIcon, CheckIcon, XIcon } from '@phosphor-icons/react';
 import { AlertDialog, Dialog as RDialog, DropdownMenu, Popover as RPopover, Tooltip } from 'radix-ui';
 import { type ReactNode, useState } from 'react';
+import { useMedia } from '@/lib/client/use-media';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/i18n';
 import { Button, HIT } from './controls';
 
 const POP =
   'z-50 rounded-lg bg-paper shadow-pop outline-none origin-(--radix-popper-transform-origin) data-[state=open]:animate-pop data-[state=closed]:animate-pop-out';
 
-/** Le menu quitte la page après son fondu : si le focus est déjà parti ailleurs (champ ouvert par le menu, dialogue), il ne le reprend pas. */
+/** A menu leaves the page after its fade: if the focus already went elsewhere (a field or a dialog it opened), it does not take it back. */
 const keepFocus = (e: Event) => {
   if (!focusLost()) e.preventDefault();
 };
 const focusLost = () => !document.activeElement || document.activeElement === document.body;
 
 /**
- * Pour une fenêtre ouverte par un état : Radix ne rend le focus qu'à un déclencheur, et elle n'en a pas.
- * L'origine se lit pendant le rendu d'ouverture, avant qu'un `autoFocus` ne la remplace. À passer à `onCloseAutoFocus`.
+ * For a window opened by a state: Radix only gives the focus back to a trigger, and it has none.
+ * The origin is read during the render that opens it, before an `autoFocus` replaces it. Pass it to `onCloseAutoFocus`.
  */
 export function useReturnFocus(open: boolean) {
   const [last, setLast] = useState<{ open: boolean; origin: (HTMLElement | null | undefined)[] }>({ open: false, origin: [] });
@@ -28,16 +30,16 @@ export function useReturnFocus(open: boolean) {
   };
 }
 
-/** L'élément qui a le focus, ou le bouton du menu ou du sélecteur qui le contient ; puis la ligne qui le contient, au cas où il aurait disparu. */
+/** The focused element, or the button of the menu or picker that holds it; then the row around it, in case it is gone. */
 function focusOrigin() {
   const focused = document.activeElement as HTMLElement | null;
   const pop = focused?.closest('[data-radix-popper-content-wrapper]')?.firstElementChild;
-  // Un menu nomme son bouton ; un sélecteur est seulement désigné par le sien.
+  // A menu names its button; a picker is only pointed at by its own.
   const from = pop ? (document.getElementById(pop.getAttribute('aria-labelledby') ?? '') ?? document.querySelector<HTMLElement>(`[aria-controls="${pop.id}"]`)) : focused;
   return [from, from?.parentElement?.closest<HTMLElement>('[tabindex]')];
 }
 
-/** Infobulle sombre. `<TooltipProvider>` est posé une fois, dans providers.tsx. */
+/** Dark tooltip. `<TooltipProvider>` is mounted once, in providers.tsx. */
 export function Tip({ label, keys, side = 'bottom', children }: { label: string; keys?: string; side?: 'top' | 'bottom' | 'left' | 'right'; children: ReactNode }) {
   return (
     <Tooltip.Root>
@@ -66,7 +68,7 @@ export function Popover({
   );
 }
 
-/** Menu déroulant : `<Menu trigger={<IconButton …/>}><MenuItem onSelect>…</MenuItem></Menu>` */
+/** Dropdown menu: `<Menu trigger={<IconButton …/>}><MenuItem onSelect>…</MenuItem></Menu>` */
 export function Menu({
   trigger, children, align = 'start', className,
 }: { trigger: ReactNode; children: ReactNode; align?: 'start' | 'center' | 'end'; className?: string }) {
@@ -82,21 +84,43 @@ export function Menu({
   );
 }
 
+const ITEM =
+  'flex min-h-7 items-center gap-2 rounded-md px-2 py-1 text-sm outline-none pointer-coarse:min-h-10 select-none data-[disabled]:text-faint data-[highlighted]:bg-hover data-[state=open]:bg-hover';
+const ItemIcon = ({ children, danger }: { children: ReactNode; danger?: boolean }) => (
+  <span className={cn('flex w-4 shrink-0 justify-center', danger ? 'text-red' : 'text-soft')}>{children}</span>
+);
+
+/** `checked` makes it one choice among several: say `false` on the others, so that a screen reader knows. */
 export function MenuItem({ icon, children, hint, checked, danger, onSelect, disabled }: { icon?: ReactNode; children: ReactNode; hint?: ReactNode; checked?: boolean; danger?: boolean; onSelect?: (e: Event) => void; disabled?: boolean }) {
-  return (
-    <DropdownMenu.Item
-      disabled={disabled}
-      onSelect={onSelect}
-      className={cn(
-        'flex min-h-7 items-center gap-2 rounded-md px-2 py-1 text-sm outline-none pointer-coarse:min-h-10 select-none data-[disabled]:text-faint data-[highlighted]:bg-hover',
-        danger && 'text-red data-[highlighted]:bg-red-wash',
-      )}
-    >
-      {icon && <span className={cn('flex w-4 shrink-0 justify-center', danger ? 'text-red' : 'text-soft')}>{icon}</span>}
+  const p = { disabled, onSelect, className: cn(ITEM, danger && 'text-red data-[highlighted]:bg-red-wash') };
+  const inside = (
+    <>
+      {icon && <ItemIcon danger={danger}>{icon}</ItemIcon>}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {hint && <span className="text-xs text-faint">{hint}</span>}
-      {checked && <CheckIcon size={14} weight="bold" className="text-ink" />}
-    </DropdownMenu.Item>
+      {checked && <CheckIcon size={14} weight="bold" className="shrink-0 text-ink" />}
+    </>
+  );
+  return checked === undefined ? <DropdownMenu.Item {...p}>{inside}</DropdownMenu.Item> : <DropdownMenu.CheckboxItem checked={checked} {...p}>{inside}</DropdownMenu.CheckboxItem>;
+}
+
+/** Item that opens a second menu beside the first, or over it on a phone, where there is no room beside. */
+export function SubMenu({ icon, label, hint, children }: { icon?: ReactNode; label: string; hint?: ReactNode; children: ReactNode }) {
+  const narrow = useMedia('(max-width: 767px)');
+  return (
+    <DropdownMenu.Sub>
+      <DropdownMenu.SubTrigger className={ITEM}>
+        {icon && <ItemIcon>{icon}</ItemIcon>}
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {hint && <span className="text-xs text-faint">{hint}</span>}
+        <CaretRightIcon size={12} weight="bold" className="shrink-0 text-faint" />
+      </DropdownMenu.SubTrigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.SubContent sideOffset={narrow ? -120 : 4} alignOffset={-4} collisionPadding={10} className={cn(POP, 'max-h-(--radix-dropdown-menu-content-available-height) min-w-40 overflow-y-auto p-1')}>
+          {children}
+        </DropdownMenu.SubContent>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Sub>
   );
 }
 export const MenuSeparator = () => <DropdownMenu.Separator className="mx-2 my-1 h-px bg-line" />;
@@ -107,6 +131,7 @@ const PANEL =
   'fixed inset-x-0 top-[14vh] z-50 mx-auto flex max-h-[76vh] w-[calc(100vw-24px)] flex-col rounded-xl bg-paper shadow-dialog outline-none data-[state=open]:animate-dialog data-[state=closed]:animate-dialog-out';
 
 export function Dialog({ open, onOpenChange, title, description, children, footer, className }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: ReactNode; children?: ReactNode; footer?: ReactNode; className?: string }) {
+  const t = useT('common');
   const returnFocus = useReturnFocus(open);
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -118,18 +143,19 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
               <RDialog.Title className="text-base font-semibold">{title}</RDialog.Title>
               {description && <RDialog.Description className="mt-0.5 text-sm text-soft">{description}</RDialog.Description>}
             </div>
-            <RDialog.Close aria-label="Fermer" className={cn(HIT, '-mr-1.5 inline-flex size-7 items-center justify-center rounded-md text-soft hover:bg-hover hover:text-ink')}><XIcon size={14} weight="bold" /></RDialog.Close>
+            <RDialog.Close aria-label={t('close')} className={cn(HIT, '-mr-1.5 inline-flex size-7 items-center justify-center rounded-md text-soft hover:bg-hover hover:text-ink')}><XIcon size={14} weight="bold" /></RDialog.Close>
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">{children}</div>
-          {footer && <footer className="flex justify-end gap-2 px-5 pt-1 pb-4">{footer}</footer>}
+          {footer && <footer className="flex flex-wrap justify-end gap-2 px-5 pt-1 pb-4">{footer}</footer>}
         </RDialog.Content>
       </RDialog.Portal>
     </RDialog.Root>
   );
 }
 
-/** Confirmation d'une action. `action` nomme l'effet : « Supprimer », « Arrêter le débat ». Jamais window.confirm. */
+/** Confirmation of an action. `action` names the effect: "Delete", "Stop the debate". Never window.confirm. */
 export function ConfirmDialog({ open, onOpenChange, title, description, action, danger = true, loading, onConfirm }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description: ReactNode; action: string; danger?: boolean; loading?: boolean; onConfirm: () => void }) {
+  const t = useT('common');
   const returnFocus = useReturnFocus(open);
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -138,8 +164,8 @@ export function ConfirmDialog({ open, onOpenChange, title, description, action, 
         <AlertDialog.Content onCloseAutoFocus={returnFocus} className={cn(PANEL, 'top-[26vh] max-w-[400px] p-5')}>
           <AlertDialog.Title className="text-base font-semibold">{title}</AlertDialog.Title>
           <AlertDialog.Description className="mt-1 text-sm text-soft">{description}</AlertDialog.Description>
-          <div className="mt-5 flex justify-end gap-2">
-            <AlertDialog.Cancel asChild><Button>Annuler</Button></AlertDialog.Cancel>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <AlertDialog.Cancel asChild><Button>{t('cancel')}</Button></AlertDialog.Cancel>
             <Button variant={danger ? 'danger' : 'primary'} loading={loading} onClick={onConfirm}>{action}</Button>
           </div>
         </AlertDialog.Content>
