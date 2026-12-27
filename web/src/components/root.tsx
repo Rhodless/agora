@@ -2,8 +2,8 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
-import { useState } from 'react';
-import { isRefusal, useSettings } from '@/lib/client/api';
+import { useEffect, useState } from 'react';
+import { isRefusal, usePatchSettings, useSettings } from '@/lib/client/api';
 import { useFocusKept } from '@/lib/client/focus';
 import { Live } from '@/lib/client/live';
 import { Words } from '@/lib/i18n';
@@ -44,12 +44,18 @@ export function Root() {
   );
 }
 
+const browserLocale = () => (navigator.language.startsWith('fr') ? 'fr' : 'en');
+
 function App() {
   const path = usePath();
   useFocusKept();
   const { data: settings, errorUpdateCount, refetch } = useSettings();
+  const { mutate } = usePatchSettings();
+  // Nobody has chosen a language yet: it is the browser's, and the models and the exported file follow it.
+  const unset = settings?.locale === null;
+  useEffect(() => void (unset && mutate({ locale: browserLocale() })), [unset, mutate]);
   if (!path || (!settings && !errorUpdateCount)) return null;
-  const locale = settings?.locale ?? (navigator.language.startsWith('fr') ? 'fr' : 'en');
+  const locale = settings?.locale ?? browserLocale();
   return (
     <Words locale={locale}>
       {settings ? (
