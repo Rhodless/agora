@@ -1,6 +1,6 @@
 import { PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { AnimatePresence } from 'motion/react';
-import { type ComponentProps, type ReactNode, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, useState } from 'react';
 import { Button, Field, IconButton, Input, Select, Switch } from '@/components/ui/controls';
 import { Mark, Skeleton } from '@/components/ui/display';
 import { ConfirmDialog, Dialog } from '@/components/ui/overlay';
@@ -14,11 +14,12 @@ import {
   useProviders,
 } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { noteText, useDates, useT } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import type { Agent, Provider } from '@/lib/types';
 import { AddModel, KeyForm } from './add';
 import { Repair } from './command';
-import { backAt, modelGroups, modelOf, tightest, windowOf, withModel } from './rules';
+import { modelGroups, modelOf, planName, tightest, windowOf, withModel } from './rules';
+import { useTrouble } from './trouble';
 
 /** Who debates: each model, on or off, and what keeps it from answering. */
 export function Models() {
@@ -26,25 +27,22 @@ export function Models() {
   const { data: everyone } = useAgents();
   const { data: providers } = useProviders();
   const [adding, setAdding] = useState(false);
-  const add = useRef<HTMLButtonElement>(null);
   if (!everyone || !providers) return <Loading />;
 
   const agents = everyone.filter((a) => !a.deleted);
   const ready = agents.filter((a) => a.available).length;
   const looking = isLooking(everyone, providers);
   return (
-    <section>
-      <h1 className="title text-balance">{looking ? t('looking') : t('takePart', { count: ready })}</h1>
+    <section tabIndex={-1} aria-labelledby="models">
+      <h1 id="models" className="title text-balance">
+        {looking ? t('looking') : t('takePart', { count: ready })}
+      </h1>
       {!looking && ready < 2 && <p className="mt-2.5 text-pretty text-soft">{t(agents.length ? 'needTwo' : 'none')}</p>}
       {looking ? (
         <Lines />
       ) : (
         <ul className="mt-6">
-          {/* The button that removed a model leaves with it: the focus goes to the one that adds another. */}
-          <AnimatePresence
-            initial={false}
-            onExitComplete={() => document.activeElement === document.body && add.current?.focus()}
-          >
+          <AnimatePresence initial={false}>
             {agents.map((a) => {
               const provider = providers.find((p) => p.id === a.providerId);
               return provider && <ModelRow key={a.id} agent={a} provider={provider} agents={agents} />;
@@ -52,8 +50,8 @@ export function Models() {
           </AnimatePresence>
         </ul>
       )}
+      {ready > 0 && <p className="border-t border-line pt-3 text-[15px] text-soft">{t('thinkingText')}</p>}
       <Button
-        ref={add}
         variant={agents.length || looking ? 'secondary' : 'primary'}
         className="mt-4"
         onClick={() => setAdding(true)}
@@ -99,7 +97,7 @@ function ModelRow({ agent, provider, agents }: { agent: Agent; provider: Provide
   return (
     <Row
       // The margins leave room for the focus rings, and on the right for the button that removes the line.
-      className="group -mx-1.5 px-1.5 min-[940px]:-mr-12 min-[940px]:pr-12"
+      className="-mx-1.5 px-1.5 min-[940px]:-mr-12 min-[940px]:pr-12"
     >
       <div className="relative grid grid-cols-[24px_minmax(0,1fr)_auto_40px] items-center gap-x-3 border-t border-line py-3 min-[940px]:grid-cols-[24px_minmax(0,1fr)_432px_40px]">
         <Mark vendor={agent.vendor} size={24} className={agent.enabled ? undefined : 'grayscale'} />
@@ -116,7 +114,7 @@ function ModelRow({ agent, provider, agents }: { agent: Agent; provider: Provide
         />
         <IconButton
           label={t('removeNamed', { name: agent.name })}
-          className="focus-visible:z-10 max-[940px]:relative max-[940px]:col-start-3 max-[940px]:row-start-1 min-[940px]:absolute min-[940px]:top-3 min-[940px]:-right-12 min-[940px]:opacity-0 min-[940px]:group-hover:opacity-100 min-[940px]:focus-visible:opacity-100"
+          className="focus-visible:z-10 max-[940px]:relative max-[940px]:col-start-3 max-[940px]:row-start-1 min-[940px]:absolute min-[940px]:top-3 min-[940px]:-right-12"
           onClick={() => setRemoving(true)}
         >
           <TrashIcon size={18} weight="fill" />
@@ -245,9 +243,9 @@ function EffortSelect({
 /** Whether this model can take part, in plain words. When it cannot: why, and the one thing that repairs it. */
 function State({ agent, provider, onType }: { agent: Agent; provider: Provider; onType: () => void }) {
   const t = useT('settings');
-  const dates = useDates();
+  const trouble = useTrouble();
   const [replacing, setReplacing] = useState(false);
-  const { state, access, label, plan, limits, baseUrl } = provider;
+  const { state, access, label, limits, baseUrl } = provider;
 
   if (state === 'unchecked') return <p className="text-soft">{t('state.unchecked')}</p>;
   if (state === 'ok') {
@@ -262,40 +260,23 @@ function State({ agent, provider, onType }: { agent: Agent; provider: Provider; 
       <p role="status" className="text-soft">
         {access === 'api_key'
           ? t('state.key', { key: baseUrl ?? label, own: baseUrl ? 'yes' : 'no' })
-          : t('state.plan', { plan: plan ?? 'none' })}{' '}
+          : t('state.plan', { plan: planName(provider, t(`vendors.${provider.vendor}`)) })}{' '}
         {limit && t('used', { used: limit.usedPercent / 100, ...windowOf(limit.windowMinutes) })}
       </p>
     );
   }
   if (state === 'signed_out' && access === 'api_key')
     return (
-      <Problem
-        text={
-          provider.keyHint ? t('state.keyRefused', { key: label, own: baseUrl ? 'yes' : 'no' }) : t('state.keyNeeded')
-        }
-      >
+      <Problem text={trouble(provider)}>
         <Button onClick={() => setReplacing(true)}>{t('replaceKey')}</Button>
         <Dialog open={replacing} onOpenChange={setReplacing} title={t('replaceKey')}>
           <KeyForm provider={provider} onSaved={() => setReplacing(false)} />
         </Dialog>
       </Problem>
     );
-
-  const now = Date.now();
-  const back = backAt(limits, now);
-  const today = back && new Date(back).toDateString() === new Date(now).toDateString();
-  const text = {
-    limited: !back
-      ? t('state.limited')
-      : today
-        ? t('state.limitedToday', { time: dates.time(back) })
-        : t('state.limitedUntil', { date: dates.date(back) }),
-    signed_out: `${t('state.signedOut', { tool: label })} ${t('terminal')}`,
-    missing: `${t('state.missing', { tool: label })} ${t('terminal')}`,
-    unreachable: noteText(provider.detail ?? { code: 'agent_unreachable', params: {} }),
-  }[state];
+  const command = state === 'signed_out' || state === 'missing';
   return (
-    <Problem text={text} long={state === 'signed_out' || state === 'missing'}>
+    <Problem text={`${trouble(provider)} ${command ? t('terminal') : ''}`} long={command}>
       <Repair provider={provider} />
     </Problem>
   );
@@ -341,6 +322,7 @@ function TypeModel({
                 {...control}
                 name="model"
                 required
+                placeholder={provider.models[0]?.id}
                 list={`${control.id}-list`}
                 className="[&::-webkit-calendar-picker-indicator]:hidden!"
                 autoComplete="off"

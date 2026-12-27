@@ -1,7 +1,7 @@
 {
   "title": "Settings",
   "looking": "Looking for the models on this computer",
-  "takePart": "{count, plural, =0 {No model can debate yet} =1 {One model takes part} =2 {Two models take part} =3 {Three models take part} =4 {Four models take part} =5 {Five models take part} other {# models take part}}",
+  "takePart": "{count, plural, =0 {No model takes part} =1 {One model takes part} =2 {Two models take part} =3 {Three models take part} =4 {Four models take part} =5 {Five models take part} other {# models take part}}",
   "needTwo": "A debate needs at least two, from rival companies if you can.",
   "none": "No plan was found on this computer. Add a model with an API key, or install the tool of a plan you already pay for.",
   "turnOn": "{name} takes part",
@@ -23,13 +23,13 @@
     "ultra": "Ultra thinking"
   },
   "state": {
-    "plan": "{plan, select, none {Ready, on your plan.} other {Ready, on your {plan} plan.}}",
+    "plan": "Ready, on your {plan} plan.",
     "key": "{own, select, yes {Ready, on your server {key}.} other {Ready, on your {key} key.}}",
     "off": "Turned off.",
     "unchecked": "Being checked.",
-    "limited": "Quota reached.",
-    "limitedToday": "Quota reached until {time}.",
-    "limitedUntil": "Quota reached until {date}.",
+    "limited": "Quota used up.",
+    "limitedToday": "Quota used up until {time}.",
+    "limitedUntil": "Quota used up until {date}.",
     "signedOut": "You are signed out of {tool}.",
     "missing": "{tool} is not installed on this computer.",
     "keyRefused": "{own, select, yes {Your server refuses its key.} other {Your {key} key is refused.}}",
@@ -43,13 +43,13 @@
   "replaceKey": "Replace the key",
   "typeModel": "Choose a model by its ID",
   "modelId": "Exact ID of the model",
-  "modelIdHint": "As its company writes it. The models of the list show up while you type.",
+  "modelIdHint": "Exactly as its company writes it. The models of the list show up while you type.",
   "useModel": "Use this model",
   "remove": "Remove",
   "removeNamed": "Remove {name}",
   "removeTitle": "Remove {name}?",
   "removeText": "It will no longer take part. The debates it was in keep its name.",
-  "removeKeyText": "Agora also forgets your {key} key, which works until you delete it there.",
+  "removeKeyText": "Agora also forgets your {key} key, which works until you delete it at {key}.",
   "removeServerText": "Agora also forgets the address of its server.",
   "add": "Add a model",
   "addThis": "Add",
@@ -78,7 +78,7 @@
   "keyOptional": "Leave it empty if your server does not need one.",
   "keyRefused": "{vendor, select, custom {Your server} other {{name}}} refuses this key. Copy it again, in full.",
   "address": "Address of the server",
-  "addressHint": "Ollama, LM Studio, vLLM or any server that speaks like OpenAI. It often ends in /v1.",
+  "addressHint": "Ollama, LM Studio, vLLM or any server compatible with OpenAI. The address often ends in /v1.",
   "rounds": "How many rounds they debate",
   "roundsText": {
     "2": "First answers, then final answers. The fastest.",
@@ -92,5 +92,7 @@
   "aboutExample": "There are two of us. We make a booking app for climbing gyms, and we want to stay independent.",
   "saved": "Saved",
   "connect": "Ask from Claude Code",
-  "connectText": "Paste this in a terminal. Then ask Claude to put a question to Agora."
+  "connectText": "Paste this in a terminal. Then ask Claude to put a question to Agora.",
+  "thinkingText": "More thinking takes longer and uses more of your plan.",
+  "through": "through {tool}"
 }

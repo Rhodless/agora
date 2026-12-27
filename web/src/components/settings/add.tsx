@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn';
 import { noteText, useT } from '@/lib/i18n';
 import type { Agent, Provider, Vendor } from '@/lib/types';
 import { Repair } from './command';
-import { newAgent } from './rules';
+import { newAgent, planName } from './rules';
 
 /** Where each company hands out keys. */
 const KEY_PAGE: Partial<Record<Vendor, string>> = {
@@ -86,13 +86,17 @@ function Source({
 }) {
   const t = useT('settings');
   const [repairing, setRepairing] = useState(false);
-  const about = p.access === 'api_key' ? (p.baseUrl ?? (p.keyHint && t('keyEnds', { hint: p.keyHint }))) : p.plan;
+  const key = p.access === 'api_key';
+  const name = !key ? planName(p, t(`vendors.${p.vendor}`)) : p.vendor === 'custom' ? t('vendors.custom') : p.label;
+  const about = !key
+    ? t('through', { tool: p.label })
+    : (p.baseUrl ?? (p.keyHint && t('keyEnds', { hint: p.keyHint })));
   return (
     <li className="py-1.5">
       <div className="flex items-center gap-3">
         <Mark vendor={p.vendor} />
-        <p className="min-w-0 flex-1 truncate text-[16px]">
-          {p.vendor === 'custom' ? t('vendors.custom') : p.label} <span className="text-[15px] text-soft">{about}</span>
+        <p className="min-w-0 flex-1 text-[16px] wrap-anywhere">
+          {name} <span className="text-[15px] text-soft max-md:block">{about}</span>
         </p>
         {works(p) ? (
           <Button

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Agent, Model, Provider } from '../../lib/types.gen.ts';
-import { backAt, modelGroups, newAgent, tightest, windowOf, withModel } from './rules.ts';
+import { backAt, modelGroups, newAgent, planName, tightest, windowOf, withModel } from './rules.ts';
 
-const model = (id: string, name: string, legacy = false): Model => ({
+const model = (id: string, name: string, legacy = false, defaultEffort: string | null = null): Model => ({
   id,
   name,
   description: '',
-  efforts: [],
-  defaultEffort: null,
+  efforts: defaultEffort ? ['medium', 'high'] : [],
+  defaultEffort,
   legacy,
 });
 const claude = {
@@ -43,13 +43,31 @@ test('a new model needs no name and no choice', () => {
 
 test('a name that says the model follows it, the others stay', () => {
   const sonnet = agent('Sonnet 5.6', claude, 'sonnet');
-  assert.deepEqual(withModel(sonnet, claude, null, [sonnet]), { model: null, name: 'Opus 5.6' });
-  assert.deepEqual(withModel(agent('Claude', claude), claude, 'sonnet', []), { model: 'sonnet' });
+  assert.deepEqual(withModel(sonnet, claude, null, [sonnet]), { model: null, effort: null, name: 'Opus 5.6' });
+  assert.deepEqual(withModel(agent('Claude', claude), claude, 'sonnet', []), { model: 'sonnet', effort: null });
   assert.deepEqual(withModel(agent('Codex', { ...claude, vendor: 'openai' }), claude, 'sonnet', []), {
     model: 'sonnet',
+    effort: null,
   });
   assert.equal(withModel(agent('Auto Router', router), router, 'moon/kimi', []).name, 'Kimi K3');
   assert.equal(withModel(agent('Kimi K3', router, 'moon/kimi'), router, 'typed/by-hand', []).name, 'typed/by-hand');
+});
+
+test('another model thinks as much as the one before, if it can', () => {
+  const p = { ...claude, models: [model('opus', 'Opus', false, 'high'), model('sonnet', 'Sonnet', false, 'medium')] };
+  const effort = (now: string | null, to: string) =>
+    withModel({ ...agent('Claude', p), effort: now }, p, to, []).effort;
+  assert.equal(effort(null, 'sonnet'), 'high', 'what was on screen, even if nobody had chosen it');
+  assert.equal(effort('medium', 'sonnet'), null, 'the level that is recommended');
+  assert.equal(effort('high', 'typed-by-hand'), null);
+});
+
+test('a plan has the name people know', () => {
+  const named = (vendor: string, plan: string | null) => planName({ vendor, plan } as Provider, 'Meta');
+  assert.deepEqual(
+    [named('anthropic', 'Claude Max'), named('openai', 'Plus'), named('openai', null), named('meta', null)],
+    ['Claude Max', 'ChatGPT Plus', 'ChatGPT', 'Meta'],
+  );
 });
 
 test('models are listed by company, the older ones last', () => {

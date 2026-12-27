@@ -62,7 +62,7 @@ export const IconButton = ({ label, className, ...p }: ComponentProps<'button'> 
 );
 
 const FIELD =
-  'w-full rounded-[9px] border border-line-strong bg-paper text-[16px] text-ink transition-colors duration-140 placeholder:text-faint focus:border-blue focus:outline-none aria-invalid:border-red';
+  'w-full rounded-[9px] border border-icon bg-paper text-[16px] text-ink transition-colors duration-140 placeholder:text-faint focus:border-blue focus:outline-none aria-invalid:border-red';
 
 export const Input = ({ className, ...p }: ComponentProps<'input'>) => (
   <input className={cn(FIELD, 'h-11 px-3', className)} {...p} />
@@ -162,7 +162,7 @@ export const Switch = ({ label, className, ...p }: ComponentProps<typeof RSwitch
     aria-label={label}
     className={cn(
       // The finger gets 44 px, the drawing keeps its size.
-      'relative h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors duration-140 after:absolute after:-inset-2.5 data-[state=checked]:bg-ink',
+      'relative h-6 w-10 shrink-0 rounded-full bg-icon transition-colors duration-140 after:absolute after:-inset-2.5 data-[state=checked]:bg-ink',
       className,
     )}
     {...p}

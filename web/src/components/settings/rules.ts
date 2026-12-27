@@ -25,6 +25,10 @@ function modelName(p: Provider, id: string | null): string | null {
   return known ? companyAndName(known)[1] : (id ?? p.defaultModel);
 }
 
+/** The plan as people call it: "Claude Max", "ChatGPT Plus". Nobody says its name: that of its company. */
+export const planName = ({ vendor, plan }: Provider, company: string) =>
+  vendor === 'openai' ? `ChatGPT ${plan ?? ''}`.trim() : (plan ?? company);
+
 /** The models to choose from: those without a company, then company by company, then the older versions (`null`). */
 export function modelGroups(models: Model[]): { company: string | null; models: { id: string; name: string }[] }[] {
   const groups = new Map<string | null, { id: string; name: string }[]>();
@@ -61,14 +65,20 @@ export function newAgent(p: Provider, agents: Agent[]): NewAgent {
   return { name: freeName(taken, ...(names.length ? names : [p.label])), providerId: p.id, model, effort: null };
 }
 
-/** What to change for `agent` to use another model. "Claude" stays Claude, but "Sonnet 5.6" cannot speak for Opus. */
+/**
+ * What to change for `agent` to use another model. "Claude" stays Claude, but "Sonnet 5.6" cannot speak for Opus. It
+ * thinks as much as before, if the other model can.
+ */
 export function withModel(agent: Agent, p: Provider, model: string | null, agents: Agent[]) {
+  const next = modelOf(p, model);
+  const level = agent.effort ?? modelOf(p, agent.model)?.defaultEffort;
+  const effort = level && level !== next?.defaultEffort && next?.efforts.includes(level) ? level : null;
   const name = modelName(p, model);
   const before = modelName(p, agent.model);
   const follows = !FAMILY[p.vendor] || (before && agent.name.startsWith(before.slice(0, 36)));
-  if (!name || !follows) return { model };
+  if (!name || !follows) return { model, effort };
   const taken = agents.filter((a) => a.id !== agent.id).map((a) => a.name);
-  return { model, name: freeName(taken, name) };
+  return { model, effort, name: freeName(taken, name) };
 }
 
 /** The window of the plan that will run out first. */

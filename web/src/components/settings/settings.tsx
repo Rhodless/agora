@@ -1,6 +1,7 @@
 'use client';
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useLocale } from 'use-intl';
 import { COLUMN, Page } from '@/components/page';
 import { Failed } from '@/components/states';
 import { Choice, Textarea } from '@/components/ui/controls';
@@ -14,6 +15,7 @@ import { Models } from './models';
 /** `/settings`: who debates, then how long, in which language, what they know about you, and Claude Code. */
 export function Settings() {
   const t = useT('settings');
+  const locale = useLocale();
   const agents = useAgents();
   const providers = useProviders();
   const { data: settings } = useSettings();
@@ -48,7 +50,7 @@ export function Settings() {
             <Choice
               label={t('language')}
               options={Object.entries(LOCALES).map(([value, label]) => ({ value: value as Locale, label }))}
-              value={settings.locale}
+              value={locale}
               onPick={(locale) => patch.mutate({ locale })}
             />
           </Section>
@@ -78,10 +80,10 @@ function About({ saved }: { saved: string }) {
   const patch = usePatchSettings();
   const [text, setText] = useState(saved);
   const [known, setKnown] = useState(saved);
-  // Changed in another tab: shown here, unless something is being typed.
+  // Changed in another tab: shown here, unless something is being typed or could not be saved.
   if (saved !== known) {
     setKnown(saved);
-    if (text === known) setText(saved);
+    if (text === known && !patch.isError) setText(saved);
   }
   const save = () => text !== saved && patch.mutate({ about: text });
   const last = useRef(save);
