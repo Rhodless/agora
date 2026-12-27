@@ -1,5 +1,9 @@
 @import 'tailwindcss';
 
+/* A phone once its browser has shown its bars, then a phone held sideways or a page zoomed to 200%. */
+@custom-variant short (@media (height < 700px));
+@custom-variant flat (@media (height < 500px));
+
 /* White paper, warm ink, one blue. Every color is solid: no opacity on a surface or an icon. */
 @theme {
   --font-sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
@@ -136,6 +140,10 @@
   :focus-visible {
     outline: 2px solid var(--color-blue);
     outline-offset: 2px;
+  }
+  /* A part of the page that is given the focus: it is read out, but there is nothing to press. */
+  [tabindex='-1']:focus-visible {
+    outline: none;
   }
   /* The browser's own checkbox has a heavy tick. This one is drawn like the rest: thin box, light round tick. */
   input[type='checkbox'] {

@@ -13,6 +13,7 @@ export const Row = ({ className, children }: { className?: string; children: Rea
     animate={{ height: 'auto', opacity: 1 }}
     exit={CLOSED}
     transition={{ duration: 0.2 }}
+    tabIndex={-1} // Takes the focus of a button that leaves it: lib/client/focus.ts.
     className={cn('overflow-hidden', className)}
   >
     {children}

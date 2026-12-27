@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { useState } from 'react';
 import { isRefusal, useSettings } from '@/lib/client/api';
+import { useFocusKept } from '@/lib/client/focus';
 import { Live } from '@/lib/client/live';
 import { Words } from '@/lib/i18n';
 import { usePath } from '@/lib/router';
@@ -45,6 +46,7 @@ export function Root() {
 
 function App() {
   const path = usePath();
+  useFocusKept();
   const { data: settings, errorUpdateCount, refetch } = useSettings();
   if (!path || (!settings && !errorUpdateCount)) return null;
   const locale = settings?.locale ?? (navigator.language.startsWith('fr') ? 'fr' : 'en');

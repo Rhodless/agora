@@ -9,7 +9,7 @@ import { Button, IconButton } from './controls';
 
 const OVERLAY = 'fixed inset-0 z-50 bg-[#0f0f0f66] data-[state=closed]:animate-fade-out data-[state=open]:animate-fade';
 const PANEL =
-  'fixed inset-x-0 z-50 mx-auto w-[calc(100vw-24px)] rounded-[14px] bg-paper shadow-dialog outline-none data-[state=closed]:animate-fade-out data-[state=open]:animate-pop';
+  'fixed inset-x-0 z-50 mx-auto w-[calc(100vw-24px)] rounded-[14px] bg-paper shadow-dialog data-[state=closed]:animate-fade-out data-[state=open]:animate-pop';
 
 /** Our windows open from a state, not from a trigger, so Radix does not know where the focus was: it goes back there. */
 function useFocusBack() {
