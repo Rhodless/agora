@@ -10,7 +10,6 @@ use futures_util::future::join_all;
 
 use crate::App;
 use crate::error::{DONE, Done, Reply};
-use crate::extract::Body;
 use crate::guard::Caller;
 
 /// Looking at agents asks again the providers that have not answered for this long.
@@ -31,11 +30,11 @@ async fn agents(State(app): State<App>) -> Reply<Vec<Agent>> {
     Ok(Json(app.store.agents().await?))
 }
 
-async fn create_agent(State(app): State<App>, Body(agent): Body<NewAgent>) -> Reply<Agent> {
+async fn create_agent(State(app): State<App>, Json(agent): Json<NewAgent>) -> Reply<Agent> {
     Ok(Json(app.store.create_agent(agent).await?))
 }
 
-async fn patch_agent(State(app): State<App>, Path(id): Path<String>, Body(patch): Body<AgentPatch>) -> Reply<Agent> {
+async fn patch_agent(State(app): State<App>, Path(id): Path<String>, Json(patch): Json<AgentPatch>) -> Reply<Agent> {
     Ok(Json(app.store.patch_agent(&id, patch).await?))
 }
 
@@ -53,7 +52,7 @@ async fn providers(State(app): State<App>) -> Reply<Vec<Provider>> {
 async fn add_provider(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
-    Body(provider): Body<NewProvider>,
+    Json(provider): Json<NewProvider>,
 ) -> Reply<Provider> {
     Ok(Json(caller.waits_for(app.engine.add_provider(provider)).await?))
 }
@@ -62,7 +61,7 @@ async fn patch_provider(
     State(app): State<App>,
     Path(id): Path<String>,
     Extension(caller): Extension<Caller>,
-    Body(patch): Body<ProviderPatch>,
+    Json(patch): Json<ProviderPatch>,
 ) -> Reply<Provider> {
     Ok(Json(caller.waits_for(app.engine.patch_provider(&id, patch)).await?))
 }

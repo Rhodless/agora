@@ -18,7 +18,6 @@ use tokio::time::{Instant, sleep};
 use crate::App;
 use crate::error::english;
 use crate::export::{day, markdown};
-use crate::extract::Body;
 
 /// Newest first. An unknown version is answered with the newest.
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -47,7 +46,7 @@ struct Request {
 /// A JSON-RPC failure: its code and what happened.
 type RpcError = (i32, String);
 
-async fn serve(State(app): State<App>, headers: HeaderMap, Body(body): Body<Value>) -> Response {
+async fn serve(State(app): State<App>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
     // Checked by `guard`: the address this tool uses also opens the app.
     let host = headers.get(HOST).and_then(|host| host.to_str().ok()).unwrap_or("localhost").to_owned();
     let (id, result) = match serde_json::from_value::<Request>(body) {

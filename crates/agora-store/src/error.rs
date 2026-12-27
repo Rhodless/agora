@@ -7,7 +7,6 @@ pub enum ErrorKind {
     Forbidden,
     NotFound,
     Conflict,
-    TooLarge,
     TooMany,
     Internal,
 }

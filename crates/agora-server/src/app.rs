@@ -6,7 +6,7 @@ use agora_store::{Error, Result, Store};
 use agora_types::{NewAgent, ProviderState};
 use axum::Router;
 use axum::body::{Body, to_bytes};
-use axum::extract::{MatchedPath, Request, State};
+use axum::extract::{DefaultBodyLimit, MatchedPath, Request, State};
 use axum::http::HeaderValue;
 use axum::http::header::{
     CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderName, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
@@ -26,6 +26,9 @@ use crate::{mcp, routes, web};
 /// remote image, so that a text written by a model cannot leak what it read through an address.
 const CONTENT_POLICY: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; \
      img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+/// Largest body read. Far above any limit of ours, so that whoever pastes a whole book is told which one it breaks.
+const MAX_BODY: usize = 16_000_000;
 
 /// How long requests in flight may take to end once the debates are stopped.
 const LAST_REQUESTS: Duration = Duration::from_secs(5);
@@ -80,6 +83,7 @@ fn router(app: App) -> Router {
         .merge(routes::stream::routes())
         .merge(mcp::routes())
         .fallback(async || Failure(Error::not_found("route_not_found")))
+        .layer(DefaultBodyLimit::max(MAX_BODY))
         .layer(middleware::map_response(in_json))
         .layer(SetResponseHeaderLayer::if_not_present(CACHE_CONTROL, HeaderValue::from_static("no-store")));
     // Layers added last run first.
@@ -104,7 +108,8 @@ fn span(req: &Request) -> tracing::Span {
     tracing::debug_span!("request", method = %req.method(), route)
 }
 
-/// The framework refuses a bad address or a wrong method with a line of text, or nothing. Callers read one shape.
+/// The framework refuses a bad address, a wrong method or a bad body with a line of text, or nothing. Callers read one
+/// shape.
 async fn in_json(response: Response) -> Response {
     let is_json = |kind: &HeaderValue| kind.as_bytes().starts_with(b"application/json");
     if !response.status().is_client_error() || response.headers().get(CONTENT_TYPE).is_some_and(is_json) {

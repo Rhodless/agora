@@ -208,8 +208,10 @@ async fn a_question_is_debated_even_when_the_tab_is_closed_at_once() {
     me.hire(&models, ["Alpha", "Beta"]).await;
     let host = server.url.strip_prefix("http://").unwrap();
     let body = json!({ "title": "Still there?" }).to_string();
-    let request =
-        format!("POST /api/questions HTTP/1.1\r\nhost: {host}\r\ncontent-length: {}\r\n\r\n{body}", body.len());
+    let request = format!(
+        "POST /api/questions HTTP/1.1\r\nhost: {host}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+        body.len()
+    );
     for i in 0..60 {
         let mut socket = TcpStream::connect(host).await.unwrap();
         socket.write_all(request.as_bytes()).await.unwrap();

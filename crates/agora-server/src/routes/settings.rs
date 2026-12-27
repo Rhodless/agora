@@ -7,7 +7,6 @@ use axum::{Json, Router};
 
 use crate::App;
 use crate::error::Reply;
-use crate::extract::Body;
 
 pub fn routes() -> Router<App> {
     Router::new().route("/instance", get(instance)).route("/settings", get(read).patch(change))
@@ -23,6 +22,6 @@ async fn read(State(app): State<App>) -> Reply<Settings> {
     Ok(Json(app.store.settings().await?))
 }
 
-async fn change(State(app): State<App>, Body(patch): Body<SettingsPatch>) -> Reply<Settings> {
+async fn change(State(app): State<App>, Json(patch): Json<SettingsPatch>) -> Reply<Settings> {
     Ok(Json(app.store.change_settings(patch).await?))
 }

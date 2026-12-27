@@ -3,7 +3,6 @@
 mod app;
 mod error;
 pub mod export;
-mod extract;
 mod guard;
 mod mcp;
 mod routes;

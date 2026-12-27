@@ -5,7 +5,7 @@ mod common;
 use agora_types::*;
 use common::*;
 use reqwest::header::{HOST, ORIGIN};
-use reqwest::{Body, Method, StatusCode};
+use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
 /// Every kind of route, the stream and the tools included.
@@ -87,19 +87,21 @@ async fn keys_never_come_back() {
 }
 
 #[tokio::test]
-async fn a_body_too_large_or_unreadable_is_refused_politely() {
+async fn what_cannot_be_read_is_refused_politely() {
     let server = Server::new().await;
     let me = server.person();
-    let send =
-        async |body: Body| refusal(me.request(Method::POST, "/questions").body(body).send().await.unwrap()).await;
+    let send = async |body: String| {
+        let request = me.request(Method::POST, "/questions").header("content-type", "application/json");
+        refusal(request.body(body).send().await.unwrap()).await
+    };
     assert_eq!(send("{".into()).await, (400, "invalid_body".into()));
-    assert_eq!(send(vec![b' '; 1_000_001].into()).await, (413, "body_too_large".into()));
-    // Without a length announced, it is counted on the way.
-    let pieces = futures_util::stream::iter((0..50).map(|_| Ok::<_, std::io::Error>(vec![b' '; 100_000])));
-    assert_eq!(send(Body::wrap_stream(pieces)).await, (413, "body_too_large".into()));
     // The longest context goes through, even written with escapes: it is only refused because no model is there.
     let longest = format!("{{\"title\":\"Long\",\"context\":\"{}\"}}", "\\ud83e\\udd14".repeat(24_000));
-    assert_eq!(send(longest.into()).await, (409, "no_agent_available".into()));
+    assert_eq!(send(longest).await, (409, "no_agent_available".into()));
+    let about = json!({ "about": "a".repeat(10_000_000) });
+    assert_eq!(me.refused(Method::PATCH, "/settings", about).await, (400, "about_too_long".into()));
+    let plain = me.request(Method::POST, "/questions").body("{\"title\":\"Forged by a form\"}").send().await.unwrap();
+    assert_eq!(refusal(plain).await, (415, "invalid_body".into()));
     // One shape for every refusal, the ones of the framework included.
     assert_eq!(me.refused(Method::PUT, "/questions", json!({})).await, (405, "invalid_body".into()));
     assert_eq!(me.refused(Method::GET, "/questions?deleted=maybe", json!({})).await, (400, "invalid_body".into()));

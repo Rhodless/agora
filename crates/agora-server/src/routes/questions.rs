@@ -11,7 +11,6 @@ use serde::Deserialize;
 use crate::App;
 use crate::error::{DONE, Done, Failure, Reply};
 use crate::export::{self, CONTENT_POLICY};
-use crate::extract::Body;
 
 pub fn routes() -> Router<App> {
     Router::new()
@@ -38,7 +37,7 @@ async fn list(State(app): State<App>, Query(filter): Query<Filter>) -> Reply<Vec
     Ok(Json(if searching { app.store.search(&filter.q).await? } else { app.store.questions(filter.deleted).await? }))
 }
 
-async fn ask(State(app): State<App>, Body(question): Body<NewQuestion>) -> Reply<Question> {
+async fn ask(State(app): State<App>, Json(question): Json<NewQuestion>) -> Reply<Question> {
     Ok(Json(app.engine.open(question).await?))
 }
 
@@ -46,7 +45,7 @@ async fn read(State(app): State<App>, Path(id): Path<String>) -> Reply<Question>
     Ok(Json(app.store.question(&id).await?))
 }
 
-async fn change(State(app): State<App>, Path(id): Path<String>, Body(patch): Body<QuestionPatch>) -> Reply<Question> {
+async fn change(State(app): State<App>, Path(id): Path<String>, Json(patch): Json<QuestionPatch>) -> Reply<Question> {
     Ok(Json(app.store.change_question(&id, patch).await?))
 }
 
@@ -64,14 +63,14 @@ async fn forget(State(app): State<App>, Path(id): Path<String>) -> Done {
     DONE
 }
 
-async fn go_again(State(app): State<App>, Path(id): Path<String>, Body(again): Body<GoAgain>) -> Reply<Debate> {
+async fn go_again(State(app): State<App>, Path(id): Path<String>, Json(again): Json<GoAgain>) -> Reply<Debate> {
     Ok(Json(app.engine.ask(&id, &again.text, again.agent_ids).await?))
 }
 
 async fn decide(
     State(app): State<App>,
     Path(id): Path<String>,
-    Body(decision): Body<DecisionInput>,
+    Json(decision): Json<DecisionInput>,
 ) -> Reply<Question> {
     Ok(Json(app.store.decide(&id, decision).await?))
 }
