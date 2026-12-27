@@ -98,7 +98,8 @@ impl Session {
                 match result::parse(&answer, heard) {
                     Ok(result) => return Ok(DebateResult { changed: result::changed(heard, turns), ..result }),
                     Err(error) => {
-                        tracing::warn!(agent = writer.name, error, "unreadable result");
+                        // Not why: that quotes the answer.
+                        tracing::warn!(agent = writer.name, "unreadable result");
                         mistake = Some(Mistake { answer, error });
                     }
                 }
