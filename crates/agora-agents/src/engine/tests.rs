@@ -369,9 +369,7 @@ async fn one_agent_asked_alone_answers_after_reading_everything() {
     let again = stage.debate(&["Claude", "Codex"]).await;
     assert_eq!((again.text.as_str(), again.turns.len()), ("", 6));
     let prompts = stage.heard();
-    assert!(
-        prompts[..2].iter().all(|p| p.contains("The person had added: And the") && p.contains("[Muse, asked alone]"))
-    );
+    assert!(prompts[..2].iter().all(|p| p.contains("The person had added: And the") && p.contains("[Muse, asked alone]")));
     assert!(prompts[..2].iter().all(|p| p.contains("look for what those missed") && !p.contains("<debate>")));
 }
 
@@ -398,6 +396,25 @@ async fn stopping_keeps_what_was_written_and_the_question_can_be_asked_again() {
     assert_eq!(stage.engine.stop("nothing").await.unwrap_err().note.code, "debate_not_found");
     stage.play(play_along);
     assert_eq!(stage.debate(&["Claude", "Codex"]).await.status, DebateStatus::Done);
+}
+
+#[tokio::test]
+async fn a_debate_can_be_stopped_as_soon_as_it_is_announced() {
+    let stage = Stage::new().await;
+    stage.play(hang);
+    for _ in 0..50 {
+        let (engine, mut events) = (stage.engine.clone(), stage.store.events());
+        let announced = std::thread::spawn(move || {
+            loop {
+                if let Event::Debate { debate } = events.blocking_recv().unwrap() {
+                    return engine.run(&debate.id).is_err();
+                }
+            }
+        });
+        let id = stage.ask(&["Claude", "Codex"]).await.unwrap().id;
+        assert!(announced.join().unwrap(), "a stop would have found nothing to stop");
+        stage.engine.stop(&id).await.unwrap();
+    }
 }
 
 #[tokio::test(start_paused = true)]

@@ -6,6 +6,8 @@ use crate::text::limited;
 use crate::{Error, Result, Store, new_id, now, row};
 
 pub struct NewDebate {
+    /// Chosen by the caller, who can then be ready for it before anybody hears of it.
+    pub id: String,
     pub question_id: String,
     /// What the person added. Empty for the first one.
     pub text: String,
@@ -52,7 +54,7 @@ impl Store {
             if tx.prepare_cached(running)?.exists([&question_id])? {
                 return Err(Error::conflict("debate_running"));
             }
-            let id = new_id();
+            let id = new.id;
             tx.execute(
                 "INSERT INTO debates (id, question_id, text, agent_ids, skipped, rounds, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 params![
@@ -250,6 +252,7 @@ pub(crate) mod tests {
 
     fn new(question_id: &str) -> NewDebate {
         NewDebate {
+            id: new_id(),
             question_id: question_id.into(),
             text: " A new fact ".into(),
             agent_ids: vec!["claude".into(), "codex".into()],

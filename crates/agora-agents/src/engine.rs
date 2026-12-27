@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use agora_store::{DebateChange, Error, ErrorKind, NewDebate, Result, Store};
+use agora_store::{DebateChange, Error, ErrorKind, NewDebate, Result, Store, new_id};
 use agora_types::*;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::CancellationToken;
@@ -92,7 +92,11 @@ impl Engine {
         // Read before the debate exists: it holds the earlier ones, and not this one.
         let question = self.store.question(question_id).await?;
         let settings = self.store.settings().await?;
+        let id = new_id();
+        // Before it exists: whoever hears of a debate can stop it.
+        let run = self.run(&id)?;
         let new = NewDebate {
+            id,
             question_id: question.summary.id.clone(),
             text: text.to_owned(),
             agent_ids: team.iter().map(|agent| agent.id.clone()).collect(),
@@ -101,7 +105,6 @@ impl Engine {
         };
         let debate = self.store.create_debate(new).await?;
         let topic = Topic::new(settings, question, &agents, &debate, self.web);
-        let run = self.run(&debate.id)?;
         let session = Session { engine: self.clone(), topic, debate: debate.clone(), team, run };
         self.tasks.spawn(async move {
             session.conduct().await;
