@@ -8,7 +8,6 @@
   "readMore": "Read more",
   "gaveUp": "In the debate, {count, plural, =0 {nobody gave anything up} =2 {they gave up two ideas} =3 {they gave up three ideas} =4 {they gave up four ideas} =5 {they gave up five ideas} =6 {they gave up six ideas} =7 {they gave up seven ideas} =8 {they gave up eight ideas} =9 {they gave up nine ideas} =10 {they gave up ten ideas} other {they gave up # ideas}}",
   "oneGaveUp": "In the debate, {name} gave up {count, plural, =1 {one idea} =2 {two ideas} =3 {three ideas} other {# ideas}}",
-  "movedBy": "{name} objected.",
   "byItself": "Nobody had objected to it.",
   "kept": "{count, plural, other {{names} did not give anything up.}}",
   "choose": "What do you choose?",

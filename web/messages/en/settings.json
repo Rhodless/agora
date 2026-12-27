@@ -37,7 +37,7 @@
     "noModel": "No model is chosen. Take one from the list, or give its exact ID.",
     "noList": "This server does not say which models it has."
   },
-  "used": "{used, number, percent} of the {unit, select, weeks {{count, plural, =1 {weekly} other {#-week}} quota} days {{count, plural, =1 {daily} other {#-day}} quota} hours {{count}-hour quota} other {quota}} is used.",
+  "used": "{used, number, percent} of the {unit, select, weeks {{count, plural, =1 {weekly} other {#‑week}} quota} days {{count, plural, =1 {daily} other {#‑day}} quota} hours {{count}‑hour quota} other {quota}} is used.",
   "terminal": "Paste this in a terminal, then come back here.",
   "check": "Check again",
   "replaceKey": "Replace the key",

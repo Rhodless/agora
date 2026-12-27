@@ -3,7 +3,8 @@
 import type { ReactNode } from 'react';
 import { Markdown } from '@/components/markdown';
 import { Button } from '@/components/ui/controls';
-import { useWho } from '@/lib/client/api';
+import { Fold, ONE_LINE } from '@/components/ui/display';
+import { useNames, useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { headline } from '@/lib/debate';
 import { useDates, useT } from '@/lib/i18n';
@@ -11,8 +12,7 @@ import type { Debate, DebateResult, DecisionInput, Question } from '@/lib/types'
 import { Ended, GoAgain } from './again';
 import { Options } from './choices';
 import { alone } from './column';
-import { Fold, ONE_LINE } from './fold';
-import { Agreement, Checks, Disagreements, GaveUp, Headline, Marks, useNames } from './result';
+import { Agreement, Checks, Disagreements, GaveUp, Headline, Marks } from './result';
 import { Whole } from './whole';
 
 /** Their answer, what each of them gave up, and what the person can choose. `before`: a decision they can keep. */
@@ -169,14 +169,14 @@ export function Folded({
 export const Again = ({ question, title }: { question: Question; title: string }) =>
   question.deletedAt === null && (
     <section className="mt-12">
-      <h2 className="mb-3 text-[20px] font-semibold">{title}</h2>
+      <h2 className="heading mb-3">{title}</h2>
       <GoAgain question={question} />
     </section>
   );
 
 /** What the person is asked. "Open again" comes here. */
 const Choose = ({ children }: { children: string }) => (
-  <h2 id="choices" tabIndex={-1} className="scroll-mt-5 text-[26px] font-[650] outline-none">
+  <h2 id="choices" tabIndex={-1} className="scroll-mt-5 text-[26px] font-semibold outline-none">
     {children}
   </h2>
 );

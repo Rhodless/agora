@@ -7,6 +7,9 @@ import { useT } from '@/lib/i18n';
 import { Link, usePath } from '@/lib/router';
 import { button } from './ui/controls';
 
+/** The column of a screen. Its text starts at the same place everywhere. */
+export const COLUMN = 'mx-auto w-full max-w-[960px] px-6 max-md:px-5';
+
 /**
  * Every screen: the header, then `children` in a column that fills the rest of the page.
  * `title` names the tab. `heading` is written in the middle of the header, `actions` at its end.
@@ -41,7 +44,7 @@ export function Page({
       </p>
       <header className="grid h-15 shrink-0 grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-4 px-5 max-md:grid-cols-[auto_minmax(0,1fr)_auto] max-md:gap-1 max-md:px-2.5">
         {home ? (
-          <p className="flex items-center gap-2.5 pl-1 text-[18px] font-[650]">
+          <p className="flex items-center gap-2.5 pl-1 text-[18px] font-[650] max-md:pl-2.5">
             <img src="/logo.svg" alt="" className="size-6" />
             Agora
           </p>
@@ -52,7 +55,7 @@ export function Page({
             className={button('quiet', 'justify-self-start gap-2.5 pl-1 max-md:px-2.5')}
           >
             <img src="/logo.svg" alt="" className="size-6" />
-            <span className="max-md:hidden">{t('allQuestions')}</span>
+            <span className={cn(heading && 'max-md:hidden')}>{t('allQuestions')}</span>
           </Link>
         )}
         <p className="truncate text-[16px] font-[550]">{heading}</p>

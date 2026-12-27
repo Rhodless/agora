@@ -1,6 +1,7 @@
 'use client';
 
 import { type QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocale } from 'use-intl';
 import { toast } from '@/components/ui/toast';
 import { common, noteText } from '@/lib/i18n';
 import type {
@@ -18,7 +19,6 @@ import type {
   Provider,
   ProviderPatch,
   Question,
-  QuestionPatch,
   QuestionSummary,
   ApiError as Refusal,
   Settings,
@@ -93,6 +93,14 @@ export function useWho() {
   const { data } = useAgents();
   return (id: string): Pick<Agent, 'id' | 'name' | 'vendor'> =>
     data?.find((a) => a.id === id) ?? { id, name: '…', vendor: 'custom' };
+}
+
+/** "Claude, GPT and Muse", from their ids. */
+export function useNames() {
+  const who = useWho();
+  // American English would write "Claude, GPT, and Muse".
+  const list = new Intl.ListFormat(useLocale() === 'en' ? 'en-GB' : 'fr');
+  return (ids: string[]) => list.format(ids.map((id) => who(id).name));
 }
 
 /** The last changed first. */
@@ -170,11 +178,6 @@ export function useAsk() {
     onError: fail,
   });
 }
-export const usePatchQuestion = (q: QuestionSummary) =>
-  useWrite(
-    (patch: QuestionPatch) => api<Question>(`/questions/${q.id}`, { method: 'PATCH', body: patch }),
-    keys.question(q.number),
-  );
 /** Starts another debate. With one agent, it only answers. */
 export const useGoAgain = (q: QuestionSummary) =>
   useWrite((again: GoAgain) => api<Debate>(`/questions/${q.id}/debates`, { body: again }), keys.question(q.number));

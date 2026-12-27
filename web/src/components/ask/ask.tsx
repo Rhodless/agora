@@ -1,6 +1,6 @@
 'use client';
 
-import { Page } from '@/components/page';
+import { COLUMN, Page } from '@/components/page';
 import { Failed } from '@/components/states';
 import { button } from '@/components/ui/controls';
 import { useAgents, useProviders, useQuestions } from '@/lib/client/api';
@@ -31,14 +31,10 @@ export function Ask() {
         <Failed text={failure.message} retry={() => reads.forEach((r) => void r.refetch())} />
       ) : (
         <div
-          className={cn(
-            'mx-auto w-full max-w-[868px] animate-fade px-6 pb-24 max-md:px-4',
-            first ? 'pt-[clamp(16px,13vh,140px)]' : 'pt-[clamp(8px,6vh,64px)]',
-          )}
+          // On a phone, the box is wider than the text of the other screens, and its own text starts at the same place.
+          className={cn(COLUMN, 'max-w-[868px] animate-fade pt-[clamp(8px,6vh,64px)] pb-28 max-md:px-2')}
         >
-          <h1 className="px-7 text-[34px] leading-[1.2] font-semibold tracking-[-0.022em] text-balance max-md:px-3 max-md:text-[27px]">
-            {t('title')}
-          </h1>
+          <h1 className="title px-7 text-balance max-md:px-3">{t('title')}</h1>
           {first && <p className="mt-2.5 max-w-[640px] px-7 text-pretty text-soft max-md:px-3">{t('how')}</p>}
           <QuestionBox first={first} />
           {!first && <PastQuestions questions={questions} />}

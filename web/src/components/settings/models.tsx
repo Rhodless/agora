@@ -27,9 +27,7 @@ export function Models() {
   const looking = !everyone.length && (!providers.length || providers.some((p) => p.state === 'unchecked'));
   return (
     <section>
-      <h1 className="text-[34px] leading-[1.2] font-semibold tracking-[-0.022em] text-balance max-md:text-[27px]">
-        {looking ? t('looking') : t('takePart', { count: ready })}
-      </h1>
+      <h1 className="title text-balance">{looking ? t('looking') : t('takePart', { count: ready })}</h1>
       {!looking && ready < 2 && <p className="mt-2.5 text-pretty text-soft">{t(agents.length ? 'needTwo' : 'none')}</p>}
       {looking ? (
         <Lines />

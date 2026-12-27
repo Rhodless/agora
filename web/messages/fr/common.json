@@ -22,10 +22,12 @@
   "questionIsDeleted": "Vous avez supprimé cette question.",
   "theirAnswer": "Leur réponse :",
   "youDecided": "Vous avez décidé :",
+  "movedBy": "Objection de {name}.",
   "round": {
     "first": "Premières réponses",
     "attack": "Objections",
     "last_word": "Réponses finales",
-    "answer": "Réponse"
+    "answer": "Réponse",
+    "result": "Leur réponse"
   }
 }

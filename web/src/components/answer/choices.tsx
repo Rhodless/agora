@@ -3,12 +3,11 @@
 import { type FormEvent, type KeyboardEvent, useId } from 'react';
 import { Markdown } from '@/components/markdown';
 import { Button, Field, Textarea } from '@/components/ui/controls';
-import { Mark } from '@/components/ui/display';
+import { Fold, Mark } from '@/components/ui/display';
 import { useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
-import type { Debate, DebateResult, DecisionInput, Opt, StandOf } from '@/lib/types';
-import { Fold } from './fold';
+import { type Debate, type DebateResult, type DecisionInput, MAX_TEXT, type Opt, type StandOf } from '@/lib/types';
 
 const STANDS = ['for', 'unsure', 'against'] as const;
 const COLOR = { for: 'text-green', unsure: 'text-soft', against: 'text-red' };
@@ -45,7 +44,7 @@ function Option({ option, onChoose }: { option: Opt; onChoose?: () => void }) {
   return (
     <li className="grid items-start gap-x-10 gap-y-3 border-t border-line py-5 md:grid-cols-[1fr_auto]">
       <div className="min-w-0">
-        <h3 id={title} className="text-[20px] leading-[1.35] font-semibold wrap-anywhere">
+        <h3 id={title} className="heading wrap-anywhere">
           {option.title}
         </h3>
         <Markdown text={option.detail} className="mt-1 max-w-[680px]" />
@@ -133,7 +132,7 @@ export function OwnWords({
             <Textarea
               {...control}
               rows={1}
-              maxLength={8000}
+              maxLength={MAX_TEXT}
               enterKeyHint="send"
               value={text}
               onChange={(e) => onText(e.target.value)}

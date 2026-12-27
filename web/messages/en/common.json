@@ -22,10 +22,12 @@
   "questionIsDeleted": "You deleted this question.",
   "theirAnswer": "Their answer:",
   "youDecided": "You decided:",
+  "movedBy": "{name} objected.",
   "round": {
     "first": "First answers",
     "attack": "Objections",
     "last_word": "Final answers",
-    "answer": "Answer"
+    "answer": "Answer",
+    "result": "Their answer"
   }
 }

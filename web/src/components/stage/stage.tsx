@@ -1,9 +1,10 @@
 'use client';
 
 import { type TouchEvent, useEffect, useRef, useState } from 'react';
-import { Page } from '@/components/page';
+import { COLUMN, Page } from '@/components/page';
 import { Button } from '@/components/ui/controls';
 import { useStopDebate } from '@/lib/client/api';
+import { cn } from '@/lib/cn';
 import { isRunning } from '@/lib/debate';
 import { useT } from '@/lib/i18n';
 import type { Debate, Question } from '@/lib/types';
@@ -101,7 +102,7 @@ export function Stage({ question, debate, onLeave }: { question: Question; debat
       >
         <Scene question={question} debate={debate} place={place} voice={voice} onHold={hold} />
       </div>
-      <footer className="mx-auto w-full max-w-[928px] px-6 pt-2 pb-6 max-md:px-5 max-md:pb-4">
+      <footer className={cn(COLUMN, 'pt-2 pb-6 max-md:pb-4')}>
         <div className="flex min-h-11 items-center justify-between gap-3">
           {held && (
             <Button className="animate-fade" onClick={behind ? () => go(voices.length - 1, false) : goOn}>

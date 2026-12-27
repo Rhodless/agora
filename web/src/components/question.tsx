@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import { isRefusal, useAgents, useQuestion, useRestoreQuestion } from '@/lib/client/api';
+import { cn } from '@/lib/cn';
 import { isRunning } from '@/lib/debate';
 import { useT } from '@/lib/i18n';
 import { navigate, useSearchParams } from '@/lib/router';
 import type { QuestionSummary } from '@/lib/types';
 import { Answer } from './answer/answer';
-import { Page } from './page';
+import { COLUMN, Page } from './page';
 import { Stage } from './stage/stage';
 import { Failed, NotFound } from './states';
 import { Button } from './ui/controls';
@@ -68,7 +69,7 @@ function Deleted({ question }: { question: QuestionSummary }) {
 /** The question, the answer and its reasons, before anyone knows what they are. */
 const Loading = () => (
   <Page>
-    <div aria-busy className="mx-auto w-full max-w-[960px] animate-late px-6 pt-4">
+    <div aria-busy className={cn(COLUMN, 'animate-late pt-4')}>
       <Skeleton className="w-72" />
       <Skeleton className="mt-6 h-9 w-[90%]" />
       <Skeleton className="mt-3 h-9 w-[55%]" />

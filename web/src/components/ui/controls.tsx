@@ -123,12 +123,46 @@ export function Field({
   );
 }
 
+/** A few choices side by side, one of them taken. */
+export function Choice<T extends string | number>({
+  label,
+  options,
+  value,
+  onPick,
+}: {
+  label: string;
+  options: { value: T; label: ReactNode }[];
+  value: T;
+  onPick: (value: T) => void;
+}) {
+  const name = useId();
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2 max-md:gap-1.5">
+      {options.map((o) => (
+        <label
+          key={o.value}
+          className="flex min-h-11 items-center gap-2 rounded-[9px] border border-line-strong px-3.5 text-[16px] font-[500] text-soft transition-colors duration-140 select-none hover:text-ink has-checked:border-ink has-checked:bg-wash has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue max-md:px-2.5"
+        >
+          <input
+            type="radio"
+            name={name}
+            className="sr-only"
+            checked={o.value === value}
+            onChange={() => onPick(o.value)}
+          />
+          {o.label}
+        </label>
+      ))}
+    </div>
+  );
+}
+
 export const Switch = ({ label, className, ...p }: ComponentProps<typeof RSwitch.Root> & { label: string }) => (
   <RSwitch.Root
     aria-label={label}
     className={cn(
       // The finger gets 44 px, the drawing keeps its size.
-      'relative h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors duration-140 after:absolute after:-inset-2.5 data-[state=checked]:bg-blue',
+      'relative h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors duration-140 after:absolute after:-inset-2.5 data-[state=checked]:bg-ink',
       className,
     )}
     {...p}

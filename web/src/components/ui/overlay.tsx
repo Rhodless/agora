@@ -115,7 +115,7 @@ export function Dialog({ open, onOpenChange, title, children }: WindowProps & { 
           className={cn(PANEL, 'top-[8vh] flex max-h-[84vh] max-w-[520px] flex-col')}
         >
           <header className="flex items-center justify-between gap-3 py-3 pr-3 pl-6">
-            <RDialog.Title className="text-[20px] font-semibold">{title}</RDialog.Title>
+            <RDialog.Title className="heading">{title}</RDialog.Title>
             <RDialog.Close asChild>
               <IconButton label={t('close')}>
                 <XIcon size={18} weight="bold" />
@@ -146,7 +146,7 @@ export function ConfirmDialog({
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={OVERLAY} />
         <AlertDialog.Content {...focus} className={cn(PANEL, 'top-[24vh] max-w-[440px] p-6')}>
-          <AlertDialog.Title className="text-[20px] font-semibold wrap-anywhere">{title}</AlertDialog.Title>
+          <AlertDialog.Title className="heading wrap-anywhere">{title}</AlertDialog.Title>
           <AlertDialog.Description className="mt-2 text-soft wrap-anywhere">{text}</AlertDialog.Description>
           <div className="mt-6 flex flex-wrap justify-end gap-2">
             <AlertDialog.Cancel asChild>

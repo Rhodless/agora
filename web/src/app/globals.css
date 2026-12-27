@@ -83,6 +83,22 @@
   }
 }
 
+/* The sentence at the top of a screen, and the one above each part of it. */
+@utility title {
+  font-size: 34px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  @media (width < 48rem) {
+    font-size: 27px;
+  }
+}
+@utility heading {
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
 @layer base {
   body {
     background: var(--color-paper);

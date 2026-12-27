@@ -1,13 +1,14 @@
 'use client';
 
-import { type ReactNode, useEffect, useId, useState } from 'react';
-import { Page } from '@/components/page';
+import { type ReactNode, useEffect, useState } from 'react';
+import { COLUMN, Page } from '@/components/page';
 import { Failed } from '@/components/states';
-import { Textarea } from '@/components/ui/controls';
+import { Choice, Textarea } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/display';
 import { useAgents, usePatchSettings, useProviders, useSettings } from '@/lib/client/api';
+import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
-import { LOCALES, type Locale, MAX } from '@/lib/types';
+import { LOCALES, type Locale, MAX_TEXT } from '@/lib/types';
 import { Command } from './command';
 import { Models } from './models';
 
@@ -30,7 +31,7 @@ export function Settings() {
       {failure ? (
         <Failed text={failure.message} retry={() => reads.forEach((r) => void r.refetch())} />
       ) : (
-        <div className="mx-auto w-full max-w-[812px] animate-fade px-6 pt-[clamp(8px,6vh,64px)] pb-24 max-md:px-4">
+        <div className={cn(COLUMN, 'max-w-[812px] animate-fade pt-[clamp(8px,6vh,64px)] pb-28')}>
           <Models />
           <Section title={t('rounds')}>
             {settings.data ? (
@@ -73,45 +74,11 @@ export function Settings() {
 
 const Section = ({ title, text, children }: { title: string; text?: string; children: ReactNode }) => (
   <section className="mt-12">
-    <h2 className="text-[18px] font-semibold">{title}</h2>
+    <h2 className="heading">{title}</h2>
     {text && <p className="mt-0.5 text-[15px] text-pretty text-soft">{text}</p>}
     <div className="mt-3">{children}</div>
   </section>
 );
-
-/** A few choices side by side, one of them taken. */
-function Choice<T extends string | number>({
-  label,
-  options,
-  value,
-  onPick,
-}: {
-  label: string;
-  options: { value: T; label: string }[];
-  value: T;
-  onPick: (value: T) => void;
-}) {
-  const name = useId();
-  return (
-    <div role="radiogroup" aria-label={label} className="flex w-fit rounded-[9px] border border-line-strong p-[3px]">
-      {options.map((o) => (
-        <label
-          key={o.value}
-          className="relative flex min-h-9 items-center rounded-[6px] px-4 text-[16px] font-[500] text-soft transition-colors duration-140 select-none hover:text-ink has-checked:bg-ink has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue whitespace-nowrap max-md:px-2.5"
-        >
-          <input
-            type="radio"
-            name={name}
-            className="absolute inset-0 cursor-pointer appearance-none outline-none"
-            checked={o.value === value}
-            onChange={() => onPick(o.value)}
-          />
-          {o.label}
-        </label>
-      ))}
-    </div>
-  );
-}
 
 /** Saved by itself, a moment after the last letter and when the person leaves the field. */
 function About({ saved }: { saved: string }) {
@@ -136,7 +103,7 @@ function About({ saved }: { saved: string }) {
         aria-label={t('about')}
         rows={3}
         value={text}
-        maxLength={MAX.about}
+        maxLength={MAX_TEXT}
         placeholder={t('aboutExample')}
         onChange={(e) => setText(e.target.value)}
         onBlur={save}

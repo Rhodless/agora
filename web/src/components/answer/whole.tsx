@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from 'react';
 import { Markdown } from '@/components/markdown';
-import { Button, button } from '@/components/ui/controls';
+import { Button, button, Choice } from '@/components/ui/controls';
 import { Mark } from '@/components/ui/display';
 import { useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
@@ -24,7 +24,7 @@ export function Whole({ question, debate }: { question: Question; debate: Debate
   const who = useWho();
   const ids = debate.agentIds;
   const narrow = useNarrow(ids.length * 200) && ids.length > 1;
-  const [chosen, setChosen] = useState(ids[0]);
+  const [chosen, setChosen] = useState(ids[0]!);
   const [full, setFull] = useState(false);
   const place = question.debates.indexOf(debate) + 1;
   const columns = narrow ? ids.filter((id) => id === chosen) : ids;
@@ -51,31 +51,28 @@ export function Whole({ question, debate }: { question: Question; debate: Debate
         </Link>
       </div>
       {narrow && (
-        <fieldset className="mt-3 flex flex-wrap gap-2">
-          <legend className="sr-only">{t('whichModel')}</legend>
-          {ids.map((id) => (
-            <label
-              key={id}
-              className="flex min-h-11 items-center gap-2 rounded-[9px] border border-line-strong px-3 text-[16px] has-checked:border-ink has-checked:bg-wash has-checked:font-[550] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue"
-            >
-              <input
-                type="radio"
-                name={debate.id}
-                className="sr-only"
-                checked={id === chosen}
-                onChange={() => setChosen(id)}
-              />
-              <Mark vendor={who(id).vendor} size={18} />
-              {who(id).name}
-            </label>
-          ))}
-        </fieldset>
+        <div className="mt-3">
+          <Choice
+            label={t('whichModel')}
+            options={ids.map((id) => ({
+              value: id,
+              label: (
+                <>
+                  <Mark vendor={who(id).vendor} size={18} />
+                  {who(id).name}
+                </>
+              ),
+            }))}
+            value={chosen}
+            onPick={setChosen}
+          />
+        </div>
       )}
       <table className="mt-4 w-full table-fixed text-left text-[16px] wrap-anywhere">
         <thead className={narrow ? 'sr-only' : undefined}>
           <tr>
             {columns.map((id) => (
-              <th key={id} scope="col" className="pr-7 pb-3 align-bottom text-[18px] font-semibold last:pr-0">
+              <th key={id} scope="col" className="pr-7 pb-3 align-bottom text-[17px] font-semibold last:pr-0">
                 <Mark vendor={who(id).vendor} className="mr-2.5 inline align-[-3px]" />
                 {who(id).name}
               </th>
@@ -127,6 +124,7 @@ function Cell({ debate, kind, agentId, full }: { debate: Debate; kind: Move; age
 /** What a model says for itself, or why it says nothing. */
 function Said({ turn, full }: { turn: Turn; full: boolean }) {
   const t = useT('answer');
+  const common = useT('common');
   const who = useWho();
   const { name } = who(turn.agentId);
   if (turn.status === 'error')
@@ -146,7 +144,9 @@ function Said({ turn, full }: { turn: Turn; full: boolean }) {
       {turn.dropped.map((d) => (
         <p key={d.what} className="mt-2">
           <s>{d.what}</s> {full && d.because}{' '}
-          <span className="text-soft">{d.movedBy ? t('movedBy', { name: who(d.movedBy).name }) : t('byItself')}</span>
+          <span className="text-soft">
+            {d.movedBy ? common('movedBy', { name: who(d.movedBy).name }) : t('byItself')}
+          </span>
         </p>
       ))}
       {full && <Text turn={turn} />}

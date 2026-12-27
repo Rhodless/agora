@@ -41,7 +41,7 @@ export function Timeline({
   const all = rounds(place, debate);
   return (
     <nav aria-label={t('timeline')} className="mt-2">
-      <p className={cn(LABEL, tone(true), 'md:hidden')}>{now ? round(`round.${now}`) : t('result')}</p>
+      <p className={cn(LABEL, tone(true), 'md:hidden')}>{round(`round.${now ?? 'result'}`)}</p>
       <div className="flex gap-[18px] max-md:gap-2.5">
         {all.map(({ kind, places }, r) => {
           const start = places[0] ? voices.indexOf(places[0].id) : -1;
@@ -114,7 +114,7 @@ export function Timeline({
             onClick={onLeave}
             className="group flex w-24 shrink-0 flex-col text-left max-md:w-11"
           >
-            <span className={cn(LABEL, tone(concluding), 'max-md:sr-only')}>{t('result')}</span>
+            <span className={cn(LABEL, tone(concluding), 'max-md:sr-only')}>{round('round.result')}</span>
             <span className={cn(SEGMENT, 'w-full flex-none')}>
               <span className={cn(BAR, debate.result ? 'bg-blue' : concluding ? THINKS : 'bg-active')} />
             </span>

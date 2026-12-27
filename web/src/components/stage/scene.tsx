@@ -1,10 +1,10 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { Fragment, type ReactNode, useRef, useState } from 'react';
-import { useFormatter } from 'use-intl';
 import { Markdown } from '@/components/markdown';
+import { COLUMN } from '@/components/page';
 import { Button } from '@/components/ui/controls';
 import { Mark, Skeleton } from '@/components/ui/display';
-import { useWho } from '@/lib/client/api';
+import { useNames, useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { headline } from '@/lib/debate';
 import { noteText, useT } from '@/lib/i18n';
@@ -41,7 +41,7 @@ export function Scene({
   return (
     <section ref={box} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none">
       {/* Read out once, when a voice takes the stage. */}
-      <div aria-live="polite" className="mx-auto w-full max-w-[928px] px-6 pt-2 pb-6 max-md:px-5">
+      <div aria-live="polite" className={cn(COLUMN, 'pt-2 pb-6')}>
         <Swap
           id={first ? 'question' : id}
           className="flex min-h-[26dvh] flex-col justify-end pb-7 max-md:min-h-[20dvh]"
@@ -108,6 +108,7 @@ function Spoken() {
 /** The words of another model that it objects to, or what it gives up. */
 function About({ turn, debate, still }: { turn: Turn; debate: Debate; still: boolean }) {
   const t = useT('stage');
+  const common = useT('common');
   const who = useWho();
   if (turn.against) {
     const rival = who(turn.against.agentId);
@@ -145,7 +146,7 @@ function About({ turn, debate, still }: { turn: Turn; debate: Debate; still: boo
               </s>
             </p>
             <p className="text-[17px] leading-[1.4] text-soft">
-              {d.because} {d.movedBy && t('movedBy', { name: who(d.movedBy).name })}
+              {d.because} {d.movedBy && common('movedBy', { name: who(d.movedBy).name })}
             </p>
           </li>
         ))}
@@ -219,14 +220,13 @@ function Sentence({ text, delay, still }: { text: string; delay: number; still: 
 function Thinking({ place, debate }: { place: Place; debate: Debate }) {
   const t = useT('stage');
   const who = useWho();
-  const list = useFormatter().list;
+  const names = useNames();
   const silent = thinking(place, debate);
   const unfinished = debate.turns.filter((x) => x.endedAt === null);
   const busy = (silent.length ? silent : unfinished).map((x) => x.agentId);
-  const models = (busy.length ? busy : debate.agentIds).map(who);
+  const ids = busy.length ? busy : debate.agentIds;
   // They may have said their sentence, and not have finished their text.
   const what = silent.length || !busy.length ? (debate.turns.at(-1)?.kind ?? 'answer') : 'writing';
-  const names = list(models.map((m) => m.name));
   return (
     <>
       <p className={LINE}>
@@ -234,10 +234,10 @@ function Thinking({ place, debate }: { place: Place; debate: Debate }) {
           t.rich('concluding', { b })
         ) : (
           <>
-            {models.map((m) => (
-              <Mark key={m.id} vendor={m.vendor} size={32} className="mr-3 inline-block align-[-0.36em]" />
+            {ids.map((id) => (
+              <Mark key={id} vendor={who(id).vendor} size={32} className="mr-3 inline-block align-[-0.36em]" />
             ))}
-            {t.rich(`thinking.${what}`, { names, count: models.length, b })}
+            {t.rich(`thinking.${what}`, { names: names(ids), count: ids.length, b })}
           </>
         )}
       </p>

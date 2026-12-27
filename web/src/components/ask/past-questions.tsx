@@ -25,7 +25,7 @@ export function PastQuestions({ questions }: { questions?: QuestionSummary[] }) 
   return (
     <section aria-label={t('past')} className="mt-4">
       <div className="mb-2 flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-7 max-md:px-3">
-        <h2 className="text-[18px] font-semibold">{t('past')}</h2>
+        <h2 className="heading">{t('past')}</h2>
         {questions && (questions.length >= MANY || words) && (
           <Input
             type="search"
@@ -100,7 +100,7 @@ function Past({ question: q }: { question: QuestionSummary }) {
         onClick={() => remove.mutate(q)}
         className="absolute top-1/2 right-0 -translate-y-1/2 opacity-0 -outline-offset-2 group-hover:opacity-100 focus-visible:opacity-100 max-[940px]:hidden pointer-coarse:hidden"
       >
-        <TrashIcon size={18} />
+        <TrashIcon size={18} weight="fill" />
       </IconButton>
     </>
   );

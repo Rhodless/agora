@@ -18,7 +18,6 @@
     "answer": "<b>{name}</b> répond"
   },
   "gaveUp": "{name} abandonne",
-  "movedBy": "Objection de {name}.",
   "thinking": {
     "first": "<b>{names}</b> {count, plural, one {réfléchit, sans voir les autres réponses} other {réfléchissent, chacun de son côté}}",
     "attack": "<b>{names}</b> {count, plural, one {lit} other {lisent}} les autres réponses",
@@ -32,6 +31,5 @@
   "unfinished": "{name} n’a pas pu finir.",
   "othersGoOn": "Les autres continuent sans lui.",
   "timeline": "Le débat, une voix à la fois",
-  "step": "{name}, {round}",
-  "result": "Leur réponse"
+  "step": "{name}, {round}"
 }

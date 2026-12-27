@@ -8,7 +8,6 @@
   "readMore": "Lire la suite",
   "gaveUp": "Pendant le débat, {count, plural, =0 {personne n’a rien abandonné} =2 {ils ont abandonné deux idées} =3 {ils ont abandonné trois idées} =4 {ils ont abandonné quatre idées} =5 {ils ont abandonné cinq idées} =6 {ils ont abandonné six idées} =7 {ils ont abandonné sept idées} =8 {ils ont abandonné huit idées} =9 {ils ont abandonné neuf idées} =10 {ils ont abandonné dix idées} other {ils ont abandonné # idées}}",
   "oneGaveUp": "Pendant le débat, {name} a abandonné {count, plural, =1 {une idée} =2 {deux idées} =3 {trois idées} other {# idées}}",
-  "movedBy": "Objection de {name}.",
   "byItself": "Personne n’avait fait d’objection.",
   "kept": "{count, plural, one {{names} n’a rien abandonné.} other {{names} n’ont rien abandonné.}}",
   "choose": "Que choisissez-vous ?",

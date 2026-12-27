@@ -3,10 +3,12 @@
 import { DotsThreeIcon, DownloadSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Markdown } from '@/components/markdown';
-import { Page } from '@/components/page';
+import { COLUMN, Page } from '@/components/page';
 import { IconButton } from '@/components/ui/controls';
+import { Fold } from '@/components/ui/display';
 import { Menu, MenuItem } from '@/components/ui/overlay';
 import { exportUrl, useDecide, useDeleteQuestion, useUndecide } from '@/lib/client/api';
+import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { navigate } from '@/lib/router';
 import { useKept } from '@/lib/storage';
@@ -14,10 +16,7 @@ import type { DecisionInput, Question } from '@/lib/types';
 import { EndNotice, Other } from './again';
 import { OwnWords } from './choices';
 import { alone, shown } from './column';
-import { Fold } from './fold';
 import { Again, Decided, Folded, NoResult, Open } from './views';
-
-const COLUMN = 'mx-auto w-full max-w-[960px] px-6 pt-2 pb-28 max-md:px-5';
 
 /**
  * What the models answer, then what the person decides. No debate runs, and there may be no result at all.
@@ -38,7 +37,7 @@ export function Answer({ question }: { question: Question }) {
   if (!debate || !last)
     return (
       <Page title={question.title} actions={<More question={question} />}>
-        <div className={COLUMN}>
+        <div className={cn(COLUMN, 'pt-2 pb-28')}>
           <Asked question={question} />
           <Again question={question} title={t('againWith')} />
         </div>
@@ -73,7 +72,7 @@ export function Answer({ question }: { question: Question }) {
   );
   return (
     <Page title={question.title} actions={<More question={question} />}>
-      <div className={COLUMN}>
+      <div className={cn(COLUMN, 'pt-2 pb-28')}>
         {newer &&
           (alone(newer) ? (
             <div className="mb-5 rounded-[9px] bg-wash px-4">
@@ -102,7 +101,7 @@ export function Answer({ question }: { question: Question }) {
         )}
         {others.length > 0 && (
           <section className="mt-12">
-            <h2 className="text-[20px] font-semibold">{t('others', { count: others.length })}</h2>
+            <h2 className="heading">{t('others', { count: others.length })}</h2>
             <div className="mt-3 divide-y divide-line border-y border-line">
               {others.map((d) => (
                 <Other key={d.id} question={question} debate={d} />
@@ -168,11 +167,15 @@ function More({ question }: { question: Question }) {
         </IconButton>
       }
     >
-      <MenuItem icon={<DownloadSimpleIcon size={18} />} href={exportUrl(question)}>
+      <MenuItem icon={<DownloadSimpleIcon size={18} weight="fill" />} href={exportUrl(question)}>
         {t('download')}
       </MenuItem>
       {question.deletedAt === null && (
-        <MenuItem icon={<TrashIcon size={18} />} danger onSelect={() => (remove.mutate(question), navigate('/'))}>
+        <MenuItem
+          icon={<TrashIcon size={18} weight="fill" />}
+          danger
+          onSelect={() => (remove.mutate(question), navigate('/'))}
+        >
           {t('delete')}
         </MenuItem>
       )}

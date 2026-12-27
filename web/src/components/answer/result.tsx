@@ -1,22 +1,14 @@
 'use client';
 
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
-import { useFormatter } from 'use-intl';
 import { Markdown } from '@/components/markdown';
 import { Mark } from '@/components/ui/display';
-import { useWho } from '@/lib/client/api';
+import { useNames, useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import type { Debate, DebateResult, Disagreement } from '@/lib/types';
 
 // What the models answer. Everything here is only read.
-
-/** "Claude, GPT and Muse", from their ids. */
-export function useNames() {
-  const who = useWho();
-  const format = useFormatter();
-  return (ids: string[]) => format.list(ids.map((id) => who(id).name));
-}
 
 /** The marks of some models, before a sentence that names them. */
 export function Marks({ ids }: { ids: string[] }) {
@@ -43,9 +35,7 @@ export function Headline({ lead, second, children }: { lead?: string; second?: b
       className={cn(
         'mt-2 scroll-mt-60 animate-rise whitespace-pre-line text-pretty wrap-anywhere outline-none max-md:mt-3',
         // A decision in the person's own words can be a whole text.
-        (children?.length ?? 0) > 280
-          ? 'text-[20px] leading-[1.45] font-[550]'
-          : 'text-[34px] leading-[1.2] font-[650] tracking-[-0.02em] max-md:text-[27px]',
+        (children?.length ?? 0) > 280 ? 'text-[20px] leading-[1.45] font-[550]' : 'title',
       )}
     >
       {lead && <span className="text-soft">{lead} </span>}
@@ -109,6 +99,7 @@ function ThreeLines({ children }: { children: ReactNode }) {
 /** What a single model would never have given: what each one gave up, why, and who had objected. */
 export function GaveUp({ debate }: { debate: Debate }) {
   const t = useT('answer');
+  const common = useT('common');
   const who = useWho();
   const names = useNames();
   const last = debate.turns.filter((x) => x.kind === 'last_word' && x.status === 'done');
@@ -120,7 +111,7 @@ export function GaveUp({ debate }: { debate: Debate }) {
   return (
     <section className="mt-7">
       {last.length > 0 && (
-        <h2 className="text-[20px] font-semibold">
+        <h2 className="heading">
           {moved.length === 1
             ? t('oneGaveUp', { name: names(moved.map((x) => x.agentId)), count })
             : t('gaveUp', { count })}
@@ -150,7 +141,7 @@ export function GaveUp({ debate }: { debate: Debate }) {
                   <p>
                     {d.because}{' '}
                     <span className="text-soft">
-                      {d.movedBy ? t('movedBy', { name: who(d.movedBy).name }) : t('byItself')}
+                      {d.movedBy ? common('movedBy', { name: who(d.movedBy).name }) : t('byItself')}
                     </span>
                   </p>
                 </li>
@@ -179,7 +170,7 @@ export function Checks({ checks }: { checks: string[] }) {
   if (!checks.length) return null;
   return (
     <section className="mt-10">
-      <h2 className="text-[20px] font-semibold">{t('before', { count: checks.length })}</h2>
+      <h2 className="heading">{t('before', { count: checks.length })}</h2>
       <ul className="mt-2 list-disc space-y-1 pl-5 wrap-anywhere marker:text-icon">
         {checks.map((c) => (
           <li key={c}>{c}</li>

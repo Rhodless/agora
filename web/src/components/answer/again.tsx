@@ -3,16 +3,16 @@
 import { type FormEvent, useState } from 'react';
 import { Markdown } from '@/components/markdown';
 import { Button, button, Select, Textarea } from '@/components/ui/controls';
+import { Fold, ONE_LINE } from '@/components/ui/display';
 import { useAgents, useGoAgain, useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { headline } from '@/lib/debate';
 import { noteText, useT } from '@/lib/i18n';
 import { Link } from '@/lib/router';
 import { useKept } from '@/lib/storage';
-import type { Debate, Question } from '@/lib/types';
+import { type Debate, MAX_TEXT, type Question } from '@/lib/types';
 import { sendOnEnter } from './choices';
 import { alone } from './column';
-import { Fold, ONE_LINE } from './fold';
 import { Headline } from './result';
 import { Whole } from './whole';
 
@@ -38,7 +38,7 @@ export function GoAgain({ question }: { question: Question }) {
       <Textarea
         aria-label={t('fact')}
         rows={1}
-        maxLength={8000}
+        maxLength={MAX_TEXT}
         enterKeyHint="send"
         className="min-w-0 flex-1 max-md:basis-full"
         value={text}
