@@ -41,6 +41,7 @@ impl Tool for Grok {
                 "--deny",
                 "MCPTool",
             ]),
+            owned(if ask.web { &[] } else { &["--disable-web-search"] }),
             option("--model", ask.model.as_deref()),
             option("--reasoning-effort", ask.effort.as_deref()),
             // The instructions go with the question: every account of the machine can read the arguments of a program.

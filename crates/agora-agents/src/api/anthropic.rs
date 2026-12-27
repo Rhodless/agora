@@ -68,7 +68,7 @@ fn body(q: &Question<'_>, model: &Value) -> Value {
     if let Some(effort) = q.effort {
         body["output_config"] = json!({ "effort": effort });
     }
-    if can["server_tools"]["web_search"]["supported"] == true {
+    if q.web && can["server_tools"]["web_search"]["supported"] == true {
         // The basic version: the only one every model accepts.
         body["tools"] = json!([{ "type": "web_search_20250305", "name": "web_search", "max_uses": MAX_SEARCHES }]);
     }

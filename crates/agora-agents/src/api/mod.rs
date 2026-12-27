@@ -60,6 +60,8 @@ struct Question<'a> {
     effort: Option<&'a str>,
     system: &'a str,
     prompt: &'a str,
+    /// It may search.
+    web: bool,
 }
 
 struct Api(Vendor);
@@ -115,8 +117,13 @@ impl Api {
             Some(model) => model.clone(),
             None => self.default_model(&self.models(target).await?).ok_or_else(|| failed("agent_no_model"))?,
         };
-        let question =
-            Question { model: &model, effort: ask.effort.as_deref(), system: &ask.system, prompt: &ask.prompt };
+        let question = Question {
+            model: &model,
+            effort: ask.effort.as_deref(),
+            system: &ask.system,
+            prompt: &ask.prompt,
+            web: ask.web,
+        };
         let api = Endpoint::new(self.0, target)?;
         match self.0 {
             Vendor::Anthropic => anthropic::ask(&api, &question, sink).await,

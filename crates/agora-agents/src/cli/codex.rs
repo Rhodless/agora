@@ -66,12 +66,13 @@ impl Tool for Codex {
     };
 
     fn call(ask: &Ask, _prompt_file: &Path) -> Call {
+        let web = if ask.web { "web_search=\"live\"" } else { "web_search=\"disabled\"" };
         let effort =
             ask.effort.as_ref().map(|effort| format!("model_reasoning_effort={}", Value::from(effort.as_str())));
         let args = [
             owned(&["exec", "--json", "--skip-git-repo-check", "-s", "read-only", "--ephemeral"]),
             owned(&["--ignore-user-config", "--ignore-rules", "-c", "approval_policy=\"never\""]),
-            owned(&["-c", "web_search=\"live\"", "-c", "agents.enabled=false"]),
+            owned(&["-c", web, "-c", "agents.enabled=false"]),
             option("-c", effort.as_deref()),
             OFF.iter().flat_map(|feature| owned(&["--disable", feature])).collect(),
             option("-m", ask.model.as_deref()),

@@ -411,6 +411,7 @@ mod tests {
             model: model.map(str::to_owned),
             effort: effort.map(str::to_owned),
             timeout_s: 20,
+            web: true,
         }
     }
 
@@ -514,6 +515,24 @@ mod tests {
         let mute = host(dir.path(), "echo 'please log in' >&2");
         let error = mute.converse(&[], &requests, Value::is_u64, 2).await.unwrap_err();
         assert_eq!(error.to_string(), "agent_signed_out");
+    }
+
+    #[test]
+    fn a_model_searches_the_web_only_when_it_may() {
+        fn args<T: Tool>(web: bool) -> String {
+            T::call(&Ask { web, ..ask(None, None) }, Path::new("/x")).args.join(" ")
+        }
+        let calls = |web| {
+            [
+                (args::<claude::Claude>(web), "--tools WebSearch", "--tools  --strict"),
+                (args::<codex::Codex>(web), "web_search=\"live\"", "web_search=\"disabled\""),
+                (args::<muse::Muse>(web), "--json", "--disable-web-tools"),
+                (args::<grok::Grok>(web), "--tools web_search", "--disable-web-search"),
+                (args::<gemini::Gemini>(web), "execute_url(*)", "read_url(*)"),
+            ]
+        };
+        assert!(calls(true).iter().all(|(args, with, without)| args.contains(with) && !args.contains(without)));
+        assert!(calls(false).iter().all(|(args, _, without)| args.contains(without)));
     }
 
     #[test]

@@ -31,7 +31,7 @@ impl Tool for Gemini {
     fn call(ask: &Ask, _prompt_file: &Path) -> Call {
         let args = [
             owned(&["--output-format", "stream-json", "--no-server", "--sandbox", "--mode", "plan"]),
-            owned(&["--disable-slash-commands", "--settings", &settings()]),
+            owned(&["--disable-slash-commands", "--settings", &settings(ask.web)]),
             model(ask),
         ];
         Call { args: args.concat(), input: both(ask), ..Call::default() }
@@ -77,8 +77,13 @@ impl Tool for Gemini {
 const TOKEN: &str = ".gemini/antigravity-cli/antigravity-oauth-token";
 
 /// Web search is all that is left. It must run without asking, since nobody is there to approve. For this call only.
-fn settings() -> String {
-    let deny = ["read_file(*)", "write_file(*)", "command(*)", "unsandboxed(*)", "execute_url(*)", "mcp(*)"];
+///
+/// Without the web, no page can be opened, but nothing in this tool turns its search off: only the prompt does.
+fn settings(web: bool) -> String {
+    let mut deny = vec!["read_file(*)", "write_file(*)", "command(*)", "unsandboxed(*)", "execute_url(*)", "mcp(*)"];
+    if !web {
+        deny.push("read_url(*)");
+    }
     json!({
         "toolPermission": "always-proceed",
         "allowNonWorkspaceAccess": false,
@@ -195,7 +200,7 @@ mod tests {
 
     #[test]
     fn only_the_web_is_allowed() {
-        let settings: Value = serde_json::from_str(&settings()).unwrap();
+        let settings: Value = serde_json::from_str(&settings(true)).unwrap();
         let denied = settings["permissions"]["deny"].as_array().unwrap();
         for tool in ["read_file(*)", "write_file(*)", "command(*)", "mcp(*)"] {
             assert!(denied.contains(&tool.into()), "{tool}");

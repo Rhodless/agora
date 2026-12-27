@@ -27,10 +27,17 @@ impl Tool for Claude {
     };
 
     fn call(ask: &Ask, prompt_file: &Path) -> Call {
+        let tools: &[&str] = if ask.web { &["WebSearch", "--allowedTools", "WebSearch"] } else { &[""] };
         let args = [
-            owned(&["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose"]),
-            owned(&["--tools", "WebSearch", "--allowedTools", "WebSearch", "--strict-mcp-config"]),
-            owned(&["--setting-sources", "", "--disable-slash-commands", "--no-session-persistence"]),
+            owned(&["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--tools"]),
+            owned(tools),
+            owned(&[
+                "--strict-mcp-config",
+                "--setting-sources",
+                "",
+                "--disable-slash-commands",
+                "--no-session-persistence",
+            ]),
             option("--model", ask.model.as_deref()),
             option("--effort", ask.effort.as_deref()),
             owned(&["--system-prompt-file", &prompt_file.to_string_lossy()]),

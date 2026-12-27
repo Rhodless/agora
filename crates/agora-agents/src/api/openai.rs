@@ -60,7 +60,7 @@ fn body(q: &Question<'_>) -> Value {
     if let Some(effort) = q.effort {
         body["reasoning"] = json!({ "effort": effort });
     }
-    if levels::gpt_version(q.model) >= Some((5, 0)) {
+    if q.web && levels::gpt_version(q.model) >= Some((5, 0)) {
         body["tools"] = json!([{ "type": "web_search" }]);
     }
     body

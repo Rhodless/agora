@@ -45,7 +45,7 @@ impl Tool for Muse {
     fn call(ask: &Ask, prompt_file: &Path) -> Call {
         let args = [
             owned(&ALONE),
-            owned(&["--json"]),
+            owned(if ask.web { &["--json"] } else { &["--json", "--disable-web-tools"] }),
             option("--model", ask.model.as_deref()),
             option("--reasoning-effort", ask.effort.as_deref()),
             owned(&["--prompt-file", &prompt_file.to_string_lossy()]),

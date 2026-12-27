@@ -12,6 +12,8 @@ pub(crate) struct Ask {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub timeout_s: u32,
+    /// It may search the web.
+    pub web: bool,
 }
 
 /// Where to send it. `key` is in clear here and nowhere else.

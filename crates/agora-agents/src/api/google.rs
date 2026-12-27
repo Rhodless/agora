@@ -52,7 +52,7 @@ fn body(q: &Question<'_>) -> Value {
         body["generationConfig"] = json!({ "thinkingConfig": { "thinkingLevel": effort.to_uppercase() } });
     }
     // The open models served by the same API cannot search.
-    if q.model.starts_with("gemini-") {
+    if q.web && q.model.starts_with("gemini-") {
         body["tools"] = json!([{ "googleSearch": {} }]);
     }
     body

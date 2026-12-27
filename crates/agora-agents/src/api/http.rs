@@ -261,7 +261,7 @@ mod tests {
 
     #[test]
     fn errors_say_what_to_do() {
-        let q = Question { model: "m-1", effort: Some("max"), system: "", prompt: "" };
+        let q = Question { model: "m-1", effort: Some("max"), system: "", prompt: "", web: true };
         for (status, detail, code) in [
             (401, "", "agent_signed_out"),
             (400, "Incorrect API key provided", "agent_signed_out"),

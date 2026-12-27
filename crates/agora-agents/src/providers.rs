@@ -13,7 +13,7 @@ impl Engine {
     /// Lists the command line tools as providers, installed or not, and asks each of them for its status.
     pub async fn detect(&self) -> Result<()> {
         // Held until the end: someone who looks at the providers meanwhile does not have the tools asked twice.
-        let _asking: Vec<_> = cli::TOOLS.iter().map(|tool| self.run(tool.id, &self.closing)).collect();
+        let _asking: Vec<_> = cli::TOOLS.iter().map(|tool| self.run(tool.id)).collect();
         for tool in cli::TOOLS {
             if self.store.provider(tool.id).await?.is_none() {
                 let row = ProviderRow {
@@ -149,10 +149,10 @@ impl Engine {
 
     /// Does nothing when it is already being asked: a whole debate can run out of quota at once.
     pub(crate) fn refresh_soon(&self, provider_id: String, failure: Option<Note>) {
-        let Ok(run) = self.run(&provider_id, &self.closing) else { return };
+        let Ok(run) = self.run(&provider_id) else { return };
         let engine = self.clone();
         self.tasks.spawn(async move {
-            let refreshed = run.token.run_until_cancelled(engine.refresh_after(&provider_id, failure)).await;
+            let refreshed = run.token().run_until_cancelled(engine.refresh_after(&provider_id, failure)).await;
             if let Some(Err(e)) = refreshed {
                 tracing::error!(error = ?e, provider_id, "cannot refresh a provider");
             }

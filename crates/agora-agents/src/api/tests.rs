@@ -26,6 +26,7 @@ fn question(model: Option<&str>, effort: Option<&str>) -> Ask {
         model: model.map(str::to_owned),
         effort: effort.map(str::to_owned),
         timeout_s: 10,
+        web: true,
     }
 }
 
@@ -380,6 +381,25 @@ async fn compatible_failures_during_the_answer() {
         let server = MockServer::start().await;
         on_post(&server, "/v1/chat/completions", &[event]).await;
         assert_eq!(ask(Vendor::Custom, &target(&server), &question(Some("m"), None)).await, Err(code.into()));
+    }
+}
+
+#[tokio::test]
+async fn a_model_kept_off_the_web_gets_no_search() {
+    let server = MockServer::start().await;
+    let search = |model: &str, web: bool| Ask { web, ..question(Some(model), None) };
+    for (vendor, model) in [
+        (Vendor::Anthropic, "claude-opus-5-6"),
+        (Vendor::Openai, "gpt-6.3-astra"),
+        (Vendor::Google, "gemini-helium"),
+        (Vendor::Openrouter, "auto"),
+    ] {
+        on_get(&server, &format!("/v1/models/{model}"), 200, claude(model, "", &[])).await;
+        for web in [true, false] {
+            // Nobody answers, which does not matter here.
+            ask(vendor, &target(&server), &search(model, web)).await.unwrap_err();
+            assert_eq!(sent(&server).await["tools"].is_array(), web, "{vendor}");
+        }
     }
 }
 

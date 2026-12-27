@@ -94,7 +94,7 @@ fn body(vendor: Vendor, q: &Question<'_>) -> Value {
         body["reasoning_effort"] = json!(effort);
     }
     // The others only search through APIs of their own.
-    if vendor == Vendor::Openrouter {
+    if q.web && vendor == Vendor::Openrouter {
         body["tools"] = json!([{ "type": "openrouter:web_search" }]);
     }
     body
