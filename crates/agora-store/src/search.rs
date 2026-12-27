@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::text::{fold, plain};
-use crate::{Result, Store, row};
+use crate::{Result, Store, people, row};
 
 /// Results of each kind.
 const LIMIT: usize = 8;
@@ -14,16 +14,18 @@ const EXCERPT: usize = 160;
 const BEFORE_HIT: usize = 24;
 
 impl Store {
-    /// Problems, solutions and messages, ignoring case and accents. Eight results of each at most.
+    /// Problems with their decision, solutions, messages and consensus, ignoring case and accents. Eight results of each
+    /// at most.
     pub async fn search(&self, query: &str) -> Result<SearchResults> {
         let query: String = query.chars().take(200).collect();
         let words: Vec<String> = fold(&query).split_whitespace().take(8).map(str::to_owned).collect();
         if words.is_empty() {
             return Ok(SearchResults::default());
         }
-        let names = self.names().await?;
-        // ponytail: reads everything at each search, fine up to some tens of thousands of messages. FTS5 beyond.
-        self.with(move |tx| {
+        // Reads everything each time. An FTS5 index answers sooner but misses words people type: those of two characters
+        // with `trigram`, most of them in Chinese or Japanese; parts of words, and languages without spaces, with `unicode61`.
+        self.read_apart(move |tx| {
+            let names = people::names(tx)?;
             Ok(SearchResults {
                 problems: problems(tx, &words)?,
                 solutions: solutions(tx, &words)?,
@@ -42,9 +44,9 @@ fn holds_all(text: &str) -> String {
 /// Those found by their title first, then the latest.
 fn problems(db: &Connection, words: &[String]) -> Result<Vec<ProblemHit>> {
     let mut query = db.prepare_cached(&format!(
-        "SELECT id, title, icon, status, body_text FROM problems WHERE archived_at IS NULL AND {}
+        "SELECT id, title, icon, status, decision || char(10) || body_text AS text FROM problems WHERE archived_at IS NULL AND {}
          ORDER BY {} DESC, updated_at DESC LIMIT {LIMIT}",
-        holds_all("title || char(10) || body_text"),
+        holds_all("title || char(10) || decision || char(10) || body_text"),
         holds_all("title"),
     ))?;
     let hits = query.query_map([row::to_json(&words)], |row| {
@@ -53,7 +55,7 @@ fn problems(db: &Connection, words: &[String]) -> Result<Vec<ProblemHit>> {
             title: row.get("title")?,
             icon: row.get("icon")?,
             status: row::text(row, "status")?,
-            excerpt: excerpt(&row.get::<_, String>("body_text")?, words),
+            excerpt: excerpt(&row.get::<_, String>("text")?, words),
         })
     })?;
     Ok(hits.collect::<rusqlite::Result<_>>()?)
@@ -64,7 +66,7 @@ fn solutions(db: &Connection, words: &[String]) -> Result<Vec<SolutionHit>> {
         "SELECT s.id, s.problem_id, p.title AS problem_title, s.title, s.status
          FROM solutions s JOIN problems p ON p.id = s.problem_id
          WHERE p.archived_at IS NULL AND {} ORDER BY s.updated_at DESC LIMIT {LIMIT}",
-        holds_all("s.title || char(10) || s.summary || char(10) || s.compromise"),
+        holds_all("concat_ws(char(10), s.title, s.summary, s.pros, s.cons, s.compromise)"),
     ))?;
     let hits = query.query_map([row::to_json(&words)], |row| {
         Ok(SolutionHit {
@@ -81,8 +83,10 @@ fn solutions(db: &Connection, words: &[String]) -> Result<Vec<SolutionHit>> {
 /// Searches the text as it reads: neither its markdown nor the ids of its mentions.
 fn messages(db: &Connection, words: &[String], names: &HashMap<String, String>) -> Result<Vec<MessageHit>> {
     let mut query = db.prepare_cached(
-        "SELECT m.id, m.problem_id, p.title AS problem_title, m.thread_id, m.author_kind, m.author_id, m.text, m.created_at
+        "SELECT m.id, m.problem_id, p.title AS problem_title, m.thread_id, m.author_kind, m.author_id, m.created_at,
+           concat_ws(char(10, 10), m.text, d.consensus ->> 'text') AS text
          FROM messages m JOIN problems p ON p.id = m.problem_id
+         LEFT JOIN debates d ON d.id = m.debate_id AND m.kind = 'debate'
          WHERE p.archived_at IS NULL AND m.deleted_at IS NULL ORDER BY m.created_at DESC",
     )?;
     let mut rows = query.query([])?;
@@ -172,7 +176,7 @@ mod tests {
         let by_title = store.create_problem("ana", titled("Prix élevé")).await.unwrap().summary.id;
         let by_page = store.create_problem("ana", titled("Autre")).await.unwrap().summary.id;
         store
-            .with(|tx| {
+            .write(|tx, _| {
                 Ok(tx.execute(
                     "UPDATE problems SET body_text = 'Le prix, 100%', updated_at = 9e12 WHERE title = 'Autre'",
                     [],
@@ -190,8 +194,58 @@ mod tests {
         assert_eq!(results.solutions[0].problem_title, "Autre");
         assert_eq!(store.search("100% prix").await.unwrap().problems[0].excerpt, "Le prix, 100%");
 
-        store.with(|tx| Ok(tx.execute("UPDATE problems SET archived_at = 1", [])?)).await.unwrap();
+        store.write(|tx, _| Ok(tx.execute("UPDATE problems SET archived_at = 1", [])?)).await.unwrap();
         assert_eq!(store.search("prix").await.unwrap(), SearchResults::default());
+    }
+
+    #[tokio::test]
+    async fn what_was_decided_is_found_and_what_was_deleted_is_not() {
+        let store = store().await;
+        let id = problem(&store).await;
+        let decision = ProblemPatch { decision: Some("We go with kumquat".to_owned()), ..Default::default() };
+        store.patch_problem(&id, "ana", decision).await.unwrap();
+        let ana = Actor { kind: ActorKind::User, id: "ana".to_owned() };
+        let solution = SolutionPatch {
+            title: Some("Fruit".to_owned()),
+            pros: Some(vec!["Ripe persimmon".to_owned()]),
+            cons: Some(vec!["Bitter quince".to_owned()]),
+            ..Default::default()
+        };
+        store.create_solution(&id, ana, solution).await.unwrap();
+        message(&store, &id, "ana", "done", 1, "A medlar").await;
+        store
+            .write(|tx, _| {
+                Ok(tx.execute_batch(
+                    r#"INSERT INTO debates (id, problem_id, message_id, question, agent_ids, skipped, rounds, round, status, consensus, started_by, created_at)
+                         SELECT 'd', problem_id, id, '?', '[]', '[]', 1, 1, 'done', '{"text":"**Prefer** a loquat"}', 'ana', 1 FROM messages;
+                       UPDATE messages SET kind = 'debate', debate_id = 'd';"#,
+                )?)
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(store.search("KUMQUAT").await.unwrap().problems[0].excerpt, "We go with kumquat");
+        for query in ["persimmon", "quince"] {
+            assert_eq!(store.search(query).await.unwrap().solutions.len(), 1, "{query}");
+        }
+        assert_eq!(store.search("loquat").await.unwrap().messages[0].excerpt, "A medlar Prefer a loquat");
+        store.write(|tx, _| Ok(tx.execute("UPDATE messages SET deleted_at = 1", [])?)).await.unwrap();
+        for query in ["medlar", "loquat"] {
+            assert_eq!(store.search(query).await.unwrap(), SearchResults::default(), "{query}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_search_and_the_rest_do_not_wait_for_each_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("agora.db")).unwrap();
+        let (searching, runtime) = (store.clone(), tokio::runtime::Handle::current());
+        let answered = store.write(move |_, _| {
+            let (done, wait) = std::sync::mpsc::channel();
+            runtime.spawn(async move { done.send(searching.search("x").await.is_ok()) });
+            Ok(wait.recv_timeout(Duration::from_secs(10)))
+        });
+        assert_eq!(answered.await.unwrap(), Ok(true));
     }
 
     #[test]
@@ -210,17 +264,21 @@ mod tests {
     #[tokio::test]
     #[ignore = "a measure, sensitive to what else the machine does"]
     async fn speed_of_the_list_and_of_search() {
-        let store = store().await;
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("agora.db")).unwrap();
         store
-            .with(|tx| {
+            .write(|tx, _| {
                 tx.execute_batch(
-                    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
+                    "INSERT INTO users (id, name, role, status, color, created_at) VALUES ('ana', 'Ana', 'member', 'active', 'gray', 0);
+                     WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
                      INSERT INTO problems (id, number, title, icon, status, priority, tags, body_text, created_by, created_at, updated_at)
                      SELECT 'p' || i, i, 'Problem ' || i, '', 'open', 'low', '[]', replace(hex(zeroblob(1000)), '00', 'mot é '), 'ana', i, i FROM n;
                      WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 19999)
                      INSERT INTO messages (id, problem_id, author_kind, author_id, kind, status, text, created_at)
                      SELECT 'm' || i, 'p' || (i % 500 + 1), 'user', 'bob', 'text', 'done',
-                       'Message **' || i || '** ' || replace(hex(zeroblob(30)), '00', 'mot é '), i FROM n;
+                       'Message **' || i || '** ' || replace(hex(zeroblob(iif(i % 3, 5, 40))), '00', CASE i % 5
+                         WHEN 0 THEN 'The customers accept a _higher_ price. ' WHEN 1 THEN 'Un prix plus **élevé** avant l’été. '
+                         WHEN 2 THEN '顧客は高い価格を受け入れます。' WHEN 3 THEN '客户会接受更高的价格。' ELSE '고객은 더 높은 가격을 받아들입니다. ' END), i FROM n;
                      INSERT INTO reads SELECT 'ana', id, 9e12 FROM problems;",
                 )?;
                 Ok(())
@@ -233,9 +291,22 @@ mod tests {
             assert_eq!(store.problems("ana").await.unwrap().len(), 500);
             list = list.min(start.elapsed());
         }
-        let start = Instant::now();
-        assert!(store.search("introuvable").await.unwrap().messages.is_empty());
-        println!("list: {list:?}, search without result: {:?}", start.elapsed());
+        for query in ["introuvable", "價錢", "価格", "价格"] {
+            let start = Instant::now();
+            let search = tokio::spawn({
+                let store = store.clone();
+                async move { store.search(query).await.unwrap().messages.len() }
+            });
+            let mut wait = Duration::ZERO;
+            while !search.is_finished() {
+                let asked = Instant::now();
+                store.user("ana").await.unwrap();
+                wait = wait.max(asked.elapsed());
+            }
+            let (found, took) = (search.await.unwrap(), start.elapsed());
+            println!("{query}: {found} messages in {took:?}, longest wait of someone else {wait:?}");
+        }
+        println!("list: {list:?}");
         assert!(list < Duration::from_millis(10), "{list:?}");
     }
 }

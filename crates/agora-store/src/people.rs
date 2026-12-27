@@ -41,10 +41,11 @@ pub struct Credentials {
     pub password_hash: Option<String>,
 }
 
-/// Secrets are stored hashed: every `*_hash` is the SHA-256 of a random token, hex encoded.
+// No secret is stored in clear: `password_hash` is Argon2, the other `*_hash` the SHA-256 of a session, a link, a key or
+// a code.
 impl Store {
     pub async fn users(&self) -> Result<Vec<User>> {
-        self.with(|tx| {
+        self.read(|tx| {
             let mut query = tx.prepare_cached("SELECT * FROM users ORDER BY created_at, rowid")?;
             let users = query.query_map([], read_user)?.collect::<rusqlite::Result<_>>()?;
             Ok(users)
@@ -54,16 +55,16 @@ impl Store {
 
     pub async fn user(&self, id: &str) -> Result<Option<User>> {
         let id = id.to_owned();
-        self.with(move |tx| find_user(tx, &id)).await
+        self.read(move |tx| find_user(tx, &id)).await
     }
 
     pub async fn owner(&self) -> Result<Option<User>> {
-        self.with(|tx| Ok(tx.query_row("SELECT * FROM users WHERE owner = 1", [], read_user).optional()?)).await
+        self.read(|tx| Ok(tx.query_row("SELECT * FROM users WHERE owner = 1", [], read_user).optional()?)).await
     }
 
     pub async fn credentials(&self, email: &str) -> Result<Option<Credentials>> {
         let email = email.trim().to_owned();
-        self.with(move |tx| {
+        self.read(move |tx| {
             let found = tx.query_row("SELECT * FROM users WHERE email = ?1", [email], |r| {
                 Ok(Credentials { user: read_user(r)?, password_hash: r.get("password_hash")? })
             });
@@ -74,7 +75,7 @@ impl Store {
 
     pub async fn password_hash(&self, user_id: &str) -> Result<Option<String>> {
         let id = user_id.to_owned();
-        self.with(move |tx| {
+        self.read(move |tx| {
             let hash = tx.query_row("SELECT password_hash FROM users WHERE id = ?1", [id], |r| r.get(0));
             Ok(hash.optional()?.flatten())
         })
@@ -87,82 +88,75 @@ impl Store {
         let name = clean_name(&user.name)?;
         let email = user.email.as_deref().map(clean_email).transpose()?;
         let (role, status) = if user.owner { (Role::Admin, UserStatus::Active) } else { (user.role, user.status) };
-        let created = self
-            .with(move |tx| {
-                if user.owner
-                    && tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE owner = 1)", [], |r| r.get(0))?
-                {
-                    return Err(Error::conflict("already_set_up"));
-                }
-                let id = new_id();
-                if let Some(email) = &email {
-                    check_email_free(tx, email, &id)?;
-                }
-                tx.execute(
-                    "INSERT INTO users (id, email, name, role, status, color, locale, password_hash, owner, created_at)
+        self.write(move |tx, events| {
+            if user.owner && tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE owner = 1)", [], |r| r.get(0))? {
+                return Err(Error::conflict("already_set_up"));
+            }
+            let id = new_id();
+            if let Some(email) = &email {
+                check_email_free(tx, email, &id)?;
+            }
+            tx.execute(
+                "INSERT INTO users (id, email, name, role, status, color, locale, password_hash, owner, created_at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                    params![
-                        id,
-                        email,
-                        name,
-                        role.as_str(),
-                        status.as_str(),
-                        color_of(email.as_deref().unwrap_or(&name)),
-                        user.locale.map(Locale::as_str),
-                        user.password_hash,
-                        user.owner,
-                        now(),
-                    ],
-                )?;
-                need_user(tx, &id)
-            })
-            .await?;
-        self.emit(Event::Users);
-        Ok(created)
+                params![
+                    id,
+                    email,
+                    name,
+                    role.as_str(),
+                    status.as_str(),
+                    color_of(email.as_deref().unwrap_or(&name)),
+                    user.locale.map(Locale::as_str),
+                    user.password_hash,
+                    user.owner,
+                    now(),
+                ],
+            )?;
+            events.push(Event::Users);
+            need_user(tx, &id)
+        })
+        .await
     }
 
     /// `by` is who asks: nobody else edits the owner, nobody gives up their own admin role, and an admin remains.
     /// Disabling an account signs it out and burns its invitation.
     pub async fn patch_user(&self, by: &User, id: &str, patch: UserPatch) -> Result<User> {
         let (by, id) = (by.id.clone(), id.to_owned());
-        let user = self
-            .with(move |tx| {
-                let before = need_user(tx, &id)?;
-                let status = next_status(tx, &before, &by, &patch)?;
-                let demoted = before.role == Role::Admin
-                    && before.status == UserStatus::Active
-                    && (patch.role == Some(Role::Member) || status != UserStatus::Active);
-                write_user(tx, &before, patch, status)?;
-                if demoted && !has_admin(tx)? {
-                    return Err(Error::conflict("last_admin"));
-                }
-                need_user(tx, &id)
-            })
-            .await?;
-        self.emit(Event::Users);
-        Ok(user)
+        self.write(move |tx, events| {
+            let before = need_user(tx, &id)?;
+            let status = next_status(tx, &before, &by, &patch)?;
+            let demoted = before.role == Role::Admin
+                && before.status == UserStatus::Active
+                && (patch.role == Some(Role::Member) || status != UserStatus::Active);
+            write_user(tx, &before, patch, status)?;
+            if demoted && !has_admin(tx)? {
+                return Err(Error::conflict("last_admin"));
+            }
+            events.push(Event::Users);
+            need_user(tx, &id)
+        })
+        .await
     }
 
     /// Only for accounts that never signed in.
     pub async fn delete_invited_user(&self, id: &str) -> Result<()> {
         let id = id.to_owned();
-        self.with(move |tx| {
+        self.write(move |tx, events| {
             if need_user(tx, &id)?.status != UserStatus::Invited {
                 return Err(Error::conflict("user_not_invited"));
             }
             tx.execute("DELETE FROM users WHERE id = ?1", [id])?;
+            events.push(Event::Users);
             Ok(())
         })
-        .await?;
-        self.emit(Event::Users);
-        Ok(())
+        .await
     }
 
     /// `account_disabled` unless the account is active at this very moment: checking a password takes long enough
     /// for an admin to disable it.
     pub async fn create_session(&self, user_id: &str, token_hash: &str, expires_at: Millis) -> Result<()> {
         let (id, hash) = (user_id.to_owned(), token_hash.to_owned());
-        self.with(move |tx| {
+        self.write(move |tx, _| {
             tx.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now()])?;
             let opened = tx.execute(
                 "INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
@@ -177,7 +171,7 @@ impl Store {
     /// Active user behind a live session. Refreshes `last_seen_at` at most once a minute.
     pub async fn session_user(&self, token_hash: &str) -> Result<Option<User>> {
         let hash = token_hash.to_owned();
-        self.with(move |tx| {
+        self.write(move |tx, _| {
             let now = now();
             let mut query = tx.prepare_cached(
                 "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
@@ -195,7 +189,7 @@ impl Store {
 
     pub async fn delete_session(&self, token_hash: &str) -> Result<()> {
         let hash = token_hash.to_owned();
-        self.with(move |tx| {
+        self.write(move |tx, _| {
             tx.execute("DELETE FROM sessions WHERE token_hash = ?1", [hash])?;
             Ok(())
         })
@@ -205,7 +199,7 @@ impl Store {
     /// Signs the user out everywhere, except from the session `keep`.
     pub async fn revoke_sessions(&self, user_id: &str, keep: Option<&str>) -> Result<()> {
         let (id, keep) = (user_id.to_owned(), keep.map(str::to_owned));
-        self.with(move |tx| {
+        self.write(move |tx, _| {
             tx.execute("DELETE FROM sessions WHERE user_id = ?1 AND token_hash IS NOT ?2", (id, keep))?;
             Ok(())
         })
@@ -216,7 +210,7 @@ impl Store {
     /// callers never hand out the owner's to someone else.
     pub async fn create_invite(&self, user_id: &str, token_hash: &str, expires_at: Millis) -> Result<()> {
         let (id, hash) = (user_id.to_owned(), token_hash.to_owned());
-        self.with(move |tx| {
+        self.write(move |tx, _| {
             if need_user(tx, &id)?.status == UserStatus::Disabled {
                 return Err(Error::conflict("user_disabled"));
             }
@@ -232,7 +226,7 @@ impl Store {
 
     pub async fn invited_user(&self, token_hash: &str) -> Result<Option<User>> {
         let hash = token_hash.to_owned();
-        self.with(move |tx| {
+        self.read(move |tx| {
             let found = tx.query_row(
                 "SELECT u.* FROM invites i JOIN users u ON u.id = i.user_id WHERE i.token_hash = ?1 AND i.expires_at > ?2",
                 (hash, now()),
@@ -248,30 +242,28 @@ impl Store {
     pub async fn accept_invite(&self, token_hash: &str, name: Option<String>, password_hash: &str) -> Result<User> {
         let name = name.as_deref().map(clean_name).transpose()?;
         let (hash, password) = (token_hash.to_owned(), password_hash.to_owned());
-        let user = self
-            .with(move |tx| {
-                let burnt = tx.query_row(
-                    "DELETE FROM invites WHERE token_hash = ?1 AND expires_at > ?2 RETURNING user_id",
-                    (hash, now()),
-                    |r| r.get::<_, String>(0),
-                );
-                let id = burnt.optional()?.ok_or_else(|| Error::not_found("invite_expired"))?;
-                tx.execute(
-                    "UPDATE users SET name = coalesce(?1, name), password_hash = ?2, status = 'active' WHERE id = ?3",
-                    (name, password, &id),
-                )?;
-                tx.execute("DELETE FROM sessions WHERE user_id = ?1", [&id])?;
-                need_user(tx, &id)
-            })
-            .await?;
-        self.emit(Event::Users);
-        Ok(user)
+        self.write(move |tx, events| {
+            let burnt = tx.query_row(
+                "DELETE FROM invites WHERE token_hash = ?1 AND expires_at > ?2 RETURNING user_id",
+                (hash, now()),
+                |r| r.get::<_, String>(0),
+            );
+            let id = burnt.optional()?.ok_or_else(|| Error::not_found("invite_expired"))?;
+            tx.execute(
+                "UPDATE users SET name = coalesce(?1, name), password_hash = ?2, status = 'active' WHERE id = ?3",
+                (name, password, &id),
+            )?;
+            tx.execute("DELETE FROM sessions WHERE user_id = ?1", [&id])?;
+            events.push(Event::Users);
+            need_user(tx, &id)
+        })
+        .await
     }
 
     /// Sign-in code sent by email. Replaces the previous one for this address.
     pub async fn save_code(&self, email: &str, code_hash: &str, expires_at: Millis) -> Result<()> {
         let (email, hash) = (clean_email(email)?, code_hash.to_owned());
-        self.with(move |tx| {
+        self.write(move |tx, _| {
             tx.execute("DELETE FROM codes WHERE expires_at <= ?1", [now()])?;
             tx.execute(
                 "REPLACE INTO codes (email, code_hash, tries, expires_at) VALUES (?1, ?2, 0, ?3)",
@@ -285,7 +277,7 @@ impl Store {
     /// Burns the code when it matches. After five wrong tries the code is dead.
     pub async fn take_code(&self, email: &str, code_hash: &str) -> Result<bool> {
         let (email, hash) = (email.trim().to_owned(), code_hash.to_owned());
-        self.with(move |tx| {
+        self.write(move |tx, _| {
             let taken = tx.execute(
                 "DELETE FROM codes WHERE email = ?1 AND code_hash = ?2 AND tries < ?3 AND expires_at > ?4",
                 (&email, hash, MAX_TRIES, now()),
@@ -300,7 +292,7 @@ impl Store {
 
     pub async fn tokens(&self, user_id: &str) -> Result<Vec<ApiToken>> {
         let id = user_id.to_owned();
-        self.with(move |tx| {
+        self.read(move |tx| {
             let mut query =
                 tx.prepare("SELECT * FROM tokens WHERE user_id = ?1 ORDER BY created_at DESC, rowid DESC")?;
             let tokens = query.query_map([id], |r| {
@@ -319,7 +311,7 @@ impl Store {
     pub async fn create_token(&self, user_id: &str, name: &str, token_hash: &str) -> Result<ApiToken> {
         let (user_id, hash) = (user_id.to_owned(), token_hash.to_owned());
         let token = ApiToken { id: new_id(), name: clean_name(name)?, created_at: now(), last_used_at: None };
-        self.with(move |tx| {
+        self.write(move |tx, _| {
             let count: u32 =
                 tx.query_row("SELECT count(*) FROM tokens WHERE user_id = ?1", [&user_id], |r| r.get(0))?;
             if count >= MAX_TOKENS {
@@ -336,9 +328,11 @@ impl Store {
 
     pub async fn delete_token(&self, user_id: &str, id: &str) -> Result<()> {
         let (user_id, id) = (user_id.to_owned(), id.to_owned());
-        self.with(move |tx| match tx.execute("DELETE FROM tokens WHERE id = ?1 AND user_id = ?2", (id, user_id))? {
-            0 => Err(Error::not_found("token_not_found")),
-            _ => Ok(()),
+        self.write(move |tx, _| {
+            match tx.execute("DELETE FROM tokens WHERE id = ?1 AND user_id = ?2", (id, user_id))? {
+                0 => Err(Error::not_found("token_not_found")),
+                _ => Ok(()),
+            }
         })
         .await
     }
@@ -346,7 +340,7 @@ impl Store {
     /// Active user behind an API token.
     pub async fn token_user(&self, token_hash: &str) -> Result<Option<User>> {
         let hash = token_hash.to_owned();
-        self.with(move |tx| {
+        self.write(move |tx, _| {
             let user = tx
                 .query_row(
                     "SELECT u.* FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?1 AND u.status = 'active'",
@@ -364,13 +358,13 @@ impl Store {
 
     /// Names of every user and agent, deleted ones included, by id.
     pub async fn names(&self) -> Result<HashMap<String, String>> {
-        self.with(|tx| {
-            let mut query = tx.prepare_cached("SELECT id, name FROM users UNION ALL SELECT id, name FROM agents")?;
-            let names = query.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-            Ok(names)
-        })
-        .await
+        self.read(names).await
     }
+}
+
+pub(crate) fn names(tx: &Transaction<'_>) -> Result<HashMap<String, String>> {
+    let mut query = tx.prepare_cached("SELECT id, name FROM users UNION ALL SELECT id, name FROM agents")?;
+    Ok(query.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
 }
 
 fn read_user(row: &Row<'_>) -> rusqlite::Result<User> {

@@ -32,7 +32,7 @@ pub struct StoredMail {
 
 impl Store {
     pub async fn config(&self) -> Result<Config> {
-        self.with(|tx| {
+        self.read(|tx| {
             Ok(Config {
                 settings: settings(tx)?,
                 setup: read(tx, "setup")?.unwrap_or(SetupStage::Owner),
@@ -46,40 +46,40 @@ impl Store {
     }
 
     pub async fn patch_settings(&self, patch: SettingsPatch) -> Result<Settings> {
-        let settings = self
-            .with(move |tx| {
-                if let Some(name) = patch.workspace_name {
-                    write(tx, "workspace_name", clean_name(&name)?)?;
+        self.write(move |tx, events| {
+            if let Some(name) = patch.workspace_name {
+                write(tx, "workspace_name", clean_name(&name)?)?;
+            }
+            if let Some(locale) = patch.locale {
+                write(tx, "locale", locale)?;
+            }
+            if let Some(rounds) = patch.debate_rounds {
+                if !(1..=MAX_ROUNDS).contains(&rounds) {
+                    return Err(Error::invalid("rounds_out_of_range").with("min", 1).with("max", MAX_ROUNDS));
                 }
-                if let Some(locale) = patch.locale {
-                    write(tx, "locale", locale)?;
+                write(tx, "debate_rounds", rounds)?;
+            }
+            if let Some(synthesizer) = patch.synthesizer {
+                if let Some(id) = &synthesizer {
+                    providers::live_agent(tx, id)?;
                 }
-                if let Some(rounds) = patch.debate_rounds {
-                    if !(1..=MAX_ROUNDS).contains(&rounds) {
-                        return Err(Error::invalid("rounds_out_of_range").with("min", 1).with("max", MAX_ROUNDS));
-                    }
-                    write(tx, "debate_rounds", rounds)?;
-                }
-                if let Some(synthesizer) = patch.synthesizer {
-                    if let Some(id) = &synthesizer {
-                        providers::live_agent(tx, id)?;
-                    }
-                    write(tx, "synthesizer", synthesizer)?;
-                }
-                if let Some(context) = patch.context {
-                    write(tx, "context", limited(&context, MAX_CONTEXT, "context_too_long")?)?;
-                }
-                settings(tx)
-            })
-            .await?;
-        self.emit(Event::Settings);
-        Ok(settings)
+                write(tx, "synthesizer", synthesizer)?;
+            }
+            if let Some(context) = patch.context {
+                write(tx, "context", limited(&context, MAX_CONTEXT, "context_too_long")?)?;
+            }
+            events.push(Event::Settings);
+            settings(tx)
+        })
+        .await
     }
 
     pub async fn set_setup(&self, stage: SetupStage) -> Result<()> {
-        self.with(move |tx| write(tx, "setup", stage)).await?;
-        self.emit(Event::Settings);
-        Ok(())
+        self.write(move |tx, events| {
+            events.push(Event::Settings);
+            write(tx, "setup", stage)
+        })
+        .await
     }
 
     /// Domains are normalised: lower case, no `@`, no duplicates. Sign-in by email is refused with `email_required`
@@ -89,24 +89,26 @@ impl Store {
         if mode == SignInMode::Email && join == JoinPolicy::Domain && domains.is_empty() {
             return Err(Error::invalid("domain_required"));
         }
-        self.with(move |tx| {
+        self.write(move |tx, events| {
             let locked_out = "SELECT EXISTS (SELECT 1 FROM users WHERE owner = 1 AND email IS NULL)";
             if mode == SignInMode::Email && tx.query_row(locked_out, [], |r| r.get(0))? {
                 return Err(Error::invalid("email_required"));
             }
             write(tx, "mode", mode)?;
             write(tx, "domains", domains)?;
-            write(tx, "join", join)
+            write(tx, "join", join)?;
+            events.push(Event::Settings);
+            Ok(())
         })
-        .await?;
-        self.emit(Event::Settings);
-        Ok(())
+        .await
     }
 
     pub async fn set_mail(&self, mail: Option<StoredMail>) -> Result<()> {
-        self.with(move |tx| write(tx, "mail", mail)).await?;
-        self.emit(Event::Settings);
-        Ok(())
+        self.write(move |tx, events| {
+            events.push(Event::Settings);
+            write(tx, "mail", mail)
+        })
+        .await
     }
 }
 
@@ -231,6 +233,9 @@ pub(crate) fn is_host_name(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::pin::pin;
+    use std::task::{Context, Waker};
+
     use super::*;
     use crate::{NewUser, UserPatch};
 
@@ -270,6 +275,19 @@ mod tests {
             (after.workspace_name.as_str(), after.debate_rounds, after.context.as_str()),
             ("Acme", 6, "We ship.")
         );
+    }
+
+    #[tokio::test]
+    async fn a_change_is_announced_even_when_nobody_waits_for_it() {
+        let store = Store::memory().unwrap();
+        let mut events = store.events();
+        let patch = SettingsPatch { workspace_name: Some("Acme".into()), ..Default::default() };
+        {
+            let mut gone = pin!(store.patch_settings(patch));
+            let _ = gone.as_mut().poll(&mut Context::from_waker(Waker::noop()));
+        }
+        while store.config().await.unwrap().settings.workspace_name != "Acme" {}
+        assert_eq!(events.try_recv().unwrap(), Event::Settings);
     }
 
     #[tokio::test]

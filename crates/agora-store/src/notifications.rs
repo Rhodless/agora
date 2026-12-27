@@ -23,7 +23,7 @@ impl Store {
     /// Does nothing when people would be notified of their own action.
     pub async fn notify(&self, notification: NewNotification) -> Result<()> {
         let names = self.names().await?;
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             if insert(tx, &notification, &names)? {
                 events.push(Event::Notification { user_id: notification.user_id });
             }
@@ -35,7 +35,7 @@ impl Store {
     /// The latest hundred.
     pub async fn notifications(&self, user_id: &str) -> Result<Vec<Notification>> {
         let user_id = user_id.to_owned();
-        self.with(move |tx| {
+        self.read(move |tx| {
             let mut query = tx.prepare_cached(
                 "SELECT n.*, p.title, p.icon FROM notifications n JOIN problems p ON p.id = n.problem_id
                  WHERE n.user_id = ? AND p.archived_at IS NULL ORDER BY n.created_at DESC, n.rowid DESC LIMIT 100",
@@ -48,7 +48,7 @@ impl Store {
     /// All of them when `ids` is `None`.
     pub async fn mark_notifications(&self, user_id: &str, ids: Option<Vec<String>>) -> Result<()> {
         let user_id = user_id.to_owned();
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             let marked = tx.execute(
                 "UPDATE notifications SET read_at = ?1 WHERE user_id = ?2 AND read_at IS NULL
                    AND (?3 IS NULL OR id IN (SELECT value FROM json_each(?3)))",
@@ -121,14 +121,18 @@ pub(crate) fn mark_read(
     Ok(marked > 0)
 }
 
+/// The beginning of a message, as it reads.
+pub(crate) fn preview(markdown: &str, names: &HashMap<String, String>) -> String {
+    // Cut before parsing too: an answer can be very long and only its beginning shows.
+    let start: String = markdown.chars().take(2000).collect();
+    text::plain(&start, names).chars().take(PREVIEW).collect()
+}
+
 /// Returns whether there was someone to tell.
 pub(crate) fn insert(db: &Connection, n: &NewNotification, names: &HashMap<String, String>) -> Result<bool> {
     if n.actor.kind == ActorKind::User && n.actor.id == n.user_id {
         return Ok(false);
     }
-    // Cut before parsing too: an answer can be very long and only its beginning shows.
-    let start: String = n.preview.chars().take(2000).collect();
-    let preview: String = text::plain(&start, names).chars().take(PREVIEW).collect();
     db.execute(
         "INSERT INTO notifications (id, user_id, kind, problem_id, message_id, thread_id, actor_kind, actor_id, preview, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -141,7 +145,7 @@ pub(crate) fn insert(db: &Connection, n: &NewNotification, names: &HashMap<Strin
             n.thread_id,
             n.actor.kind.as_str(),
             n.actor.id,
-            preview,
+            preview(&n.preview, names),
             now()
         ],
     )?;
@@ -203,7 +207,7 @@ mod tests {
         say(&store, "ana", "<@bob> in the thread", Some(&root.id)).await;
         let read = async |thread_id: Option<&str>| {
             let thread_id = thread_id.map(str::to_owned);
-            store.with(move |tx| mark_read(tx, "bob", "p", thread_id.as_deref(), Millis::MAX)).await.unwrap()
+            store.write(move |tx, _| mark_read(tx, "bob", "p", thread_id.as_deref(), Millis::MAX)).await.unwrap()
         };
         assert!(read(None).await);
         assert!(!read(None).await, "nothing left to read");

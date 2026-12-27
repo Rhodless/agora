@@ -15,7 +15,7 @@ const MAX_PAGE: usize = 2_000_000;
 impl Store {
     pub async fn problems(&self, user_id: &str) -> Result<Vec<ProblemSummary>> {
         let user = user_id.to_owned();
-        self.with(move |tx| {
+        self.read(move |tx| {
             // Without the pages: every tab reads this list again at every event.
             let columns = "p.id, p.number, p.title, p.icon, p.status, p.priority, p.tags, p.owner_id, p.created_by, p.created_at, p.updated_at";
             let mut query = tx.prepare_cached(&format!("{} ORDER BY p.updated_at DESC", select(columns)))?;
@@ -27,12 +27,12 @@ impl Store {
     /// `problem_not_found` when it does not exist or is archived.
     pub async fn problem(&self, id: &str, user_id: &str) -> Result<ProblemDetail> {
         let (id, user) = (id.to_owned(), user_id.to_owned());
-        self.with(move |tx| load(tx, &id, &user)).await
+        self.read(move |tx| load(tx, &id, &user)).await
     }
 
     pub async fn problem_by_number(&self, number: i64, user_id: &str) -> Result<ProblemDetail> {
         let user = user_id.to_owned();
-        self.with(move |tx| {
+        self.read(move |tx| {
             let id: Option<String> =
                 tx.query_row("SELECT id FROM problems WHERE number = ?", [number], |r| r.get(0)).optional()?;
             load(tx, &id.ok_or_else(not_found)?, &user)
@@ -43,7 +43,7 @@ impl Store {
     /// Plain text of the page, for prompts.
     pub async fn problem_text(&self, id: &str) -> Result<String> {
         let id = id.to_owned();
-        self.with(move |tx| {
+        self.read(move |tx| {
             tx.query_row("SELECT body_text FROM problems WHERE id = ?", [id], |r| r.get(0))
                 .optional()?
                 .ok_or_else(not_found)
@@ -52,8 +52,19 @@ impl Store {
     }
 
     pub async fn create_problem(&self, user_id: &str, input: ProblemPatch) -> Result<ProblemDetail> {
+        self.create_whole_problem(user_id, input, None, Vec::new()).await
+    }
+
+    /// With its page and its first solutions: everything is created, or nothing.
+    pub async fn create_whole_problem(
+        &self,
+        user_id: &str,
+        input: ProblemPatch,
+        page: Option<BodyUpdate>,
+        solutions: Vec<SolutionPatch>,
+    ) -> Result<ProblemDetail> {
         let user = user_id.to_owned();
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             let id = new_id();
             // Archived problems count: a number is never given twice.
             tx.execute(
@@ -61,39 +72,33 @@ impl Store {
                  SELECT ?1, coalesce(max(number), 0) + 1, '', '', ?2, ?3, '[]', ?4, ?5, ?5 FROM problems",
                 params![id, ProblemStatus::Open.as_str(), Priority::Medium.as_str(), user, now()],
             )?;
-            change(tx, events, &id, &user, input)
+            change(tx, events, &id, &user, input)?;
+            if let Some(page) = page {
+                save_page(tx, events, &id, &page)?;
+            }
+            let author = Actor { kind: ActorKind::User, id: user.clone() };
+            for solution in &solutions {
+                solutions::add(tx, events, &id, &author, solution)?;
+            }
+            load(tx, &id, &user)
         })
         .await
     }
 
     pub async fn patch_problem(&self, id: &str, user_id: &str, patch: ProblemPatch) -> Result<ProblemDetail> {
         let (id, user) = (id.to_owned(), user_id.to_owned());
-        self.publish(move |tx, events| change(tx, events, &id, &user, patch)).await
+        self.write(move |tx, events| change(tx, events, &id, &user, patch)).await
     }
 
     pub async fn save_body(&self, id: &str, update: BodyUpdate) -> Result<BodySaved> {
         let id = id.to_owned();
-        self.publish(move |tx, events| {
-            require(tx, &id)?;
-            let body = page(&update)?;
-            // The version is compared by the write itself: two saves cannot overwrite each other.
-            let saved = tx.execute(
-                "UPDATE problems SET body = ?, body_text = ?, body_version = body_version + 1 WHERE id = ? AND body_version = ?",
-                params![body, update.body_text, id, update.body_version],
-            )?;
-            if saved == 0 {
-                return Err(Error::conflict("page_changed"));
-            }
-            touch(tx, events, &id)?;
-            Ok(BodySaved { body_version: update.body_version + 1 })
-        })
-        .await
+        self.write(move |tx, events| save_page(tx, events, &id, &update)).await
     }
 
     /// Leaves the lists; nothing is erased. Only its author or an admin.
     pub async fn archive_problem(&self, id: &str, user: &User) -> Result<()> {
         let (id, user) = (id.to_owned(), user.clone());
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             require(tx, &id)?;
             set_archived(tx, events, &id, &user, Some(now()))
         })
@@ -102,7 +107,7 @@ impl Store {
 
     pub async fn restore_problem(&self, id: &str, user: &User) -> Result<ProblemDetail> {
         let (id, user) = (id.to_owned(), user.clone());
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             set_archived(tx, events, &id, &user, None)?;
             load(tx, &id, &user.id)
         })
@@ -111,7 +116,7 @@ impl Store {
 
     pub async fn set_favorite(&self, id: &str, user_id: &str, on: bool) -> Result<()> {
         let (id, user) = (id.to_owned(), user_id.to_owned());
-        self.with(move |tx| {
+        self.write(move |tx, _| {
             require(tx, &id)?;
             let sql = if on {
                 "INSERT INTO favorites (user_id, problem_id) VALUES (?, ?) ON CONFLICT DO NOTHING"
@@ -127,9 +132,15 @@ impl Store {
     /// Marks the conversation as read, with the notifications it explains.
     pub async fn mark_read(&self, id: &str, user_id: &str) -> Result<()> {
         let (id, user_id) = (id.to_owned(), user_id.to_owned());
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             require(tx, &id)?;
-            if notifications::mark_read(tx, &user_id, &id, None, now())? {
+            // Messages can be dated ahead of a clock that was set back: they were read all the same.
+            let last: Millis = tx.query_row(
+                "SELECT coalesce(max(max(created_at, coalesce(done_at, 0))), 0) FROM messages WHERE problem_id = ? AND deleted_at IS NULL",
+                [&id],
+                |r| r.get(0),
+            )?;
+            if notifications::mark_read(tx, &user_id, &id, None, now().max(last))? {
                 events.push(Event::Notification { user_id });
             }
             Ok(())
@@ -140,7 +151,7 @@ impl Store {
     /// Moves the status only if it is currently one of `from`.
     pub async fn move_status(&self, id: &str, from: &[ProblemStatus], to: ProblemStatus) -> Result<()> {
         let (id, from) = (id.to_owned(), from.to_vec());
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             if shift_status(tx, &id, &from, to)? {
                 touch(tx, events, &id)?;
             }
@@ -331,6 +342,21 @@ fn assign(db: &Connection, events: &mut Vec<Event>, problem: &ProblemDetail, own
     Ok(())
 }
 
+fn save_page(db: &Connection, events: &mut Vec<Event>, id: &str, update: &BodyUpdate) -> Result<BodySaved> {
+    require(db, id)?;
+    let body = page(update)?;
+    // The version is compared by the write itself: two saves cannot overwrite each other.
+    let saved = db.execute(
+        "UPDATE problems SET body = ?, body_text = ?, body_version = body_version + 1 WHERE id = ? AND body_version = ?",
+        params![body, update.body_text, id, update.body_version],
+    )?;
+    if saved == 0 {
+        return Err(Error::conflict("page_changed"));
+    }
+    touch(db, events, id)?;
+    Ok(BodySaved { body_version: update.body_version + 1 })
+}
+
 /// The page as stored: JSON, or nothing when it is empty.
 fn page(update: &BodyUpdate) -> Result<Option<String>> {
     let body = match &update.body {
@@ -364,7 +390,7 @@ pub(crate) mod tests {
     pub(crate) async fn store() -> Store {
         let store = Store::memory().unwrap();
         store
-            .with(|tx| {
+            .write(|tx, _| {
                 for (id, role, status) in [
                     ("ana", "member", "active"),
                     ("bob", "member", "active"),
@@ -406,7 +432,7 @@ pub(crate) mod tests {
     pub(crate) async fn message(store: &Store, problem: &str, author: &str, status: &str, at: Millis, text: &str) {
         let values = [new_id(), problem.to_owned(), author.to_owned(), status.to_owned(), text.to_owned()];
         store
-            .with(move |tx| {
+            .write(move |tx, _| {
                 let [id, problem, author, status, text] = values;
                 let sql =
                     "INSERT INTO messages (id, problem_id, author_kind, author_id, kind, status, text, created_at)
@@ -439,6 +465,8 @@ pub(crate) mod tests {
         store.archive_problem(&second.id, &ana).await.unwrap();
         assert_eq!(code(store.problem(&second.id, "ana").await), "problem_not_found");
         assert_eq!(code(store.patch_problem(&second.id, "ana", titled("x")).await), "problem_not_found");
+        let page = BodyUpdate { body: Value::Null, body_text: String::new(), body_version: 0 };
+        assert_eq!(code(store.save_body(&second.id, page).await), "problem_not_found");
         assert_eq!(store.problems("ana").await.unwrap().len(), 1);
         assert_eq!(store.create_problem("ana", ProblemPatch::default()).await.unwrap().summary.number, 3);
 
@@ -548,7 +576,7 @@ pub(crate) mod tests {
         store.mark_read(&id, "ana").await.unwrap();
         assert!(!seen("ana").await.unread);
         store
-            .with(|tx| {
+            .write(|tx, _| {
                 let sql = "UPDATE messages SET status = 'done', done_at = ? WHERE author_id = 'agent'";
                 Ok(tx.execute(sql, [now() + 1000])?)
             })
@@ -556,6 +584,15 @@ pub(crate) mod tests {
             .unwrap();
         let summary = seen("ana").await;
         assert_eq!((summary.busy, summary.unread, summary.message_count), (false, true, 2));
+    }
+
+    #[tokio::test]
+    async fn a_message_dated_ahead_of_the_clock_can_be_read() {
+        let store = store().await;
+        let id = problem(&store).await;
+        message(&store, &id, "ana", "done", now() + 3_600_000, "Written before the clock was set back").await;
+        store.mark_read(&id, "bob").await.unwrap();
+        assert!(!store.problems("bob").await.unwrap()[0].unread);
     }
 
     #[tokio::test]

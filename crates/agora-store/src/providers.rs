@@ -57,7 +57,7 @@ pub struct ProviderRow {
 
 impl Store {
     pub async fn providers(&self) -> Result<Vec<ProviderRow>> {
-        self.with(|tx| {
+        self.read(|tx| {
             let mut query = tx.prepare_cached("SELECT * FROM providers ORDER BY created_at, rowid")?;
             let providers = query.query_map([], read_provider)?.collect::<rusqlite::Result<_>>()?;
             Ok(providers)
@@ -67,13 +67,13 @@ impl Store {
 
     pub async fn provider(&self, id: &str) -> Result<Option<ProviderRow>> {
         let id = id.to_owned();
-        self.with(move |tx| find_provider(tx, &id)).await
+        self.read(move |tx| find_provider(tx, &id)).await
     }
 
     /// Inserts or replaces everything but the status.
     pub async fn put_provider(&self, row: ProviderRow) -> Result<()> {
         let label = clean_name(&row.label)?;
-        self.with(move |tx| {
+        self.write(move |tx, events| {
             tx.execute(
                 "INSERT INTO providers (id, vendor, access, label, base_url, key, key_hint, created_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
@@ -90,57 +90,52 @@ impl Store {
                     now()
                 ],
             )?;
+            events.push(Event::Agents);
             Ok(())
         })
-        .await?;
-        self.emit(Event::Agents);
-        Ok(())
+        .await
     }
 
     /// Keeps the last known models when the new status has none. Emits `agents` when something people see changed.
     pub async fn save_status(&self, id: &str, mut status: ProviderStatus) -> Result<()> {
         let id = id.to_owned();
-        let changed = self
-            .with(move |tx| {
-                let old = need_provider(tx, &id)?.status;
-                if let Some(old) = old.as_ref().filter(|_| status.models.is_empty()) {
-                    status.models.clone_from(&old.models);
-                    status.default_model.clone_from(&old.default_model);
-                    status.efforts.clone_from(&old.efforts);
-                }
-                tx.execute("UPDATE providers SET status = ?1 WHERE id = ?2", (row::to_json(&status), id))?;
-                let same = old.is_some_and(|old| old == ProviderStatus { checked_at: old.checked_at, ..status });
-                Ok(!same)
-            })
-            .await?;
-        if changed {
-            self.emit(Event::Agents);
-        }
-        Ok(())
+        self.write(move |tx, events| {
+            let old = need_provider(tx, &id)?.status;
+            if let Some(old) = old.as_ref().filter(|_| status.models.is_empty()) {
+                status.models.clone_from(&old.models);
+                status.default_model.clone_from(&old.default_model);
+                status.efforts.clone_from(&old.efforts);
+            }
+            tx.execute("UPDATE providers SET status = ?1 WHERE id = ?2", (row::to_json(&status), id))?;
+            if old.is_none_or(|old| old != ProviderStatus { checked_at: old.checked_at, ..status }) {
+                events.push(Event::Agents);
+            }
+            Ok(())
+        })
+        .await
     }
 
     /// `provider_in_use` while an agent relies on it.
     pub async fn delete_provider(&self, id: &str) -> Result<()> {
         let id = id.to_owned();
-        self.with(move |tx| {
+        self.write(move |tx, events| {
             let user =
                 "SELECT name FROM agents WHERE provider_id = ?1 AND deleted_at IS NULL ORDER BY position LIMIT 1";
             if let Some(agent) = tx.query_row(user, [&id], |r| r.get::<_, String>(0)).optional()? {
                 return Err(Error::conflict("provider_in_use").with("agent", agent));
             }
-            match tx.execute("DELETE FROM providers WHERE id = ?1", [id])? {
-                0 => Err(Error::not_found("provider_not_found")),
-                _ => Ok(()),
+            if tx.execute("DELETE FROM providers WHERE id = ?1", [id])? == 0 {
+                return Err(Error::not_found("provider_not_found"));
             }
+            events.push(Event::Agents);
+            Ok(())
         })
-        .await?;
-        self.emit(Event::Agents);
-        Ok(())
+        .await
     }
 
     /// Every agent in order, deleted ones last. Availability comes from the provider's last status.
     pub async fn agents(&self) -> Result<Vec<Agent>> {
-        self.with(|tx| {
+        self.read(|tx| {
             let mut query =
                 tx.prepare_cached(&format!("{SELECT_AGENT} ORDER BY a.deleted_at IS NOT NULL, a.position, a.rowid"))?;
             let agents = query.query_map([], read_agent)?.collect::<rusqlite::Result<_>>()?;
@@ -150,8 +145,8 @@ impl Store {
     }
 
     pub async fn create_agent(&self, agent: NewAgent) -> Result<Agent> {
-        let created = self
-            .with(move |tx| {
+        self
+            .write(move |tx, events| {
                 let id = new_id();
                 let name = free_name(tx, &agent.name, &id)?;
                 let provider = need_provider(tx, &agent.provider_id)?;
@@ -164,43 +159,38 @@ impl Store {
                      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, coalesce(max(position) + 1, 0), ?8 FROM agents WHERE deleted_at IS NULL",
                     params![id, name, provider.id, provider.vendor.as_str(), model, effort, instructions, now()],
                 )?;
+                events.push(Event::Agents);
                 live_agent(tx, &id)
             })
-            .await?;
-        self.emit(Event::Agents);
-        Ok(created)
+            .await
     }
 
     /// Changing the model resets an effort the new model does not accept. Changing the provider resets the model too,
     /// unless the patch names one. `position` moves the agent and shifts the others.
     pub async fn patch_agent(&self, id: &str, patch: AgentPatch) -> Result<Agent> {
         let id = id.to_owned();
-        let agent = self
-            .with(move |tx| {
-                let before = live_agent(tx, &id)?;
-                write_agent(tx, before, patch)?;
-                live_agent(tx, &id)
-            })
-            .await?;
-        self.emit(Event::Agents);
-        Ok(agent)
+        self.write(move |tx, events| {
+            let before = live_agent(tx, &id)?;
+            write_agent(tx, before, patch)?;
+            events.push(Event::Agents);
+            live_agent(tx, &id)
+        })
+        .await
     }
 
     /// Old messages keep their author: the agent is hidden, not erased.
     pub async fn delete_agent(&self, id: &str) -> Result<()> {
         let id = id.to_owned();
-        let settings_changed = self
-            .with(move |tx| {
-                live_agent(tx, &id)?;
-                tx.execute("UPDATE agents SET deleted_at = ?1 WHERE id = ?2", (now(), &id))?;
-                forget_synthesizer(tx, &id)
-            })
-            .await?;
-        self.emit(Event::Agents);
-        if settings_changed {
-            self.emit(Event::Settings);
-        }
-        Ok(())
+        self.write(move |tx, events| {
+            live_agent(tx, &id)?;
+            tx.execute("UPDATE agents SET deleted_at = ?1 WHERE id = ?2", (now(), &id))?;
+            events.push(Event::Agents);
+            if forget_synthesizer(tx, &id)? {
+                events.push(Event::Settings);
+            }
+            Ok(())
+        })
+        .await
     }
 }
 

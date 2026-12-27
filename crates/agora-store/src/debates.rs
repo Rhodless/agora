@@ -26,7 +26,7 @@ pub struct DebateChange {
 impl Store {
     /// Creates the debate and links it to its card, already inserted.
     pub async fn create_debate(&self, debate: NewDebate) -> Result<Debate> {
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             let id = new_id();
             tx.execute(
                 "INSERT INTO debates (id, problem_id, message_id, question, agent_ids, skipped, rounds, round, status, synthesizer, started_by, created_at)
@@ -53,13 +53,13 @@ impl Store {
 
     pub async fn debate(&self, id: &str) -> Result<Option<Debate>> {
         let id = id.to_owned();
-        self.with(move |tx| Ok(find(tx, &id)?)).await
+        self.read(move |tx| Ok(find(tx, &id)?)).await
     }
 
     /// Broadcasts the card. A final status sets `ended_at`.
     pub async fn change_debate(&self, id: &str, change: DebateChange) -> Result<()> {
         let id = id.to_owned();
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             let over = change.status.is_some_and(|s| !matches!(s, DebateStatus::Running | DebateStatus::Synthesizing));
             let card: Option<String> = tx
                 .query_row(
@@ -87,7 +87,7 @@ impl Store {
     /// consensus.
     pub async fn sibling_debates(&self, debate_id: &str) -> Result<(usize, bool)> {
         let debate_id = debate_id.to_owned();
-        self.with(move |tx| {
+        self.read(move |tx| {
             Ok(tx.query_row(
                 "SELECT count(*) FILTER (WHERE d.status IN ('running', 'synthesizing')),
                    count(*) FILTER (WHERE d.status = 'done' AND d.ended_at >= this.created_at) > 0
@@ -102,7 +102,7 @@ impl Store {
     /// Adds a proposal to the page with the agents' votes. Adopting twice returns the same solution.
     pub async fn adopt_proposal(&self, debate_id: &str, index: usize) -> Result<Solution> {
         let debate_id = debate_id.to_owned();
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             let mut debate = require(tx, &debate_id)?;
             messages::require_message(tx, &debate.message_id)?;
             let consensus = debate
@@ -199,7 +199,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Debate> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::messages::tests::{by_agent, drain, sql, store};
+    use crate::messages::tests::{by_agent, drain, say, sql, store};
 
     async fn start(store: &Store) -> Debate {
         let card = store.insert_message(by_agent(MessageKind::Debate, MessageStatus::Streaming)).await.unwrap();
@@ -272,6 +272,24 @@ mod tests {
         assert_eq!(store.sibling_debates(&two).await.unwrap(), (1, false), "its own consensus does not count");
         sql(&store, "UPDATE debates SET ended_at = 1 WHERE status = 'done'").await;
         assert_eq!(store.sibling_debates(&one).await.unwrap(), (0, false), "it ended before the other began");
+    }
+
+    #[tokio::test]
+    async fn a_deleted_card_takes_its_debate_with_it() {
+        let store = store().await;
+        let debate = start(&store).await;
+        store.change_debate(&debate.id, agreed()).await.unwrap();
+        // Something in its thread: the card stays, as a deleted message.
+        say(&store, "ana", "Noted", Some(&debate.message_id)).await;
+        let mut events = store.events();
+        let ana = store.user("ana").await.unwrap().unwrap();
+        store.delete_message(&debate.message_id, &ana).await.unwrap();
+
+        let card = store.messages("p", None, 60).await.unwrap().remove(0);
+        assert_eq!((card.deleted, &card.debate), (true, &None));
+        assert!(drain(&mut events).contains(&Event::Message { message: card.into() }));
+        let refused = store.adopt_proposal(&debate.id, 0).await.unwrap_err();
+        assert_eq!(refused.note.code, "message_not_found");
     }
 
     #[tokio::test]

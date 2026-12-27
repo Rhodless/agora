@@ -9,28 +9,27 @@ const MAX_POINTS: usize = 30;
 impl Store {
     pub async fn solution(&self, id: &str) -> Result<Solution> {
         let id = id.to_owned();
-        self.with(move |tx| load(tx, &id)).await
+        self.read(move |tx| load(tx, &id)).await
     }
 
     /// Choosing a solution decides the problem.
     pub async fn create_solution(&self, problem_id: &str, author: Actor, input: SolutionPatch) -> Result<Solution> {
         let problem = problem_id.to_owned();
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             problems::require(tx, &problem)?;
-            let id = insert_blank(tx, &problem, &author)?;
-            change(tx, events, &id, &input)
+            add(tx, events, &problem, &author, &input)
         })
         .await
     }
 
     pub async fn patch_solution(&self, id: &str, patch: SolutionPatch) -> Result<Solution> {
         let id = id.to_owned();
-        self.publish(move |tx, events| change(tx, events, &id, &patch)).await
+        self.write(move |tx, events| change(tx, events, &id, &patch)).await
     }
 
     pub async fn delete_solution(&self, id: &str, user: &User) -> Result<()> {
         let (id, user) = (id.to_owned(), user.clone());
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             let solution = load(tx, &id)?;
             let theirs = solution.author_kind == ActorKind::User && solution.author_id != user.id;
             if theirs && user.role != Role::Admin {
@@ -49,7 +48,7 @@ impl Store {
 
     pub async fn vote(&self, solution_id: &str, user_id: &str, vote: VoteInput) -> Result<()> {
         let (id, user) = (solution_id.to_owned(), user_id.to_owned());
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             let problem = load(tx, &id)?.problem_id;
             cast(tx, &id, &user, &vote)?;
             problems::touch(tx, events, &problem)
@@ -106,6 +105,18 @@ fn with_votes(db: &Connection, solution: Solution) -> Result<Solution> {
         })
     })?;
     Ok(Solution { votes: votes.collect::<rusqlite::Result<_>>()?, ..solution })
+}
+
+/// Adds a solution at the end of the page.
+pub(crate) fn add(
+    db: &Connection,
+    events: &mut Vec<Event>,
+    problem_id: &str,
+    author: &Actor,
+    input: &SolutionPatch,
+) -> Result<Solution> {
+    let id = insert_blank(db, problem_id, author)?;
+    change(db, events, &id, input)
 }
 
 /// Adds an empty solution at the end of the page and returns its id.
@@ -356,17 +367,8 @@ mod tests {
     async fn a_debate_offers_again_a_solution_that_was_deleted() {
         let store = store().await;
         let id = problem(&store).await;
-        let draft = MessageDraft {
-            problem_id: id.clone(),
-            thread_id: None,
-            author: Actor { kind: ActorKind::Agent, id: ALL_AGENTS.to_owned() },
-            kind: MessageKind::Debate,
-            status: MessageStatus::Done,
-            text: String::new(),
-            round: None,
-            debate_id: None,
-            reply_to: None,
-        };
+        let author = Actor { kind: ActorKind::Agent, id: ALL_AGENTS.to_owned() };
+        let draft = MessageDraft::new(&id, author, MessageKind::Debate, MessageStatus::Done);
         let debate = NewDebate {
             problem_id: id,
             message_id: store.insert_message(draft).await.unwrap().id,

@@ -20,9 +20,28 @@ pub struct MessageDraft {
     pub kind: MessageKind,
     pub status: MessageStatus,
     pub text: String,
+    pub error: Option<Note>,
     pub round: Option<u8>,
     pub debate_id: Option<String>,
     pub reply_to: Option<String>,
+}
+
+impl MessageDraft {
+    /// An empty message of the main conversation.
+    pub fn new(problem_id: &str, author: Actor, kind: MessageKind, status: MessageStatus) -> Self {
+        Self {
+            problem_id: problem_id.to_owned(),
+            thread_id: None,
+            author,
+            kind,
+            status,
+            text: String::new(),
+            error: None,
+            round: None,
+            debate_id: None,
+            reply_to: None,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -35,14 +54,14 @@ pub struct MessageChange {
 impl Store {
     pub async fn message(&self, id: &str) -> Result<Option<Message>> {
         let id = id.to_owned();
-        self.with(move |tx| Ok(find(tx, &id)?)).await
+        self.read(move |tx| Ok(find(tx, &id)?)).await
     }
 
     /// Main conversation, oldest first. A deleted message stays only while it carries a thread.
     pub async fn messages(&self, problem_id: &str, before: Option<Millis>, limit: usize) -> Result<Vec<Message>> {
         let problem_id = problem_id.to_owned();
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        self.with(move |tx| {
+        self.read(move |tx| {
             problems::require(tx, &problem_id)?;
             let mut query = tx.prepare_cached(
                 "SELECT * FROM messages m WHERE problem_id = ? AND thread_id IS NULL AND created_at < ?
@@ -60,7 +79,7 @@ impl Store {
 
     pub async fn thread(&self, root_id: &str) -> Result<Thread> {
         let root_id = root_id.to_owned();
-        self.with(move |tx| {
+        self.read(move |tx| {
             let missing = || Error::not_found("thread_not_found");
             let root = find(tx, &root_id)?.filter(|m| m.thread_id.is_none()).ok_or_else(missing)?;
             problems::require(tx, &root.problem_id)?;
@@ -80,18 +99,13 @@ impl Store {
     pub async fn post_message(&self, problem_id: &str, user_id: &str, input: NewMessage) -> Result<Message> {
         let text = checked_text(&input.text)?;
         let names = self.names().await?;
+        let author = Actor { kind: ActorKind::User, id: user_id.to_owned() };
         let draft = MessageDraft {
-            problem_id: problem_id.to_owned(),
             thread_id: input.thread_id,
-            author: Actor { kind: ActorKind::User, id: user_id.to_owned() },
-            kind: MessageKind::Text,
-            status: MessageStatus::Done,
             text,
-            round: None,
-            debate_id: None,
-            reply_to: None,
+            ..MessageDraft::new(problem_id, author, MessageKind::Text, MessageStatus::Done)
         };
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             problems::require(tx, &draft.problem_id)?;
             if let Some(root_id) = &draft.thread_id {
                 find(tx, root_id)?
@@ -113,14 +127,15 @@ impl Store {
 
     /// Unchecked entry point for the engine.
     pub async fn insert_message(&self, draft: MessageDraft) -> Result<Message> {
-        self.publish(move |tx, events| insert(tx, &draft, events)).await
+        self.write(move |tx, events| insert(tx, &draft, events)).await
     }
 
-    /// Broadcasts the whole message, and the root of its thread.
-    pub async fn change_message(&self, id: &str, change: MessageChange) -> Result<()> {
+    /// Broadcasts the whole message, and the root of its thread. Returns `false`, and changes nothing, when the message
+    /// was deleted.
+    pub async fn change_message(&self, id: &str, change: MessageChange) -> Result<bool> {
         let id = id.to_owned();
-        self.publish(move |tx, events| {
-            let Some(before) = find(tx, &id)? else { return Ok(()) };
+        self.write(move |tx, events| {
+            let Some(before) = find(tx, &id)?.filter(|m| !m.deleted) else { return Ok(false) };
             tx.execute(
                 "UPDATE messages SET text = coalesce(?2, text), status = coalesce(?3, status),
                    error = iif(?4, ?5, error),
@@ -139,15 +154,16 @@ impl Store {
             if change.status.is_some_and(|status| status != before.status) {
                 events.push(Event::Problems); // The list shows which problems are busy.
             }
-            Ok(())
+            Ok(true)
         })
         .await
     }
 
     pub async fn edit_message(&self, id: &str, user_id: &str, text: &str) -> Result<Message> {
         let text = checked_text(text)?;
+        let names = self.names().await?;
         let (id, user_id) = (id.to_owned(), user_id.to_owned());
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             let message = require_message(tx, &id)?;
             let own = message.author_kind == ActorKind::User && message.author_id == user_id;
             if !own || message.kind != MessageKind::Text {
@@ -158,6 +174,12 @@ impl Store {
             }
             tx.execute("UPDATE messages SET text = ?, edited_at = ? WHERE id = ?", params![text, now(), id])?;
             announce(tx, &id, events)?;
+            // The inbox would still show what was removed.
+            let mut query =
+                tx.prepare_cached("UPDATE notifications SET preview = ? WHERE message_id = ? RETURNING user_id")?;
+            for user_id in query.query_map([&notifications::preview(&text, &names), &id], |r| r.get(0))? {
+                events.push(Event::Notification { user_id: user_id? });
+            }
             require_message(tx, &id)
         })
         .await
@@ -167,7 +189,7 @@ impl Store {
     /// when the message is still being written.
     pub async fn delete_message(&self, id: &str, user: &User) -> Result<()> {
         let (id, user_id, admin) = (id.to_owned(), user.id.clone(), user.role == Role::Admin);
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             let message = require_message(tx, &id)?;
             if message.author_kind == ActorKind::User && message.author_id != user_id && !admin {
                 return Err(Error::forbidden("message_delete_forbidden"));
@@ -185,22 +207,23 @@ impl Store {
         .await
     }
 
-    /// Toggles one emoji.
-    pub async fn react(&self, id: &str, user_id: &str, emoji: &str) -> Result<Message> {
+    /// Adds one emoji, or takes it back.
+    pub async fn react(&self, id: &str, user_id: &str, emoji: &str, on: bool) -> Result<Message> {
         if !is_emoji(emoji) {
             return Err(Error::invalid("emoji_invalid"));
         }
         let (id, user_id, emoji) = (id.to_owned(), user_id.to_owned(), emoji.to_owned());
-        self.publish(move |tx, events| {
+        self.write(move |tx, events| {
             require_message(tx, &id)?;
-            let removed = tx.execute(
-                "DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?",
-                [&id, &user_id, &emoji],
-            )?;
-            if removed == 0 {
+            if on {
                 tx.execute(
-                    "INSERT INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)",
+                    "INSERT OR IGNORE INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)",
                     params![id, user_id, emoji, now()],
+                )?;
+            } else {
+                tx.execute(
+                    "DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?",
+                    [&id, &user_id, &emoji],
                 )?;
             }
             announce(tx, &id, events)?;
@@ -212,7 +235,7 @@ impl Store {
     /// Ids of the messages agents are still writing, debate cards first.
     pub async fn running_messages(&self, problem_id: &str) -> Result<Vec<String>> {
         let problem_id = problem_id.to_owned();
-        self.with(move |tx| {
+        self.read(move |tx| {
             let mut query = tx.prepare_cached(
                 "SELECT id FROM messages WHERE problem_id = ? AND status IN ('pending', 'streaming') AND deleted_at IS NULL
                  ORDER BY kind = 'debate' DESC, rowid",
@@ -269,8 +292,8 @@ fn insert(db: &Connection, draft: &MessageDraft, events: &mut Vec<Event>) -> Res
     )?;
     let created_at = now().max(last + 1);
     db.execute(
-        "INSERT INTO messages (id, problem_id, thread_id, author_kind, author_id, kind, status, text, round, debate_id, reply_to, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO messages (id, problem_id, thread_id, author_kind, author_id, kind, status, text, error, round, debate_id, reply_to, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             id,
             draft.problem_id,
@@ -280,6 +303,7 @@ fn insert(db: &Connection, draft: &MessageDraft, events: &mut Vec<Event>) -> Res
             draft.kind.as_str(),
             draft.status.as_str(),
             draft.text,
+            draft.error.as_ref().map(row::to_json),
             draft.round,
             draft.debate_id,
             draft.reply_to,
@@ -312,7 +336,7 @@ fn read(db: &Connection, row: &Row<'_>) -> rusqlite::Result<Message> {
     let kind = row::text(row, "kind")?;
     let deleted = row.get::<_, Option<Millis>>("deleted_at")?.is_some();
     let debate = match row.get::<_, Option<String>>("debate_id")? {
-        Some(debate_id) if kind == MessageKind::Debate => debates::find(db, &debate_id)?,
+        Some(debate_id) if kind == MessageKind::Debate && !deleted => debates::find(db, &debate_id)?,
         _ => None,
     };
     Ok(Message {
@@ -396,7 +420,7 @@ pub(crate) mod tests {
 
     async fn fill(store: &Store) {
         store
-            .with(|tx| {
+            .write(|tx, _| {
                 Ok(tx.execute_batch(
                     "INSERT INTO users (id, name, role, status, color, created_at) VALUES
                        ('ana', 'Ana', 'member', 'active', 'blue', 0), ('bob', 'Bob', 'member', 'active', 'red', 0),
@@ -411,7 +435,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) async fn sql(store: &Store, statement: &'static str) {
-        store.with(move |tx| Ok(tx.execute_batch(statement)?)).await.unwrap();
+        store.write(move |tx, _| Ok(tx.execute_batch(statement)?)).await.unwrap();
     }
 
     pub(crate) async fn say(store: &Store, user_id: &str, text: &str, thread_id: Option<&str>) -> Message {
@@ -420,17 +444,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn by_agent(kind: MessageKind, status: MessageStatus) -> MessageDraft {
-        MessageDraft {
-            problem_id: "p".into(),
-            thread_id: None,
-            author: Actor { kind: ActorKind::Agent, id: "claude".into() },
-            kind,
-            status,
-            text: String::new(),
-            round: None,
-            debate_id: None,
-            reply_to: None,
-        }
+        MessageDraft::new("p", Actor { kind: ActorKind::Agent, id: "claude".into() }, kind, status)
     }
 
     pub(crate) fn drain(events: &mut Receiver<Event>) -> Vec<Event> {
@@ -514,7 +528,8 @@ pub(crate) mod tests {
         sql(&store, "UPDATE problems SET archived_at = 1 WHERE id = 'p'").await;
         assert_eq!(post("p", "Too late", None).await, "problem_not_found");
         assert_eq!(code(store.messages("p", None, 60).await), "problem_not_found");
-        assert_eq!(code(store.react(&root.id, "bob", "👍").await), "problem_not_found");
+        assert_eq!(code(store.thread(&root.id).await), "problem_not_found");
+        assert_eq!(code(store.react(&root.id, "bob", "👍", true).await), "problem_not_found");
     }
 
     #[tokio::test]
@@ -552,6 +567,16 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn an_edit_reaches_the_inbox() {
+        let store = store().await;
+        let message = say(&store, "ana", "<@bob> password is hunter2", None).await;
+        let mut events = store.events();
+        store.edit_message(&message.id, "ana", "<@bob> **removed**").await.unwrap();
+        assert_eq!(store.notifications("bob").await.unwrap()[0].preview, "@Bob removed");
+        assert!(drain(&mut events).contains(&Event::Notification { user_id: "bob".into() }));
+    }
+
+    #[tokio::test]
     async fn only_the_author_edits_a_message() {
         let store = store().await;
         let message = say(&store, "ana", "Draft", None).await;
@@ -574,7 +599,7 @@ pub(crate) mod tests {
             let read = move |tx: &rusqlite::Transaction<'_>| {
                 Ok(tx.query_row("SELECT done_at FROM messages WHERE id = ?", [id], |r| r.get::<_, Option<Millis>>(0))?)
             };
-            store.with(read).await.unwrap()
+            store.read(read).await.unwrap()
         };
         let mut events = store.events();
         let half = MessageChange { text: Some("Half".into()), ..Default::default() };
@@ -604,20 +629,27 @@ pub(crate) mod tests {
         let message = store.message(&id).await.unwrap().unwrap();
         assert_eq!((message.text.as_str(), message.error), ("", None));
         assert_eq!(done_at().await, None);
+
+        store.delete_message(&id, &store.user("ana").await.unwrap().unwrap()).await.unwrap();
+        drain(&mut events);
+        let late = MessageChange { text: Some("Too late".into()), ..Default::default() };
+        assert!(!store.change_message(&id, late).await.unwrap(), "whoever writes it is told to stop");
+        assert_eq!(drain(&mut events), []);
     }
 
     #[tokio::test]
-    async fn a_reaction_toggles() {
+    async fn a_reaction_sent_twice_is_there_once() {
         let store = store().await;
         let id = say(&store, "ana", "Vote", None).await.id;
-        store.react(&id, "bob", "👍").await.unwrap();
-        store.react(&id, "ana", "❤️").await.unwrap();
-        let both = store.react(&id, "ana", "👍").await.unwrap().reactions;
+        store.react(&id, "bob", "👍", true).await.unwrap();
+        store.react(&id, "ana", "❤️", true).await.unwrap();
+        store.react(&id, "ana", "👍", true).await.unwrap();
+        let both = store.react(&id, "ana", "👍", true).await.unwrap().reactions;
         assert_eq!(both.iter().find(|r| r.emoji == "👍").unwrap().user_ids.len(), 2);
-        store.react(&id, "bob", "👍").await.unwrap();
-        let left = store.react(&id, "ana", "❤️").await.unwrap().reactions;
+        store.react(&id, "bob", "👍", false).await.unwrap();
+        let left = store.react(&id, "ana", "❤️", false).await.unwrap().reactions;
         assert_eq!(left, [Reaction { emoji: "👍".into(), user_ids: vec!["ana".into()] }]);
-        assert_eq!(code(store.react(&id, "ana", "ok").await), "emoji_invalid");
+        assert_eq!(code(store.react(&id, "ana", "ok", true).await), "emoji_invalid");
     }
 
     #[test]
@@ -671,7 +703,7 @@ pub(crate) mod tests {
         assert_eq!((debate.status, debate.error), (DebateStatus::Error, restarted));
         assert!(debate.ended_at.is_some());
         assert_eq!(store.debate("ok").await.unwrap().unwrap().ended_at, Some(9));
-        let statuses = store.with(|tx| {
+        let statuses = store.write(|tx, _| {
             let mut query = tx.prepare("SELECT status FROM problems ORDER BY id")?;
             Ok(query.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?)
         });

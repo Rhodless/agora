@@ -19,13 +19,15 @@ pub enum ErrorKind {
 pub struct Error {
     pub kind: ErrorKind,
     pub note: Note,
+    /// What went wrong inside. For the log: it never leaves the server.
+    pub cause: Option<String>,
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 impl Error {
     pub fn new(kind: ErrorKind, code: &str) -> Self {
-        Self { kind, note: Note::new(code) }
+        Self { kind, note: Note::new(code), cause: None }
     }
     pub fn invalid(code: &str) -> Self {
         Self::new(ErrorKind::Invalid, code)
@@ -39,6 +41,10 @@ impl Error {
     pub fn conflict(code: &str) -> Self {
         Self::new(ErrorKind::Conflict, code)
     }
+    /// Something people can do nothing about.
+    pub fn internal(cause: impl ToString) -> Self {
+        Self { cause: Some(cause.to_string()), ..Self::new(ErrorKind::Internal, "internal") }
+    }
     #[must_use]
     pub fn with(mut self, key: &str, value: impl ToString) -> Self {
         self.note = self.note.with(key, value);
@@ -47,8 +53,7 @@ impl Error {
 }
 
 impl From<rusqlite::Error> for Error {
-    /// The cause goes to the caller's log through `Display` of the source, never to the client.
     fn from(e: rusqlite::Error) -> Self {
-        Self::new(ErrorKind::Internal, "internal").with("cause", e)
+        Self::internal(e)
     }
 }

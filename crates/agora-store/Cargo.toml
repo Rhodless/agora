@@ -5,9 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+publish = false
 
 [dependencies]
-agora-types = { version = "0.1.0", path = "../agora-types" }
+agora-types = { path = "../agora-types" }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 rand = "0.10.5"
 regex = { version = "1.13.2", default-features = false, features = ["std", "unicode-bool"] }
