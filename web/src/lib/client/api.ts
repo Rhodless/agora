@@ -255,8 +255,6 @@ export const useDeleteProvider = () =>
 /** Asks a provider for its state and its models. It costs nothing. */
 export const useRefreshProvider = () =>
   useWrite((id: string) => api<Provider>(`/providers/${id}/refresh`, { method: 'POST' }), keys.providers, keys.agents);
-export const useRefreshProviders = () =>
-  useWrite((_: void) => api<Provider[]>('/providers/refresh', { method: 'POST' }), keys.providers, keys.agents);
 
 export const useCreateAgent = () =>
   useWrite((agent: NewAgent) => api<Agent>('/agents', { body: agent }), keys.agents, keys.instance);
