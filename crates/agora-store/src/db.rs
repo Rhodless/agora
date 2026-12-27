@@ -47,11 +47,11 @@ impl Store {
             |ctx| Ok(text::fold(ctx.get_raw(0).as_str()?)),
         )?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let done: usize = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        for sql in MIGRATIONS.iter().skip(done) {
+        let done: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        for sql in MIGRATIONS.iter().skip(done as usize) {
             tx.execute_batch(sql)?;
         }
-        tx.pragma_update(None, "user_version", MIGRATIONS.len().max(done))?;
+        tx.pragma_update(None, "user_version", done.max(MIGRATIONS.len() as u32))?;
         crate::messages::fail_interrupted(&tx)?;
         tx.commit()?;
         Ok(Self { inner: Arc::new(Inner { db: Mutex::new(db), events: broadcast::channel(4096).0 }) })
