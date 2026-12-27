@@ -11,6 +11,8 @@ use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, html
 /// Written in the page too, so that it holds wherever the file is opened: no script, no request.
 pub const CONTENT_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 
+const MAX_PASSES: usize = 20;
+
 const OPTIONS: Options = Options::ENABLE_TABLES.union(Options::ENABLE_STRIKETHROUGH).union(Options::ENABLE_TASKLISTS);
 
 const STYLE: &str = "
@@ -310,11 +312,12 @@ fn line(text: &str) -> String {
 }
 
 /// Markdown without what acts beyond its own words: HTML, images, and the link addresses that other texts would pick up.
-/// Taking one away can uncover another, hence the loop: each turn takes at least one away.
+/// Taking one away can uncover another, hence the passes. A text that still hides some was written for that: it is shown
+/// letter for letter.
 fn harmless(markdown: &str) -> String {
     // Markdown starts a new line at a lone carriage return too: it would leave the quote.
     let mut text = markdown.replace("\r\n", "\n").replace('\r', "\n");
-    loop {
+    for _ in 0..MAX_PASSES {
         let parser = Parser::new_ext(&text, OPTIONS);
         let mut openings: Vec<_> = parser.reference_definitions().iter().map(|(_, link)| link.span.start).collect();
         for (event, range) in parser.into_offset_iter() {
@@ -333,6 +336,7 @@ fn harmless(markdown: &str) -> String {
         openings.dedup();
         openings.into_iter().rev().for_each(|at| text.insert(at, '\\'));
     }
+    markdown.split(['\n', '\r']).map(line).collect::<Vec<_>>().join("\n")
 }
 
 /// `2026-01-31`, the same in every language.
@@ -419,6 +423,14 @@ mod tests {
                 assert!(!Parser::new_ext(&source, OPTIONS).any(|event| is_html(&event)), "{hostile}:\n{source}");
             }
         }
+    }
+
+    #[test]
+    fn a_text_that_hides_link_addresses_one_behind_the_other_is_shown_as_it_is() {
+        // Only the first address given to a name is seen at each pass.
+        let text = harmless(&"[a]: https://evil.test\n\n".repeat(5000));
+        assert!(text.starts_with("\\[a\\]: https://evil.test\n\n\\[a"), "{}", &text[..80]);
+        assert_eq!(Parser::new_ext(&text, OPTIONS).reference_definitions().iter().count(), 0);
     }
 
     #[test]
