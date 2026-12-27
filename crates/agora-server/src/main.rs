@@ -19,7 +19,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::EnvFilter;
 
-/// Puts a hard question to rival AI models, has them attack each other's answers, and lets you decide.
+/// Puts a hard question to rival AI models, has them object to each other's answers, and lets you decide.
 #[derive(Parser)]
 #[command(name = "agora", version)]
 struct Cli {
