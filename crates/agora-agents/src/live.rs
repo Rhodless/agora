@@ -141,6 +141,7 @@ impl Engine {
                 }
             }
         };
+        let result = result.map_err(|e| self.cut(e));
         let (status, error) = match &result {
             Ok(whole) => {
                 text.clone_from(whole);
@@ -161,6 +162,14 @@ impl Engine {
         result
     }
 
+    /// Nobody asked to stop when it is the server that does: people read why, and can ask again.
+    pub(crate) fn cut(&self, e: AgentError) -> AgentError {
+        match e {
+            AgentError::Stopped if self.closing.is_cancelled() => AgentError::Failed(Note::new("server_restarted")),
+            e => e,
+        }
+    }
+
     /// Puts one question to an agent's provider.
     pub(crate) async fn ask(
         &self,
@@ -173,7 +182,7 @@ impl Engine {
         if let Err(AgentError::Failed(note)) = &result {
             tracing::warn!(agent = agent.name, ?note, "an agent failed");
             if matches!(state_after(note), ProviderState::Limited | ProviderState::SignedOut) {
-                self.refresh_soon(agent.provider_id.clone());
+                self.refresh_soon(agent.provider_id.clone(), Some(note.clone()));
             }
         }
         result
@@ -190,7 +199,12 @@ impl Engine {
         let row = self.store.provider(&agent.provider_id).await?.ok_or_else(missing)?;
         let target = self.target(&row).ok_or_else(|| AgentError::Failed(Note::new("agent_signed_out")))?;
         let backend = (self.backends)(row.vendor, row.access).ok_or_else(missing)?;
-        backend.ask(&target, ask, sink, cancel).await
+        let answer = backend.ask(&target, ask, sink, cancel).await?;
+        // It was thought to be out of quota or signed out, and is not any more.
+        if row.status.is_some_and(|status| status.state != ProviderState::Ok) {
+            self.refresh_soon(row.id, None);
+        }
+        Ok(answer)
     }
 
     /// `None` when the key was sealed by another instance.

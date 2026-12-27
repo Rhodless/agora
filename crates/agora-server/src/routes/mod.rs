@@ -2,6 +2,7 @@
 
 pub mod agents;
 pub mod auth;
+pub mod avatars;
 pub mod conversation;
 pub mod inbox;
 pub mod people;

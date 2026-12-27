@@ -124,7 +124,7 @@ fn read_status(catalog: &Value, account: &Value, usage: &Value) -> ProviderStatu
     let listed = || catalog["data"].as_array().into_iter().flatten().filter(|model| model["hidden"] != true);
     let models: Vec<Model> = listed().map(read_model).collect();
     ProviderStatus {
-        plan: account["account"]["planType"].as_str().map(str::to_owned),
+        plan: account["account"]["planType"].as_str().map(in_words),
         limits: ["primary", "secondary"]
             .iter()
             .filter_map(|name| read_limit(&usage["result"]["rateLimits"][name]))
@@ -134,6 +134,12 @@ fn read_status(catalog: &Value, account: &Value, usage: &Value) -> ProviderStatu
         default_model: listed().find(|model| model["isDefault"] == true).map(|model| text(&model["id"])),
         ..read_state(&account["account"], usage)
     }
+}
+
+/// `edu_plus` reads "Edu Plus".
+fn in_words(code: &str) -> String {
+    let word = |word: &str| word[..1].to_ascii_uppercase() + &word[1..];
+    code.split('_').filter(|part| part.is_ascii() && !part.is_empty()).map(word).collect::<Vec<_>>().join(" ")
 }
 
 fn read_state(account: &Value, usage: &Value) -> ProviderStatus {
@@ -198,7 +204,8 @@ mod tests {
     fn the_status_lists_visible_models() {
         let said: Value = serde_json::from_str(include_str!("fixtures/codex-status.json")).unwrap();
         let status = read_status(&said["catalog"], &said["account"], &said["usage"]);
-        assert_eq!((status.state, status.plan.as_deref()), (ProviderState::Ok, Some("plus")));
+        assert_eq!((status.state, status.plan.as_deref()), (ProviderState::Ok, Some("Plus")));
+        assert_eq!(in_words("edu_plus"), "Edu Plus");
         assert_eq!(status.default_model.as_deref(), Some("gpt-6.2-sol"));
         let models: Vec<_> =
             status.models.iter().map(|m| (m.id.as_str(), m.default_effort.as_deref(), m.legacy)).collect();

@@ -194,8 +194,7 @@ impl Store {
     }
 }
 
-const SELECT_AGENT: &str =
-    "SELECT a.*, p.status AS provider_status FROM agents a LEFT JOIN providers p ON p.id = a.provider_id";
+const SELECT_AGENT: &str = "SELECT a.*, p.status AS provider_status, p.access AS provider_access FROM agents a LEFT JOIN providers p ON p.id = a.provider_id";
 
 fn read_provider(row: &Row<'_>) -> rusqlite::Result<ProviderRow> {
     Ok(ProviderRow {
@@ -217,13 +216,20 @@ fn read_status(row: &Row<'_>, column: &str) -> Option<ProviderStatus> {
 
 fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
     let (enabled, deleted) = (row.get("enabled")?, row.get::<_, Option<Millis>>("deleted_at")?.is_some());
-    let unavailable = why_unavailable(enabled, deleted, read_status(row, "provider_status"));
+    let model: Option<String> = row.get("model")?;
+    let status = read_status(row, "provider_status");
+    // A command line tool knows its own default. An API has to be told a model.
+    let access: Option<String> = row.get("provider_access")?;
+    let asks_for_model = model.is_none()
+        && access.as_deref() == Some(Access::ApiKey.as_str())
+        && status.as_ref().is_some_and(|status| status.default_model.is_none());
+    let unavailable = why_unavailable(enabled, deleted, asks_for_model, status);
     Ok(Agent {
         id: row.get("id")?,
         name: row.get("name")?,
         provider_id: row.get("provider_id")?,
         vendor: row::text(row, "vendor")?,
-        model: row.get("model")?,
+        model,
         effort: row.get("effort")?,
         instructions: row.get("instructions")?,
         timeout_s: row.get("timeout_s")?,
@@ -235,7 +241,7 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
     })
 }
 
-fn why_unavailable(enabled: bool, deleted: bool, status: Option<ProviderStatus>) -> Option<Note> {
+fn why_unavailable(enabled: bool, deleted: bool, asks_for_model: bool, status: Option<ProviderStatus>) -> Option<Note> {
     if deleted {
         return Some(Note::new("agent_deleted"));
     }
@@ -243,7 +249,7 @@ fn why_unavailable(enabled: bool, deleted: bool, status: Option<ProviderStatus>)
         return Some(Note::new("agent_disabled"));
     }
     match status {
-        Some(status) if status.state == ProviderState::Ok => None,
+        Some(status) if status.state == ProviderState::Ok => asks_for_model.then(|| Note::new("agent_no_model")),
         Some(ProviderStatus { detail: Some(detail), .. }) => Some(detail),
         _ => Some(Note::new("provider_unavailable")),
     }
@@ -463,7 +469,19 @@ mod tests {
         assert_eq!(reason().await.as_deref(), Some("out_of_quota"));
         store.save_status("p", status(ProviderState::Missing)).await.unwrap();
         assert_eq!(reason().await.as_deref(), Some("provider_unavailable"));
-        store.save_status("p", status(ProviderState::Ok)).await.unwrap();
+        // A server that never listed any model: the agent has to name one.
+        store.put_provider(row("bare", Vendor::Custom)).await.unwrap();
+        store.save_status("bare", ProviderStatus::new(ProviderState::Ok, None)).await.unwrap();
+        let bare = |model: Option<&str>| AgentPatch {
+            provider_id: Some("bare".into()),
+            model: Some(model.map(str::to_owned)),
+            effort: Some(None),
+            ..Default::default()
+        };
+        store.patch_agent(&id, bare(None)).await.unwrap();
+        assert_eq!(reason().await.as_deref(), Some("agent_no_model"));
+        store.patch_agent(&id, bare(Some("typed-by-hand"))).await.unwrap();
+        assert_eq!(reason().await, None);
         store.patch_agent(&id, AgentPatch { enabled: Some(false), ..Default::default() }).await.unwrap();
         assert_eq!(reason().await.as_deref(), Some("agent_disabled"));
     }

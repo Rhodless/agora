@@ -11,7 +11,7 @@ use tokio::sync::broadcast;
 use crate::{Error, Result, text};
 
 /// Changes to the schema, in order. `PRAGMA user_version` remembers how many ran: only ever append.
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("avatars.sql")];
 
 /// Handle on the database. Cheap to clone.
 #[derive(Clone)]

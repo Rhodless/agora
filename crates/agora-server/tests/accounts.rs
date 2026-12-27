@@ -33,6 +33,10 @@ async fn an_exposed_instance_belongs_to_whoever_holds_its_link() {
     let instance: Instance = visitor.get("/instance").await;
     assert!(instance.needs_setup_token && instance.setup == SetupStage::Owner);
 
+    let guess = visitor.refused(Method::POST, "/setup/token", json!({ "token": "a-guess" })).await;
+    assert_eq!(guess, (403, "setup_token_refused".into()), "said before the rest is filled in");
+    visitor.send(Method::POST, "/setup/token", json!({ "token": "the-link" })).await;
+
     let claim = |token: Option<&str>, mode| SetupOwner { token: token.map(str::to_owned), ..owner(mode) };
     for token in [None, Some("a-guess")] {
         let refused = visitor.refused(Method::POST, "/setup/owner", claim(token, SignInMode::Email)).await;
@@ -239,6 +243,31 @@ async fn codes_let_colleagues_in_and_tell_nothing_to_others() {
 }
 
 #[tokio::test]
+async fn someone_without_a_password_chooses_one_soon_after_signing_in() {
+    let server = Server::new().await;
+    let ada = server.team().await;
+    assert!(ada.get::<User>("/me").await.has_password);
+    let mailbox = Mailbox::new().await;
+    use_mail(&ada, &mailbox).await;
+    open_to_domain(&ada).await;
+
+    // The page is in French, the workspace in English.
+    let visitor = server.visitor();
+    let grace = "grace@acme.test";
+    visitor.send(Method::POST, "/auth/code", json!({ "email": grace, "locale": "fr" })).await;
+    let sent = mailbox.read(grace, |text| code(text).filter(|_| text.contains("Saisissez ce code"))).await;
+    let joined: User = visitor.post("/auth/code/verify", json!({ "email": grace, "code": sent, "locale": "fr" })).await;
+    assert_eq!((joined.has_password, joined.locale), (false, Some(Locale::Fr)));
+
+    let choose = json!({ "password": { "next": PASSWORD } });
+    assert!(visitor.patch::<User>("/me", &choose).await.has_password);
+
+    // From then on, the current one is asked for, however recent the session.
+    assert_eq!(visitor.refused(Method::PATCH, "/me", &choose).await, (400, "wrong_password".into()));
+    let _: User = server.visitor().post("/auth/login", json!({ "email": grace, "password": PASSWORD })).await;
+}
+
+#[tokio::test]
 async fn invitations_travel_by_email() {
     let server = Server::new().await;
     let ada = server.team().await;
@@ -362,4 +391,10 @@ async fn a_mail_server_that_fails_says_why() {
     let mailbox = Mailbox::new().await;
     assert_eq!(test("LOCALHOST", mailbox.port).await, "mail_insecure");
     assert!(mailbox.is_empty());
+
+    // The invitation still works: its link is passed on by hand, knowing why.
+    let bob = json!({ "email": "bob@acme.test", "name": "Bob", "role": "member" });
+    let invited: Invited = ada.post("/users", bob).await;
+    assert!(!invited.link.emailed);
+    assert_eq!(invited.link.email_error.unwrap().code, "mail_insecure");
 }

@@ -10,7 +10,7 @@ use agora_store::Error;
 use axum::body::Bytes;
 use axum::http::header::{ACCEPT_ENCODING, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_TYPE, ETAG, IF_NONE_MATCH, VARY};
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use flate2::{Compression, write::GzEncoder};
 use rust_embed::Embed;
 
@@ -29,6 +29,10 @@ const HASHED: &str = "_next/";
 /// Serves a file of the app, or its page for any other path: the web app routes itself.
 pub async fn serve(method: Method, uri: Uri, headers: HeaderMap) -> Response {
     let path = uri.path().trim_start_matches('/');
+    // A link built from a public address that ends with a slash. In the page, "//p/1" would be the host "p".
+    if uri.path().starts_with("//") && matches!(method, Method::GET | Method::HEAD) {
+        return Redirect::permanent(&one_slash(&uri)).into_response();
+    }
     // The one address under /api that the router lets through.
     if path == "api/" {
         return Failure(Error::not_found("route_not_found")).into_response();
@@ -47,6 +51,12 @@ pub async fn serve(method: Method, uri: Uri, headers: HeaderMap) -> Response {
         Some(page) => respond(PAGE, page.data, &page.metadata.sha256_hash(), &headers),
         None => (StatusCode::SERVICE_UNAVAILABLE, Html(NOT_BUILT)).into_response(),
     }
+}
+
+/// Never the address of another site: browsers read a backslash as a slash.
+fn one_slash(uri: &Uri) -> String {
+    let path = uri.path().trim_start_matches(['/', '\\']);
+    uri.query().map_or_else(|| format!("/{path}"), |query| format!("/{path}?{query}"))
 }
 
 fn respond(path: &str, data: Cow<'static, [u8]>, hash: &[u8; 32], headers: &HeaderMap) -> Response {
@@ -135,6 +145,14 @@ mod tests {
         assert!(chunk.headers()[CACHE_CONTROL].to_str().unwrap().contains("immutable"));
         assert_eq!(chunk.headers()[CONTENT_TYPE], "text/javascript; charset=utf-8");
         assert_eq!(send(PAGE, &none).headers()[CACHE_CONTROL], "no-cache");
+    }
+
+    #[test]
+    fn two_slashes_lead_to_the_same_page_of_this_site() {
+        let to = |address: &'static str| one_slash(&Uri::from_static(address));
+        assert_eq!(to("//p/1?view=chat"), "/p/1?view=chat");
+        assert_eq!(to("///"), "/");
+        assert_eq!(to("//\\evil.example/a"), "/evil.example/a");
     }
 
     #[test]

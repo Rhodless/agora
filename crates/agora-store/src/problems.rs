@@ -13,18 +13,28 @@ const MAX_TAGS: usize = 12;
 const MAX_PAGE: usize = 2_000_000;
 
 impl Store {
+    /// Most recently changed first.
     pub async fn problems(&self, user_id: &str) -> Result<Vec<ProblemSummary>> {
+        self.listed(user_id, "p.archived_at IS NULL ORDER BY p.updated_at DESC").await
+    }
+
+    /// Most recently archived first.
+    pub async fn archived_problems(&self, user_id: &str) -> Result<Vec<ProblemSummary>> {
+        self.listed(user_id, "p.archived_at IS NOT NULL ORDER BY p.archived_at DESC").await
+    }
+
+    async fn listed(&self, user_id: &str, which: &'static str) -> Result<Vec<ProblemSummary>> {
         let user = user_id.to_owned();
         self.read(move |tx| {
             // Without the pages: every tab reads this list again at every event.
-            let columns = "p.id, p.number, p.title, p.icon, p.status, p.priority, p.tags, p.owner_id, p.created_by, p.created_at, p.updated_at";
-            let mut query = tx.prepare_cached(&format!("{} ORDER BY p.updated_at DESC", select(columns)))?;
+            let columns = "p.id, p.number, p.title, p.icon, p.status, p.priority, p.tags, p.owner_id, p.created_by, p.created_at, p.updated_at, p.archived_at";
+            let mut query = tx.prepare_cached(&format!("{} WHERE {which}", select(columns)))?;
             Ok(query.query_map(named_params! { ":user": user }, summary)?.collect::<rusqlite::Result<_>>()?)
         })
         .await
     }
 
-    /// `problem_not_found` when it does not exist or is archived.
+    /// Archived or not: its page can still be read, and restored.
     pub async fn problem(&self, id: &str, user_id: &str) -> Result<ProblemDetail> {
         let (id, user) = (id.to_owned(), user_id.to_owned());
         self.read(move |tx| load(tx, &id, &user)).await
@@ -116,14 +126,17 @@ impl Store {
 
     pub async fn set_favorite(&self, id: &str, user_id: &str, on: bool) -> Result<()> {
         let (id, user) = (id.to_owned(), user_id.to_owned());
-        self.write(move |tx, _| {
+        self.write(move |tx, events| {
             require(tx, &id)?;
             let sql = if on {
                 "INSERT INTO favorites (user_id, problem_id) VALUES (?, ?) ON CONFLICT DO NOTHING"
             } else {
                 "DELETE FROM favorites WHERE user_id = ? AND problem_id = ?"
             };
-            tx.execute(sql, [user, id])?;
+            // The star is personal, but the other windows of this person show it too.
+            if tx.execute(sql, [&user, &id])? > 0 {
+                events.extend([Event::Problem { id }, Event::Problems]);
+            }
             Ok(())
         })
         .await
@@ -133,7 +146,7 @@ impl Store {
     pub async fn mark_read(&self, id: &str, user_id: &str) -> Result<()> {
         let (id, user_id) = (id.to_owned(), user_id.to_owned());
         self.write(move |tx, events| {
-            require(tx, &id)?;
+            exists(tx, &id)?;
             // Messages can be dated ahead of a clock that was set back: they were read all the same.
             let last: Millis = tx.query_row(
                 "SELECT coalesce(max(max(created_at, coalesce(done_at, 0))), 0) FROM messages WHERE problem_id = ? AND deleted_at IS NULL",
@@ -165,10 +178,16 @@ fn not_found() -> Error {
     Error::not_found("problem_not_found")
 }
 
-/// Fails unless the problem exists and is not archived.
+/// Fails unless the problem exists. Enough to read it; [`require`] is for changes.
+pub(crate) fn exists(db: &Connection, id: &str) -> Result<()> {
+    if db.prepare_cached("SELECT 1 FROM problems WHERE id = ?")?.exists([id])? { Ok(()) } else { Err(not_found()) }
+}
+
+/// Fails unless the problem exists and is not archived: an archived one is read-only.
 pub(crate) fn require(db: &Connection, id: &str) -> Result<()> {
-    let mut query = db.prepare_cached("SELECT 1 FROM problems WHERE id = ? AND archived_at IS NULL")?;
-    if query.exists([id])? { Ok(()) } else { Err(not_found()) }
+    exists(db, id)?;
+    let mut archived = db.prepare_cached("SELECT 1 FROM problems WHERE id = ? AND archived_at IS NOT NULL")?;
+    if archived.exists([id])? { Err(Error::conflict("problem_archived")) } else { Ok(()) }
 }
 
 /// Dates the last change and tells open pages and lists about it.
@@ -199,7 +218,7 @@ pub(crate) fn refuse_stale<T: Serialize>(before: &T, next: &T, seen: &BTreeMap<S
     Ok(())
 }
 
-/// Live problems, `:user` being the person who reads them.
+/// Problems, `:user` being the person who reads them.
 fn select(columns: &str) -> String {
     // An agent's message is created before its answer: it is unread again once the answer is complete.
     format!(
@@ -213,8 +232,7 @@ fn select(columns: &str) -> String {
              WHERE m.problem_id = p.id AND m.status IN ('pending', 'streaming') AND m.deleted_at IS NULL) AS busy
          FROM problems p
          LEFT JOIN favorites f ON f.problem_id = p.id AND f.user_id = :user
-         LEFT JOIN reads r ON r.problem_id = p.id AND r.user_id = :user
-         WHERE p.archived_at IS NULL"
+         LEFT JOIN reads r ON r.problem_id = p.id AND r.user_id = :user"
     )
 }
 
@@ -231,6 +249,7 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<ProblemSummary> {
         created_by: row.get("created_by")?,
         created_at: row.get("created_at")?,
         updated_at: row.get("updated_at")?,
+        archived_at: row.get("archived_at")?,
         solution_count: row.get("solution_count")?,
         message_count: row.get("message_count")?,
         favorite: row.get("favorite")?,
@@ -240,7 +259,7 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<ProblemSummary> {
 }
 
 fn load(db: &Connection, id: &str, user_id: &str) -> Result<ProblemDetail> {
-    let mut query = db.prepare_cached(&format!("{} AND p.id = :id", select("p.*")))?;
+    let mut query = db.prepare_cached(&format!("{} WHERE p.id = :id", select("p.*")))?;
     let problem = query
         .query_row(named_params! { ":user": user_id, ":id": id }, |row| {
             Ok(ProblemDetail {
@@ -264,6 +283,7 @@ fn change(
     user_id: &str,
     patch: ProblemPatch,
 ) -> Result<ProblemDetail> {
+    require(db, id)?;
     // A patch never holds the page: no need to compare it.
     let before = ProblemDetail { body: Value::Null, ..load(db, id, user_id)? };
     let next = apply(&before, &patch)?;
@@ -417,8 +437,10 @@ pub(crate) mod tests {
             role,
             status: UserStatus::Active,
             color: "gray".to_owned(),
+            avatar: None,
             locale: None,
             owner: false,
+            has_password: false,
             created_at: 0,
             last_seen_at: None,
         }
@@ -463,15 +485,20 @@ pub(crate) mod tests {
 
         assert_eq!(code(store.archive_problem(&second.id, &bob).await), "archive_forbidden");
         store.archive_problem(&second.id, &ana).await.unwrap();
-        assert_eq!(code(store.problem(&second.id, "ana").await), "problem_not_found");
-        assert_eq!(code(store.patch_problem(&second.id, "ana", titled("x")).await), "problem_not_found");
+        assert!(store.problem(&second.id, "bob").await.unwrap().summary.archived_at.is_some(), "it can still be read");
+        store.mark_read(&second.id, "bob").await.unwrap();
+        assert_eq!(code(store.patch_problem(&second.id, "ana", titled("x")).await), "problem_archived");
         let page = BodyUpdate { body: Value::Null, body_text: String::new(), body_version: 0 };
-        assert_eq!(code(store.save_body(&second.id, page).await), "problem_not_found");
-        assert_eq!(store.problems("ana").await.unwrap().len(), 1);
+        assert_eq!(code(store.save_body(&second.id, page).await), "problem_archived");
+        assert_eq!(code(store.archive_problem(&second.id, &ana).await), "problem_archived");
+        let ids = |problems: Vec<ProblemSummary>| problems.into_iter().map(|p| p.id).collect::<Vec<_>>();
+        assert_eq!(ids(store.problems("ana").await.unwrap()), [first.id]);
+        assert_eq!(ids(store.archived_problems("ana").await.unwrap()), std::slice::from_ref(&second.id));
         assert_eq!(store.create_problem("ana", ProblemPatch::default()).await.unwrap().summary.number, 3);
 
         assert_eq!(code(store.restore_problem(&second.id, &bob).await), "archive_forbidden");
-        store.restore_problem(&second.id, &eve).await.unwrap();
+        assert_eq!(store.restore_problem(&second.id, &eve).await.unwrap().summary.archived_at, None);
+        assert_eq!(store.archived_problems("ana").await.unwrap(), []);
         assert_eq!(store.problem_by_number(2, "ana").await.unwrap().summary.title, "Two");
         assert_eq!(code(store.problem_by_number(9, "ana").await), "problem_not_found");
     }
@@ -564,8 +591,12 @@ pub(crate) mod tests {
         store.mark_read(&id, "bob").await.unwrap();
         assert!(!seen("bob").await.unread);
 
+        let mut events = store.events();
         store.set_favorite(&id, "bob", true).await.unwrap();
+        assert_eq!(events.try_recv().unwrap(), Event::Problem { id: id.clone() });
+        assert_eq!(events.try_recv().unwrap(), Event::Problems);
         store.set_favorite(&id, "bob", true).await.unwrap();
+        assert!(events.try_recv().is_err(), "nothing has changed");
         assert_eq!((seen("ana").await.favorite, seen("bob").await.favorite), (false, true));
         store.set_favorite(&id, "bob", false).await.unwrap();
         assert!(!seen("bob").await.favorite);

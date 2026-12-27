@@ -361,7 +361,7 @@ mod tests {
         assert_eq!(store.solution(&solution.id).await.unwrap_err().note.code, "solution_not_found");
         let ana = Actor { kind: ActorKind::User, id: "ana".to_owned() };
         let refused = store.create_solution(&id, ana, titled("B")).await.unwrap_err();
-        assert_eq!(refused.note.code, "problem_not_found");
+        assert_eq!(refused.note.code, "problem_archived");
     }
     #[tokio::test]
     async fn a_debate_offers_again_a_solution_that_was_deleted() {

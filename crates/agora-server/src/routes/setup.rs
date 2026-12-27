@@ -1,7 +1,9 @@
 //! First steps of an instance: what anyone may know about it, and who claims it.
 
 use agora_store::{Error, NewUser, Result};
-use agora_types::{Instance, JoinPolicy, Role, SettingsPatch, SetupOwner, SetupStage, SignInMode, User, UserStatus};
+use agora_types::{
+    Instance, JoinPolicy, Role, SettingsPatch, SetupOwner, SetupStage, SetupToken, SignInMode, User, UserStatus,
+};
 use axum::extract::State;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -20,11 +22,12 @@ static CLAIM: Mutex<()> = Mutex::const_new(());
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/instance", get(instance))
+        .route("/setup/token", post(try_token))
         .route("/setup/owner", post(claim))
         .route("/setup/finish", post(finish))
 }
 
-async fn instance(State(app): State<App>) -> Reply<Instance> {
+async fn instance(State(app): State<App>, visit: Visit) -> Reply<Instance> {
     let config = app.store.config().await?;
     // The owner is the proof: whatever a crash left in the configuration, an instance is claimed once.
     let setup = match (app.store.owner().await?, config.setup) {
@@ -36,6 +39,7 @@ async fn instance(State(app): State<App>) -> Reply<Instance> {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         setup,
         needs_setup_token: setup == SetupStage::Owner && needs_token(&app.options),
+        open_allowed: visit.may_be_open,
         sign_in: sign_in_of(&config),
         name: config.settings.workspace_name,
         locale: config.settings.locale,
@@ -55,6 +59,12 @@ fn check_token(options: &Options, given: Option<&str>) -> Result<()> {
         (Some(expected), Some(given)) if digest(expected) == digest(given) => Ok(()),
         _ => Err(Error::forbidden("setup_token_refused")),
     }
+}
+
+/// Public, as nobody has an account yet: says at the first screen what `claim` would say at the last one.
+async fn try_token(State(app): State<App>, Body(SetupToken { token }): Body<SetupToken>) -> Done {
+    check_token(&app.options, Some(&token))?;
+    DONE
 }
 
 async fn claim(

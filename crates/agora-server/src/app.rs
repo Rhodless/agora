@@ -64,6 +64,7 @@ pub fn router(app: App) -> Router {
         .merge(routes::setup::routes())
         .merge(routes::auth::routes())
         .merge(routes::people::routes())
+        .merge(routes::avatars::routes())
         .merge(routes::settings::routes())
         .merge(routes::agents::routes())
         .merge(routes::problems::routes())
@@ -99,15 +100,33 @@ fn span(req: &Request) -> tracing::Span {
 }
 
 /// Turns away what other sites could send through the browser of someone who is signed in.
-async fn guard(State(app): State<App>, req: Request, next: Next) -> Result<Response, Failure> {
+async fn guard(State(app): State<App>, mut req: Request, next: Next) -> Result<Response, Failure> {
     if !known_host(req.headers(), &app.options) {
         return Err(Error::forbidden("unknown_host").into());
     }
     if !req.method().is_safe() && !same_origin(req.headers(), &app.options) {
         return Err(Error::forbidden("bad_origin").into());
     }
+    let (_here, caller) = watch::channel(());
+    req.extensions_mut().insert(Caller(caller));
     // A client that leaves must not cut a handler between two writes: the work goes on without it.
     Ok(finished(tokio::spawn(next.run(req).instrument(tracing::Span::current()))).await)
+}
+
+/// Whoever sent the request, for the few handlers that have nothing to finish once they are gone.
+#[derive(Clone)]
+pub struct Caller(watch::Receiver<()>);
+
+impl Caller {
+    /// Drops `work` when the caller leaves before its end.
+    pub async fn waits_for<T>(mut self, work: impl Future<Output = Result<T, Error>>) -> Result<T, Error> {
+        tokio::select! {
+            biased;
+            done = work => done,
+            // Nothing is ever sent: this ends when `guard` is dropped with the connection. Nobody reads the answer.
+            _ = self.0.changed() => Err(Error::not_found("provider_not_found")),
+        }
+    }
 }
 
 /// What a task gives, when nobody aborts it. Dropping this future leaves the task running.

@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use agora_types::*;
 use common::*;
 use reqwest::Method;
@@ -35,9 +37,15 @@ async fn a_problem_from_its_creation_to_the_archive() {
     assert_eq!(now.solutions[0].votes.len(), 1);
 
     ada.delete(&path).await;
-    assert_eq!(ada.refused(Method::GET, &path, ()).await, (404, "problem_not_found".into()));
-    assert_eq!(ada.refused(Method::GET, &format!("{path}/messages"), ()).await, (404, "problem_not_found".into()));
     assert!(ada.get::<Vec<ProblemSummary>>("/problems").await.is_empty());
+    let archived: Vec<ProblemSummary> = ada.get("/problems?archived=true").await;
+    assert_eq!(archived.iter().map(|p| &p.id).collect::<Vec<_>>(), [&problem.summary.id]);
+    // Its page can still be read, and nothing in it changes.
+    assert_eq!(ada.get::<ProblemDetail>(&path).await.summary.archived_at, archived[0].archived_at);
+    assert!(ada.conversation(&problem.summary.id).await.is_empty());
+    let late = ada.refused(Method::POST, &format!("{path}/messages"), json!({ "text": "Too late" })).await;
+    assert_eq!(late, (409, "problem_archived".into()));
+    assert_eq!(ada.refused(Method::PATCH, &path, json!({ "title": "x" })).await, (409, "problem_archived".into()));
     ada.done(&format!("{path}/restore")).await;
     assert_eq!(ada.get::<ProblemDetail>(&path).await.solutions.len(), 1);
     ada.delete(&format!("/solutions/{}", solution.id)).await;
@@ -96,4 +104,24 @@ async fn an_address_that_is_not_the_api_belongs_to_the_web_app() {
     assert!(problem.headers()["content-type"].to_str().unwrap().starts_with("text/html"));
     assert_eq!(home.text().await.unwrap(), problem.text().await.unwrap());
     assert_eq!(get("/_next/static/gone.js").await.unwrap().status(), 404);
+}
+
+#[tokio::test]
+async fn a_key_whose_check_was_cancelled_is_not_saved() {
+    let server = Server::new().await;
+    let ada = server.solo().await;
+    let slow = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let body = json!({ "vendor": "custom", "baseUrl": format!("http://{}", slow.local_addr().unwrap()) });
+    let before = ada.get::<Vec<Provider>>("/providers").await.len();
+
+    let adding = ada.request(Method::POST, "/providers").json(&body).send();
+    let (mut asked, _) = tokio::select! {
+        _ = adding => panic!("the model server has not answered yet"),
+        connection = slow.accept() => connection.unwrap(),
+    };
+    // The check ends with the request, instead of waiting for an answer that would save the key.
+    let mut rest = Vec::new();
+    let closed = tokio::io::AsyncReadExt::read_to_end(&mut asked, &mut rest);
+    tokio::time::timeout(Duration::from_secs(5), closed).await.expect("the check goes on").unwrap();
+    assert_eq!(ada.get::<Vec<Provider>>("/providers").await.len(), before);
 }

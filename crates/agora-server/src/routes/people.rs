@@ -2,7 +2,7 @@
 
 use agora_store::{Error, NewUser, Result, Store, UserPatch, now};
 use agora_types::{
-    ApiToken, CreatedToken, InviteLink, Invited, MePatch, MemberPatch, NewMember, NewToken, User, UserStatus,
+    ApiToken, CreatedToken, InviteLink, Invited, MePatch, MemberPatch, Millis, NewMember, NewToken, User, UserStatus,
 };
 use axum::extract::{Path, State};
 use axum::routing::{delete, get, patch, post};
@@ -17,6 +17,8 @@ use crate::password::{digest, hash, secret, verify};
 use crate::throttle::Throttle;
 
 const LINK_DAYS: i64 = 7;
+/// How long after signing in someone may choose their first password. An old session proves less: it may be a stolen one.
+const FRESH: Millis = 3_600_000;
 
 pub fn routes() -> Router<App> {
     Router::new()
@@ -55,10 +57,7 @@ async fn change_me(
     let password_hash = match input.password {
         Some(change) => {
             let attempt = throttle.password(&user.id, &visit.ip)?;
-            let stored = app.store.password_hash(&user.id).await?;
-            if !verify(change.current, stored).await {
-                return Err(Error::invalid("wrong_password").into());
-            }
+            may_change_password(&app, &visit, &user, change.current).await?;
             attempt.forget();
             Some(hash(change.next).await?)
         }
@@ -72,6 +71,23 @@ async fn change_me(
         app.store.revoke_sessions(&user.id, visit.session().as_deref()).await?;
     }
     Ok(Json(user))
+}
+
+/// The current password, or a recent sign-in from someone who has none: they came in with a code sent by email.
+async fn may_change_password(app: &App, visit: &Visit, user: &User, current: Option<String>) -> Result<()> {
+    if let Some(stored) = app.store.password_hash(&user.id).await? {
+        let right = verify(current.unwrap_or_default(), Some(stored)).await;
+        return if right { Ok(()) } else { Err(Error::invalid("wrong_password")) };
+    }
+    let opened_at = match visit.session() {
+        Some(session) => app.store.session_opened_at(&session).await?,
+        None => None,
+    };
+    if is_fresh(opened_at, now()) { Ok(()) } else { Err(Error::forbidden("sign_in_again")) }
+}
+
+fn is_fresh(opened_at: Option<Millis>, now: Millis) -> bool {
+    opened_at.is_some_and(|at| now - at < FRESH)
 }
 
 async fn list(State(app): State<App>, _: Me) -> Reply<Vec<User>> {
@@ -120,7 +136,7 @@ async fn renew_link(
 async fn send_link(app: &App, visit: &Visit, admin: &User, user: &User) -> Result<InviteLink> {
     let link = create_link(&app.store, &user.id).await?;
     let (Some(to), Some(_)) = (&user.email, app.store.config().await?.mail) else {
-        return Ok(InviteLink { link, emailed: false });
+        return Ok(InviteLink { link, emailed: false, email_error: None });
     };
     let base = app.options.public_url.as_deref().unwrap_or(&visit.origin).trim_end_matches('/');
     let url = format!("{base}{link}");
@@ -132,7 +148,7 @@ async fn send_link(app: &App, visit: &Visit, admin: &User, user: &User) -> Resul
     if let Err(e) = &sent {
         tracing::warn!(error = ?e, "a link could not be emailed");
     }
-    Ok(InviteLink { link, emailed: sent.is_ok() })
+    Ok(InviteLink { link, emailed: sent.is_ok(), email_error: sent.err().map(|e| e.note) })
 }
 
 async fn change(
@@ -162,4 +178,16 @@ async fn create_token(State(app): State<App>, Me(user): Me, Body(input): Body<Ne
 async fn delete_token(State(app): State<App>, Me(user): Me, Path(id): Path<String>) -> Done {
     app.store.delete_token(&user.id, &id).await?;
     DONE
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_first_password_takes_a_session_of_the_last_hour() {
+        assert!(is_fresh(Some(1000), 1000 + FRESH - 1));
+        assert!(!is_fresh(Some(1000), 1000 + FRESH));
+        assert!(!is_fresh(None, 1000), "no session, no proof");
+    }
 }

@@ -165,6 +165,9 @@ async fn a_tool_asks_an_agent_and_waits_for_its_answer() {
 
     let sent = tool.call("send_message", json!({ "problem": problem.number, "text": "@alpha where?" })).await;
     assert_eq!(sent["asked"], json!(["Alpha"]));
+    let asked = json!({ "problem": problem.number, "thread": sent["sent"], "wait": true });
+    let read = tool.call("read_conversation", asked).await;
+    assert_eq!(read["messages"][1]["text"], "Paris, of course.", "the answer comes with the message that asked for it");
     let read = tool.call("read_conversation", json!({ "problem": problem.number, "wait": true })).await;
     assert_eq!(read["busy"], false);
     assert_eq!(read["messages"][0]["text"], "@Alpha where?");
@@ -190,7 +193,13 @@ async fn a_tool_has_a_problem_debated_and_adopts_the_outcome() {
     let problem = ada.problem("Which database?").await.summary;
 
     let question = json!({ "problem": problem.number, "text": "@Agents SQLite or Postgres?" });
-    assert_eq!(tool.call("send_message", question).await["asked"], json!(["Alpha", "Beta"]));
+    let sent = tool.call("send_message", question).await;
+    assert_eq!(sent["asked"], json!(["Alpha", "Beta"]));
+    assert!(sent["next"].as_str().unwrap().contains(sent["sent"].as_str().unwrap()), "{sent}");
+    let thread = json!({ "problem": problem.number, "thread": sent["sent"], "wait": true });
+    let read = tool.call("read_conversation", thread).await;
+    assert_eq!(read["messages"].as_array().unwrap().len(), 2, "the question and the debate it started");
+    assert_eq!(read["messages"][1]["debate"]["consensus"]["headline"], "Keep SQLite.");
     let read = tool.call("read_conversation", json!({ "problem": problem.number, "wait": true })).await;
     assert_eq!(read["busy"], false);
     let debate = &read["messages"].as_array().unwrap().last().unwrap()["debate"];
@@ -198,6 +207,8 @@ async fn a_tool_has_a_problem_debated_and_adopts_the_outcome() {
     tool.call("adopt_proposal", json!({ "debate": debate["id"], "number": 1 })).await;
     let page: ProblemDetail = ada.get(&format!("/problems/{}", problem.id)).await;
     assert_eq!(page.solutions.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["Keep SQLite"]);
+    let shown = tool.call("read_problem", json!({ "problem": problem.number })).await;
+    assert_eq!(shown["solutions"][0]["author"], "Agents");
 
     // Nobody manages to write the next one: the tool learns it, instead of reading a disagreement.
     models.now(|_| Answer::Say("Sorry.".into()));

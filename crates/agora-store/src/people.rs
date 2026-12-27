@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use agora_types::*;
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 
+use crate::avatars::address;
 use crate::settings::is_host_name;
 use crate::text::limited;
 use crate::{Error, Result, Store, new_id, now, row};
@@ -124,7 +125,7 @@ impl Store {
         let (by, id) = (by.id.clone(), id.to_owned());
         self.write(move |tx, events| {
             let before = need_user(tx, &id)?;
-            let status = next_status(tx, &before, &by, &patch)?;
+            let status = next_status(&before, &by, &patch)?;
             let demoted = before.role == Role::Admin
                 && before.status == UserStatus::Active
                 && (patch.role == Some(Role::Member) || status != UserStatus::Active);
@@ -164,6 +165,16 @@ impl Store {
                 (hash, now(), expires_at, id),
             )?;
             if opened == 0 { Err(Error::forbidden("account_disabled")) } else { Ok(()) }
+        })
+        .await
+    }
+
+    /// When this session was opened.
+    pub async fn session_opened_at(&self, token_hash: &str) -> Result<Option<Millis>> {
+        let hash = token_hash.to_owned();
+        self.read(move |tx| {
+            let at = tx.query_row("SELECT created_at FROM sessions WHERE token_hash = ?1", [hash], |r| r.get(0));
+            Ok(at.optional()?)
         })
         .await
     }
@@ -239,7 +250,14 @@ impl Store {
 
     /// Activates the account and burns the link, atomically. `invite_expired` when it is gone.
     /// Sessions opened with the previous password are closed.
-    pub async fn accept_invite(&self, token_hash: &str, name: Option<String>, password_hash: &str) -> Result<User> {
+    /// `locale` is kept when the account has none.
+    pub async fn accept_invite(
+        &self,
+        token_hash: &str,
+        name: Option<String>,
+        password_hash: &str,
+        locale: Option<Locale>,
+    ) -> Result<User> {
         let name = name.as_deref().map(clean_name).transpose()?;
         let (hash, password) = (token_hash.to_owned(), password_hash.to_owned());
         self.write(move |tx, events| {
@@ -250,8 +268,9 @@ impl Store {
             );
             let id = burnt.optional()?.ok_or_else(|| Error::not_found("invite_expired"))?;
             tx.execute(
-                "UPDATE users SET name = coalesce(?1, name), password_hash = ?2, status = 'active' WHERE id = ?3",
-                (name, password, &id),
+                "UPDATE users SET name = coalesce(?1, name), password_hash = ?2, status = 'active',
+                   locale = coalesce(locale, ?3) WHERE id = ?4",
+                (name, password, locale.map(Locale::as_str), &id),
             )?;
             tx.execute("DELETE FROM sessions WHERE user_id = ?1", [&id])?;
             events.push(Event::Users);
@@ -368,9 +387,12 @@ pub(crate) fn names(tx: &Transaction<'_>) -> Result<HashMap<String, String>> {
 }
 
 fn read_user(row: &Row<'_>) -> rusqlite::Result<User> {
+    let id: String = row.get("id")?;
     let locale: Option<String> = row.get("locale")?;
+    let version: Option<String> = row.get("avatar")?;
     Ok(User {
-        id: row.get("id")?,
+        avatar: version.map(|version| address(&id, &version)),
+        id,
         email: row.get("email")?,
         name: row.get("name")?,
         role: row::text(row, "role")?,
@@ -378,6 +400,7 @@ fn read_user(row: &Row<'_>) -> rusqlite::Result<User> {
         color: row.get("color")?,
         locale: locale.map(|_| row::text(row, "locale")).transpose()?,
         owner: row.get("owner")?,
+        has_password: row.get::<_, Option<String>>("password_hash")?.is_some(),
         created_at: row.get("created_at")?,
         last_seen_at: row.get("last_seen_at")?,
     })
@@ -387,7 +410,7 @@ fn find_user(tx: &Transaction<'_>, id: &str) -> Result<Option<User>> {
     Ok(tx.prepare_cached("SELECT * FROM users WHERE id = ?1")?.query_row([id], read_user).optional()?)
 }
 
-fn need_user(tx: &Transaction<'_>, id: &str) -> Result<User> {
+pub(crate) fn need_user(tx: &Transaction<'_>, id: &str) -> Result<User> {
     find_user(tx, id)?.ok_or_else(|| Error::not_found("user_not_found"))
 }
 
@@ -405,7 +428,7 @@ fn check_email_free(tx: &Transaction<'_>, email: &str, user_id: &str) -> Result<
 }
 
 /// Who may change whom, and the status that results.
-fn next_status(tx: &Transaction<'_>, target: &User, by: &str, patch: &UserPatch) -> Result<UserStatus> {
+fn next_status(target: &User, by: &str, patch: &UserPatch) -> Result<UserStatus> {
     let own = target.id == by;
     if target.owner && !own {
         return Err(Error::forbidden("owner_protected"));
@@ -421,15 +444,12 @@ fn next_status(tx: &Transaction<'_>, target: &User, by: &str, patch: &UserPatch)
             Err(Error::forbidden("account_disabled"))
         }
         // An admin cannot vouch for someone who never came in: they still have to use their invitation.
-        Some(UserStatus::Active) if !own && !came_in(tx, target)? => Ok(UserStatus::Invited),
+        Some(UserStatus::Active) if !own && !target.has_password && target.last_seen_at.is_none() => {
+            Ok(UserStatus::Invited)
+        }
         Some(UserStatus::Invited) if target.status != UserStatus::Invited => Err(Error::invalid("invalid_body")),
         status => Ok(status.unwrap_or(target.status)),
     }
-}
-
-fn came_in(tx: &Transaction<'_>, user: &User) -> Result<bool> {
-    let has_password = "SELECT password_hash IS NOT NULL FROM users WHERE id = ?1";
-    Ok(user.last_seen_at.is_some() || tx.query_row(has_password, [&user.id], |r| r.get(0))?)
 }
 
 fn write_user(tx: &Transaction<'_>, before: &User, patch: UserPatch, status: UserStatus) -> Result<()> {
@@ -613,7 +633,7 @@ mod tests {
 
         store.patch_user(&owner, &bob.id, status(UserStatus::Disabled)).await.unwrap();
         assert!(store.token_user("token").await.unwrap().is_none());
-        assert_eq!(code(store.accept_invite("invite", None, "hash").await), "invite_expired");
+        assert_eq!(code(store.accept_invite("invite", None, "hash", None).await), "invite_expired");
         assert_eq!(code(store.create_invite(&bob.id, "again", LATER).await), "user_disabled");
         assert_eq!(code(store.create_session(&bob.id, "late", LATER).await), "account_disabled");
         assert_eq!(code(store.patch_user(&bob, &bob.id, status(UserStatus::Active)).await), "account_disabled");
@@ -644,16 +664,17 @@ mod tests {
         assert!(store.invited_user("old").await.unwrap().is_none());
         assert_eq!(store.invited_user("new").await.unwrap().unwrap().id, eve.id);
 
-        let accept = || store.accept_invite("new", Some("Eve".into()), "hash");
+        let accept = || store.accept_invite("new", Some("Eve".into()), "hash", Some(Locale::Fr));
         let (a, b) = tokio::join!(accept(), accept());
         let (user, refused) = if a.is_ok() { (a, b) } else { (b, a) };
         assert_eq!(code(refused), "invite_expired");
         let user = user.unwrap();
         assert_eq!((user.name.as_str(), user.status), ("Eve", UserStatus::Active));
+        assert_eq!((eve.has_password, user.has_password, user.locale), (false, true, Some(Locale::Fr)));
         assert_eq!(store.password_hash(&eve.id).await.unwrap().as_deref(), Some("hash"));
 
         store.create_invite(&eve.id, "stale", now() - 1).await.unwrap();
-        assert_eq!(code(store.accept_invite("stale", None, "hash").await), "invite_expired");
+        assert_eq!(code(store.accept_invite("stale", None, "hash", None).await), "invite_expired");
     }
 
     #[tokio::test]

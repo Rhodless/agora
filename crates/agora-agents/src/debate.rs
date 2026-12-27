@@ -209,6 +209,7 @@ impl Session {
     }
 
     async fn close(&self, end: Result<Consensus, AgentError>) -> Result<()> {
+        let end = end.map_err(|e| self.engine.cut(e));
         let headline = end.as_ref().ok().map(|consensus| consensus.headline.clone());
         let (debate, card) = match end {
             Ok(consensus) => (

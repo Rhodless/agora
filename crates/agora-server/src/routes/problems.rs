@@ -1,9 +1,10 @@
 //! Problems, their page, and their solutions.
 
 use agora_types::*;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
+use serde::Deserialize;
 
 use crate::App;
 use crate::error::{DONE, Done, Reply};
@@ -23,8 +24,19 @@ pub fn routes() -> Router<App> {
         .route("/debates/{id}/adopt", post(adopt))
 }
 
-async fn list(State(app): State<App>, Me(user): Me) -> Reply<Vec<ProblemSummary>> {
-    Ok(Json(app.store.problems(&user.id).await?))
+#[derive(Deserialize)]
+struct Which {
+    #[serde(default)]
+    archived: bool,
+}
+
+async fn list(
+    State(app): State<App>,
+    Me(user): Me,
+    Query(Which { archived }): Query<Which>,
+) -> Reply<Vec<ProblemSummary>> {
+    let store = &app.store;
+    Ok(Json(if archived { store.archived_problems(&user.id).await? } else { store.problems(&user.id).await? }))
 }
 
 async fn create(State(app): State<App>, Me(user): Me, Body(input): Body<ProblemPatch>) -> Reply<ProblemDetail> {

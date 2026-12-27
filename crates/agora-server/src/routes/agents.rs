@@ -5,10 +5,11 @@ use std::time::Duration;
 use agora_types::*;
 use axum::extract::{Path, State};
 use axum::routing::{get, patch, post};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use futures_util::future::join_all;
 
 use crate::App;
+use crate::app::Caller;
 use crate::error::{DONE, Done, Reply};
 use crate::extract::{Admin, Body, Me};
 
@@ -53,17 +54,24 @@ async fn providers(State(app): State<App>, _: Me) -> Reply<Vec<Provider>> {
     Ok(Json(app.engine.providers().await?))
 }
 
-async fn add_provider(State(app): State<App>, _: Admin, Body(provider): Body<NewProvider>) -> Reply<Provider> {
-    Ok(Json(app.engine.add_provider(provider).await?))
+/// A key can take 20 seconds to check. Whoever cancels meanwhile must not find it saved.
+async fn add_provider(
+    State(app): State<App>,
+    _: Admin,
+    Extension(caller): Extension<Caller>,
+    Body(provider): Body<NewProvider>,
+) -> Reply<Provider> {
+    Ok(Json(caller.waits_for(app.engine.add_provider(provider)).await?))
 }
 
 async fn patch_provider(
     State(app): State<App>,
     _: Admin,
     Path(id): Path<String>,
+    Extension(caller): Extension<Caller>,
     Body(patch): Body<ProviderPatch>,
 ) -> Reply<Provider> {
-    Ok(Json(app.engine.patch_provider(&id, patch).await?))
+    Ok(Json(caller.waits_for(app.engine.patch_provider(&id, patch)).await?))
 }
 
 async fn delete_provider(State(app): State<App>, _: Admin, Path(id): Path<String>) -> Done {

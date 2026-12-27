@@ -241,6 +241,8 @@ pub struct Instance {
     pub setup: SetupStage,
     /// The setup link printed by the server must be used: the instance is reachable from the network.
     pub needs_setup_token: bool,
+    /// The server accepts to run without sign-in for this caller: "Just me" can be offered.
+    pub open_allowed: bool,
     pub sign_in: SignIn,
 }
 
@@ -254,6 +256,14 @@ pub struct SignIn {
     pub join: JoinPolicy,
     /// Sign-in codes can be sent by email. Otherwise people use a password.
     pub email_codes: bool,
+}
+
+/// Checks the code of the setup link before asking for anything else.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct SetupToken {
+    pub token: String,
 }
 
 /// First step of the setup: names the workspace and creates its owner, who is signed in at once.
@@ -368,6 +378,10 @@ pub struct Login {
 #[serde(rename_all = "camelCase")]
 pub struct CodeRequest {
     pub email: String,
+    /// Language on the screen, for people who have not chosen one yet.
+    #[serde(default)]
+    #[ts(optional)]
+    pub locale: Option<Locale>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -376,6 +390,10 @@ pub struct CodeRequest {
 pub struct CodeAnswer {
     pub email: String,
     pub code: String,
+    /// Language on the screen, kept on an account that has none yet.
+    #[serde(default)]
+    #[ts(optional)]
+    pub locale: Option<Locale>,
 }
 
 /// What someone sees before choosing a password.
@@ -397,6 +415,10 @@ pub struct Acceptance {
     #[ts(optional)]
     pub name: Option<String>,
     pub password: String,
+    /// Language on the screen, kept on an account that has none yet.
+    #[serde(default)]
+    #[ts(optional)]
+    pub locale: Option<Locale>,
 }
 
 /* ---------- People ---------- */
@@ -413,10 +435,14 @@ pub struct User {
     pub status: UserStatus,
     /// Tag color key: gray, brown, orange, yellow, green, blue, purple, pink, red.
     pub color: String,
+    /// Address of their picture, new each time it changes. `null`: their initial on their color.
+    pub avatar: Option<String>,
     /// `null`: follows the workspace.
     pub locale: Option<Locale>,
     /// The first account. Nobody else can edit it.
     pub owner: bool,
+    /// Otherwise this person signs in with a code sent by email, and cannot without a mail server.
+    pub has_password: bool,
     pub created_at: Millis,
     pub last_seen_at: Option<Millis>,
 }
@@ -440,7 +466,10 @@ pub struct MePatch {
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
 pub struct PasswordChange {
-    pub current: String,
+    /// Left out by someone who has no password yet: they need to have signed in recently, or get `sign_in_again`.
+    #[serde(default)]
+    #[ts(optional)]
+    pub current: Option<String>,
     pub next: String,
 }
 
@@ -472,6 +501,8 @@ pub struct InviteLink {
     pub link: String,
     /// Sent by email too. Otherwise the admin passes the link on.
     pub emailed: bool,
+    /// Why the mail server did not send it. `null` when it did, or when there is none.
+    pub email_error: Option<Note>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -664,6 +695,8 @@ pub struct ProblemSummary {
     pub created_by: String,
     pub created_at: Millis,
     pub updated_at: Millis,
+    /// Out of the lists, and read-only until it is restored. Only `GET /api/problems?archived=true` lists these.
+    pub archived_at: Option<Millis>,
     pub solution_count: u32,
     pub message_count: u32,
     pub favorite: bool,

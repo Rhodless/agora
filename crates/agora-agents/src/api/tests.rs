@@ -405,6 +405,15 @@ async fn a_provider_that_does_not_answer_says_why() {
         let status = backend(vendor).status(&target).await;
         (status.state, status.detail.unwrap().code)
     };
+    for (http, body) in [(200, json!({ "hello": "not this API" })), (404, json!({}))] {
+        let server = MockServer::start().await;
+        on_get(&server, "/v1/models", http, body).await;
+        let status = backend(Vendor::Custom).status(&target(&server)).await;
+        assert_eq!(
+            (status.state, status.detail.unwrap().code),
+            (ProviderState::Unreachable, "agent_wrong_address".into())
+        );
+    }
     let nobody = Some("http://127.0.0.1:9");
     assert_eq!(state(Vendor::Custom, nobody, None).await, (ProviderState::Unreachable, "agent_unreachable".into()));
     assert_eq!(state(Vendor::Custom, None, None).await, (ProviderState::Unreachable, "agent_bad_address".into()));

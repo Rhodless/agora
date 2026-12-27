@@ -42,28 +42,30 @@ impl<T: DeserializeOwned> FromRequest<App> for Body<T> {
     type Rejection = Failure;
 
     async fn from_request(req: Request, _app: &App) -> Result<Self, Failure> {
-        let mut chunks = req.into_body().into_data_stream();
-        let mut body = Vec::new();
-        let mut size = 0;
-        let read = async {
-            // The excess is read without being kept: hanging up in the middle would lose the answer.
-            while let Some(chunk) = chunks.next().await {
-                let chunk = chunk.map_err(|_| Error::invalid("invalid_body"))?;
-                size += chunk.len();
-                if size <= MAX_BODY {
-                    body.extend_from_slice(&chunk);
-                }
-            }
-            Ok::<_, Error>(())
-        };
-        let late = |_| Error::invalid("invalid_body").with("reason", "too slow");
-        tokio::time::timeout(BODY_TIME, read).await.map_err(late)??;
-        if size > MAX_BODY {
-            return Err(Error::new(ErrorKind::TooLarge, "body_too_large").into());
-        }
-        let parsed = serde_json::from_slice(&body);
+        let parsed = serde_json::from_slice(&read_body(req, MAX_BODY, "body_too_large").await?);
         Ok(Self(parsed.map_err(|e| Error::invalid("invalid_body").with("reason", e))?))
     }
+}
+
+/// The bytes of a body. Fails with `invalid_body`, or with `code` beyond `max` bytes.
+pub async fn read_body(req: Request, max: usize, code: &str) -> Result<Vec<u8>> {
+    let mut chunks = req.into_body().into_data_stream();
+    let mut body = Vec::new();
+    let mut size = 0;
+    let read = async {
+        // The excess is read without being kept: hanging up in the middle would lose the answer.
+        while let Some(chunk) = chunks.next().await {
+            let chunk = chunk.map_err(|_| Error::invalid("invalid_body"))?;
+            size += chunk.len();
+            if size <= max {
+                body.extend_from_slice(&chunk);
+            }
+        }
+        Ok::<_, Error>(())
+    };
+    let late = |_| Error::invalid("invalid_body").with("reason", "too slow");
+    tokio::time::timeout(BODY_TIME, read).await.map_err(late)??;
+    if size > max { Err(Error::new(ErrorKind::TooLarge, code)) } else { Ok(body) }
 }
 
 impl FromRequestParts<App> for Me {

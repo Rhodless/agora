@@ -10,9 +10,16 @@ use crate::{AgentError, Ask};
 
 pub(super) struct Muse;
 
-/// Leaves the web as the only tool, and no trace of the conversation.
-const ALONE: [&str; 5] =
-    ["exec", "--disable-shell", "--disable-write", "--no-foreign-personal-context", "--no-session-log"];
+/// Leaves the web as the only tool, and no trace of the conversation. A reminder agent reads the answer once it is
+/// written, and can have the model write it all over again after the first one.
+const ALONE: [&str; 6] = [
+    "exec",
+    "--disable-shell",
+    "--disable-write",
+    "--disable-reminders",
+    "--no-foreign-personal-context",
+    "--no-session-log",
+];
 
 impl Tool for Muse {
     const NAME: &'static str = "muse";
@@ -135,6 +142,7 @@ mod tests {
     #[test]
     fn the_question_goes_through_a_file() {
         let call = Muse::call(&ask(Some("muse-spark-1.3"), Some("low")), Path::new("/work/prompt.txt"));
+        assert!(call.args.contains(&"--disable-reminders".to_owned()), "one question, one answer");
         assert!(call.args.ends_with(&owned(&[
             "--model",
             "muse-spark-1.3",

@@ -100,6 +100,8 @@ impl Store {
     }
 
     /// Adds a proposal to the page with the agents' votes. Adopting twice returns the same solution.
+    ///
+    /// The agents sign it together: the clerk only wrote it down, and may have voted against. The votes say who is for.
     pub async fn adopt_proposal(&self, debate_id: &str, index: usize) -> Result<Solution> {
         let debate_id = debate_id.to_owned();
         self.write(move |tx, events| {
@@ -117,8 +119,13 @@ impl Store {
                 return solutions::load(tx, id);
             }
 
-            let author = debate.synthesizer.as_deref().unwrap_or(ALL_AGENTS);
-            let id = insert_solution(tx, &debate.problem_id, &debate.id, author, proposal)?;
+            // Something was given up, but a debate that ends in a disagreement has not found a compromise.
+            let status = if proposal.compromise.trim().is_empty() || consensus.outcome == Outcome::Disagreement {
+                SolutionStatus::Proposed
+            } else {
+                SolutionStatus::Compromise
+            };
+            let id = insert_solution(tx, &debate.problem_id, &debate.id, status, proposal)?;
             proposal.adopted_id = Some(id.clone());
             tx.execute("UPDATE debates SET consensus = ? WHERE id = ?", [row::to_json(consensus), debate.id])?;
             messages::announce(tx, &debate.message_id, events)?;
@@ -133,13 +140,11 @@ fn insert_solution(
     db: &Connection,
     problem_id: &str,
     debate_id: &str,
-    author: &str,
+    status: SolutionStatus,
     proposal: &Proposal,
 ) -> Result<String> {
     let id = new_id();
     let now = now();
-    let status =
-        if proposal.compromise.trim().is_empty() { SolutionStatus::Proposed } else { SolutionStatus::Compromise };
     db.execute(
         "INSERT INTO solutions (id, problem_id, title, summary, pros, cons, compromise, status, author_kind, author_id, debate_id, position, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'agent', ?9, ?10,
@@ -153,7 +158,7 @@ fn insert_solution(
             row::to_json(&proposal.cons),
             proposal.compromise,
             status.as_str(),
-            author,
+            ALL_AGENTS,
             debate_id,
             now
         ],
@@ -293,6 +298,17 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_disagreement_gives_no_compromise() {
+        let store = store().await;
+        let debate = start(&store).await.id;
+        let mut split = agreed();
+        split.consensus.as_mut().unwrap().outcome = Outcome::Disagreement;
+        store.change_debate(&debate, split).await.unwrap();
+        let solution = store.adopt_proposal(&debate, 0).await.unwrap();
+        assert_eq!((solution.status, solution.compromise.as_str()), (SolutionStatus::Proposed, "One client only"));
+    }
+
+    #[tokio::test]
     async fn a_proposal_is_adopted_once() {
         let store = store().await;
         let debate = start(&store).await.id;
@@ -303,7 +319,7 @@ mod tests {
 
         let mut events = store.events();
         let first = store.adopt_proposal(&debate, 0).await.unwrap();
-        assert_eq!((first.author_id.as_str(), first.status), ("claude", SolutionStatus::Compromise));
+        assert_eq!((first.author_id.as_str(), first.status), (ALL_AGENTS, SolutionStatus::Compromise));
         assert_eq!((first.votes[0].voter_id.as_str(), first.votes[0].value), ("codex", VoteValue::Reserve));
         assert!(drain(&mut events).contains(&Event::Problem { id: "p".into() }));
         let adopted = store.debate(&debate).await.unwrap().unwrap().consensus.unwrap().proposals.remove(0).adopted_id;

@@ -2,7 +2,7 @@
 
 use agora_store::{Config, Error, ErrorKind, NewUser, Result, UserPatch, now};
 use agora_types::{
-    Acceptance, CodeAnswer, CodeRequest, Invitation, JoinPolicy, Login, Role, SignInMode, User, UserStatus,
+    Acceptance, CodeAnswer, CodeRequest, Invitation, JoinPolicy, Locale, Login, Role, SignInMode, User, UserStatus,
 };
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -90,14 +90,15 @@ async fn send_code(
     // Counted apart from wrong codes, and never forgotten: each request sends an email.
     let _counted = throttle.code("send", &email, &visit.ip)?;
     tokio::spawn(async move {
-        if let Err(e) = deliver_code(&app, &config, &email).await {
+        if let Err(e) = deliver_code(&app, &config, &email, input.locale).await {
             tracing::warn!(error = ?e, "a sign-in code could not be sent");
         }
     });
     DONE
 }
 
-async fn deliver_code(app: &App, config: &Config, email: &str) -> Result<()> {
+/// `shown`: the language of the page, for whoever has not chosen one.
+async fn deliver_code(app: &App, config: &Config, email: &str, shown: Option<Locale>) -> Result<()> {
     let user = app.store.credentials(email).await?.map(|c| c.user);
     let welcome = match &user {
         Some(user) => user.status != UserStatus::Disabled,
@@ -108,7 +109,8 @@ async fn deliver_code(app: &App, config: &Config, email: &str) -> Result<()> {
     }
     let code = format!("{:06}", rand::rng().random_range(0..1_000_000));
     app.store.save_code(email, &code_digest(email, &code), now() + CODE_MINUTES * 60_000).await?;
-    mail::send(app, email, user.and_then(|u| u.locale), Letter::Code { code: &code, minutes: CODE_MINUTES }).await
+    let locale = user.and_then(|u| u.locale).or(shown);
+    mail::send(app, email, locale, Letter::Code { code: &code, minutes: CODE_MINUTES }).await
 }
 
 fn may_join(config: &Config, email: &str) -> bool {
@@ -135,15 +137,17 @@ async fn verify_code(
         return Err(Error::invalid("code_refused").into());
     }
     attempt.forget();
-    let user = proven(&app, &config, email).await?;
+    let user = proven(&app, &config, email, input.locale).await?;
     Ok((visit.sign_in(&app, &user.id).await?, Json(user)))
 }
 
 /// The account of someone who proved that they read this address. An invitation is accepted by the same proof.
-async fn proven(app: &App, config: &Config, email: String) -> Result<User> {
+async fn proven(app: &App, config: &Config, email: String, shown: Option<Locale>) -> Result<User> {
+    let locale = own_locale(config, shown);
     match app.store.credentials(&email).await?.map(|c| c.user) {
         Some(user) if user.status == UserStatus::Invited => {
-            let active = UserPatch { status: Some(UserStatus::Active), ..UserPatch::default() };
+            let locale = user.locale.is_none().then_some(locale);
+            let active = UserPatch { status: Some(UserStatus::Active), locale, ..UserPatch::default() };
             app.store.patch_user(&user, &user.id, active).await
         }
         Some(user) => Ok(user),
@@ -153,7 +157,7 @@ async fn proven(app: &App, config: &Config, email: String) -> Result<User> {
                 email: Some(email),
                 role: Role::Member,
                 status: UserStatus::Active,
-                locale: None,
+                locale,
                 owner: false,
                 password_hash: None,
             };
@@ -162,6 +166,11 @@ async fn proven(app: &App, config: &Config, email: String) -> Result<User> {
         // The rules changed while the code was on its way.
         None => Err(Error::invalid("code_refused")),
     }
+}
+
+/// The language to keep on a new account: none when it is that of the workspace, which the account then follows.
+fn own_locale(config: &Config, shown: Option<Locale>) -> Option<Locale> {
+    shown.filter(|locale| *locale != config.settings.locale)
 }
 
 /// `ada.king-lovelace+agora@acme.com` → `Ada King Lovelace`. People can change it.
@@ -196,7 +205,8 @@ async fn accept(
     // Checked before the costly part. The store checks again when it burns the link.
     invited(&app, &token_hash).await?;
     let password_hash = hash(input.password).await?;
-    let user = app.store.accept_invite(&token_hash, input.name, &password_hash).await?;
+    let locale = own_locale(&app.store.config().await?, input.locale);
+    let user = app.store.accept_invite(&token_hash, input.name, &password_hash, locale).await?;
     Ok((visit.sign_in(&app, &user.id).await?, Json(user)))
 }
 

@@ -57,12 +57,12 @@ impl Store {
         self.read(move |tx| Ok(find(tx, &id)?)).await
     }
 
-    /// Main conversation, oldest first. A deleted message stays only while it carries a thread.
+    /// Main conversation, oldest first. That of an archived problem can still be read. A deleted message stays only while it carries a thread.
     pub async fn messages(&self, problem_id: &str, before: Option<Millis>, limit: usize) -> Result<Vec<Message>> {
         let problem_id = problem_id.to_owned();
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         self.read(move |tx| {
-            problems::require(tx, &problem_id)?;
+            problems::exists(tx, &problem_id)?;
             let mut query = tx.prepare_cached(
                 "SELECT * FROM messages m WHERE problem_id = ? AND thread_id IS NULL AND created_at < ?
                    AND (deleted_at IS NULL OR EXISTS (SELECT 1 FROM messages r WHERE r.thread_id = m.id AND r.deleted_at IS NULL))
@@ -82,7 +82,6 @@ impl Store {
         self.read(move |tx| {
             let missing = || Error::not_found("thread_not_found");
             let root = find(tx, &root_id)?.filter(|m| m.thread_id.is_none()).ok_or_else(missing)?;
-            problems::require(tx, &root.problem_id)?;
             let mut query = tx.prepare_cached(
                 "SELECT * FROM messages WHERE thread_id = ? AND deleted_at IS NULL ORDER BY created_at, rowid",
             )?;
@@ -459,8 +458,10 @@ pub(crate) mod tests {
             role,
             status: UserStatus::Active,
             color: "blue".into(),
+            avatar: None,
             locale: None,
             owner: false,
+            has_password: false,
             created_at: 0,
             last_seen_at: None,
         }
@@ -526,10 +527,11 @@ pub(crate) mod tests {
         assert_eq!(post("p", "In a reply", Some(&reply.id)).await, "thread_not_found");
         assert_eq!(post("other", "Elsewhere", Some(&root.id)).await, "thread_not_found");
         sql(&store, "UPDATE problems SET archived_at = 1 WHERE id = 'p'").await;
-        assert_eq!(post("p", "Too late", None).await, "problem_not_found");
-        assert_eq!(code(store.messages("p", None, 60).await), "problem_not_found");
-        assert_eq!(code(store.thread(&root.id).await), "problem_not_found");
-        assert_eq!(code(store.react(&root.id, "bob", "👍", true).await), "problem_not_found");
+        assert_eq!(post("p", "Too late", None).await, "problem_archived");
+        assert_eq!(code(store.react(&root.id, "bob", "👍", true).await), "problem_archived");
+        assert_eq!(store.messages("p", None, 60).await.unwrap().len(), 1, "it can still be read");
+        assert_eq!(store.thread(&root.id).await.unwrap().replies.len(), 1);
+        assert_eq!(code(store.messages("nowhere", None, 60).await), "problem_not_found");
     }
 
     #[tokio::test]

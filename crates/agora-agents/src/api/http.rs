@@ -63,7 +63,7 @@ impl Endpoint {
         let response = self.send(self.client.get(url), question).await?;
         serde_json::from_str(&text(response, MAX_LIST).await).map_err(|_| {
             tracing::warn!(vendor = %self.vendor, "the list of models is not JSON");
-            failed("agent_unreachable")
+            failed(self.not_this_api())
         })
     }
 
@@ -71,8 +71,13 @@ impl Endpoint {
     pub async fn list(&self, url: Url, field: &str) -> Result<Vec<Value>, AgentError> {
         match self.get(url, None).await?[field].take() {
             Value::Array(models) => Ok(models),
-            _ => Err(failed("agent_unreachable")),
+            _ => Err(failed(self.not_this_api())),
         }
+    }
+
+    /// Something answers, but not a list of models. Only a custom server has an address that someone can correct.
+    fn not_this_api(&self) -> &'static str {
+        if self.vendor == Vendor::Custom { "agent_wrong_address" } else { "agent_unreachable" }
     }
 
     pub async fn post(&self, url: Url, body: &Value, question: &Question<'_>) -> Result<Response, AgentError> {
@@ -110,7 +115,8 @@ impl Endpoint {
         let detail = self.redact(detail);
         let short: String = detail.chars().take(500).collect();
         tracing::warn!(vendor = %self.vendor, status, detail = short, "refused by the API");
-        AgentError::Failed(note(status, &detail.to_lowercase(), question))
+        let note = note(status, &detail.to_lowercase(), question);
+        if note.code == "agent_unreachable" { failed(self.not_this_api()) } else { AgentError::Failed(note) }
     }
 
     /// Some servers repeat the key they refuse.

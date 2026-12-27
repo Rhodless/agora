@@ -287,7 +287,8 @@ fn tools() -> Vec<Value> {
             &["problem"],
             json!({
                 "problem": problem,
-                "thread": text("Id of the root message. For a debate, gives everything the agents said"),
+                "thread": text("Id of the root message, or the one send_message gave: its thread, and the answer or the \
+                                debate it started. With the id of a debate card, gives everything the agents said"),
                 "wait": { "type": "boolean" },
                 "count": { "type": "integer", "minimum": 1, "maximum": MESSAGE_PAGE, "description": "10 by default" },
             }),
@@ -620,10 +621,10 @@ impl Desk {
 
         let mut answer = json!({ "sent": message.id });
         if !asked.is_empty() {
-            let thread = thread.map(|id| format!(", thread: \"{id}\"")).unwrap_or_default();
+            let thread = thread.as_ref().unwrap_or(&message.id);
             let what = if asked.len() > 1 { "the consensus" } else { "the answer" };
             answer["next"] = format!(
-                "Call read_conversation with problem: {}{thread} and wait: true to get {what}.",
+                "Call read_conversation with problem: {}, thread: \"{thread}\" and wait: true to get {what}.",
                 problem.number
             )
             .into();
@@ -702,16 +703,20 @@ impl Desk {
         Ok(())
     }
 
+    /// The answer to a message, or the debate it started, is next to it and not in its thread: it comes along.
     async fn messages(&self, problem_id: &str, thread: Option<&str>, count: usize) -> Result<Vec<Message>, Error> {
-        let Some(root_id) = thread else {
-            return self.app.store.messages(problem_id, None, count).await;
-        };
-        let Thread { root, mut replies } = self.app.store.thread(root_id).await?;
+        let store = &self.app.store;
+        let Some(root_id) = thread else { return store.messages(problem_id, None, count).await };
+        let Thread { root, replies } = store.thread(root_id).await?;
         if root.problem_id != problem_id {
             return Err(Error::not_found("thread_not_found"));
         }
-        replies.insert(0, root);
-        Ok(replies)
+        // ponytail: an answer older than the latest page is left out. Ask the store for it by `reply_to` if that hurts.
+        let mut answers = store.messages(problem_id, None, MESSAGE_PAGE).await?;
+        answers.retain(|m| m.reply_to.as_ref() == Some(&root.id));
+        let mut messages: Vec<_> = std::iter::once(root).chain(replies).chain(answers).collect();
+        messages.sort_by_key(|m| m.created_at);
+        Ok(messages)
     }
 
     /// Anywhere in the problem: the card of a debate is not in the thread of the message that started it.
@@ -730,6 +735,9 @@ impl Desk {
     /* ---------- What the model reads ---------- */
 
     fn name(&self, id: &str) -> &str {
+        if id == ALL_AGENTS {
+            return "Agents";
+        }
         self.names.get(id).map_or("unknown", String::as_str)
     }
 
@@ -738,10 +746,14 @@ impl Desk {
     }
 
     fn show_problem(&self, p: &ProblemSummary) -> Value {
-        json!({
+        let mut shown = json!({
             "number": p.number, "title": p.title, "status": p.status, "priority": p.priority, "tags": p.tags,
             "owner": p.owner_id.as_deref().map(|id| self.name(id)), "link": self.link(p),
-        })
+        });
+        if let Some(at) = p.archived_at {
+            shown["archived"] = date(at).into();
+        }
+        shown
     }
 
     fn show_solution(&self, s: &Solution) -> Value {
@@ -756,8 +768,7 @@ impl Desk {
     }
 
     fn show_message(&self, m: &Message) -> Value {
-        let author = if m.author_id == ALL_AGENTS { "Agents" } else { self.name(&m.author_id) };
-        let mut shown = json!({ "id": m.id, "author": author, "date": date(m.created_at) });
+        let mut shown = json!({ "id": m.id, "author": self.name(&m.author_id), "date": date(m.created_at) });
         if m.status != MessageStatus::Done {
             shown["status"] = json!(m.status);
         }

@@ -41,7 +41,8 @@ impl Backend for Player {
     /// An address with "slow" in it takes ten seconds to say how it felt when it was asked.
     async fn status(&self, target: &Target) -> ProviderStatus {
         self.cast.checks.lock().unwrap().push((target.base_url.clone(), target.key.clone()));
-        let status = ProviderStatus::new(*self.cast.state.lock().unwrap(), None);
+        let state = *self.cast.state.lock().unwrap();
+        let status = ProviderStatus { default_model: Some("usual".into()), ..ProviderStatus::new(state, None) };
         if target.base_url.as_ref().is_some_and(|url| url.contains("slow")) {
             sleep(Duration::from_secs(10)).await;
         }
@@ -353,7 +354,7 @@ async fn in_a_thread_the_answer_stays_there_and_the_thread_is_given() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn agents_answer_in_the_language_of_the_workspace() {
+async fn agents_answer_in_the_language_of_the_request() {
     let stage = Stage::new().await;
     stage.play(|call| async move { Ok(call.ask.system) });
     let patch =
@@ -361,9 +362,13 @@ async fn agents_answer_in_the_language_of_the_workspace() {
     stage.store.patch_settings(patch).await.unwrap();
     stage.post("@Codex ?", None).await;
     let system = stage.over(&stage.last().await.id).await.text;
-    assert!(system.contains("Write in Japanese"));
+    assert!(system.contains("Write in the language of the problem. When in doubt, write in Japanese."), "{system}");
     assert!(system.contains("<workspace_context>\nWe sell bikes.\n</workspace_context>"));
     assert!(system.contains("The other agents of the workspace are Claude, Muse and Gemini."), "{system}");
+
+    stage.post("@Codex Answer in English, please", None).await;
+    let system = stage.over(&stage.last().await.id).await.text;
+    assert!(system.contains("Write in the language the request is written in, or in the one it asks for."), "{system}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -706,6 +711,22 @@ async fn an_agent_out_of_quota_is_known_to_be_at_once() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_refused_question_counts_even_when_the_provider_says_it_is_well() {
+    let stage = Stage::new().await;
+    let reason = async || stage.store.agents().await.unwrap().remove(0).unavailable.map(|note| note.code);
+    stage.play(|_| async { failure("agent_limited") });
+    stage.post("@Claude ?", None).await;
+    assert_eq!(stage.until(reason).await, "agent_limited");
+    let known = stage.store.provider("anthropic").await.unwrap().unwrap().status.unwrap();
+    assert_eq!(known.default_model.as_deref(), Some("usual"), "what it listed is kept");
+
+    // A mention still calls it. An answer is the best proof that it works again.
+    stage.play(|_| async { Ok("Yes.".to_owned()) });
+    stage.post("@Claude ?", None).await;
+    stage.until(async || reason().await.is_none().then_some(())).await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_problem_stays_in_debate_until_the_last_one_ends() {
     let stage = Stage::new().await;
     stage.play(hang);
@@ -804,7 +825,12 @@ async fn shutdown_stops_and_waits() {
     stage.post("@Claude @Codex ?", None).await;
     let card = stage.last().await.id;
     stage.engine.shutdown().await;
-    assert_eq!(stage.get(&card).await.status, MessageStatus::Stopped);
+    let restarted = Some(Note::new("server_restarted"));
+    let card = stage.get(&card).await;
+    assert_eq!((card.status, &card.error), (MessageStatus::Error, &restarted), "nobody pressed Stop");
+    assert_eq!(card.debate.unwrap().error, restarted);
+    let replies = stage.store.thread(&card.id).await.unwrap().replies;
+    assert!(replies.len() == 2 && replies.iter().all(|m| m.error == restarted && m.text == "Start"));
     assert!(stage.store.running_messages(&stage.problem).await.unwrap().is_empty());
 }
 
@@ -830,6 +856,9 @@ async fn a_provider_is_saved_only_if_it_answers() {
     *stage.cast.state.lock().unwrap() = ProviderState::Ok;
     let second = engine.add_provider(input(Vendor::Openai, "sk-0123456789", None)).await.unwrap();
     assert_eq!((second.id.as_str(), second.key_hint.as_deref()), ("openai-2", Some("6789")));
+    let third = engine.add_provider(input(Vendor::Openai, "sk-0123456780", None)).await.unwrap();
+    assert_ne!(second.label, third.label, "two keys of one vendor are told apart");
+    engine.store.delete_provider(&third.id).await.unwrap();
     let row = stage.store.provider("openai-2").await.unwrap().unwrap();
     assert!(!row.key.unwrap().contains("sk-"), "the key is sealed");
 

@@ -6,6 +6,7 @@ use agora_store::{Error, ErrorKind, ProviderRow, ProviderStatus, Result, now};
 use agora_types::*;
 use futures_util::future::join_all;
 
+use crate::backend::state_after;
 use crate::{Engine, api, cli};
 
 impl Engine {
@@ -58,7 +59,9 @@ impl Engine {
 
         let _alone = self.saving.lock().await;
         let taken = self.store.providers().await?;
-        row.id = free_id(vendor.as_str(), &taken);
+        row.id = numbered(vendor.as_str(), "-", |id| taken.iter().any(|row| row.id == id));
+        // Two providers with one name cannot be told apart in a list.
+        row.label = numbered(&row.label, " ", |label| taken.iter().any(|row| row.label.eq_ignore_ascii_case(label)));
         let id = row.id.clone();
         self.store.put_provider(row).await?;
         self.store.save_status(&id, status).await?;
@@ -107,8 +110,17 @@ impl Engine {
     }
 
     pub async fn refresh(&self, provider_id: &str) -> Result<Provider> {
+        self.refresh_after(None, provider_id).await
+    }
+
+    /// `failure`: why a question was just refused. The provider may know nothing of it: with a key, it only lists its
+    /// models, which works without credit. The failure then holds until the next check.
+    async fn refresh_after(&self, failure: Option<Note>, provider_id: &str) -> Result<Provider> {
         let row = self.row(provider_id).await?;
-        let status = self.check(&row).await;
+        let mut status = self.check(&row).await;
+        if let Some(note) = failure.filter(|_| status.state == ProviderState::Ok) {
+            status = ProviderStatus { state: state_after(&note), detail: Some(note), ..status };
+        }
         let _alone = self.saving.lock().await;
         let now = self.row(provider_id).await?;
         // Whoever changed the key or the address meanwhile had the new ones checked.
@@ -129,18 +141,18 @@ impl Engine {
             let limit = now() - Millis::try_from(max_age.as_millis()).unwrap_or(Millis::MAX);
             for row in rows {
                 if row.status.is_none_or(|status| status.checked_at < limit) {
-                    engine.refresh_soon(row.id);
+                    engine.refresh_soon(row.id, None);
                 }
             }
         });
     }
 
     /// Does nothing when it is already being asked: a whole debate can run out of quota at once.
-    pub(crate) fn refresh_soon(&self, provider_id: String) {
+    pub(crate) fn refresh_soon(&self, provider_id: String, failure: Option<Note>) {
         let Ok(run) = self.run(&provider_id, &self.closing) else { return };
         let engine = self.clone();
         self.tasks.spawn(async move {
-            let refreshed = run.token.run_until_cancelled(engine.refresh(&provider_id)).await;
+            let refreshed = run.token.run_until_cancelled(engine.refresh_after(failure, &provider_id)).await;
             if let Some(Err(e)) = refreshed {
                 tracing::error!(error = ?e, provider_id, "cannot refresh a provider");
             }
@@ -244,12 +256,12 @@ fn hint(key: &str) -> Option<String> {
 }
 
 /// `openai`, then `openai-2`…
-fn free_id(base: &str, taken: &[ProviderRow]) -> String {
-    let mut id = base.to_owned();
+fn numbered(base: &str, separator: &str, taken: impl Fn(&str) -> bool) -> String {
+    let mut name = base.to_owned();
     let mut number = 1;
-    while taken.iter().any(|row| row.id == id) {
+    while taken(&name) {
         number += 1;
-        id = format!("{base}-{number}");
+        name = format!("{base}{separator}{number}");
     }
-    id
+    name
 }
