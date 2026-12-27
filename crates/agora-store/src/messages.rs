@@ -64,3 +64,9 @@ impl Store {
         todo!()
     }
 }
+
+/// Answers and debates that were running when the server stopped. A debated problem goes back to `open`, or to
+/// `to_decide` when a debate that overlapped the lost one had reached a consensus.
+pub(crate) fn fail_interrupted(_tx: &rusqlite::Transaction<'_>) -> Result<()> {
+    Ok(())
+}

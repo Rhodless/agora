@@ -24,3 +24,8 @@ pub fn with_mentions(_text: &str, _people: &[(String, String)]) -> String {
 pub fn plain(_markdown: &str, _names: &HashMap<String, String>) -> String {
     todo!()
 }
+
+/// Lower case, no accents, ligatures split, straight apostrophes: how search compares.
+pub fn fold(_text: &str) -> String {
+    todo!()
+}
