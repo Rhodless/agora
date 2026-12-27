@@ -1,6 +1,6 @@
 //! A real server on a random port, people who call it over HTTP, and the outside world it depends on:
 //! a model server that answers what the test decides, and a mail server that keeps what it receives.
-#![allow(dead_code)] // Each test file uses its own part.
+#![allow(dead_code, unused_imports)] // Each test file uses its own part.
 
 mod mailbox;
 mod models;
@@ -14,7 +14,7 @@ use agora_agents::{Engine, Secrets};
 use agora_server::{App, Options, serve};
 use agora_store::Store;
 use agora_types::*;
-use reqwest::{Client, Method, RequestBuilder, Response, StatusCode, Url};
+use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -24,7 +24,7 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 pub use mailbox::Mailbox;
-pub use models::{Answer, Call, Models};
+pub use models::{Answer, Call, Models, consensus, opinion};
 
 /// Far beyond what anything here takes, so that only a real hang reaches it.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -62,10 +62,10 @@ impl Server {
     }
 
     /// Stops the server as Ctrl-C does, and starts it again on the same data.
-    pub async fn restart(self) -> Self {
+    pub async fn restart(self, options: Options) -> Self {
         let _ = self.shutdown.send(());
         within("the server stops", self.task).await.unwrap().unwrap();
-        Self::open(self.dir, Options::default()).await
+        Self::open(self.dir, options).await
     }
 
     /// Another server on the data as it is on disk right now: what a power cut would leave.
@@ -102,6 +102,21 @@ impl Server {
         person.done("/setup/finish").await;
         person
     }
+
+    /// Someone the owner invited, who chose a password. Returns their id too.
+    pub async fn colleague(&self, owner: &Person, name: &str, role: Role) -> (Person, String) {
+        let email = format!("{}@acme.test", name.to_lowercase());
+        let invited: Value = owner.post("/users", json!({ "email": email, "name": name, "role": role })).await;
+        let person = self.visitor();
+        let user: User = person.post(&invite_path(&invited), json!({ "password": PASSWORD })).await;
+        (person, user.id)
+    }
+}
+
+/// Where the web app accepts the invitation behind a link.
+pub fn invite_path(invited: &Value) -> String {
+    let link = invited["link"].as_str().expect("a link");
+    format!("/auth/invites/{}", link.strip_prefix("/invite/").expect("a path of the web app"))
 }
 
 pub fn owner(mode: SignInMode) -> SetupOwner {
@@ -156,12 +171,18 @@ impl Person {
         self.call(Method::PATCH, path, Some(body)).await
     }
 
-    /// A POST whose answer does not matter.
+    /// A POST that needs no body, and whose answer does not matter.
     pub async fn done(&self, path: &str) {
-        expect_ok(self.request(Method::POST, path).send().await.unwrap()).await;
+        self.send(Method::POST, path, json!({})).await;
     }
     pub async fn delete(&self, path: &str) {
-        expect_ok(self.request(Method::DELETE, path).send().await.unwrap()).await;
+        self.send(Method::DELETE, path, json!({})).await;
+    }
+    /// A request whose answer does not matter.
+    pub async fn send(&self, method: Method, path: &str, body: Value) {
+        let response = self.request(method.clone(), path).json(&body).send().await.unwrap();
+        let status = response.status();
+        assert!(status.is_success(), "{method} {path}: {status} {}", response.text().await.unwrap());
     }
 
     /// The status and the code of a request that must be refused.
@@ -196,7 +217,10 @@ impl Person {
     /// Connects the model server and gives one agent to each of these models. Returns them in that order.
     pub async fn hire<const N: usize>(&self, models: &Models, names: [&str; N]) -> [Agent; N] {
         let provider: Provider = self
-            .post("/providers", json!({ "vendor": "custom", "label": "Local", "key": "sk-local-test", "baseUrl": models.url }))
+            .post(
+                "/providers",
+                json!({ "vendor": "custom", "label": "Local", "key": "sk-local-test", "baseUrl": models.url }),
+            )
             .await;
         assert_eq!(provider.state, ProviderState::Ok, "{:?}", provider.detail);
         let mut agents = Vec::new();
@@ -208,11 +232,6 @@ impl Person {
     }
 }
 
-async fn expect_ok(response: Response) {
-    let (url, status) = (response.url().clone(), response.status());
-    assert!(status.is_success(), "{url}: {status} {}", response.text().await.unwrap());
-}
-
 pub async fn refusal(response: Response) -> (u16, String) {
     let (url, status) = (response.url().clone(), response.status());
     let text = response.text().await.unwrap();
@@ -220,10 +239,6 @@ pub async fn refusal(response: Response) -> (u16, String) {
     let error: ApiError = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{url}: {e} in {status} {text}"));
     assert_ne!(error.message, error.error.code, "{} has no English sentence", error.error.code);
     (status.as_u16(), error.error.code)
-}
-
-pub fn host(url: &str) -> String {
-    Url::parse(url).unwrap().authority().to_owned()
 }
 
 /// What an open tab receives.
@@ -262,13 +277,16 @@ impl Live {
         .await
     }
 
-    /// The final state of a message.
-    pub async fn finished(&mut self, id: &str) -> Message {
-        self.until("the message is finished", |e| match e {
-            Event::Message { message } if message.id == id && over(&message) => Some(message),
-            _ => None,
+    /// Everything received before the message that says `text`.
+    pub async fn before(&mut self, text: &str) -> Vec<Event> {
+        let mut seen = Vec::new();
+        self.until(text, |event| {
+            let last = matches!(&event, Event::Message { message } if message.text == text);
+            seen.push(event);
+            last.then_some(())
         })
-        .await
+        .await;
+        seen
     }
 }
 

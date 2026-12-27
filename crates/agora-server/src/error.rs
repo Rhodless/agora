@@ -9,6 +9,10 @@ pub struct Failure(pub Error);
 
 pub type Reply<T> = Result<Json<T>, Failure>;
 
+/// Reply of a handler that has nothing to say.
+pub type Done = Result<StatusCode, Failure>;
+pub const DONE: Done = Ok(StatusCode::NO_CONTENT);
+
 impl From<Error> for Failure {
     fn from(e: Error) -> Self {
         Self(e)

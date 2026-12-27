@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap().to_owned()
 }
 
 /// Every source file under `dir` with one of these extensions, without the unit tests.
@@ -20,7 +20,7 @@ fn sources(dir: &Path, extensions: &[&str], found: &mut Vec<(PathBuf, String)>) 
             }
         } else if name != "tests.rs" && path.extension().is_some_and(|e| extensions.iter().any(|x| e == *x)) {
             let text = fs::read_to_string(&path).unwrap();
-            let code = text.split("#[cfg(test)]\nmod tests").next().unwrap().to_owned();
+            let code = text.split("#[cfg(test)]\nmod tests {").next().unwrap().to_owned();
             found.push((path, code));
         }
     }
@@ -40,23 +40,31 @@ fn is_code(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
-/// The first string given to each call of `constructor`, past an `ErrorKind` argument.
+/// The string given to each call of `constructor`, first or after simple arguments.
 fn codes_given_to<'a>(constructor: &str, code: &'a str) -> Vec<&'a str> {
     code.match_indices(constructor)
         .filter_map(|(at, _)| {
             let (before, rest) = code[at + constructor.len()..].split_once('"')?;
-            let before = before.trim();
-            (before.is_empty() || before.starts_with("ErrorKind::") && before.ends_with(',')).then_some(rest)
+            // Anything else means that the call holds no string of its own.
+            if before.contains(['(', ')', '{', '}', ';']) { None } else { rest.split('"').next() }
         })
-        .filter_map(|rest| rest.split('"').next())
         .filter(|s| is_code(s))
         .collect()
 }
 
 #[test]
 fn every_error_code_has_its_sentence() {
-    const CONSTRUCTORS: [&str; 6] =
-        ["Note::new(", "Error::new(", "Error::invalid(", "Error::forbidden(", "Error::not_found(", "Error::conflict("];
+    // ponytail: a code chosen by a `match` before it is given to one of these escapes the scan.
+    const CONSTRUCTORS: [&str; 8] = [
+        "Note::new(",
+        "Error::new(",
+        "Error::invalid(",
+        "Error::forbidden(",
+        "Error::not_found(",
+        "Error::conflict(",
+        " failed(",
+        "limited(",
+    ];
     let catalog = catalog();
     let mut missing = BTreeSet::new();
     let mut seen = 0;
@@ -76,16 +84,17 @@ fn every_error_code_has_its_sentence() {
 fn every_sentence_is_used_and_gets_its_values() {
     let mut files = rust();
     sources(&root().join("web/src"), &["ts", "tsx"], &mut files);
-    let quoted = |s: &str| {
-        files.iter().any(|(_, code)| code.contains(&format!("\"{s}\"")) || code.contains(&format!("'{s}'")))
-    };
+    let quoted =
+        |s: &str| files.iter().any(|(_, code)| code.contains(&format!("\"{s}\"")) || code.contains(&format!("'{s}'")));
+    let mut wrong = Vec::new();
     for (code, sentence) in catalog() {
-        assert!(is_code(&code), "{code} is not a snake_case code");
-        assert!(quoted(&code), "nothing uses {code}: remove it from web/messages/en/errors.json");
-        for value in sentence.split('{').skip(1).filter_map(|s| s.split('}').next()) {
-            assert!(quoted(value), "{code} shows {{{value}}}, which nothing provides");
+        if !is_code(&code) || !quoted(&code) {
+            wrong.push(format!("nothing uses {code}"));
         }
+        let values = sentence.split('{').skip(1).filter_map(|s| s.split('}').next());
+        wrong.extend(values.filter(|v| !quoted(v)).map(|v| format!("{code} shows {{{v}}}, which nothing provides")));
     }
+    assert!(wrong.is_empty(), "in web/messages/en/errors.json: {wrong:#?}");
 }
 
 #[test]

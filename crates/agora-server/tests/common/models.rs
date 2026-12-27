@@ -11,6 +11,7 @@ use axum::{Json, Router};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
+use tokio::sync::Notify;
 
 use super::text_of;
 
@@ -22,8 +23,31 @@ pub struct Call {
     pub prompt: String,
 }
 
+impl Call {
+    /// The synthesizer is the only one asked for JSON.
+    pub fn asks_for_consensus(&self) -> bool {
+        self.system.contains("\"outcome\"") || self.prompt.contains("\"outcome\"")
+    }
+}
+
+pub fn opinion(model: &str) -> String {
+    format!("The opinion of {model}: one file is enough.")
+}
+
+/// What the synthesizer writes when everyone approves.
+pub fn consensus(names: &[&str]) -> String {
+    let votes: Vec<_> = names.iter().map(|name| json!({ "agent": name, "value": "approve", "comment": "" })).collect();
+    json!({
+        "outcome": "agreement", "headline": "Keep SQLite.", "text": "Everyone agrees.", "disagreements": [],
+        "proposals": [{ "title": "Keep SQLite", "summary": "One file.", "pros": ["Nothing to run"], "cons": [], "compromise": "", "votes": votes }],
+    })
+    .to_string()
+}
+
 pub enum Answer {
     Say(String),
+    /// Says it once the test allows it.
+    When(Arc<Notify>, String),
     /// Writes this, then thinks forever.
     Hang(&'static str),
     /// HTTP status of a failure.
@@ -95,24 +119,47 @@ async fn chat(State(inner): State<Arc<Inner>>, Json(body): Json<Value>) -> Respo
     let chunks = |text: &str| -> Vec<String> {
         text.split_inclusive(' ').map(|word| chunk(&json!({ "content": word }), None)).collect()
     };
-    let (pieces, hang) = match answer {
+    let whole = |text: &str| {
+        let mut pieces = chunks(text);
+        pieces.push(chunk(&json!({}), Some("stop")));
+        pieces.push("data: [DONE]\n\n".into());
+        stream::iter(pieces)
+    };
+    let body = match answer {
         Answer::Fail(status) => {
             let error = json!({ "error": { "message": "scripted failure", "type": "server_error" } });
             return (StatusCode::from_u16(status).unwrap(), Json(error)).into_response();
         }
-        Answer::Hang(text) => (chunks(text), true),
-        Answer::Say(text) => {
-            let mut pieces = chunks(&text);
-            pieces.push(chunk(&json!({}), Some("stop")));
-            pieces.push("data: [DONE]\n\n".into());
-            (pieces, false)
+        Answer::Say(text) => whole(&text).boxed(),
+        Answer::When(go, text) => {
+            let words = whole(&text);
+            stream::once(async move { go.notified().await }).flat_map(move |()| words.clone()).boxed()
         }
+        Answer::Hang(text) => stream::iter(chunks(text)).chain(stream::pending()).boxed(),
     };
-    let rest = stream::once(async move { if hang { std::future::pending().await } }).filter(|()| async { false }.await_false());
-    let body = stream::iter(pieces.into_iter().map(Ok::<_, Infallible>)).chain(rest.map(|()| Ok(String::new())));
-    let body = body.map(move |piece| {
-        let _ = &line;
-        piece
+    let body = body.map(Ok::<_, Infallible>);
+    let body = body.inspect(move |_| {
+        let _ = &line; // Lives as long as the connection.
     });
     ([("content-type", "text/event-stream")], Body::from_stream(body)).into_response()
+}
+
+fn chunk(delta: &Value, finish: Option<&str>) -> String {
+    let choice = json!({ "index": 0, "delta": delta, "finish_reason": finish });
+    format!("data: {}\n\n", json!({ "id": "c", "object": "chat.completion.chunk", "choices": [choice] }))
+}
+
+struct Open(Arc<Inner>);
+
+impl Open {
+    fn new(inner: Arc<Inner>) -> Self {
+        inner.open.fetch_add(1, Ordering::SeqCst);
+        Self(inner)
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.0.open.fetch_sub(1, Ordering::SeqCst);
+    }
 }

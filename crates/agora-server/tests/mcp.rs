@@ -1,0 +1,175 @@
+//! What an outside tool does over MCP, with the key of one person.
+
+mod common;
+
+use agora_types::*;
+use common::*;
+use reqwest::Method;
+use serde_json::{Value, json};
+
+/// An outside tool holding someone's token.
+struct Tool {
+    person: Person,
+    secret: String,
+}
+
+impl Tool {
+    async fn of(person: &Person) -> Self {
+        let created: Value = person.post("/tokens", json!({ "name": "Claude Code" })).await;
+        Self { person: person.clone(), secret: created["secret"].as_str().unwrap().to_owned() }
+    }
+
+    async fn rpc(&self, method: &str, params: Value) -> Value {
+        let request = json!({ "jsonrpc": "2.0", "id": 7, "method": method, "params": params });
+        let response =
+            self.person.request(Method::POST, "/mcp").bearer_auth(&self.secret).json(&request).send().await.unwrap();
+        let answer: Value = response.json().await.unwrap();
+        assert_eq!(answer["id"], 7);
+        answer
+    }
+
+    /// What the tool says, and whether it is an error.
+    async fn say(&self, name: &str, arguments: Value) -> (String, bool) {
+        let answer = self.rpc("tools/call", json!({ "name": name, "arguments": arguments })).await;
+        let result = &answer["result"];
+        (result["content"][0]["text"].as_str().unwrap().to_owned(), result["isError"] == true)
+    }
+
+    async fn call(&self, name: &str, arguments: Value) -> Value {
+        let (text, failed) = self.say(name, arguments).await;
+        assert!(!failed, "{name}: {text}");
+        serde_json::from_str(&text).unwrap()
+    }
+}
+
+#[tokio::test]
+async fn mcp_follows_the_protocol() {
+    let server = Server::new().await;
+    let ada = server.solo().await;
+    let tool = Tool::of(&ada).await;
+
+    let hello = tool.rpc("initialize", json!({ "protocolVersion": "2025-06-18" })).await;
+    assert_eq!(hello["result"]["protocolVersion"], "2025-06-18");
+    assert!(hello["result"]["instructions"].as_str().unwrap().contains("Acme"));
+    let hello = tool.rpc("initialize", json!({ "protocolVersion": "1999-01-01" })).await;
+    assert_eq!(hello["result"]["protocolVersion"], "2025-11-25");
+    assert_eq!(tool.rpc("ping", json!({})).await["result"], json!({}));
+    assert_eq!(tool.rpc("resources/list", json!({})).await["error"]["code"], -32601);
+    assert_eq!(tool.rpc("tools/call", json!({ "name": "nope" })).await["error"]["code"], -32602);
+
+    let post = |body: Value| ada.request(Method::POST, "/mcp").bearer_auth(&tool.secret).json(&body).send();
+    let silent = post(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).await.unwrap();
+    assert_eq!(silent.status(), 202);
+    let invalid: Value = post(json!([1])).await.unwrap().json().await.unwrap();
+    assert_eq!(invalid["error"]["code"], -32600);
+    let listen = ada.request(Method::GET, "/mcp").bearer_auth(&tool.secret).send().await.unwrap();
+    assert_eq!(listen.status(), 405);
+
+    // Everything listed runs, and refuses arguments that miss what its schema requires.
+    let list = tool.rpc("tools/list", json!({})).await;
+    let tools = list["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 11);
+    for listed in tools {
+        let answer = tool.rpc("tools/call", json!({ "name": listed["name"], "arguments": {} })).await;
+        let requires = !listed["inputSchema"]["required"].as_array().unwrap().is_empty();
+        assert_eq!(answer["result"]["isError"], requires, "{answer}");
+    }
+}
+
+#[tokio::test]
+async fn a_tool_writes_a_problem_and_its_solutions() {
+    let server = Server::new().await;
+    let ada = server.solo().await;
+    let tool = Tool::of(&ada).await;
+    let created = tool
+        .call(
+            "create_problem",
+            json!({
+                "title": "Where do we host?", "priority": "high", "tags": ["infra"], "owner": "ada",
+                "text": "# Context\n\n- [x] budget\n- [ ] **region**",
+                "solutions": [{ "title": "Our own servers", "pros": ["control"], "cons": ["work"] }],
+            }),
+        )
+        .await;
+    assert_eq!(created["created"]["owner"], "Ada Owner");
+    let number = created["created"]["number"].as_i64().unwrap();
+    let id = created["created"]["link"].as_str().unwrap().strip_prefix(&format!("{}/p/", server.url)).unwrap();
+    let page: ProblemDetail = ada.get(&format!("/problems/{id}")).await;
+    assert_eq!(page.body["content"][1]["type"], "taskList");
+
+    let change =
+        json!({ "problem": format!("#{number}"), "owner": null, "text": "Added later.", "status": "to_decide" });
+    let updated = tool.call("update_problem", change).await;
+    assert_eq!(updated["updated"]["owner"], Value::Null);
+    assert_eq!(updated["updated"]["status"], "to_decide");
+    let added = tool.call("add_solution", json!({ "problem": number, "title": "A cloud" })).await;
+    let solution = &added["added"]["id"];
+    tool.call("vote", json!({ "solution": solution, "value": "approve", "comment": "cheap" })).await;
+    let (_, forgotten) = tool.say("vote", json!({ "solution": solution })).await;
+    assert!(forgotten, "a forgotten value must not take the vote back");
+    tool.call("update_solution", json!({ "solution": solution, "status": "chosen" })).await;
+
+    let read = tool.call("read_problem", json!({ "problem": id })).await;
+    assert_eq!(read["text"], "Context\nbudget\nregion\nAdded later.");
+    assert_eq!(read["status"], "decided");
+    assert_eq!(read["solutions"][1]["votes"], json!(["Ada Owner: approve, cheap"]));
+    tool.call("update_problem", json!({ "problem": number, "text": "Fresh.", "text_mode": "replace" })).await;
+    assert_eq!(tool.call("read_problem", json!({ "problem": number })).await["text"], "Fresh.");
+
+    assert_eq!(tool.call("search", json!({ "query": "cloud" })).await["solutions"][0]["problem"], number);
+    assert_eq!(tool.call("list_problems", json!({ "status": "decided" })).await[0]["solutions"], 2);
+    assert_eq!(tool.call("list_problems", json!({ "status": "open" })).await, json!([]));
+
+    let (text, failed) = tool.say("read_problem", json!({ "problem": 99 })).await;
+    assert!(failed && text.contains("does not exist"), "{text}");
+    let (text, failed) = tool.say("update_problem", json!({ "problem": number, "owner": "Zoe" })).await;
+    assert!(failed && text.contains("Zoe"), "{text}");
+    let (text, failed) = tool.say("update_problem", json!({ "problem": number, "status": "maybe" })).await;
+    assert!(failed && text.contains("to_decide"), "the error lists what is accepted: {text}");
+}
+
+#[tokio::test]
+async fn a_tool_asks_an_agent_and_waits_for_its_answer() {
+    let server = Server::new().await;
+    let ada = server.solo().await;
+    let models = Models::new(|_| Answer::Say("Paris, **of course**.".into())).await;
+    ada.hire(&models, ["Alpha"]).await;
+    let tool = Tool::of(&ada).await;
+    let problem = ada.problem("Where do we host?").await.summary;
+
+    let sent = tool.call("send_message", json!({ "problem": problem.number, "text": "@alpha where?" })).await;
+    assert_eq!(sent["asked"], json!(["Alpha"]));
+    let read = tool.call("read_conversation", json!({ "problem": problem.number, "wait": true })).await;
+    assert_eq!(read["busy"], false);
+    assert_eq!(read["messages"][0]["text"], "@Alpha where?");
+    assert_eq!(read["messages"][1]["author"], "Alpha");
+    assert_eq!(read["messages"][1]["text"], "Paris, of course.");
+
+    let other = ada.problem("Another").await.summary.number;
+    let elsewhere = json!({ "problem": other, "thread": sent["sent"] });
+    assert!(tool.say("read_conversation", elsewhere).await.1, "a thread is read from its own problem");
+}
+
+#[tokio::test]
+async fn a_tool_has_a_problem_debated_and_adopts_the_outcome() {
+    let models = Models::new(|call| {
+        Answer::Say(if call.asks_for_consensus() { consensus(&["Alpha", "Beta"]) } else { opinion(&call.model) })
+    })
+    .await;
+    let server = Server::new().await;
+    let ada = server.solo().await;
+    ada.hire(&models, ["Alpha", "Beta"]).await;
+    let _: Settings = ada.patch("/settings", json!({ "debateRounds": 1 })).await;
+    let tool = Tool::of(&ada).await;
+    let problem = ada.problem("Which database?").await.summary;
+
+    let question = json!({ "problem": problem.number, "text": "@Agents SQLite or Postgres?" });
+    assert_eq!(tool.call("send_message", question).await["asked"], json!(["Alpha", "Beta"]));
+    let read = tool.call("read_conversation", json!({ "problem": problem.number, "wait": true })).await;
+    assert_eq!(read["busy"], false);
+    let debate = &read["messages"].as_array().unwrap().last().unwrap()["debate"];
+    assert_eq!(debate["consensus"]["headline"], "Keep SQLite.");
+    tool.call("adopt_proposal", json!({ "debate": debate["id"], "number": 1 })).await;
+    let page: ProblemDetail = ada.get(&format!("/problems/{}", problem.id)).await;
+    assert_eq!(page.solutions.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["Keep SQLite"]);
+}

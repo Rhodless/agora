@@ -31,8 +31,7 @@ sha2 = "0.11.3"
 thiserror = "2.0.24"
 time = "0.3.55"
 tokio = { version = "1.55.0", features = ["full"] }
-tokio-stream = "0.1.19"
-tower-http = { version = "0.7.1", features = ["trace", "set-header", "limit"] }
+tower-http = { version = "0.7.1", features = ["trace", "set-header"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 
@@ -40,6 +39,7 @@ tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 [dev-dependencies]
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "cookies", "stream"] }
 tempfile = "3.27.0"
+tokio = { version = "1.55.0", features = ["test-util"] }
 
 [lints]
 workspace = true
