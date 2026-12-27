@@ -54,7 +54,7 @@ export const IconButton = ({ label, className, ...p }: ComponentProps<'button'> 
     aria-label={label}
     title={label}
     className={cn(
-      'inline-flex size-11 shrink-0 items-center justify-center rounded-[9px] text-soft transition-colors duration-140 hover:bg-hover hover:text-ink data-[state=open]:bg-hover data-[state=open]:text-ink',
+      'inline-flex size-11 shrink-0 items-center justify-center rounded-[9px] text-soft transition-colors duration-140 hover:bg-hover hover:text-ink',
       className,
     )}
     {...p}
@@ -62,7 +62,7 @@ export const IconButton = ({ label, className, ...p }: ComponentProps<'button'> 
 );
 
 const FIELD =
-  'w-full rounded-[9px] border border-line-strong bg-paper text-[16px] text-ink transition-colors duration-140 placeholder:text-faint focus:border-blue focus:outline-none disabled:bg-wash disabled:text-faint aria-invalid:border-red';
+  'w-full rounded-[9px] border border-line-strong bg-paper text-[16px] text-ink transition-colors duration-140 placeholder:text-faint focus:border-blue focus:outline-none aria-invalid:border-red';
 
 export const Input = ({ className, ...p }: ComponentProps<'input'>) => (
   <input className={cn(FIELD, 'h-11 px-3', className)} {...p} />

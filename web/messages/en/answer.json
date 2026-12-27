@@ -59,7 +59,6 @@
     "lastStopped": "You stopped the last debate. It is at the end of this page."
   },
   "others": "You asked them {count, plural, =1 {one other time} =2 {two other times} =3 {three other times} other {# other times}}",
-  "more": "More actions",
   "download": "Download to share",
   "delete": "Delete this question"
 }

@@ -1,71 +1,11 @@
 'use client';
 
 import { XIcon } from '@phosphor-icons/react';
-import { AlertDialog, DropdownMenu, Dialog as RDialog } from 'radix-ui';
+import { AlertDialog, Dialog as RDialog } from 'radix-ui';
 import { type ReactNode, useRef } from 'react';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { Button, IconButton } from './controls';
-
-/** `<Menu trigger={<IconButton …/>}><MenuItem onSelect={…}>…</MenuItem></Menu>` */
-export const Menu = ({ trigger, children }: { trigger: ReactNode; children: ReactNode }) => (
-  <DropdownMenu.Root modal={false}>
-    <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
-    <DropdownMenu.Portal>
-      <DropdownMenu.Content
-        loop
-        align="end"
-        sideOffset={4}
-        collisionPadding={12}
-        // The focus goes back to the button, unless the choice has opened a window, which has taken it.
-        onCloseAutoFocus={(e) => document.querySelector('[role$=dialog]') && e.preventDefault()}
-        className="z-50 min-w-52 origin-(--radix-popper-transform-origin) rounded-[10px] bg-paper p-1 shadow-pop outline-none data-[state=closed]:animate-fade-out data-[state=open]:animate-pop"
-      >
-        {children}
-      </DropdownMenu.Content>
-    </DropdownMenu.Portal>
-  </DropdownMenu.Root>
-);
-
-/** `href`: the item is a link that saves a file. */
-export function MenuItem({
-  icon,
-  danger,
-  href,
-  onSelect,
-  children,
-}: {
-  icon: ReactNode;
-  danger?: boolean;
-  href?: string;
-  onSelect?: () => void;
-  children: ReactNode;
-}) {
-  const inside = (
-    <>
-      <span className={danger ? undefined : 'text-soft'}>{icon}</span>
-      {children}
-    </>
-  );
-  return (
-    <DropdownMenu.Item
-      asChild={!!href}
-      onSelect={onSelect}
-      className={cn(
-        'flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 text-[16px] outline-none select-none data-[highlighted]:bg-hover',
-        danger && 'text-red data-[highlighted]:bg-red-wash',
-      )}
-    >
-      {href ? (
-        <a href={href} download>
-          {inside}
-        </a>
-      ) : (
-        inside
-      )}
-    </DropdownMenu.Item>
-  );
-}
 
 const OVERLAY = 'fixed inset-0 z-50 bg-[#0f0f0f66] data-[state=closed]:animate-fade-out data-[state=open]:animate-fade';
 const PANEL =
@@ -76,10 +16,7 @@ function useFocusBack() {
   const from = useRef<HTMLElement | null>(null);
   return {
     onOpenAutoFocus: () => {
-      const focused = document.activeElement as HTMLElement | null;
-      // The item of a menu leaves with it: the button that opens the menu is still there.
-      const menu = focused?.closest('[role=menu]');
-      from.current = menu ? document.getElementById(menu.getAttribute('aria-labelledby') ?? '') : focused;
+      from.current = document.activeElement as HTMLElement | null;
     },
     onCloseAutoFocus: (e: Event) => {
       e.preventDefault();

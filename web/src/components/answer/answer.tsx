@@ -1,12 +1,11 @@
 'use client';
 
-import { DotsThreeIcon, DownloadSimpleIcon, TrashIcon } from '@phosphor-icons/react';
+import { DownloadSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Markdown } from '@/components/markdown';
 import { COLUMN, Page } from '@/components/page';
-import { IconButton } from '@/components/ui/controls';
+import { button, IconButton } from '@/components/ui/controls';
 import { Fold } from '@/components/ui/display';
-import { Menu, MenuItem } from '@/components/ui/overlay';
 import { exportUrl, useDecide, useDeleteQuestion, useUndecide } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
@@ -60,6 +59,8 @@ export function Answer({ question }: { question: Question }) {
   const reopen = () => {
     goTo('choices');
     setReopened(current);
+    // Their own words are erased with the decision: they go back to the field, which a reload keeps.
+    if (decision && !decisionFrom) setWords(decision);
     undecide.mutate();
   };
   const ownWords = !locked && (
@@ -160,25 +161,21 @@ function More({ question }: { question: Question }) {
   const t = useT('answer');
   const remove = useDeleteQuestion();
   return (
-    <Menu
-      trigger={
-        <IconButton label={t('more')}>
-          <DotsThreeIcon size={22} weight="bold" />
-        </IconButton>
-      }
-    >
-      <MenuItem icon={<DownloadSimpleIcon size={18} weight="fill" />} href={exportUrl(question)}>
-        {t('download')}
-      </MenuItem>
+    <>
+      <a
+        href={exportUrl(question)}
+        download
+        title={t('download')}
+        aria-label={t('download')}
+        className={button('quiet')}
+      >
+        <DownloadSimpleIcon size={20} weight="fill" />
+      </a>
       {question.deletedAt === null && (
-        <MenuItem
-          icon={<TrashIcon size={18} weight="fill" />}
-          danger
-          onSelect={() => (remove.mutate(question), navigate('/'))}
-        >
-          {t('delete')}
-        </MenuItem>
+        <IconButton label={t('delete')} onClick={() => (remove.mutate(question), navigate('/'))}>
+          <TrashIcon size={20} weight="fill" />
+        </IconButton>
       )}
-    </Menu>
+    </>
   );
 }

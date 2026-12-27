@@ -22,15 +22,13 @@
   --color-blue-ink: #1b66ab;
   --color-red: #c53533;
   --color-red-hover: #ab2b29;
-  --color-red-wash: #fdebea;
   --color-green: #347a55;
   /* Only behind words somebody objects to. */
   --color-yellow: #ffedab;
 
-  --shadow-pop: 0 0 0 1px #e3e2df, 0 4px 10px -2px #0000001a, 0 14px 30px -8px #00000026;
   --shadow-dialog: 0 0 0 1px #dddcd8, 0 24px 60px -12px #00000040;
 
-  /* The one curve. Same as `EASE` in lib/motion.ts. */
+  /* The one curve. Same as `EASE` in components/root.tsx. */
   --ease-out: cubic-bezier(0.22, 0.8, 0.24, 1);
   --animate-rise: rise 240ms var(--ease-out) backwards;
   --animate-fade: fade 140ms var(--ease-out);
@@ -156,10 +154,6 @@
       var(--color-ink)
       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.8 8.4 2.7 2.7 5.7-6.2'/%3E%3C/svg%3E")
       center / 15px;
-  }
-  input[type='checkbox']:disabled {
-    border-color: var(--color-line-strong);
-    background-color: var(--color-hover);
   }
 
   /* `mark`: words somebody objects to. `s`: what is given up. Drawn on every line the words take. */

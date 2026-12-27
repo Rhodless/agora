@@ -8,8 +8,8 @@ import { useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { type Debate, type DebateResult, type DecisionInput, MAX_TEXT, type Opt, type StandOf } from '@/lib/types';
+import { STANDS } from './result';
 
-const STANDS = ['for', 'unsure', 'against'] as const;
 const COLOR = { for: 'text-green', unsure: 'text-soft', against: 'text-red' };
 
 /** What the person could do. `except`: the one that is already chosen. `choose` left out: they can only be read. */

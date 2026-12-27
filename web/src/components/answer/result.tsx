@@ -10,6 +10,8 @@ import type { Debate, DebateResult, Disagreement, StandOf } from '@/lib/types';
 
 // What the models answer. Everything here is only read.
 
+export const STANDS = ['for', 'unsure', 'against'] as const;
+
 /** The marks of some models, before a sentence that names them. */
 function Marks({ ids }: { ids: string[] }) {
   const who = useWho();
@@ -48,7 +50,7 @@ export function Headline({ lead, second, children }: { lead?: string; second?: b
 export function Support({ stands }: { stands: StandOf[] }) {
   const t = useT('answer');
   const names = useNames();
-  const said = (['for', 'unsure', 'against'] as const).flatMap((stand) => {
+  const said = STANDS.flatMap((stand) => {
     const ids = stands.filter((s) => s.stand === stand).map((s) => s.agentId);
     return ids.length ? t(`supporters.${stand}`, { names: names(ids), count: ids.length }) : [];
   });
