@@ -1,16 +1,10 @@
-use std::ops::RangeInclusive;
-
 use agora_types::*;
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 
-use crate::people::clean_name;
-use crate::settings::forget_synthesizer;
-use crate::text::limited;
+use crate::text::clean_name;
 use crate::{Error, Result, Store, new_id, now, row};
 
-const MAX_INSTRUCTIONS: usize = 4000;
 const MAX_MODEL: usize = 200;
-const TIMEOUT_S: RangeInclusive<u32> = 30..=1800;
 
 /// What a provider said last time it was asked. The only source of truth for "is it up?".
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -90,13 +84,13 @@ impl Store {
                     now()
                 ],
             )?;
-            events.push(Event::Agents);
+            events.extend([Event::Providers, Event::Agents]);
             Ok(())
         })
         .await
     }
 
-    /// Keeps the last known models when the new status has none. Emits `agents` when something people see changed.
+    /// Keeps the last known models when the new status has none. Announced when something people see changed.
     pub async fn save_status(&self, id: &str, mut status: ProviderStatus) -> Result<()> {
         let id = id.to_owned();
         self.write(move |tx, events| {
@@ -108,7 +102,7 @@ impl Store {
             }
             tx.execute("UPDATE providers SET status = ?1 WHERE id = ?2", (row::to_json(&status), id))?;
             if old.is_none_or(|old| old != ProviderStatus { checked_at: old.checked_at, ..status }) {
-                events.push(Event::Agents);
+                events.extend([Event::Providers, Event::Agents]);
             }
             Ok(())
         })
@@ -127,7 +121,7 @@ impl Store {
             if tx.execute("DELETE FROM providers WHERE id = ?1", [id])? == 0 {
                 return Err(Error::not_found("provider_not_found"));
             }
-            events.push(Event::Agents);
+            events.extend([Event::Providers, Event::Agents]);
             Ok(())
         })
         .await
@@ -153,11 +147,10 @@ impl Store {
                 let model = clean_model(agent.model)?;
                 let effort = agent.effort.filter(|e| !e.is_empty());
                 check_effort(&provider, model.as_deref(), effort.as_deref())?;
-                let instructions = clean_instructions(&agent.instructions)?;
                 tx.execute(
-                    "INSERT INTO agents (id, name, provider_id, vendor, model, effort, instructions, position, created_at)
-                     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, coalesce(max(position) + 1, 0), ?8 FROM agents WHERE deleted_at IS NULL",
-                    params![id, name, provider.id, provider.vendor.as_str(), model, effort, instructions, now()],
+                    "INSERT INTO agents (id, name, provider_id, vendor, model, effort, position, created_at)
+                     SELECT ?1, ?2, ?3, ?4, ?5, ?6, coalesce(max(position) + 1, 0), ?7 FROM agents WHERE deleted_at IS NULL",
+                    params![id, name, provider.id, provider.vendor.as_str(), model, effort, now()],
                 )?;
                 events.push(Event::Agents);
                 live_agent(tx, &id)
@@ -178,16 +171,13 @@ impl Store {
         .await
     }
 
-    /// Old messages keep their author: the agent is hidden, not erased.
+    /// The debates it took part in keep its name: the agent is hidden, not erased.
     pub async fn delete_agent(&self, id: &str) -> Result<()> {
         let id = id.to_owned();
         self.write(move |tx, events| {
             live_agent(tx, &id)?;
             tx.execute("UPDATE agents SET deleted_at = ?1 WHERE id = ?2", (now(), &id))?;
             events.push(Event::Agents);
-            if forget_synthesizer(tx, &id)? {
-                events.push(Event::Settings);
-            }
             Ok(())
         })
         .await
@@ -233,8 +223,6 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
         vendor: row::text(row, "vendor")?,
         model,
         effort: row.get("effort")?,
-        instructions: row.get("instructions")?,
-        timeout_s: row.get("timeout_s")?,
         enabled,
         position: row.get("position")?,
         available: unavailable.is_none(),
@@ -263,7 +251,7 @@ fn need_provider(tx: &Transaction<'_>, id: &str) -> Result<ProviderRow> {
 }
 
 /// `agent_not_found` when the agent does not exist or was deleted.
-pub(crate) fn live_agent(tx: &Transaction<'_>, id: &str) -> Result<Agent> {
+fn live_agent(tx: &Transaction<'_>, id: &str) -> Result<Agent> {
     let query = format!("{SELECT_AGENT} WHERE a.id = ?1 AND a.deleted_at IS NULL");
     tx.query_row(&query, [id], read_agent).optional()?.ok_or_else(|| Error::not_found("agent_not_found"))
 }
@@ -271,12 +259,6 @@ pub(crate) fn live_agent(tx: &Transaction<'_>, id: &str) -> Result<Agent> {
 fn write_agent(tx: &Transaction<'_>, before: Agent, patch: AgentPatch) -> Result<()> {
     let id = &before.id;
     let name = patch.name.map_or(Ok(before.name), |name| free_name(tx, &name, id))?;
-    let instructions = patch.instructions.map_or(Ok(before.instructions), |text| clean_instructions(&text))?;
-    let timeout_s = patch.timeout_s.unwrap_or(before.timeout_s);
-    if !TIMEOUT_S.contains(&timeout_s) {
-        let refused = Error::invalid("timeout_out_of_range");
-        return Err(refused.with("min", TIMEOUT_S.start()).with("max", TIMEOUT_S.end()));
-    }
     let provider = need_provider(tx, patch.provider_id.as_deref().unwrap_or(&before.provider_id))?;
     let same_provider = provider.id == before.provider_id;
     let model = match patch.model {
@@ -293,16 +275,13 @@ fn write_agent(tx: &Transaction<'_>, before: Agent, patch: AgentPatch) -> Result
         None => before.effort.filter(|e| check_effort(&provider, model.as_deref(), Some(e)).is_ok()),
     };
     tx.execute(
-        "UPDATE agents SET name = ?1, provider_id = ?2, vendor = ?3, model = ?4, effort = ?5, instructions = ?6, timeout_s = ?7,
-           enabled = ?8 WHERE id = ?9",
+        "UPDATE agents SET name = ?1, provider_id = ?2, vendor = ?3, model = ?4, effort = ?5, enabled = ?6 WHERE id = ?7",
         params![
             name,
             provider.id,
             provider.vendor.as_str(),
             model,
             effort,
-            instructions,
-            timeout_s,
             patch.enabled.unwrap_or(before.enabled),
             id,
         ],
@@ -324,12 +303,12 @@ fn move_agent(tx: &Transaction<'_>, id: &str, position: u32) -> Result<()> {
     Ok(())
 }
 
-/// Agents call each other by name in a debate, and `@Agents` calls them all: two may not share a name.
+/// Agents call each other by name in a debate: two may not share one.
 fn free_name(tx: &Transaction<'_>, raw: &str, id: &str) -> Result<String> {
     let name = clean_name(raw)?;
     let taken =
         "SELECT EXISTS (SELECT 1 FROM agents WHERE name = ?1 COLLATE NOCASE AND id <> ?2 AND deleted_at IS NULL)";
-    if name.eq_ignore_ascii_case(ALL_AGENTS) || tx.query_row(taken, (&name, id), |r| r.get(0))? {
+    if tx.query_row(taken, (&name, id), |r| r.get(0))? {
         return Err(Error::conflict("agent_name_taken").with("name", name));
     }
     Ok(name)
@@ -359,10 +338,6 @@ fn check_effort(provider: &ProviderRow, model: Option<&str>, effort: Option<&str
     }
     let name = known.map(|m| m.name.as_str()).or(model).unwrap_or(&provider.label);
     Err(Error::invalid("effort_unsupported").with("model", name).with("effort", effort))
-}
-
-fn clean_instructions(text: &str) -> Result<String> {
-    limited(text, MAX_INSTRUCTIONS, "instructions_too_long")
 }
 
 #[cfg(test)]
@@ -407,13 +382,7 @@ mod tests {
     }
 
     fn agent(name: &str) -> NewAgent {
-        NewAgent {
-            name: name.into(),
-            provider_id: "p".into(),
-            model: Some("big".into()),
-            effort: Some("max".into()),
-            instructions: String::new(),
-        }
+        NewAgent { name: name.into(), provider_id: "p".into(), model: Some("big".into()), effort: Some("max".into()) }
     }
 
     async fn store() -> Store {
@@ -442,7 +411,7 @@ mod tests {
             ..status(ProviderState::Unreachable)
         };
         store.save_status("p", down).await.unwrap();
-        assert_eq!(events.try_recv().unwrap(), Event::Agents);
+        assert_eq!([events.try_recv().unwrap(), events.try_recv().unwrap()], [Event::Providers, Event::Agents]);
         let kept = store.provider("p").await.unwrap().unwrap().status.unwrap();
         assert_eq!(kept, status(ProviderState::Unreachable));
 
@@ -541,15 +510,9 @@ mod tests {
         store.patch_agent(&ids[2], to(99)).await.unwrap();
         assert_eq!(order().await, "ABC");
 
-        store
-            .patch_settings(SettingsPatch { synthesizer: Some(Some(ids[0].clone())), ..Default::default() })
-            .await
-            .unwrap();
         store.delete_agent(&ids[0]).await.unwrap();
         assert_eq!(order().await, "BCA");
         assert!(store.agents().await.unwrap()[2].deleted);
-        assert_eq!(store.config().await.unwrap().settings.synthesizer, None);
-        assert_eq!(store.names().await.unwrap()[&ids[0]], "A");
         assert_eq!(code(store.patch_agent(&ids[0], to(0)).await), "agent_not_found");
         assert_eq!(code(store.delete_agent(&ids[0]).await), "agent_not_found");
         store.create_agent(agent("A")).await.unwrap();
@@ -561,14 +524,8 @@ mod tests {
         let store = store().await;
         let id = store.create_agent(agent("Codex")).await.unwrap().id;
         assert_eq!(code(store.create_agent(agent("codex")).await), "agent_name_taken");
-        assert_eq!(code(store.create_agent(agent("Agents")).await), "agent_name_taken");
+        assert_eq!(code(store.create_agent(agent(" ")).await), "name_required");
         let renamed = AgentPatch { name: Some("CODEX".into()), ..Default::default() };
         assert_eq!(store.patch_agent(&id, renamed).await.unwrap().name, "CODEX");
-        for (timeout, ok) in [(29, false), (30, true), (1800, true), (1801, false)] {
-            let patch = AgentPatch { timeout_s: Some(timeout), ..Default::default() };
-            assert_eq!(store.patch_agent(&id, patch).await.is_ok(), ok, "{timeout}");
-        }
-        let long = AgentPatch { instructions: Some("é".repeat(4001)), ..Default::default() };
-        assert_eq!(code(store.patch_agent(&id, long).await), "instructions_too_long");
     }
 }

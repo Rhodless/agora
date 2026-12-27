@@ -1,333 +1,405 @@
 use agora_types::*;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::{Error, Result, Store, messages, new_id, now, problems, row, solutions};
+use crate::questions::{self, MAX_TEXT};
+use crate::text::limited;
+use crate::{Error, Result, Store, new_id, now, row};
 
 pub struct NewDebate {
-    pub problem_id: String,
-    pub message_id: String,
-    pub question: String,
+    pub question_id: String,
+    /// What the person added. Empty for the first one.
+    pub text: String,
     pub agent_ids: Vec<String>,
     pub skipped: Vec<SkippedAgent>,
     pub rounds: u8,
-    pub synthesizer: Option<String>,
-    pub started_by: String,
 }
 
+/// `None` leaves a field as it is.
 #[derive(Default)]
 pub struct DebateChange {
     pub round: Option<u8>,
     pub status: Option<DebateStatus>,
-    pub synthesizer: Option<String>,
-    pub consensus: Option<Consensus>,
+    pub result: Option<DebateResult>,
     pub error: Option<Note>,
 }
 
+pub struct NewTurn {
+    pub debate_id: String,
+    pub agent_id: String,
+    pub round: u8,
+    pub kind: Move,
+}
+
+/// `None` leaves a field as it is.
+#[derive(Default)]
+pub struct TurnChange {
+    pub status: Option<TurnStatus>,
+    pub claim: Option<String>,
+    pub against: Option<Against>,
+    pub dropped: Option<Vec<Dropped>>,
+    pub text: Option<String>,
+    pub error: Option<Note>,
+}
+
+/// What has ended stays as it ended: a change that comes too late, after a stop, is ignored.
 impl Store {
-    /// Creates the debate and links it to its card, already inserted.
-    pub async fn create_debate(&self, debate: NewDebate) -> Result<Debate> {
+    /// `debate_running` while the question already has one.
+    pub async fn create_debate(&self, new: NewDebate) -> Result<Debate> {
+        let text = limited(new.text.trim(), MAX_TEXT, "text_too_long")?;
         self.write(move |tx, events| {
+            let question_id = questions::find_live(tx, &new.question_id)?;
+            let running = "SELECT 1 FROM debates WHERE question_id = ? AND ended_at IS NULL";
+            if tx.prepare_cached(running)?.exists([&question_id])? {
+                return Err(Error::conflict("debate_running"));
+            }
             let id = new_id();
             tx.execute(
-                "INSERT INTO debates (id, problem_id, message_id, question, agent_ids, skipped, rounds, round, status, synthesizer, started_by, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'running', ?, ?, ?)",
+                "INSERT INTO debates (id, question_id, text, agent_ids, skipped, rounds, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 params![
                     id,
-                    debate.problem_id,
-                    debate.message_id,
-                    debate.question,
-                    row::to_json(&debate.agent_ids),
-                    row::to_json(&debate.skipped),
-                    debate.rounds,
-                    debate.synthesizer,
-                    debate.started_by,
+                    question_id,
+                    text,
+                    row::to_json(&new.agent_ids),
+                    row::to_json(&new.skipped),
+                    new.rounds,
                     now()
                 ],
             )?;
-            tx.execute("UPDATE messages SET debate_id = ? WHERE id = ?", [&id, &debate.message_id])?;
-            messages::announce(tx, &debate.message_id, events)?;
-            require(tx, &id)
+            let debate = load(tx, &id)?;
+            events.push(Event::Debate { debate: Box::new(debate.clone()) });
+            questions::touch(tx, events, &question_id)?;
+            Ok(debate)
         })
         .await
     }
 
-    pub async fn debate(&self, id: &str) -> Result<Option<Debate>> {
+    pub async fn debate(&self, id: &str) -> Result<Debate> {
         let id = id.to_owned();
-        self.read(move |tx| Ok(find(tx, &id)?)).await
+        self.read(move |tx| load(tx, &id)).await
     }
 
-    /// Broadcasts the card. A final status sets `ended_at`.
+    /// A final status ends the debate, and stops the turns still open: save their text first.
     pub async fn change_debate(&self, id: &str, change: DebateChange) -> Result<()> {
         let id = id.to_owned();
-        self.write(move |tx, events| {
-            let over = change.status.is_some_and(|s| !matches!(s, DebateStatus::Running | DebateStatus::Synthesizing));
-            let card: Option<String> = tx
-                .query_row(
-                    "UPDATE debates SET round = coalesce(?, round), status = coalesce(?, status), synthesizer = coalesce(?, synthesizer),
-                       consensus = coalesce(?, consensus), error = coalesce(?, error), ended_at = coalesce(?, ended_at)
-                     WHERE id = ? RETURNING message_id",
-                    params![
-                        change.round,
-                        change.status.map(DebateStatus::as_str),
-                        change.synthesizer,
-                        change.consensus.as_ref().map(row::to_json),
-                        change.error.as_ref().map(row::to_json),
-                        over.then(now),
-                        id
-                    ],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            card.map_or(Ok(()), |card| messages::announce(tx, &card, events))
-        })
-        .await
+        self.write(move |tx, events| change_debate(tx, events, &id, &change)).await
     }
 
-    /// How many other debates of the same problem are still running, and whether one that overlapped this one reached a
-    /// consensus.
-    pub async fn sibling_debates(&self, debate_id: &str) -> Result<(usize, bool)> {
-        let debate_id = debate_id.to_owned();
-        self.read(move |tx| {
-            Ok(tx.query_row(
-                "SELECT count(*) FILTER (WHERE d.status IN ('running', 'synthesizing')),
-                   count(*) FILTER (WHERE d.status = 'done' AND d.ended_at >= this.created_at) > 0
-                 FROM debates this JOIN debates d ON d.problem_id = this.problem_id AND d.id != this.id WHERE this.id = ?",
-                [debate_id],
-                |r| Ok((r.get::<_, u32>(0)? as usize, r.get(1)?)),
-            )?)
-        })
-        .await
-    }
-
-    /// Adds a proposal to the page with the agents' votes. Adopting twice returns the same solution.
-    ///
-    /// The agents sign it together: the clerk only wrote it down, and may have voted against. The votes say who is for.
-    pub async fn adopt_proposal(&self, debate_id: &str, index: usize) -> Result<Solution> {
-        let debate_id = debate_id.to_owned();
+    /// `debate_ended` when it was stopped meanwhile.
+    pub async fn create_turn(&self, new: NewTurn) -> Result<Turn> {
         self.write(move |tx, events| {
-            let mut debate = require(tx, &debate_id)?;
-            messages::require_message(tx, &debate.message_id)?;
-            let consensus = debate
-                .consensus
-                .as_mut()
-                .filter(|_| debate.status == DebateStatus::Done)
-                .ok_or_else(|| Error::conflict("debate_no_consensus"))?;
-            let proposal = consensus.proposals.get_mut(index).ok_or_else(|| Error::not_found("proposal_not_found"))?;
-            if let Some(id) = &proposal.adopted_id
-                && tx.prepare_cached("SELECT 1 FROM solutions WHERE id = ?")?.exists([id])?
-            {
-                return solutions::load(tx, id);
+            if load(tx, &new.debate_id)?.ended_at.is_some() {
+                return Err(Error::conflict("debate_ended"));
             }
+            let id = new_id();
+            tx.execute(
+                "INSERT INTO turns (id, debate_id, agent_id, round, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                params![id, new.debate_id, new.agent_id, new.round, new.kind.as_str(), now()],
+            )?;
+            let turn = load_turn(tx, &id)?;
+            events.push(Event::Turn { turn: Box::new(turn.clone()) });
+            Ok(turn)
+        })
+        .await
+    }
 
-            // Something was given up, but a debate that ends in a disagreement has not found a compromise.
-            let status = if proposal.compromise.trim().is_empty() || consensus.outcome == Outcome::Disagreement {
-                SolutionStatus::Proposed
-            } else {
-                SolutionStatus::Compromise
+    /// A final status ends the turn.
+    pub async fn change_turn(&self, id: &str, change: TurnChange) -> Result<()> {
+        let id = id.to_owned();
+        self.write(move |tx, events| {
+            if load_turn(tx, &id)?.ended_at.is_some() {
+                return Ok(());
+            }
+            let over = change.status.is_some_and(|s| !matches!(s, TurnStatus::Pending | TurnStatus::Writing));
+            tx.execute(
+                "UPDATE turns SET status = coalesce(?, status), claim = coalesce(?, claim), against = coalesce(?, against),
+                   dropped = coalesce(?, dropped), text = coalesce(?, text), error = coalesce(?, error), ended_at = ? WHERE id = ?",
+                params![
+                    change.status.map(TurnStatus::as_str),
+                    change.claim,
+                    change.against.as_ref().map(row::to_json),
+                    change.dropped.as_ref().map(row::to_json),
+                    change.text,
+                    change.error.as_ref().map(row::to_json),
+                    over.then(now),
+                    id
+                ],
+            )?;
+            events.push(Event::Turn { turn: Box::new(load_turn(tx, &id)?) });
+            Ok(())
+        })
+        .await
+    }
+
+    /// Closes the debates a previous run left open, and says so in their error. For a server that starts.
+    pub async fn interrupted(&self) -> Result<()> {
+        self.write(|tx, events| {
+            let open: Vec<String> = tx
+                .prepare("SELECT id FROM debates WHERE ended_at IS NULL")?
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            let cut = DebateChange {
+                status: Some(DebateStatus::Error),
+                error: Some(Note::new("server_restarted")),
+                ..Default::default()
             };
-            let id = insert_solution(tx, &debate.problem_id, &debate.id, status, proposal)?;
-            proposal.adopted_id = Some(id.clone());
-            tx.execute("UPDATE debates SET consensus = ? WHERE id = ?", [row::to_json(consensus), debate.id])?;
-            messages::announce(tx, &debate.message_id, events)?;
-            problems::touch(tx, events, &debate.problem_id)?;
-            solutions::load(tx, &id)
+            open.iter().try_for_each(|id| change_debate(tx, events, id, &cut))
         })
         .await
     }
 }
 
-fn insert_solution(
-    db: &Connection,
-    problem_id: &str,
-    debate_id: &str,
-    status: SolutionStatus,
-    proposal: &Proposal,
-) -> Result<String> {
-    let id = new_id();
-    let now = now();
+fn change_debate(db: &Connection, events: &mut Vec<Event>, id: &str, change: &DebateChange) -> Result<()> {
+    if load(db, id)?.ended_at.is_some() {
+        return Ok(());
+    }
+    let over = change.status.is_some_and(|s| !matches!(s, DebateStatus::Running | DebateStatus::Concluding));
+    let ended_at = over.then(now);
     db.execute(
-        "INSERT INTO solutions (id, problem_id, title, summary, pros, cons, compromise, status, author_kind, author_id, debate_id, position, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'agent', ?9, ?10,
-           (SELECT coalesce(max(position), -1) + 1 FROM solutions WHERE problem_id = ?2), ?11, ?11)",
+        "UPDATE debates SET round = coalesce(?, round), status = coalesce(?, status), result = coalesce(?, result),
+           error = coalesce(?, error), ended_at = ? WHERE id = ?",
         params![
-            id,
-            problem_id,
-            proposal.title,
-            proposal.summary,
-            row::to_json(&proposal.pros),
-            row::to_json(&proposal.cons),
-            proposal.compromise,
-            status.as_str(),
-            ALL_AGENTS,
-            debate_id,
-            now
+            change.round,
+            change.status.map(DebateStatus::as_str),
+            change.result.as_ref().map(row::to_json),
+            change.error.as_ref().map(row::to_json),
+            ended_at,
+            id
         ],
     )?;
-    let mut vote = db.prepare_cached(
-        "INSERT INTO votes (solution_id, voter_kind, voter_id, value, comment, created_at) VALUES (?, 'agent', ?, ?, ?, ?)
-         ON CONFLICT DO NOTHING",
-    )?;
-    for v in &proposal.votes {
-        vote.execute(params![id, v.agent_id, v.value.as_str(), v.comment, now])?;
+    if over {
+        let sql = "UPDATE turns SET status = 'stopped', ended_at = ? WHERE debate_id = ? AND ended_at IS NULL";
+        db.execute(sql, params![ended_at, id])?;
     }
-    Ok(id)
+    let debate = load(db, id)?;
+    let question_id = debate.question_id.clone();
+    events.push(Event::Debate { debate: Box::new(debate) });
+    if over { questions::touch(db, events, &question_id) } else { Ok(()) }
 }
 
-pub(crate) fn find(db: &Connection, id: &str) -> rusqlite::Result<Option<Debate>> {
-    db.prepare_cached("SELECT * FROM debates WHERE id = ?")?.query_row([id], read).optional()
+/// Oldest first.
+pub(crate) fn list(db: &Connection, question_id: &str) -> Result<Vec<Debate>> {
+    let mut query = db.prepare_cached("SELECT * FROM debates WHERE question_id = ? ORDER BY rowid")?;
+    query.query_map([question_id], read)?.map(|debate| with_turns(db, debate?)).collect()
 }
 
-fn require(db: &Connection, id: &str) -> Result<Debate> {
-    find(db, id)?.ok_or_else(|| Error::not_found("debate_not_found"))
+pub(crate) fn load(db: &Connection, id: &str) -> Result<Debate> {
+    let debate = db.prepare_cached("SELECT * FROM debates WHERE id = ?")?.query_row([id], read).optional()?;
+    with_turns(db, debate.ok_or_else(|| Error::not_found("debate_not_found"))?)
+}
+
+/// In the order they were created: the blind answers of a round start together, and their dates may be the same.
+fn with_turns(db: &Connection, debate: Debate) -> Result<Debate> {
+    let mut query = db.prepare_cached(&format!("{TURN} WHERE t.debate_id = ? ORDER BY t.rowid"))?;
+    let turns = query.query_map([&debate.id], read_turn)?.collect::<rusqlite::Result<_>>()?;
+    Ok(Debate { turns, ..debate })
 }
 
 fn read(row: &Row<'_>) -> rusqlite::Result<Debate> {
     Ok(Debate {
         id: row.get("id")?,
-        problem_id: row.get("problem_id")?,
-        message_id: row.get("message_id")?,
-        question: row.get("question")?,
+        question_id: row.get("question_id")?,
+        text: row.get("text")?,
         agent_ids: row::json(row, "agent_ids")?,
         skipped: row::json(row, "skipped")?,
         rounds: row.get("rounds")?,
         round: row.get("round")?,
         status: row::text(row, "status")?,
-        synthesizer: row.get("synthesizer")?,
-        consensus: row::json(row, "consensus")?,
+        turns: Vec::new(),
+        result: row::json(row, "result")?,
         error: row::json(row, "error")?,
-        started_by: row.get("started_by")?,
+        created_at: row.get("created_at")?,
+        ended_at: row.get("ended_at")?,
+    })
+}
+
+const TURN: &str = "SELECT t.*, d.question_id FROM turns t JOIN debates d ON d.id = t.debate_id";
+
+fn load_turn(db: &Connection, id: &str) -> Result<Turn> {
+    let turn = db.prepare_cached(&format!("{TURN} WHERE t.id = ?"))?.query_row([id], read_turn).optional()?;
+    turn.ok_or_else(|| Error::not_found("turn_not_found"))
+}
+
+fn read_turn(row: &Row<'_>) -> rusqlite::Result<Turn> {
+    Ok(Turn {
+        id: row.get("id")?,
+        debate_id: row.get("debate_id")?,
+        question_id: row.get("question_id")?,
+        agent_id: row.get("agent_id")?,
+        round: row.get("round")?,
+        kind: row::text(row, "kind")?,
+        status: row::text(row, "status")?,
+        claim: row.get("claim")?,
+        against: row::json(row, "against")?,
+        dropped: row::json(row, "dropped")?,
+        text: row.get("text")?,
+        error: row::json(row, "error")?,
         created_at: row.get("created_at")?,
         ended_at: row.get("ended_at")?,
     })
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::messages::tests::{by_agent, drain, say, sql, store};
+pub(crate) mod tests {
+    use tokio::sync::broadcast::Receiver;
 
-    async fn start(store: &Store) -> Debate {
-        let card = store.insert_message(by_agent(MessageKind::Debate, MessageStatus::Streaming)).await.unwrap();
-        let debate = NewDebate {
-            problem_id: "p".into(),
-            message_id: card.id,
-            question: "So?".into(),
+    use super::*;
+
+    pub(crate) fn drain(events: &mut Receiver<Event>) -> Vec<Event> {
+        std::iter::from_fn(|| events.try_recv().ok()).collect()
+    }
+
+    fn new(question_id: &str) -> NewDebate {
+        NewDebate {
+            question_id: question_id.into(),
+            text: " A new fact ".into(),
             agent_ids: vec!["claude".into(), "codex".into()],
             skipped: vec![SkippedAgent { agent_id: "gemini".into(), reason: Note::new("agent_limited") }],
-            rounds: 2,
-            synthesizer: Some("claude".into()),
-            started_by: "ana".into(),
-        };
-        store.create_debate(debate).await.unwrap()
+            rounds: 3,
+        }
     }
 
-    fn agreed() -> DebateChange {
-        let proposal = Proposal {
-            title: "Pilot".into(),
-            summary: "One month".into(),
-            pros: vec!["Fast".into()],
-            cons: vec![],
-            compromise: "One client only".into(),
-            votes: vec![AgentVote {
-                agent_id: "codex".into(),
-                value: VoteValue::Reserve,
-                comment: "Measure it".into(),
-            }],
-            adopted_id: None,
+    pub(crate) async fn ask(store: &Store, question_id: &str) -> Debate {
+        store.create_debate(new(question_id)).await.unwrap()
+    }
+
+    /// A turn being written.
+    pub(crate) async fn say(store: &Store, debate: &Debate, agent: &str, round: u8, text: &str) -> Turn {
+        let kind = if round == 1 { Move::First } else { Move::Attack };
+        let new = NewTurn { debate_id: debate.id.clone(), agent_id: agent.into(), round, kind };
+        let turn = store.create_turn(new).await.unwrap();
+        let text = TurnChange { status: Some(TurnStatus::Writing), text: Some(text.into()), ..Default::default() };
+        store.change_turn(&turn.id, text).await.unwrap();
+        turn
+    }
+
+    pub(crate) async fn end(store: &Store, debate: &Debate, change: DebateChange) {
+        store.change_debate(&debate.id, change).await.unwrap();
+    }
+
+    pub(crate) fn agreed(answer: &str) -> DebateChange {
+        let option = |title: &str| Opt {
+            title: title.into(),
+            detail: String::new(),
+            stands: vec![StandOf { agent_id: "codex".into(), stand: Stand::Unsure, reason: "Measure it".into() }],
         };
-        let consensus = Consensus {
-            outcome: Outcome::Compromise,
-            headline: "Yes".into(),
-            text: "Yes".into(),
+        let result = DebateResult {
+            agreement: Agreement::Partly,
+            answer: answer.into(),
+            why: "Costs rose".into(),
+            changed: vec![],
+            options: vec![option("Raise it by 10%"), option("Wait a year")],
             disagreements: vec![],
-            proposals: vec![proposal],
+            check: vec![],
         };
-        DebateChange { status: Some(DebateStatus::Done), consensus: Some(consensus), ..Default::default() }
+        DebateChange { status: Some(DebateStatus::Done), result: Some(result), ..Default::default() }
+    }
+
+    async fn store() -> (Store, String) {
+        let store = Store::memory().unwrap();
+        let id = store.create_question("Raise the price?", "").await.unwrap().summary.id;
+        (store, id)
     }
 
     #[tokio::test]
-    async fn the_card_follows_its_debate() {
-        let store = store().await;
+    async fn a_debate_goes_from_its_first_turn_to_its_result() {
+        let (store, id) = store().await;
         let mut events = store.events();
-        let debate = start(&store).await;
-        assert_eq!((debate.round, debate.status, debate.skipped.len()), (1, DebateStatus::Running, 1));
-        let shown = |event: Option<Event>| match event {
-            Some(Event::Message { message }) => message.debate,
-            _ => None,
-        };
-        assert_eq!(shown(drain(&mut events).pop()), Some(debate.clone()));
+        let debate = ask(&store, &id).await;
+        assert_eq!((debate.text.as_str(), debate.round, debate.status), ("A new fact", 1, DebateStatus::Running));
+        assert_eq!(debate.skipped[0].reason.code, "agent_limited");
+        assert_eq!(drain(&mut events)[0], Event::Debate { debate: Box::new(debate.clone()) });
+        assert_eq!(store.create_debate(new(&id)).await.unwrap_err().note.code, "debate_running");
 
+        // The blind answers of a round start together and end in any order.
+        let codex = say(&store, &debate, "codex", 1, "B").await;
+        let claude = say(&store, &debate, "claude", 1, "A").await;
+        drain(&mut events);
+        store.delta(&claude, 1, "nd then");
+        let delta = Event::Delta {
+            turn_id: claude.id.clone(),
+            debate_id: debate.id.clone(),
+            question_id: id.clone(),
+            at: 1,
+            text: "nd then".into(),
+        };
+        assert_eq!(drain(&mut events), [delta]);
+        let done = || TurnChange { status: Some(TurnStatus::Done), ..Default::default() };
+        store.change_turn(&claude.id, done()).await.unwrap();
+        store.change_turn(&codex.id, done()).await.unwrap();
         store.change_debate(&debate.id, DebateChange { round: Some(2), ..Default::default() }).await.unwrap();
-        let second = shown(drain(&mut events).pop()).unwrap();
-        assert_eq!((second.round, second.status, second.ended_at), (2, DebateStatus::Running, None));
 
-        store.change_debate(&debate.id, agreed()).await.unwrap();
-        let done = shown(drain(&mut events).pop()).unwrap();
-        assert_eq!((done.round, done.status), (2, DebateStatus::Done));
-        assert!(done.ended_at.is_some() && done.consensus.is_some());
+        let attack = say(&store, &debate, "claude", 2, "C").await;
+        let against = Against { agent_id: "codex".into(), quote: Some("B".into()), why: "Schools".into() };
+        let dropped = Dropped { what: "A".into(), because: "B".into(), moved_by: Some("codex".into()) };
+        let change = TurnChange { against: Some(against.clone()), dropped: Some(vec![dropped.clone()]), ..done() };
+        store.change_turn(&attack.id, change).await.unwrap();
+        end(&store, &debate, agreed("Yes")).await;
+
+        let after = store.debate(&debate.id).await.unwrap();
+        let turns: Vec<_> = after.turns.iter().map(|t| (t.agent_id.as_str(), t.round, t.text.as_str())).collect();
+        assert_eq!(turns, [("codex", 1, "B"), ("claude", 1, "A"), ("claude", 2, "C")]);
+        assert_eq!((&after.turns[2].against, &after.turns[2].dropped), (&Some(against), &vec![dropped]));
+        assert!(after.turns.iter().all(|t| t.status == TurnStatus::Done && t.ended_at.is_some()));
+        assert_eq!((after.round, after.status), (2, DebateStatus::Done));
+        assert!(after.result.is_some() && after.ended_at.is_some());
+        let told = drain(&mut events);
+        assert!(told.contains(&Event::Turn { turn: Box::new(after.turns[2].clone()) }));
+        assert!(told.contains(&Event::Debate { debate: Box::new(after.clone()) }));
+
+        let second = ask(&store, &id).await;
+        assert_eq!(store.question(&id).await.unwrap().debates, [after, second], "the oldest first");
     }
 
     #[tokio::test]
-    async fn siblings_are_the_other_debates_of_the_problem() {
-        let store = store().await;
-        let (one, two) = (start(&store).await.id, start(&store).await.id);
-        assert_eq!(store.sibling_debates(&one).await.unwrap(), (1, false));
-        store.change_debate(&two, agreed()).await.unwrap();
-        assert_eq!(store.sibling_debates(&one).await.unwrap(), (0, true));
-        assert_eq!(store.sibling_debates(&two).await.unwrap(), (1, false), "its own consensus does not count");
-        sql(&store, "UPDATE debates SET ended_at = 1 WHERE status = 'done'").await;
-        assert_eq!(store.sibling_debates(&one).await.unwrap(), (0, false), "it ended before the other began");
-    }
+    async fn what_was_stopped_stays_stopped() {
+        let (store, id) = store().await;
+        let debate = ask(&store, &id).await;
+        let turn = say(&store, &debate, "claude", 1, "So far").await;
+        end(&store, &debate, DebateChange { status: Some(DebateStatus::Stopped), ..Default::default() }).await;
+        let stopped = store.debate(&debate.id).await.unwrap();
+        assert_eq!((stopped.turns[0].status, stopped.turns[0].text.as_str()), (TurnStatus::Stopped, "So far"));
+        assert!(stopped.ended_at.is_some() && stopped.turns[0].ended_at == stopped.ended_at);
 
-    #[tokio::test]
-    async fn a_deleted_card_takes_its_debate_with_it() {
-        let store = store().await;
-        let debate = start(&store).await;
-        store.change_debate(&debate.id, agreed()).await.unwrap();
-        // Something in its thread: the card stays, as a deleted message.
-        say(&store, "ana", "Noted", Some(&debate.message_id)).await;
+        // A run that had not heard of it yet.
         let mut events = store.events();
-        let ana = store.user("ana").await.unwrap().unwrap();
-        store.delete_message(&debate.message_id, &ana).await.unwrap();
-
-        let card = store.messages("p", None, 60).await.unwrap().remove(0);
-        assert_eq!((card.deleted, &card.debate), (true, &None));
-        assert!(drain(&mut events).contains(&Event::Message { message: card.into() }));
-        let refused = store.adopt_proposal(&debate.id, 0).await.unwrap_err();
-        assert_eq!(refused.note.code, "message_not_found");
-    }
-
-    #[tokio::test]
-    async fn a_disagreement_gives_no_compromise() {
-        let store = store().await;
-        let debate = start(&store).await.id;
-        let mut split = agreed();
-        split.consensus.as_mut().unwrap().outcome = Outcome::Disagreement;
-        store.change_debate(&debate, split).await.unwrap();
-        let solution = store.adopt_proposal(&debate, 0).await.unwrap();
-        assert_eq!((solution.status, solution.compromise.as_str()), (SolutionStatus::Proposed, "One client only"));
-    }
-
-    #[tokio::test]
-    async fn a_proposal_is_adopted_once() {
-        let store = store().await;
-        let debate = start(&store).await.id;
-        let code = async |index| store.adopt_proposal(&debate, index).await.unwrap_err().note.code;
-        assert_eq!(code(0).await, "debate_no_consensus");
-        store.change_debate(&debate, agreed()).await.unwrap();
-        assert_eq!(code(4).await, "proposal_not_found");
-
-        let mut events = store.events();
-        let first = store.adopt_proposal(&debate, 0).await.unwrap();
-        assert_eq!((first.author_id.as_str(), first.status), (ALL_AGENTS, SolutionStatus::Compromise));
-        assert_eq!((first.votes[0].voter_id.as_str(), first.votes[0].value), ("codex", VoteValue::Reserve));
-        assert!(drain(&mut events).contains(&Event::Problem { id: "p".into() }));
-        let adopted = store.debate(&debate).await.unwrap().unwrap().consensus.unwrap().proposals.remove(0).adopted_id;
-        assert_eq!(adopted.as_ref(), Some(&first.id));
-
-        assert_eq!(store.adopt_proposal(&debate, 0).await.unwrap().id, first.id);
+        let late = TurnChange { text: Some("Too late".into()), ..Default::default() };
+        store.change_turn(&turn.id, late).await.unwrap();
+        end(&store, &debate, agreed("Too late")).await;
+        let next = NewTurn { debate_id: debate.id.clone(), agent_id: "codex".into(), round: 1, kind: Move::First };
+        assert_eq!(store.create_turn(next).await.unwrap_err().note.code, "debate_ended");
+        assert_eq!(store.debate(&debate.id).await.unwrap(), stopped);
         assert_eq!(drain(&mut events), []);
-        sql(&store, "DELETE FROM solutions").await;
-        assert_ne!(store.adopt_proposal(&debate, 0).await.unwrap().id, first.id);
+    }
+
+    #[tokio::test]
+    async fn a_debate_cut_by_the_end_of_the_server_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("questions.db");
+        let store = Store::open(&path).unwrap();
+        let id = store.create_question("Raise the price?", "").await.unwrap().summary.id;
+        let over = ask(&store, &id).await;
+        end(&store, &over, agreed("Yes")).await;
+        let cut = ask(&store, &id).await;
+        say(&store, &cut, "claude", 1, "So far").await;
+        store
+            .change_debate(&cut.id, DebateChange { status: Some(DebateStatus::Concluding), ..Default::default() })
+            .await
+            .unwrap();
+        let before = store.debate(&over.id).await.unwrap();
+        drop(store);
+
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.question(&id).await.unwrap().summary.state, QuestionState::Debating);
+        store.interrupted().await.unwrap();
+        let question = store.question(&id).await.unwrap();
+        assert_eq!(
+            (question.summary.state, question.summary.answer.as_deref()),
+            (QuestionState::YourTurn, Some("Yes"))
+        );
+        assert_eq!(question.debates[0], before);
+        let cut = &question.debates[1];
+        assert_eq!((cut.status, cut.error.clone()), (DebateStatus::Error, Some(Note::new("server_restarted"))));
+        assert_eq!((cut.turns[0].status, cut.turns[0].text.as_str()), (TurnStatus::Stopped, "So far"));
+        ask(&store, &id).await;
     }
 }
