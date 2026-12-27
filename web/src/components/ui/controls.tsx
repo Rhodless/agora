@@ -137,16 +137,16 @@ export function Choice<T extends string | number>({
 }) {
   const name = useId();
   return (
-    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2 max-md:gap-1.5">
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
       {options.map((o) => (
         <label
           key={o.value}
-          className="flex min-h-11 items-center gap-2 rounded-[9px] border border-line-strong px-3.5 text-[16px] font-[500] text-soft transition-colors duration-140 select-none hover:text-ink has-checked:border-ink has-checked:bg-wash has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue max-md:px-2.5"
+          className="relative flex min-h-11 items-center gap-2 rounded-[9px] border border-line-strong px-3.5 text-[16px] font-[500] text-soft transition-colors duration-140 select-none hover:text-ink has-checked:border-ink has-checked:bg-wash has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue"
         >
           <input
             type="radio"
             name={name}
-            className="sr-only"
+            className="absolute inset-0 cursor-pointer appearance-none rounded-[9px] outline-none"
             checked={o.value === value}
             onChange={() => onPick(o.value)}
           />

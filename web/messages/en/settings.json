@@ -79,8 +79,7 @@
   "keyRefused": "{vendor, select, custom {Your server} other {{name}}} refuses this key. Copy it again, in full.",
   "address": "Address of the server",
   "addressHint": "Ollama, LM Studio, vLLM or any server that speaks like OpenAI. It often ends in /v1.",
-  "rounds": "How long they debate",
-  "roundsOf": "{count, plural, other {# rounds}}",
+  "rounds": "How many rounds they debate",
   "roundsText": {
     "2": "First answers, then final answers. The fastest.",
     "3": "First answers, objections, then final answers. Right for most decisions.",
