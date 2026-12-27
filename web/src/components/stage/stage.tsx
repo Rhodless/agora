@@ -101,16 +101,16 @@ export function Stage({ question, debate, onLeave }: { question: Question; debat
       >
         <Scene question={question} debate={debate} place={place} voice={voice} onHold={hold} />
       </div>
-      <footer className="mx-auto w-full max-w-[928px] px-6 pb-6 max-md:px-5 max-md:pb-4">
+      <footer className="mx-auto w-full max-w-[928px] px-6 pt-2 pb-6 max-md:px-5 max-md:pb-4">
         <div className="flex min-h-11 items-center justify-between gap-3">
           {held && (
             <Button className="animate-fade" onClick={behind ? () => go(voices.length - 1, false) : goOn}>
               {behind ? t('backToLive') : t('goOn')}
             </Button>
           )}
-          {!running && (
+          {!running && debate.agentIds.length > 1 && (
             <Button variant="primary" className="ml-auto animate-fade" onClick={onLeave}>
-              {debate.result ? t('read') : t('see')}
+              {debate.result ? t('read') : t('happened')}
             </Button>
           )}
         </div>

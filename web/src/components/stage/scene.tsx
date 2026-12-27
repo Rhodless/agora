@@ -31,56 +31,36 @@ export function Scene({
   onHold: () => void;
 }) {
   const box = useRef<HTMLElement>(null);
-  const line = useRef<HTMLDivElement>(null);
-  const [opened, setOpened] = useState<string>();
-  const open = !!voice && opened === voice.id;
   const id = voice?.id ?? 'thinking';
   const first = voice ? voice.round === 1 : debate.round <= 1;
-
   // The next one starts from the top, and the keyboard is not lost with the button that has just left.
   const cleared = () => {
     box.current?.scrollTo(0, 0);
     if (document.activeElement === document.body) box.current?.focus({ preventScroll: true });
   };
-  const toggle = () => {
-    setOpened(open ? undefined : id);
-    if (open) return;
-    onHold();
-    requestAnimationFrame(() => line.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
-  };
-
   return (
     <section ref={box} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none">
-      <div className="mx-auto w-full max-w-[928px] px-6 pt-2 pb-6 max-md:px-5">
-        {/* Read out once, when a voice takes the stage. Its text, which comes piece by piece, is not in here. */}
-        <div aria-live="polite">
-          <Swap
-            id={first ? 'question' : id}
-            className="flex min-h-[26dvh] flex-col justify-end pb-7 max-md:min-h-[20dvh]"
-          >
-            {first ? (
-              <Asked text={debate.text} title={question.title} />
-            ) : voice ? (
-              <About turn={voice} debate={debate} still={place.held} />
-            ) : (
-              debate.status === 'concluding' && <Spoken />
-            )}
-          </Swap>
-          <div ref={line} className="scroll-mt-1">
-            <Swap id={id} onCleared={cleared}>
-              {voice ? (
-                <Voice turn={voice} debate={debate} still={place.held} />
-              ) : (
-                <Thinking place={place} debate={debate} />
-              )}
-            </Swap>
-          </div>
-        </div>
-        {voice && (voice.text || voice.endedAt === null) && (
-          <div key={id} className="animate-late pt-3 [animation-delay:600ms]">
-            <FullText text={voice.text} open={open} onToggle={toggle} />
-          </div>
-        )}
+      {/* Read out once, when a voice takes the stage. */}
+      <div aria-live="polite" className="mx-auto w-full max-w-[928px] px-6 pt-2 pb-6 max-md:px-5">
+        <Swap
+          id={first ? 'question' : id}
+          className="flex min-h-[26dvh] flex-col justify-end pb-7 max-md:min-h-[20dvh]"
+        >
+          {first ? (
+            <Asked text={debate.text} title={question.title} />
+          ) : voice ? (
+            <About turn={voice} debate={debate} still={place.held} />
+          ) : (
+            debate.status === 'concluding' && <Spoken />
+          )}
+        </Swap>
+        <Swap id={id} onCleared={cleared}>
+          {voice ? (
+            <Voice turn={voice} debate={debate} still={place.held} onHold={onHold} />
+          ) : (
+            <Thinking place={place} debate={debate} />
+          )}
+        </Swap>
       </div>
     </section>
   );
@@ -178,7 +158,7 @@ function About({ turn, debate, still }: { turn: Turn; debate: Debate; still: boo
 
 const LINE = 'pb-3.5 text-[clamp(20px,1.8vw,25px)] leading-[1.35] tracking-[-0.015em] text-soft wrap-anywhere';
 
-function Voice({ turn, debate, still }: { turn: Turn; debate: Debate; still: boolean }) {
+function Voice({ turn, debate, still, onHold }: { turn: Turn; debate: Debate; still: boolean; onHold: () => void }) {
   const t = useT('stage');
   const who = useWho();
   const { name, vendor } = who(turn.agentId);
@@ -193,13 +173,16 @@ function Voice({ turn, debate, still }: { turn: Turn; debate: Debate; still: boo
         <Mark vendor={vendor} size={32} className="mr-3 inline-block align-[-0.36em]" />
         {t.rich(said ? `voice.${move}` : 'failed', { name, b })}
       </p>
-      <Sentence text={said || failed || ''} delay={turn.against?.quote ? 420 : 160} still={still} />
+      {said && <Sentence text={said} delay={turn.against?.quote ? 360 : 160} still={still} />}
       {failed && (
-        <p className="mt-5 max-w-[700px] text-soft">
-          {said && `${t('unfinished', { name })} ${failed} `}
-          {others && t('othersGoOn')}
-        </p>
+        <div className={cn('max-w-[700px]', said ? 'mt-5 text-soft' : 'text-[clamp(20px,1.8vw,25px)] leading-[1.4]')}>
+          <p>
+            {said && t('unfinished', { name })} {failed}
+          </p>
+          {others && <p className="mt-1 text-soft">{t('othersGoOn')}</p>}
+        </div>
       )}
+      {(turn.text || turn.endedAt === null) && <FullText turn={turn} still={still} onHold={onHold} />}
     </>
   );
 }
@@ -215,7 +198,7 @@ function Sentence({ text, delay, still }: { text: string; delay: number; still: 
           ? 'text-[min(clamp(27px,3.5vw,51px),6.1vh)] leading-[1.16]'
           : 'text-[min(clamp(22px,2.6vw,36px),4.6vh)] leading-[1.24]';
   return (
-    <h1 className={cn('font-[600] tracking-[-0.024em] text-pretty', size)}>
+    <h1 className={cn('font-[600] tracking-[-0.024em] text-pretty max-md:text-wrap', size)}>
       {/* Only at spaces: French keeps « and its word together with another character. */}
       {text.split(' ').map((word, i) => (
         <Fragment key={i}>
@@ -237,9 +220,12 @@ function Thinking({ place, debate }: { place: Place; debate: Debate }) {
   const t = useT('stage');
   const who = useWho();
   const list = useFormatter().list;
-  const last = debate.turns.at(-1)?.kind ?? (debate.agentIds.length > 1 ? 'first' : 'answer');
-  const busy = thinking(place, debate).map((x) => x.agentId);
+  const silent = thinking(place, debate);
+  const unfinished = debate.turns.filter((x) => x.endedAt === null);
+  const busy = (silent.length ? silent : unfinished).map((x) => x.agentId);
   const models = (busy.length ? busy : debate.agentIds).map(who);
+  // They may have said their sentence, and not have finished their text.
+  const what = silent.length || !busy.length ? (debate.turns.at(-1)?.kind ?? 'answer') : 'writing';
   const names = list(models.map((m) => m.name));
   return (
     <>
@@ -251,7 +237,7 @@ function Thinking({ place, debate }: { place: Place; debate: Debate }) {
             {models.map((m) => (
               <Mark key={m.id} vendor={m.vendor} size={32} className="mr-3 inline-block align-[-0.36em]" />
             ))}
-            {t.rich(`thinking.${last}`, { names, count: models.length, b })}
+            {t.rich(`thinking.${what}`, { names, count: models.length, b })}
           </>
         )}
       </p>
@@ -264,14 +250,28 @@ function Thinking({ place, debate }: { place: Place; debate: Debate }) {
   );
 }
 
-function FullText({ text, open, onToggle }: { text: string; open: boolean; onToggle: () => void }) {
+/** What is behind the sentence. Reading it holds the stage. */
+function FullText({ turn, still, onHold }: { turn: Turn; still: boolean; onHold: () => void }) {
   const t = useT('stage');
+  const [open, setOpen] = useState(false);
+  const text = useRef<HTMLDivElement>(null);
+  const cut = turn.status === 'error' || turn.status === 'stopped';
+  const toggle = () => {
+    setOpen(!open);
+    if (open) return;
+    onHold();
+    // The voice goes to the top, to leave room for its text.
+    requestAnimationFrame(() => text.current?.parentElement?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  };
   return (
-    <>
-      <Button variant="quiet" className="-ml-3" aria-expanded={open} onClick={onToggle}>
-        {open ? t('hideFull') : t('full')}
+    // It is written piece by piece: not to be read out as it comes.
+    <div ref={text} aria-live="off" className="animate-late pt-3" style={{ animationDelay: still ? '0s' : '600ms' }}>
+      <Button variant="quiet" className="-ml-3" aria-expanded={open} onClick={toggle}>
+        {open ? t('hide') : cut ? t('part') : t('full')}
       </Button>
-      {open && <Markdown text={text} className="mt-1 max-w-[700px] animate-fade pb-4 text-[18px] leading-[1.55]" />}
-    </>
+      {open && (
+        <Markdown text={turn.text} className="mt-1 max-w-[700px] animate-fade pb-4 text-[18px] leading-[1.55]" />
+      )}
+    </div>
   );
 }

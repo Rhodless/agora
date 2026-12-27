@@ -1,11 +1,12 @@
 {
   "stop": "Stop",
   "read": "Read their answer",
-  "see": "See what was said",
+  "happened": "See what happened",
   "backToLive": "Back to live",
   "goOn": "Go on",
   "full": "Read the full answer",
-  "hideFull": "Hide the full answer",
+  "part": "Read what it had written",
+  "hide": "Hide the text",
   "asked": "You asked “{text}”",
   "added": "You added “{text}”",
   "said": "{name} said “<m>{quote}</m>”",
@@ -20,9 +21,10 @@
   "movedBy": "{name} objected.",
   "thinking": {
     "first": "<b>{names}</b> {count, plural, one {is thinking, without seeing the others} other {are thinking, without seeing each other}}",
-    "attack": "<b>{names}</b> {count, plural, one {is} other {are}} looking for what does not hold in the other answers",
-    "last_word": "<b>{names}</b> {count, plural, one {is} other {are}} deciding what to keep and what to give up",
-    "answer": "<b>{names}</b> {count, plural, one {is} other {are}} thinking"
+    "attack": "<b>{names}</b> {count, plural, one {is} other {are}} reading the other answers",
+    "last_word": "<b>{names}</b> {count, plural, one {is} other {are}} weighing the objections",
+    "answer": "<b>{names}</b> {count, plural, one {is} other {are}} thinking",
+    "writing": "<b>{names}</b> {count, plural, one {is} other {are}} still writing"
   },
   "allSpoken": "They have all spoken.",
   "concluding": "<b>Their answer</b> is being written",

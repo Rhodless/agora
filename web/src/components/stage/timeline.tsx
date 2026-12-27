@@ -40,7 +40,7 @@ export function Timeline({
   const now = concluding ? null : (voice ?? debate.turns.at(-1))?.kind;
   const all = rounds(place, debate);
   return (
-    <nav aria-label={t('timeline')}>
+    <nav aria-label={t('timeline')} className="mt-2">
       <p className={cn(LABEL, tone(true), 'md:hidden')}>{now ? round(`round.${now}`) : t('result')}</p>
       <div className="flex gap-[18px] max-md:gap-2.5">
         {all.map(({ kind, places }, r) => {
@@ -52,7 +52,11 @@ export function Timeline({
                 disabled={start < 0}
                 aria-label={round(`round.${kind}`)}
                 onClick={() => onGo(start)}
-                className={cn(LABEL, tone(kind === now), 'max-md:absolute max-md:inset-0 max-md:text-transparent')}
+                className={cn(
+                  LABEL,
+                  tone(kind === now),
+                  'block max-md:absolute max-md:inset-0 max-md:text-transparent',
+                )}
               >
                 {/* Several rounds of objections have one name. */}
                 {kind === all[r - 1]?.kind ? '\u00a0' : round(`round.${kind}`)}
@@ -80,7 +84,8 @@ export function Timeline({
                       )}
                     >
                       <motion.span
-                        initial={false}
+                        key={String(held)} // Held, it is full at once: there is nothing to wait for.
+                        initial={{ scaleX: turn && (held ? start + n <= at : start + n < at) ? 1 : 0 }}
                         animate={{ scaleX: turn && start + n <= at ? 1 : 0 }}
                         transition={
                           turn && turn === voice && !held
