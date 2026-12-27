@@ -10,12 +10,13 @@ mod muse;
 mod process;
 mod sandbox;
 
+use std::marker::PhantomData;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use agora_store::ProviderStatus;
-use agora_types::{Millis, Model, Note, ProviderState, Vendor};
+use agora_types::{Millis, Model, Note, Vendor};
 use async_trait::async_trait;
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -90,13 +91,17 @@ const STATUS_TIMEOUT: Duration = Duration::from_secs(20);
 /// `None` for vendors without a command line tool. `data` is the folder of Agora, which no tool may read.
 pub(crate) fn backend(vendor: Vendor, data: Option<PathBuf>) -> Option<Box<dyn Backend>> {
     Some(match vendor {
-        Vendor::Anthropic => Box::new(Cli(claude::Claude, data)),
-        Vendor::Openai => Box::new(Cli(codex::Codex, data)),
-        Vendor::Google => Box::new(Cli(gemini::Gemini, data)),
-        Vendor::Meta => Box::new(Cli(muse::Muse, data)),
-        Vendor::Xai => Box::new(Cli(grok::Grok, data)),
+        Vendor::Anthropic => cli::<claude::Claude>(data),
+        Vendor::Openai => cli::<codex::Codex>(data),
+        Vendor::Google => cli::<gemini::Gemini>(data),
+        Vendor::Meta => cli::<muse::Muse>(data),
+        Vendor::Xai => cli::<grok::Grok>(data),
         Vendor::Mistral | Vendor::Openrouter | Vendor::Custom => return None,
     })
+}
+
+fn cli<T: Tool>(data: Option<PathBuf>) -> Box<dyn Backend> {
+    Box::new(Cli::<T> { data, tool: PhantomData })
 }
 
 /// What sets one tool apart from the others.
@@ -122,25 +127,27 @@ trait Tool: Send + Sync + 'static {
 
 #[derive(Default)]
 struct Call {
+    /// Nothing of the question: every account of the machine can read them.
     args: Vec<String>,
     input: String,
     /// The question, for tools that read it from a file.
     file: String,
 }
 
-struct Cli<T>(T, Option<PathBuf>);
+struct Cli<T> {
+    /// Folder of Agora.
+    data: Option<PathBuf>,
+    tool: PhantomData<T>,
+}
 
 #[async_trait]
 impl<T: Tool> Backend for Cli<T> {
     async fn status(&self, _target: &Target) -> ProviderStatus {
-        let asked = match Host::find::<T>(self.1.clone()) {
+        let asked = match Host::find::<T>(self.data.clone()) {
             Ok(host) => T::status(&host).await,
             Err(note) => Err(AgentError::Failed(note)),
         };
-        asked.unwrap_or_else(|error| match error {
-            AgentError::Failed(note) => failed(note),
-            AgentError::Stopped => ProviderStatus::new(ProviderState::Unreachable, None),
-        })
+        asked.unwrap_or_else(ProviderStatus::from)
     }
 
     async fn ask(
@@ -150,7 +157,7 @@ impl<T: Tool> Backend for Cli<T> {
         sink: TextSink,
         cancel: CancellationToken,
     ) -> Result<String, AgentError> {
-        let host = Host::find::<T>(self.1.clone()).map_err(AgentError::Failed)?;
+        let host = Host::find::<T>(self.data.clone()).map_err(AgentError::Failed)?;
         answer::<T>(&host, ask, sink, &cancel).await
     }
 }
@@ -169,6 +176,9 @@ impl Host {
     fn find<T: Tool>(data: Option<PathBuf>) -> Result<Self, Note> {
         // Without a home directory, sandbox rules point to a place that does not exist and the tool is signed out.
         let home = std::env::home_dir().unwrap_or_else(|| "/nonexistent".into());
+        // Links would lead around the rules, which only know real paths.
+        let real = |path: PathBuf| path.canonicalize().unwrap_or(path);
+        let (home, data) = (real(home), data.map(real));
         let tool = locate::find(T::NAME, T::VARIABLE, &home).ok_or_else(|| Note::new("agent_missing"))?;
         Ok(Self { name: T::NAME, tool, access: T::ACCESS, cage: Cage::detect()?, home, data })
     }
@@ -375,16 +385,6 @@ fn date(value: &Value) -> Option<Millis> {
     Some(date.unix_timestamp() * 1000)
 }
 
-fn failed(note: Note) -> ProviderStatus {
-    let state = match note.code.as_str() {
-        "agent_limited" => ProviderState::Limited,
-        "agent_signed_out" => ProviderState::SignedOut,
-        "agent_missing" => ProviderState::Missing,
-        _ => ProviderState::Unreachable,
-    };
-    ProviderStatus::new(state, Some(note))
-}
-
 /// The levels to offer for a model typed by hand: those of the model that has the most.
 fn all_efforts(models: &[Model]) -> Vec<String> {
     models.iter().map(|model| &model.efforts).max_by_key(|efforts| efforts.len()).cloned().unwrap_or_default()
@@ -399,6 +399,7 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
+    use agora_types::ProviderState;
     use tokio::sync::mpsc;
 
     use super::*;

@@ -27,6 +27,8 @@ type Script = Arc<dyn Fn(Call) -> BoxFuture<'static, Answer> + Send + Sync>;
 struct Cast {
     script: Mutex<Script>,
     state: Mutex<ProviderState>,
+    /// Where status was asked for: address, and key in clear.
+    checks: Mutex<Vec<(Option<String>, Option<String>)>>,
 }
 
 struct Player {
@@ -36,8 +38,14 @@ struct Player {
 
 #[async_trait]
 impl Backend for Player {
-    async fn status(&self, _target: &Target) -> ProviderStatus {
-        ProviderStatus::new(*self.cast.state.lock().unwrap(), None)
+    /// An address with "slow" in it takes ten seconds to say how it felt when it was asked.
+    async fn status(&self, target: &Target) -> ProviderStatus {
+        self.cast.checks.lock().unwrap().push((target.base_url.clone(), target.key.clone()));
+        let status = ProviderStatus::new(*self.cast.state.lock().unwrap(), None);
+        if target.base_url.as_ref().is_some_and(|url| url.contains("slow")) {
+            sleep(Duration::from_secs(10)).await;
+        }
+        status
     }
 
     async fn ask(&self, _target: &Target, ask: &Ask, sink: TextSink, cancel: CancellationToken) -> Answer {
@@ -66,10 +74,12 @@ impl Stage {
     async fn new() -> Self {
         let store = Store::memory().unwrap();
         let idle: Script = Arc::new(|_| Box::pin(async { Ok("Yes.".to_owned()) }));
-        let cast = Arc::new(Cast { script: Mutex::new(idle), state: Mutex::new(ProviderState::Ok) });
+        let cast =
+            Arc::new(Cast { script: Mutex::new(idle), state: Mutex::new(ProviderState::Ok), checks: Mutex::default() });
         let players = Arc::clone(&cast);
         let backends = move |vendor, _| {
-            let (who, _) = PLAYERS.into_iter().find(|(_, v)| *v == vendor)?;
+            let custom = ("A server", Vendor::Custom);
+            let (who, _) = PLAYERS.into_iter().chain([custom]).find(|(_, v)| *v == vendor)?;
             Some(Box::new(Player { who, cast: Arc::clone(&players) }) as Box<dyn Backend>)
         };
         let engine = Engine::with_backends(store.clone(), Secrets::ephemeral(), Arc::new(backends));
@@ -399,6 +409,7 @@ async fn a_whole_debate() {
     assert!(prompts[7..].iter().all(|p| p.contains("convergence")));
     let tries = std::mem::take(&mut *tries.lock().unwrap());
     assert!(!tries[0].contains("<correction>") && tries[1].contains("<correction>"));
+    assert!(tries[0].contains("agreement when they lead to the same decision"), "concessions alone are no compromise");
 
     assert_eq!((end.status, end.text.as_str()), (MessageStatus::Done, "Keep SQLite."));
     let debate = end.debate.unwrap();
@@ -457,13 +468,63 @@ async fn without_a_readable_consensus_the_last_positions_are_given() {
     });
     let codex = SettingsPatch { synthesizer: Some(Some(stage.ids["Codex"].clone())), ..Default::default() };
     stage.store.patch_settings(codex).await.unwrap();
-    stage.post("@Claude @Codex ?", None).await;
+    stage.post("@Claude @Codex SQLite or Postgres?", None).await;
     let debate = stage.over(&stage.last().await.id).await.debate.unwrap();
     assert_eq!(*clerks.lock().unwrap(), ["Codex", "Codex", "Claude", "Claude"]);
     let consensus = debate.consensus.unwrap();
     assert_eq!((debate.status, consensus.outcome), (DebateStatus::Done, Outcome::Disagreement));
     assert_eq!(consensus.text, "**Claude**\n\nView 2 of Claude.\n\n**Codex**\n\nView 2 of Codex.");
     assert_eq!(debate.error, Some(Note::new("consensus_unwritten")));
+
+    // Titles hold the words of the team, not a sentence in English, and nobody is told that the agents disagreed.
+    assert_eq!(consensus.headline, "SQLite or Postgres?");
+    assert_eq!(stage.store.notifications(&stage.user).await.unwrap()[0].preview, "SQLite or Postgres?");
+    stage.play(|call| async move { Ok(call.ask.prompt) });
+    stage.post("@Muse and you?", None).await;
+    let prompt = stage.over(&stage.last().await.id).await.text;
+    assert!(prompt.contains("without a written consensus") && !prompt.contains("disagreement"), "{prompt}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_solutions_of_a_debate_are_known_to_those_asked_later() {
+    let stage = Stage::new().await;
+    stage.rounds(1).await;
+    stage.play(agree);
+    stage.post(&format!("@Claude @Codex which one? {}", "Long quote. ".repeat(1000)), None).await;
+    let card = stage.over(&stage.last().await.id).await.id;
+    stage.play(|call| async move { Ok(call.ask.prompt) });
+    stage.post("@Muse detail the first solution", None).await;
+    let here = stage.over(&stage.last().await.id).await.text;
+    stage.post("@Muse detail the first solution", Some(&card)).await;
+    let reply = stage.store.thread(&card).await.unwrap().replies.pop().unwrap();
+    let in_thread = stage.over(&reply.id).await.text;
+    for prompt in [here, in_thread] {
+        assert!(prompt.contains("Proposed solution 1: Keep SQLite. One file."), "{prompt}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_renamed_during_a_debate_keeps_its_name_there() {
+    let stage = Stage::new().await;
+    stage.rounds(2).await;
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&asked);
+    stage.play(move |call| {
+        seen.lock().unwrap().push(format!("{}\n{}", call.ask.system, call.ask.prompt));
+        async move {
+            sleep(Duration::from_millis(200)).await;
+            agree(call).await
+        }
+    });
+    stage.post("@Claude @Codex ?", None).await;
+    let card = stage.last().await.id;
+    sleep(Duration::from_millis(50)).await;
+    let opus = AgentPatch { name: Some("Opus".into()), ..Default::default() };
+    stage.store.patch_agent(&stage.ids["Claude"], opus).await.unwrap();
+    assert_eq!(stage.over(&card).await.text, "Keep SQLite.");
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 5);
+    assert!(asked.iter().all(|ask| !ask.contains("Opus")), "{asked:#?}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -568,8 +629,14 @@ async fn a_failed_position_is_retried_with_what_it_should_have_read() {
 async fn an_agent_turned_off_is_said_and_can_be_asked_again() {
     let stage = Stage::new().await;
     stage.enable("Codex", false).await;
+    let mut events = stage.store.events();
     stage.post("@Codex ?", None).await;
     let notice = stage.last().await;
+    while let Ok(event) = events.try_recv() {
+        if let Event::Message { message } = event {
+            assert!(message.id != notice.id || message.error.is_some(), "an error is never shown without its reason");
+        }
+    }
     assert_eq!((notice.author_kind, notice.status), (ActorKind::System, MessageStatus::Error));
     assert_eq!(notice.error, Some(Note::new("agents_off").with("agents", "Codex")));
 
@@ -771,6 +838,86 @@ async fn a_provider_is_saved_only_if_it_answers() {
     assert_eq!(code(engine.patch_provider("openai-2", patch).await), "agent_signed_out");
     let kept = stage.store.provider("openai-2").await.unwrap().unwrap();
     assert_eq!(kept.key_hint.as_deref(), Some("6789"), "a refused key does not replace the good one");
+}
+
+/// A custom server at `address`, with a key.
+async fn server(stage: &Stage, address: &str) -> String {
+    let input = NewProvider {
+        vendor: Vendor::Custom,
+        label: None,
+        key: Some("sk-first-0001".into()),
+        base_url: Some(address.to_owned()),
+    };
+    stage.engine.add_provider(input).await.unwrap().id
+}
+
+fn new_address(address: &str) -> ProviderPatch {
+    ProviderPatch { base_url: Some(address.to_owned()), ..Default::default() }
+}
+
+fn new_key(key: &str) -> ProviderPatch {
+    ProviderPatch { key: Some(key.to_owned()), ..Default::default() }
+}
+
+#[tokio::test]
+async fn a_key_only_goes_to_the_address_it_was_given_for() {
+    let stage = Stage::new().await;
+    let id = server(&stage, "http://one/v1").await;
+    let engine = &stage.engine;
+    let same = engine.patch_provider(&id, new_address("http://one/v1/")).await.unwrap();
+    assert_eq!(same.key_hint.as_deref(), Some("0001"), "the address did not change");
+
+    let moved = engine.patch_provider(&id, new_address("http://two/v1")).await.unwrap();
+    assert_eq!((moved.base_url.as_deref(), moved.key_hint), (Some("http://two/v1"), None));
+    let checks = std::mem::take(&mut *stage.cast.checks.lock().unwrap());
+    assert_eq!(checks.last().unwrap(), &(Some("http://two/v1".to_owned()), None));
+
+    let both = ProviderPatch { key: Some("sk-second-0002".into()), ..new_address("http://three/v1") };
+    assert_eq!(engine.patch_provider(&id, both).await.unwrap().key_hint.as_deref(), Some("0002"));
+
+    for address in ["http://ada:secret@one/v1", "http://ada@one/v1", "http://:secret@one/v1"] {
+        let refused = engine.patch_provider(&id, new_address(address)).await.unwrap_err();
+        assert_eq!(refused.note.code, "base_url_has_password", "everyone can read the address");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_check_does_not_undo_what_was_changed_meanwhile() {
+    let stage = Stage::new().await;
+    let id = server(&stage, "http://slow/v1").await;
+    let engine = &stage.engine;
+
+    // Two changes at once: both stay, and a key stays with the address it was checked with.
+    let rename = ProviderPatch { label: Some("Basement".into()), ..Default::default() };
+    let later = async {
+        sleep(Duration::from_secs(1)).await;
+        engine.patch_provider(&id, rename).await.unwrap();
+        engine.patch_provider(&id, new_address("http://fast/v1")).await.unwrap();
+    };
+    let (patched, ()) = tokio::join!(engine.patch_provider(&id, new_key("sk-second-0002")), later);
+    let patched = patched.unwrap();
+    assert_eq!(patched.label, "Basement");
+    assert_eq!((patched.base_url.as_deref(), patched.key_hint.as_deref()), (Some("http://slow/v1"), Some("0002")));
+
+    // The old address is down. The new one was checked while it was being asked.
+    *stage.cast.state.lock().unwrap() = ProviderState::Unreachable;
+    let moved = async {
+        sleep(Duration::from_secs(1)).await;
+        *stage.cast.state.lock().unwrap() = ProviderState::Ok;
+        engine.patch_provider(&id, new_address("http://fast/v1")).await.unwrap();
+    };
+    let (refreshed, ()) = tokio::join!(engine.refresh(&id), moved);
+    assert_eq!(refreshed.unwrap().state, ProviderState::Ok);
+
+    // Removed during the check: it does not come back.
+    engine.patch_provider(&id, new_address("http://slow/v1")).await.unwrap();
+    let removed = async {
+        sleep(Duration::from_secs(1)).await;
+        stage.store.delete_provider(&id).await.unwrap();
+    };
+    let (patched, ()) = tokio::join!(engine.patch_provider(&id, new_key("sk-third-0003")), removed);
+    assert_eq!(patched.unwrap_err().note.code, "provider_not_found");
+    assert!(stage.store.provider(&id).await.unwrap().is_none());
 }
 
 #[tokio::test]

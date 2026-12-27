@@ -56,7 +56,7 @@ impl Engine {
         self.set_key(&mut row, key);
         let status = self.checked(&row).await?;
 
-        let _alone = self.adding.lock().await;
+        let _alone = self.saving.lock().await;
         let taken = self.store.providers().await?;
         row.id = free_id(vendor.as_str(), &taken);
         let id = row.id.clone();
@@ -68,15 +68,17 @@ impl Engine {
     pub async fn patch_provider(&self, id: &str, patch: ProviderPatch) -> Result<Provider> {
         let mut row = self.row(id).await?;
         let ProviderPatch { label, key, base_url } = patch;
-        if let Some(label) = filled(label) {
-            row.label = label;
-        }
         let moved = key.is_some() || base_url.is_some();
         if moved && row.access == Access::Subscription {
             return Err(Error::invalid("provider_has_no_key"));
         }
         if base_url.is_some() {
-            row.base_url = address(row.vendor, base_url)?;
+            let address = address(row.vendor, base_url)?;
+            // The key was given for the old address: another server would receive it in clear.
+            if address != row.base_url {
+                self.set_key(&mut row, None);
+            }
+            row.base_url = address;
         }
         if let Some(key) = key {
             let key = filled(Some(key));
@@ -86,7 +88,18 @@ impl Engine {
             self.set_key(&mut row, key);
         }
         let status = if moved { Some(self.checked(&row).await?) } else { None };
-        self.store.put_provider(row).await?;
+
+        // Read again: during the check, someone may have renamed the provider or removed it.
+        let _alone = self.saving.lock().await;
+        let mut saved = self.row(id).await?;
+        if let Some(label) = filled(label) {
+            saved.label = label;
+        }
+        if moved {
+            // Together, as they were checked: a key only goes to the address it was given for.
+            saved = ProviderRow { label: saved.label, ..row };
+        }
+        self.store.put_provider(saved).await?;
         if let Some(status) = status {
             self.store.save_status(id, status).await?;
         }
@@ -96,7 +109,12 @@ impl Engine {
     pub async fn refresh(&self, provider_id: &str) -> Result<Provider> {
         let row = self.row(provider_id).await?;
         let status = self.check(&row).await;
-        self.store.save_status(provider_id, status).await?;
+        let _alone = self.saving.lock().await;
+        let now = self.row(provider_id).await?;
+        // Whoever changed the key or the address meanwhile had the new ones checked.
+        if (&now.key, &now.base_url) == (&row.key, &row.base_url) {
+            self.store.save_status(provider_id, status).await?;
+        }
         self.provider(provider_id).await
     }
 
@@ -106,7 +124,7 @@ impl Engine {
         self.tasks.spawn(async move {
             let rows = match engine.store.providers().await {
                 Ok(rows) => rows,
-                Err(e) => return tracing::error!(note = ?e.note, "cannot list the providers"),
+                Err(e) => return tracing::error!(error = ?e, "cannot list the providers"),
             };
             let limit = now() - Millis::try_from(max_age.as_millis()).unwrap_or(Millis::MAX);
             for row in rows {
@@ -124,7 +142,7 @@ impl Engine {
         self.tasks.spawn(async move {
             let refreshed = run.token.run_until_cancelled(engine.refresh(&provider_id)).await;
             if let Some(Err(e)) = refreshed {
-                tracing::error!(note = ?e.note, provider_id, "cannot refresh a provider");
+                tracing::error!(error = ?e, provider_id, "cannot refresh a provider");
             }
         });
     }
@@ -157,10 +175,10 @@ impl Engine {
         let status = self.check(row).await;
         let fallback = match status.state {
             ProviderState::Ok | ProviderState::Limited => return Ok(status),
-            ProviderState::SignedOut => "agent_signed_out",
-            _ => "agent_unreachable",
+            ProviderState::SignedOut => Note::new("agent_signed_out"),
+            _ => Note::new("agent_unreachable"),
         };
-        Err(Error { kind: ErrorKind::Invalid, note: status.detail.unwrap_or_else(|| Note::new(fallback)) })
+        Err(Error { kind: ErrorKind::Invalid, note: status.detail.unwrap_or(fallback), cause: None })
     }
 }
 
@@ -205,14 +223,18 @@ fn filled(value: Option<String>) -> Option<String> {
     value.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
 }
 
-/// Address of a custom server. The other vendors have their own.
+/// Address of a custom server. The other vendors have their own. Everyone can read it, so it holds no password.
 fn address(vendor: Vendor, base_url: Option<String>) -> Result<Option<String>> {
     if api::default_base_url(vendor).is_some() {
         return Ok(None);
     }
     let url = filled(base_url).ok_or_else(|| Error::invalid("base_url_required"))?;
-    let valid = reqwest::Url::parse(&url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"));
-    if valid { Ok(Some(url.trim_end_matches('/').to_owned())) } else { Err(Error::invalid("base_url_invalid")) }
+    let parsed = reqwest::Url::parse(&url).ok().filter(|url| matches!(url.scheme(), "http" | "https"));
+    let parsed = parsed.ok_or_else(|| Error::invalid("base_url_invalid"))?;
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(Error::invalid("base_url_has_password"));
+    }
+    Ok(Some(url.trim_end_matches('/').to_owned()))
 }
 
 /// Last characters of a key, when it is long enough to spare them.

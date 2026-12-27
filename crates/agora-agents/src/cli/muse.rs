@@ -18,16 +18,17 @@ impl Tool for Muse {
     const NAME: &'static str = "muse";
     const VARIABLE: &'static str = "AGORA_MUSE_BIN";
     const ACCESS: &'static Access = &Access {
-        read: &[".local/bin/.muse-"],
-        write: &[KEYCHAIN[0], KEYCHAIN[1], ".config/muse", ".local/share/muse", "Library/Application Support/muse"],
-        hide: &[
-            ".local/share/muse/sessions",
-            ".local/share/muse/tui-history",
-            ".local/share/muse/session-index",
-            ".local/share/muse/local-tracing",
-            "Library/Application Support/muse/session-name-authority",
+        read: &[
+            ".config/muse/settings.json",
+            ".config/muse/trust.json",
+            ".local/bin/.muse-",
+            ".local/share/muse/model-catalog",
+            "Library/Application Support/muse/model-catalog",
         ],
+        write: &[KEYCHAIN[0], KEYCHAIN[1], ".config/muse/auth", ".config/muse/.auth"],
         settings: &[],
+        // It takes an empty settings file for a broken one, so none is put there.
+        folder: Some((".config/muse", &[])),
         sessions: None,
         // The tool is a launcher written in bash.
         programs: &["/bin/bash", "/usr/bin/env", "/usr/bin/readlink"],

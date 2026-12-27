@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use agora_store::{Error, MessageChange, MessageDraft, NewNotification, Result, Store, text};
+use agora_store::{Error, ErrorKind, MessageChange, MessageDraft, NewNotification, Result, Store, text};
 use agora_types::*;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -29,8 +29,8 @@ pub struct Engine {
     pub(crate) secrets: Secrets,
     pub(crate) backends: Backends,
     pub(crate) live: Arc<Mutex<Live>>,
-    /// One provider is added at a time: its id depends on the others.
-    pub(crate) adding: Arc<tokio::sync::Mutex<()>>,
+    /// Providers are saved one at a time: each save depends on what is there.
+    pub(crate) saving: Arc<tokio::sync::Mutex<()>>,
     pub(crate) tasks: TaskTracker,
     /// Parent of every run: cancelled when the server stops.
     pub(crate) closing: CancellationToken,
@@ -52,7 +52,7 @@ impl Engine {
             secrets,
             backends,
             live: Arc::default(),
-            adding: Arc::default(),
+            saving: Arc::default(),
             tasks: TaskTracker::new(),
             closing: CancellationToken::new(),
         }
@@ -133,16 +133,11 @@ impl Engine {
             let names: Vec<_> = agents.iter().filter(absent).map(|a| a.name.as_str()).collect();
             self.say(request, Note::new("agents_unavailable").with("agents", names.join(", ")), false).await;
         }
+        let author = Actor { kind: ActorKind::Agent, id: agent.id.clone() };
         let placeholder = MessageDraft {
-            problem_id: request.problem_id.clone(),
             thread_id: request.thread_id.clone(),
-            author: Actor { kind: ActorKind::Agent, id: agent.id.clone() },
-            kind: MessageKind::Text,
-            status: MessageStatus::Pending,
-            text: String::new(),
-            round: None,
-            debate_id: None,
             reply_to: Some(request.id.clone()),
+            ..MessageDraft::new(&request.problem_id, author, MessageKind::Text, MessageStatus::Pending)
         };
         let message = self.store.insert_message(placeholder).await?;
         let run = self.run(&message.id, &self.closing)?;
@@ -202,7 +197,7 @@ impl Engine {
             preview: text,
         };
         if let Err(e) = self.store.notify(notification).await {
-            tracing::error!(note = ?e.note, "cannot notify of an answer");
+            tracing::error!(error = ?e, "cannot notify of an answer");
         }
     }
 
@@ -219,20 +214,15 @@ impl Engine {
 
     /// Tells something about a request where it was made. `retry`: nothing was started, so asking again makes sense.
     async fn say(&self, request: &Message, note: Note, retry: bool) {
+        let author = Actor { kind: ActorKind::System, id: ALL_AGENTS.to_owned() };
         let notice = MessageDraft {
-            problem_id: request.problem_id.clone(),
             thread_id: request.thread_id.clone(),
-            author: Actor { kind: ActorKind::System, id: ALL_AGENTS.to_owned() },
-            kind: MessageKind::Text,
-            status: MessageStatus::Error,
-            text: String::new(),
-            round: None,
-            debate_id: None,
+            error: Some(note),
             reply_to: retry.then(|| request.id.clone()),
+            ..MessageDraft::new(&request.problem_id, author, MessageKind::Text, MessageStatus::Error)
         };
-        match self.store.insert_message(notice).await {
-            Ok(message) => self.write(&message.id, failed(note)).await,
-            Err(e) => tracing::error!(note = ?e.note, "cannot say what went wrong"),
+        if let Err(e) = self.store.insert_message(notice).await {
+            tracing::error!(error = ?e, "cannot say what went wrong");
         }
     }
 
@@ -241,15 +231,12 @@ impl Engine {
         Ok(self.store.message(id).await?.filter(|m| !m.deleted))
     }
 
-    /// Changes a message that is still there: broadcasting a deleted one would bring it back on screen.
+    /// Changes a message, or stops the work on it when someone deleted it.
     pub(crate) async fn write(&self, id: &str, change: MessageChange) {
-        let written = match self.present(id).await {
-            Ok(Some(_)) => self.store.change_message(id, change).await,
-            Ok(None) => return self.stop(id),
-            Err(e) => Err(e),
-        };
-        if let Err(e) = written {
-            tracing::error!(note = ?e.note, id, "cannot write a message");
+        match self.store.change_message(id, change).await {
+            Ok(true) => {}
+            Ok(false) => self.stop(id),
+            Err(e) => tracing::error!(error = ?e, id, "cannot write a message"),
         }
     }
 }
@@ -260,11 +247,10 @@ pub(crate) fn failed(note: Note) -> MessageChange {
 
 /// What people may read of an error. The details of an internal one go to the log.
 pub(crate) fn public(e: Error) -> Note {
-    if e.kind != agora_store::ErrorKind::Internal {
-        return e.note;
+    if e.kind == ErrorKind::Internal {
+        tracing::error!(cause = e.cause, "the engine failed");
     }
-    tracing::error!(note = ?e.note, "the engine failed");
-    Note::new("internal")
+    e.note
 }
 
 /// Who speaks after a message: nobody, one agent (an answer) or several (a debate).

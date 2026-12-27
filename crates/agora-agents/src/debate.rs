@@ -33,16 +33,11 @@ impl Engine {
         seat: Seat,
     ) -> Result<()> {
         let Scene { settings, problem, question, .. } = Scene::load(&self.store, request).await?;
+        let author = Actor { kind: ActorKind::System, id: ALL_AGENTS.to_owned() };
         let card = MessageDraft {
-            problem_id: request.problem_id.clone(),
             thread_id: request.thread_id.clone(),
-            author: Actor { kind: ActorKind::System, id: ALL_AGENTS.to_owned() },
-            kind: MessageKind::Debate,
-            status: MessageStatus::Streaming,
-            text: String::new(),
-            round: None,
-            debate_id: None,
             reply_to: Some(request.id.clone()),
+            ..MessageDraft::new(&request.problem_id, author, MessageKind::Debate, MessageStatus::Streaming)
         };
         let card = self.store.insert_message(card).await?;
         let run = self.run(&card.id, &self.closing)?;
@@ -77,7 +72,7 @@ impl Session {
     async fn conduct(&self) {
         let end = self.talk().await;
         if let Err(e) = self.close(end).await {
-            tracing::error!(note = ?e.note, debate = self.debate.id, "cannot close a debate");
+            tracing::error!(error = ?e, debate = self.debate.id, "cannot close a debate");
         }
     }
 
@@ -106,7 +101,7 @@ impl Session {
 
     /// Everyone speaks at once. Returns the agents who did: the others leave the debate.
     async fn round(&self, round: u8, speakers: &[Agent]) -> Result<Vec<Agent>, AgentError> {
-        let scene = Scene::load(&self.engine.store, &self.request).await?;
+        let scene = self.scene().await?;
         let turns = self.turns(round).await?;
         let mut speeches = Vec::new();
         for agent in speakers {
@@ -121,23 +116,32 @@ impl Session {
         Ok(join_all(speeches).await.into_iter().flatten().collect())
     }
 
+    /// Agents keep the name they started with: the votes are matched by name, and someone may rename one meanwhile.
+    async fn scene(&self) -> Result<Scene> {
+        let mut scene = Scene::load(&self.engine.store, &self.request).await?;
+        for Agent { id, name, .. } in &self.team {
+            scene.names.insert(id.clone(), name.clone());
+            if let Some(agent) = scene.agents.iter_mut().find(|a| a.id == *id) {
+                agent.name.clone_from(name);
+            }
+        }
+        Ok(scene)
+    }
+
     fn position(&self, agent: &Agent, round: u8) -> MessageDraft {
+        let author = Actor { kind: ActorKind::Agent, id: agent.id.clone() };
         MessageDraft {
-            problem_id: self.debate.problem_id.clone(),
             thread_id: Some(self.thread_id().to_owned()),
-            author: Actor { kind: ActorKind::Agent, id: agent.id.clone() },
-            kind: MessageKind::Position,
-            status: MessageStatus::Pending,
-            text: String::new(),
             round: Some(round),
             debate_id: Some(self.debate.id.clone()),
             reply_to: Some(self.request.id.clone()),
+            ..MessageDraft::new(&self.debate.problem_id, author, MessageKind::Position, MessageStatus::Pending)
         }
     }
 
     /// Two tries by the clerk, two by another agent, then the last positions as they are.
     async fn synthesize(&self, heard: &[Agent], alive: &[Agent]) -> Result<Consensus, AgentError> {
-        let scene = Scene::load(&self.engine.store, &self.request).await?;
+        let scene = self.scene().await?;
         let turns = self.turns(u8::MAX).await?;
         for clerk in self.clerks(&scene, alive) {
             let synthesizer = Some(clerk.id.clone());
@@ -161,9 +165,10 @@ impl Session {
             }
         }
         self.change(DebateChange { error: Some(Note::new("consensus_unwritten")), ..Default::default() }).await?;
+        // The error says what happened, in the language of the reader. The title only says what it was about.
         Ok(Consensus {
             outcome: Outcome::Disagreement,
-            headline: "The consensus could not be written. Here is the last position of each agent.".to_owned(),
+            headline: self.debate.question.clone(),
             text: prompts::last_words(heard, &turns),
             disagreements: Vec::new(),
             proposals: Vec::new(),

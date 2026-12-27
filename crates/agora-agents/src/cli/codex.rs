@@ -5,7 +5,8 @@ use agora_types::{Limit, Model, Note, ProviderState};
 use serde_json::{Value, json};
 
 use super::sandbox::Access;
-use super::{Call, Host, Speech, Step, Tool, all_efforts, both, explain, failed, option, owned, text};
+use super::{Call, Host, Speech, Step, Tool, all_efforts, both, explain, option, owned, text};
+use crate::backend::status_after;
 use crate::{AgentError, Ask};
 
 pub(super) struct Codex;
@@ -41,36 +42,24 @@ impl Tool for Codex {
     const VARIABLE: &'static str = "AGORA_CODEX_BIN";
     const ACCESS: &'static Access = &Access {
         read: &[],
-        write: &[".codex"],
-        hide: &[
-            ".codex/sessions",
-            ".codex/history.jsonl",
-            ".codex/memories",
-            ".codex/attachments",
-            ".codex/generated_images",
-            ".codex/transcription-history",
-            ".codex/dictation-history",
-            ".codex/hooks.json",
-            ".codex/skills",
-            ".codex/plugins",
-            ".codex/browser",
-            ".codex/computer-use",
-            ".codex/session_index",
-            ".codex/.codex-global-state",
-            ".codex/..codex-global-state",
-            ".codex/shell_snapshots",
-            ".codex/visualizations",
-            // Its databases go to the working directory (CODEX_SQLITE_HOME): these hold the conversations of the person.
-            ".codex/sqlite",
-            ".codex/thread_history_",
-            ".codex/logs_",
-            ".codex/state_",
-            ".codex/memories_",
-            ".codex/goals_",
-            ".codex/queue_",
-            ".codex/turn_metadata_",
-        ],
+        // It refuses to start when it cannot write its installation id, a random number.
+        write: &[".codex/auth", ".codex/.auth-", ".codex/installation_id"],
         settings: &[".codex/config.toml"],
+        folder: Some((
+            ".codex",
+            &[
+                "config.toml",
+                "hooks.json",
+                "AGENTS.md",
+                "AGENTS.override.md",
+                ".env",
+                "agents/",
+                "packages/",
+                "plugins/",
+                "rules/",
+                "skills/",
+            ],
+        )),
         sessions: None,
         programs: &[],
         empty_home: None,
@@ -130,7 +119,7 @@ impl Tool for Codex {
 
 fn read_status(catalog: &Value, account: &Value, usage: &Value) -> ProviderStatus {
     if account["account"].is_null() && account["requiresOpenaiAuth"] == true {
-        return failed(Note::new("agent_signed_out"));
+        return status_after(Note::new("agent_signed_out"));
     }
     let listed = || catalog["data"].as_array().into_iter().flatten().filter(|model| model["hidden"] != true);
     let models: Vec<Model> = listed().map(read_model).collect();
@@ -151,10 +140,10 @@ fn read_state(account: &Value, usage: &Value) -> ProviderStatus {
     // An account that pays by the token has no limits to read, and being refused them means nothing.
     if let (Some(error), true) = (usage["error"]["message"].as_str(), account["type"] == "chatgpt") {
         // The request names what it is about, which must not pass for the reason.
-        return failed(explain(&error.replace("rate limits", "usage"), None));
+        return status_after(explain(&error.replace("rate limits", "usage"), None));
     }
     if usage["result"]["ordinaryUsageAllowed"] == false {
-        return failed(Note::new("agent_limited"));
+        return status_after(Note::new("agent_limited"));
     }
     ProviderStatus::new(ProviderState::Ok, None)
 }

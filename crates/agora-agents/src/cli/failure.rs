@@ -17,8 +17,7 @@ const LIMITED: &[&str] = &[
     "out of credits",
     "allowance",
 ];
-const TOO_MUCH_TO_READ: &[&str] =
-    &["context window", "context length", "context_length", "prompt is too long", "argument list too long"];
+const TOO_MUCH_TO_READ: &[&str] = &["context window", "context length", "context_length", "prompt is too long"];
 const SIGNED_OUT: &[&str] = &[
     "not signed in",
     "not logged in",
@@ -78,13 +77,13 @@ pub(super) fn explain(raw: &str, model: Option<&str>) -> Note {
         || near(&raw, "session", &["expired", "revoked", "invalid"])
     {
         Note::new("agent_signed_out")
+    } else if says(OVERLOADED) || word(&["502", "503", "529"]) {
+        Note::new("agent_overloaded") // Before the refusals: a model that is busy is often said to be unavailable.
     } else if says(REFUSED_MODEL) || near(&raw, "model", REFUSED) {
         match model {
             Some(model) => Note::new("agent_model_refused").with("model", model),
             None => Note::new("agent_default_model_refused"),
         }
-    } else if says(OVERLOADED) || word(&["502", "503", "529"]) {
-        Note::new("agent_overloaded")
     } else if says(UNREACHABLE) {
         Note::new("agent_unreachable")
     } else {
@@ -116,7 +115,8 @@ mod tests {
             ("HTTP 429: slow down", "agent_limited"),
             ("error sending request for url (https://example.com)", "agent_unreachable"),
             ("API Error: 529 Overloaded", "agent_overloaded"),
-            ("Argument list too long (os error 7)", "agent_context_full"),
+            ("Selected model is at capacity. Please try a different model.", "agent_overloaded"),
+            ("The model is temporarily unavailable", "agent_overloaded"),
             ("bwrap: setting up uid map: Permission denied", "agent_unsandboxed"),
             ("panicked at src/main.rs:12\nstack backtrace", "agent_failed"),
             ("Please log in.", "agent_signed_out"),

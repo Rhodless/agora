@@ -6,11 +6,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use agora_store::{Error, ErrorKind, MessageChange, ProviderRow, Result};
-use agora_types::{Agent, Event, Message, MessageStatus, Note};
+use agora_types::{Agent, Event, Message, MessageStatus, Note, ProviderState};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
 
+use crate::backend::state_after;
 use crate::engine::public;
 use crate::{AgentError, Ask, Engine, Target, TextSink};
 
@@ -171,7 +172,7 @@ impl Engine {
         let result = self.call(agent, ask, sink, cancel).await;
         if let Err(AgentError::Failed(note)) = &result {
             tracing::warn!(agent = agent.name, ?note, "an agent failed");
-            if matches!(note.code.as_str(), "agent_limited" | "agent_signed_out") {
+            if matches!(state_after(note), ProviderState::Limited | ProviderState::SignedOut) {
                 self.refresh_soon(agent.provider_id.clone());
             }
         }

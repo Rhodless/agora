@@ -87,11 +87,11 @@ fn read(
         }
         "response.completed" => answer.finish(),
         "response.incomplete" => {
-            return Err(failed(match event["response"]["incomplete_details"]["reason"].as_str() {
-                Some("max_output_tokens") => "agent_too_long",
-                Some("content_filter") => "agent_declined",
-                _ => "agent_failed",
-            }));
+            return Err(match event["response"]["incomplete_details"]["reason"].as_str() {
+                Some("max_output_tokens") => failed("agent_too_long"),
+                Some("content_filter") => failed("agent_declined"),
+                _ => failed("agent_failed"),
+            });
         }
         "response.failed" => {
             let error = &event["response"]["error"];

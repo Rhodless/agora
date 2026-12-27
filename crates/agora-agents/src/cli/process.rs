@@ -1,4 +1,5 @@
-//! Runs a command line tool and reads it line by line. Whatever happens, nothing is left of it afterwards.
+//! Runs a command line tool and reads it line by line. Whatever happens, its process group and its working directory are
+//! gone afterwards. On macOS, a process that left the group lives on, still in its cage: only Linux ties it to the tool.
 
 use std::ops::ControlFlow;
 use std::process::Stdio;

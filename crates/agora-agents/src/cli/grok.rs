@@ -5,7 +5,8 @@ use agora_types::{Model, Note, ProviderState};
 use serde_json::Value;
 
 use super::sandbox::Access;
-use super::{Call, Host, Step, Tool, all_efforts, claude, failed, option, owned, rank, text};
+use super::{Call, Host, Step, Tool, all_efforts, both, claude, option, owned, rank, text};
+use crate::backend::status_after;
 use crate::{AgentError, Ask};
 
 pub(super) struct Grok;
@@ -14,24 +15,13 @@ impl Tool for Grok {
     const NAME: &'static str = "grok";
     const VARIABLE: &'static str = "AGORA_GROK_BIN";
     const ACCESS: &'static Access = &Access {
-        read: &[],
-        write: &[".grok"],
-        hide: &[
-            ".grok/active_sessions",
-            ".grok/memory",
-            ".grok/logs",
-            ".grok/skills",
-            ".grok/personas",
-            ".grok/plugins",
-            ".grok/hooks",
-            ".grok/AGENTS.md",
-            ".grok/mcp_credentials.json",
-            ".grok/trace-exports",
-            ".grok/worktrees",
-            ".grok/upload_queue",
-            ".grok/crash",
-        ],
+        read: &[".grok/config.toml", ".grok/models_cache.json", ".grok/agent_id"],
+        write: &[".grok/auth"],
         settings: &[],
+        folder: Some((
+            ".grok",
+            &["config.toml", "managed_config.toml", "AGENTS.md", "bin/", "downloads/", "hooks/", "plugins/", "skills/"],
+        )),
         // It cannot be told to forget a conversation, and refuses to start when it cannot write it.
         sessions: Some(".grok/sessions"),
         programs: &[],
@@ -53,9 +43,11 @@ impl Tool for Grok {
             ]),
             option("--model", ask.model.as_deref()),
             option("--reasoning-effort", ask.effort.as_deref()),
-            owned(&["--system-prompt-override", &ask.system, "--prompt-file", &prompt_file.to_string_lossy()]),
+            // The instructions go with the question: every account of the machine can read the arguments of a program.
+            owned(&["--system-prompt-override", "Follow the instructions that open the message."]),
+            owned(&["--prompt-file", &prompt_file.to_string_lossy()]),
         ];
-        Call { args: args.concat(), file: ask.prompt.clone(), ..Call::default() }
+        Call { args: args.concat(), file: both(ask), ..Call::default() }
     }
 
     fn reader() -> impl FnMut(&Value) -> Step + Send {
@@ -80,7 +72,7 @@ fn read_status(list: &str, details: &Value) -> ProviderStatus {
     let id = |entry: &str| entry.split(' ').next().unwrap_or_default().to_owned();
     let models: Vec<Model> = entries().map(|entry| read_model(id(entry), details)).collect();
     let state = if list.contains("not authenticated") {
-        failed(Note::new("agent_signed_out"))
+        status_after(Note::new("agent_signed_out"))
     } else {
         ProviderStatus::new(ProviderState::Ok, None)
     };
@@ -109,7 +101,7 @@ fn read_model(id: String, details: &Value) -> Model {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::failure;
+    use super::super::tests::{ask, failure};
     use super::*;
 
     #[test]
@@ -118,6 +110,13 @@ mod tests {
         let status = read_status(include_str!("fixtures/grok-models.txt"), &Value::Null);
         assert_eq!(status.state, ProviderState::SignedOut);
         assert_eq!(status.default_model.as_deref(), Some("grok-4.6"));
+    }
+
+    #[test]
+    fn the_question_goes_through_a_file() {
+        let call = Grok::call(&ask(None, None), Path::new("/work/prompt.txt"));
+        assert_eq!(call.file, "instructions\n\nquestion");
+        assert!(!call.args.contains(&"instructions".to_owned()));
     }
 
     #[test]

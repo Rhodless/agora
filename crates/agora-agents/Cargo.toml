@@ -5,10 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+publish = false
 
 [dependencies]
-agora-store = { version = "0.1.0", path = "../agora-store" }
-agora-types = { version = "0.1.0", path = "../agora-types" }
+agora-store = { path = "../agora-store" }
+agora-types = { path = "../agora-types" }
 async-trait = "0.1.95"
 chacha20poly1305 = "0.11.0"
 futures-util = "0.3.34"

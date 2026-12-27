@@ -282,12 +282,22 @@ fn entry(scene: &Scene, m: &Message) -> Option<String> {
     if let Some(debate) = &m.debate {
         let consensus = debate.consensus.as_ref()?;
         let team: Vec<_> = debate.agent_ids.iter().map(|id| scene.name(id)).collect();
+        let question = format!("Question: {}", clip(&debate.question, 2000));
+        if debate.error.is_some() {
+            let who = format!("Last positions of a debate between {}, without a written consensus", and(&team));
+            return Some(said(&who, m.created_at, &join(&[&question, &consensus.text])));
+        }
         let who = format!("Outcome of a debate between {} ({})", and(&team), consensus.outcome);
+        let proposals: Vec<_> = (1..)
+            .zip(&consensus.proposals)
+            .map(|(number, p)| format!("Proposed solution {number}: {}. {}", p.title, p.summary))
+            .collect();
         let text = join(&[
-            &format!("Question: {}", debate.question),
+            &question,
             &consensus.headline,
             &consensus.text,
             &list("Disagreements", &consensus.disagreements),
+            &list("Solutions proposed by the agents", &proposals),
         ]);
         return Some(said(&who, m.created_at, &text));
     }
@@ -435,7 +445,7 @@ fn format(scene: &Scene, names: &[&str]) -> String {
   ]
 }}
 - Keys, and the values of "outcome", "value" and "agent", stay exactly as written above. Every other text is in {}.
-- outcome: agreement when all say the same thing, compromise when concessions made it possible, disagreement otherwise.
+- outcome: compare the final answers to the request. agreement when they lead to the same decision, even if arguments, details or conditions changed on the way; compromise when at least one agent gave up its own answer to accept another; disagreement otherwise.
 - disagreements: 3 at most, only those that change the decision. An empty list when none is left.
 - proposals: 1 to 3, the best supported first. Only those at least one agent still approves in its last turn. A proposal that everyone rejects, or that its author withdrew, is left out.
 - What the team wrote during the debate counts: carry its constraints and choices into "text" and the proposals.

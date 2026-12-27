@@ -6,7 +6,8 @@ use agora_types::{Limit, Model, Note, ProviderState};
 use serde_json::{Value, json};
 
 use super::sandbox::{Access, KEYCHAIN};
-use super::{Call, Host, Speech, Step, Tool, all_efforts, date, failed, option, owned, text};
+use super::{Call, Host, Speech, Step, Tool, all_efforts, date, option, owned, text};
+use crate::backend::status_after;
 use crate::{AgentError, Ask};
 
 pub(super) struct Claude;
@@ -16,33 +17,25 @@ impl Tool for Claude {
     const VARIABLE: &'static str = "AGORA_CLAUDE_BIN";
     const IDLE: Option<Duration> = Some(Duration::from_secs(180));
     const ACCESS: &'static Access = &Access {
-        read: &[],
-        write: &[
-            KEYCHAIN[0],
-            KEYCHAIN[1],
-            ".claude.json",
-            ".claude.lock",
-            ".claude/.credentials",
-            ".claude/policy-limits.json",
-            ".claude/remote-settings.json",
-        ],
-        hide: &[],
+        read: &[".claude.json", ".claude/policy-limits.json", ".claude/remote-settings.json"],
+        write: &[KEYCHAIN[0], KEYCHAIN[1], ".claude.lock", ".claude/.credentials"],
         settings: &[],
+        folder: None,
         sessions: None,
         programs: &["/usr/bin/security"],
         empty_home: None,
     };
 
-    fn call(ask: &Ask, _prompt_file: &Path) -> Call {
+    fn call(ask: &Ask, prompt_file: &Path) -> Call {
         let args = [
             owned(&["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose"]),
             owned(&["--tools", "WebSearch", "--allowedTools", "WebSearch", "--strict-mcp-config"]),
             owned(&["--setting-sources", "", "--disable-slash-commands", "--no-session-persistence"]),
             option("--model", ask.model.as_deref()),
             option("--effort", ask.effort.as_deref()),
-            owned(&["--system-prompt", &ask.system]),
+            owned(&["--system-prompt-file", &prompt_file.to_string_lossy()]),
         ];
-        Call { args: args.concat(), input: ask.prompt.clone(), ..Call::default() }
+        Call { args: args.concat(), input: ask.prompt.clone(), file: ask.system.clone() }
     }
 
     fn reader() -> impl FnMut(&Value) -> Step + Send {
@@ -108,7 +101,7 @@ fn reason(result: &Value) -> String {
 fn read_status(about: &Value, usage: &Value) -> ProviderStatus {
     let account = &about["account"];
     if account["tokenSource"] == "none" && account["apiKeySource"].is_null() {
-        return failed(Note::new("agent_signed_out"));
+        return status_after(Note::new("agent_signed_out"));
     }
     let listed = about["models"].as_array().map(Vec::as_slice).unwrap_or_default();
     let (default, named): (Vec<&Value>, Vec<&Value>) = listed.iter().partition(|model| model["value"] == "default");
@@ -121,7 +114,7 @@ fn read_status(about: &Value, usage: &Value) -> ProviderStatus {
     let limits = read_limits(&usage["rate_limits"]);
     let pays_beyond = usage["rate_limits"]["extra_usage"]["is_enabled"] == true;
     let state = if !pays_beyond && limits.iter().any(|limit| limit.used_percent >= 100.0) {
-        failed(Note::new("agent_limited"))
+        status_after(Note::new("agent_limited"))
     } else {
         ProviderStatus::new(ProviderState::Ok, None)
     };
@@ -171,8 +164,10 @@ mod tests {
     }
 
     #[test]
-    fn the_question_goes_through_the_input() {
+    fn the_question_goes_through_the_input_and_the_instructions_through_a_file() {
         let call = Claude::call(&ask(Some("haiku"), Some("low")), Path::new("/x"));
+        assert!(call.args.ends_with(&owned(&["--system-prompt-file", "/x"])));
+        assert_eq!(call.file, "instructions");
         assert!(call.args.windows(4).any(|args| args == ["--model", "haiku", "--effort", "low"]));
         assert!(!call.args.contains(&"question".to_owned()));
         assert_eq!(call.input, "question");

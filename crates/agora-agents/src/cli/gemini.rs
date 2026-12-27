@@ -5,7 +5,8 @@ use agora_types::{Limit, Model, Note, ProviderState};
 use serde_json::{Value, json};
 
 use super::sandbox::{Access, KEYCHAIN};
-use super::{Call, Host, LEVELS, Speech, Step, Tool, all_efforts, both, date, failed, option, owned, rank, text};
+use super::{Call, Host, LEVELS, Speech, Step, Tool, all_efforts, both, date, option, owned, rank, text};
+use crate::backend::status_after;
 use crate::{AgentError, Ask};
 
 pub(super) struct Gemini;
@@ -20,8 +21,8 @@ impl Tool for Gemini {
         read: &["Library/Application Support/Antigravity/credential-user-scope"],
         // Nothing else of `~/.gemini`: its settings open the whole disk, and personal conversations are in there.
         write: &[KEYCHAIN[0], KEYCHAIN[1], TOKEN],
-        hide: &[],
         settings: &[],
+        folder: None,
         sessions: None,
         programs: &["/usr/bin/security"],
         empty_home: Some(&["Library", TOKEN]),
@@ -32,9 +33,8 @@ impl Tool for Gemini {
             owned(&["--output-format", "stream-json", "--no-server", "--sandbox", "--mode", "plan"]),
             owned(&["--disable-slash-commands", "--settings", &settings()]),
             model(ask),
-            owned(&["-p", &both(ask)]),
         ];
-        Call { args: args.concat(), ..Call::default() }
+        Call { args: args.concat(), input: both(ask), ..Call::default() }
     }
 
     fn reader() -> impl FnMut(&Value) -> Step + Send {
@@ -96,7 +96,7 @@ fn model(ask: &Ask) -> Vec<String> {
     let (model, effort) = (ask.model.as_deref(), ask.effort.as_deref());
     match model {
         Some(id) if split(id).is_some() => option("--model", model),
-        // ponytail: every `gemini-` model listed so far has levels. One without will need the catalog here.
+        // Every `gemini-` model listed so far has levels. One without will need the catalog here.
         Some(id) if id.starts_with("gemini-") => {
             option("--model", Some(&format!("{id}-{}", effort.unwrap_or(DEFAULT_LEVEL))))
         }
@@ -142,7 +142,7 @@ fn read_status(models: Vec<Model>, usage: &Value) -> ProviderStatus {
     let limits: Vec<Limit> =
         ours.flat_map(|group| group["buckets"].as_array().into_iter().flatten()).filter_map(read_limit).collect();
     let state = if limits.iter().any(|limit| limit.used_percent >= 100.0) {
-        failed(Note::new("agent_limited"))
+        status_after(Note::new("agent_limited"))
     } else {
         ProviderStatus::new(ProviderState::Ok, None)
     };
@@ -174,6 +174,13 @@ mod tests {
     fn an_answer_is_complete() {
         assert_reads::<Gemini>(include_str!("fixtures/gemini.jsonl"), "Yes, SQLite is enough — à la carte.");
         assert_eq!(failure::<Gemini>(include_str!("fixtures/gemini-refused.jsonl")), "agent_model_refused");
+    }
+
+    #[test]
+    fn the_question_goes_through_the_input() {
+        let call = Gemini::call(&ask(None, None), Path::new("/x"));
+        assert_eq!(call.input, "instructions\n\nquestion");
+        assert!(!call.args.iter().any(|arg| arg.contains("instructions") || arg == "-p"));
     }
 
     #[test]

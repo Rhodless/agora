@@ -68,15 +68,15 @@ struct Api(Vendor);
 impl Backend for Api {
     async fn status(&self, target: &Target) -> ProviderStatus {
         let listed = timeout(LIST_TIMEOUT, self.models(target)).await;
-        let (state, detail, models) = match listed.unwrap_or_else(|_| Err(failed("agent_unreachable"))) {
-            Ok(models) => (ProviderState::Ok, None, models),
-            Err(e) => (state_of(&e), note_of(e), Vec::new()),
+        let (status, models) = match listed.unwrap_or_else(|_| Err(failed("agent_unreachable"))) {
+            Ok(models) => (ProviderStatus::new(ProviderState::Ok, None), models),
+            Err(error) => (error.into(), Vec::new()),
         };
         ProviderStatus {
             default_model: self.default_model(&models),
             models,
             efforts: strings(levels::known(self.0)),
-            ..ProviderStatus::new(state, detail)
+            ..status
         }
     }
 
@@ -139,21 +139,6 @@ impl Api {
 
 fn failed(code: &str) -> AgentError {
     AgentError::Failed(Note::new(code))
-}
-
-fn note_of(error: AgentError) -> Option<Note> {
-    match error {
-        AgentError::Failed(note) => Some(note),
-        AgentError::Stopped => None,
-    }
-}
-
-fn state_of(error: &AgentError) -> ProviderState {
-    match error {
-        AgentError::Failed(note) if note.code == "agent_signed_out" => ProviderState::SignedOut,
-        AgentError::Failed(note) if note.code == "agent_limited" => ProviderState::Limited,
-        _ => ProviderState::Unreachable,
-    }
 }
 
 fn strings(list: &[&str]) -> Vec<String> {

@@ -1,12 +1,12 @@
 use agora_store::ProviderStatus;
-use agora_types::Note;
+use agora_types::{Note, ProviderState};
 use async_trait::async_trait;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 /// One question to a model.
 #[derive(Debug, Clone)]
-pub struct Ask {
+pub(crate) struct Ask {
     pub system: String,
     pub prompt: String,
     pub model: Option<String>,
@@ -16,13 +16,13 @@ pub struct Ask {
 
 /// Where to send it. `key` is in clear here and nowhere else.
 #[derive(Clone, Default)]
-pub struct Target {
+pub(crate) struct Target {
     pub base_url: Option<String>,
     pub key: Option<String>,
 }
 
 #[derive(Debug, Clone, thiserror::Error)]
-pub enum AgentError {
+pub(crate) enum AgentError {
     /// Someone asked to stop: not a failure.
     #[error("stopped")]
     Stopped,
@@ -31,16 +31,39 @@ pub enum AgentError {
     Failed(Note),
 }
 
+/// What a failure says about the provider it comes from.
+pub(crate) fn state_after(note: &Note) -> ProviderState {
+    match note.code.as_str() {
+        "agent_limited" => ProviderState::Limited,
+        "agent_signed_out" => ProviderState::SignedOut,
+        "agent_missing" => ProviderState::Missing,
+        _ => ProviderState::Unreachable,
+    }
+}
+
+pub(crate) fn status_after(note: Note) -> ProviderStatus {
+    ProviderStatus::new(state_after(&note), Some(note))
+}
+
+impl From<AgentError> for ProviderStatus {
+    fn from(error: AgentError) -> Self {
+        match error {
+            AgentError::Failed(note) => status_after(note),
+            AgentError::Stopped => Self::new(ProviderState::Unreachable, None),
+        }
+    }
+}
+
 /// Receives the answer as it is written. The pieces add up to the final text.
-pub type TextSink = mpsc::UnboundedSender<String>;
+pub(crate) type TextSink = mpsc::UnboundedSender<String>;
 
 #[async_trait]
-pub trait Backend: Send + Sync {
+pub(crate) trait Backend: Send + Sync {
     /// Asks the provider about itself: is it up, which models, which limits. Never spends tokens.
     async fn status(&self, target: &Target) -> ProviderStatus;
 
     /// Streams the answer into `sink` and returns it whole. Nothing outlives the call: a cancelled or failed
-    /// call leaves no process, no connection and no file.
+    /// call leaves no process, no connection and no file. One exception, in `cli/process.rs`: a detached process on macOS.
     async fn ask(
         &self,
         target: &Target,
@@ -48,4 +71,22 @@ pub trait Backend: Send + Sync {
         sink: TextSink,
         cancel: CancellationToken,
     ) -> Result<String, AgentError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failure_says_how_its_provider_is() {
+        for (code, state) in [
+            ("agent_limited", ProviderState::Limited),
+            ("agent_signed_out", ProviderState::SignedOut),
+            ("agent_missing", ProviderState::Missing),
+            ("agent_overloaded", ProviderState::Unreachable),
+        ] {
+            let status = ProviderStatus::from(AgentError::Failed(Note::new(code)));
+            assert_eq!((status.state, status.detail), (state, Some(Note::new(code))));
+        }
+    }
 }
