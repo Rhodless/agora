@@ -1,9 +1,9 @@
 'use client';
 
-import { CircleNotchIcon } from '@phosphor-icons/react';
+import { CircleNotchIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
 import { type FormEvent, type KeyboardEvent, useEffect, useRef } from 'react';
 import { useTrouble } from '@/components/settings/trouble';
-import { Button, button } from '@/components/ui/controls';
+import { Button, button, HIT } from '@/components/ui/controls';
 import { Mark, Skeleton } from '@/components/ui/display';
 import { ApiError, looking as isLooking, useAgents, useAsk, useProviders } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
@@ -103,7 +103,7 @@ export function QuestionBox({ first }: { first: boolean }) {
         />
         <div className="flex flex-wrap items-center gap-2 border-t border-line p-1.5 pl-2">
           {loading || able.length > 0 ? (
-            <fieldset aria-label={t('models')} className="flex min-w-0 flex-1 flex-wrap gap-x-0.5 max-md:basis-full">
+            <fieldset aria-label={t('models')} className="flex min-w-0 flex-1 flex-wrap gap-1.5 max-md:basis-full">
               {loading && [1, 2, 3].map((i) => <Skeleton key={i} className="mx-2 my-2 h-3.5 w-20 animate-late" />)}
               {able.map((a) => {
                 const on = chosen.includes(a);
@@ -171,11 +171,19 @@ export function QuestionBox({ first }: { first: boolean }) {
   );
 }
 
-/** A model that can answer: it takes part unless its box is cleared. */
+/** A model that can answer: a tag when it takes part, with a cross to leave it out. Else a plus brings it back. */
 const Model = ({ agent, on, onToggle }: { agent: Agent; on: boolean; onToggle: () => void }) => (
-  <label className="flex min-h-8 max-w-full animate-fade items-center gap-1.5 rounded-md px-2 font-[500] transition-colors duration-100 select-none hover:bg-hover pointer-coarse:min-h-11">
-    <input type="checkbox" checked={on} onChange={onToggle} />
-    <Mark vendor={agent.vendor} className={on ? undefined : 'grayscale'} />
-    <span className={cn('truncate', !on && 'text-faint')}>{agent.name}</span>
+  <label
+    className={cn(
+      HIT,
+      'group flex h-7 max-w-full animate-fade items-center gap-1.5 rounded-md text-[13px] font-[550] transition-colors duration-100 select-none has-focus-visible:outline-2 has-focus-visible:outline-blue',
+      on ? 'bg-hover pr-1.5 pl-2 hover:bg-active' : 'px-2 text-faint hover:bg-hover hover:text-ink',
+    )}
+  >
+    <input type="checkbox" checked={on} onChange={onToggle} className="sr-only" />
+    {!on && <PlusIcon size={12} weight="bold" className="shrink-0" />}
+    <Mark vendor={agent.vendor} size={15} className={on ? undefined : 'grayscale'} />
+    <span className="truncate">{agent.name}</span>
+    {on && <XIcon size={11} weight="bold" className="shrink-0 text-icon group-hover:text-ink" />}
   </label>
 );
