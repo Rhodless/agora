@@ -1,9 +1,10 @@
 import { PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { AnimatePresence } from 'motion/react';
-import { type ComponentProps, type ReactNode, useState } from 'react';
-import { Button, Field, IconButton, Input, Select, Switch } from '@/components/ui/controls';
+import { type ReactNode, useState } from 'react';
+import { Button, IconButton, Switch } from '@/components/ui/controls';
 import { Mark, Skeleton } from '@/components/ui/display';
 import { ConfirmDialog, Dialog } from '@/components/ui/overlay';
+import { Picker } from '@/components/ui/picker';
 import { Row } from '@/components/ui/row';
 import {
   looking as isLooking,
@@ -88,11 +89,10 @@ function ModelRow({ agent, provider, agents }: { agent: Agent; provider: Provide
   const remove = useDeleteAgent();
   const forget = useDeleteProvider();
   const [removing, setRemoving] = useState(false);
-  const [typing, setTyping] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   // A key that no model uses any more is not kept.
   const lastOfKey = provider.access === 'api_key' && agents.filter((a) => a.providerId === provider.id).length === 1;
-  const pick = (model: string | null) =>
-    patch.mutate({ id: agent.id, ...withModel(agent, provider, model, agents) }, { onSuccess: () => setTyping(false) });
+  const pick = (model: string | null) => patch.mutate({ id: agent.id, ...withModel(agent, provider, model, agents) });
 
   return (
     <Row
@@ -103,8 +103,8 @@ function ModelRow({ agent, provider, agents }: { agent: Agent; provider: Provide
         <Mark vendor={agent.vendor} size={20} className={agent.enabled ? undefined : 'grayscale'} />
         <h2 className={cn('truncate font-[600]', !agent.enabled && 'text-faint')}>{agent.name}</h2>
         <div className="-ml-2.5 flex flex-wrap max-[940px]:col-span-full max-[940px]:col-start-2 max-[940px]:row-start-3 min-[940px]:ml-0">
-          <ModelSelect agent={agent} provider={provider} onPick={pick} onOther={() => setTyping(true)} />
-          <EffortSelect agent={agent} provider={provider} onPick={(effort) => patch.mutate({ id: agent.id, effort })} />
+          <ModelPicker agent={agent} provider={provider} onPick={pick} open={choosing} onOpenChange={setChoosing} />
+          <EffortPicker agent={agent} provider={provider} onPick={(effort) => patch.mutate({ id: agent.id, effort })} />
         </div>
         <Switch
           className="max-[940px]:col-start-4 max-[940px]:row-start-1"
@@ -121,13 +121,12 @@ function ModelRow({ agent, provider, agents }: { agent: Agent; provider: Provide
         </IconButton>
         <div className="col-span-3 col-start-2 row-start-2 text-[13px]">
           {agent.enabled ? (
-            <State agent={agent} provider={provider} onType={() => setTyping(true)} />
+            <State agent={agent} provider={provider} onChoose={() => setChoosing(true)} />
           ) : (
             <p className="text-soft">{t('state.off')}</p>
           )}
         </div>
       </div>
-      <TypeModel open={typing} onOpenChange={setTyping} provider={provider} saving={patch.isPending} onPick={pick} />
       <ConfirmDialog
         open={removing}
         onOpenChange={setRemoving}
@@ -151,66 +150,60 @@ function ModelRow({ agent, provider, agents }: { agent: Agent; provider: Provide
   );
 }
 
-/** A list as wide as its choice, without a border: there are two on each line, and nobody has to touch them. */
-const QuietSelect = (p: ComponentProps<typeof Select>) => (
-  <div className="max-w-full min-[940px]:w-[165px]">
-    <Select
-      {...p}
-      className="max-w-full [&>select]:field-sizing-content [&>select]:border-transparent [&>select]:pr-7 [&>select]:hover:bg-hover"
-    />
-  </div>
-);
+/** Two lists on each line, that nobody has to touch: no frame. */
+const PLACE = 'max-w-full min-[940px]:w-[165px]';
 
-/** Stands for the model that is typed by hand. No model can have this id. */
-const OTHER = '?';
-
-function ModelSelect({
+function ModelPicker({
   agent: { name, model },
   provider,
   onPick,
-  onOther,
+  open,
+  onOpenChange,
 }: {
   agent: Agent;
   provider: Provider;
   onPick: (model: string | null) => void;
-  onOther: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const t = useT('settings');
   const usual = provider.defaultModel;
+  const listed = modelGroups(provider.models).map(({ company, models }) => ({
+    title: company === '' ? undefined : (company ?? t('older')),
+    options: models.map((m) => ({
+      value: m.id,
+      label: m.name,
+      detail: m.id === usual ? t('recommended') : undefined,
+    })),
+  }));
+  // A tool knows its own model, even when it does not say which. A model typed by hand is not in the list either.
+  const first = [
+    ...(!modelOf(provider, null) && provider.access !== 'api_key'
+      ? [{ value: usual ?? '', label: usual ?? t('defaultModel') }]
+      : []),
+    ...(model && !modelOf(provider, model) ? [{ value: model, label: model }] : []),
+  ];
   return (
-    <QuietSelect
-      aria-label={t('modelOf', { name })}
-      // The recommended model is `null`: when its company recommends another one, it follows.
-      value={model === usual ? '' : (model ?? '')}
-      onChange={(e) => (e.target.value === OTHER ? onOther() : onPick(e.target.value || null))}
-    >
-      {!modelOf(provider, null) && (
-        // A tool knows its own model. An API that lists none has to be told one.
-        <option value="" disabled={provider.access === 'api_key'}>
-          {usual ?? t(provider.access === 'api_key' ? 'chooseModel' : 'defaultModel')}
-        </option>
-      )}
-      {model && !modelOf(provider, model) && <option value={model}>{model}</option>}
-      {modelGroups(provider.models).map(({ company, models }) => {
-        const options = models.map((m) => (
-          <option key={m.id} value={m.id === usual ? '' : m.id}>
-            {m.name}
-          </option>
-        ));
-        if (company === '') return options;
-        return (
-          <optgroup key={company} label={company ?? t('older')}>
-            {options}
-          </optgroup>
-        );
-      })}
-      <option value={OTHER}>{t('otherModel')}</option>
-    </QuietSelect>
+    <div className={PLACE}>
+      <Picker
+        quiet
+        label={t('modelOf', { name })}
+        value={model ?? usual ?? (provider.access === 'api_key' ? null : '')}
+        empty={t('chooseModel')}
+        groups={first.length ? [{ options: first }, ...listed] : listed}
+        // The recommended model is `null`: when its company recommends another one, it follows.
+        onPick={(id) => onPick(id === (usual ?? '') ? null : id)}
+        // Companies ship models before the lists know them.
+        custom={(typed) => t('useTyped', { model: typed })}
+        open={open}
+        onOpenChange={onOpenChange}
+      />
+    </div>
   );
 }
 
 /** Nothing when the tool or the API lists no level for this model. */
-function EffortSelect({
+function EffortPicker({
   agent: { name, model, effort },
   provider,
   onPick,
@@ -225,23 +218,31 @@ function EffortSelect({
   // A tool can name a level that we do not know: it is shown as it is.
   const level = (id: string) => (t.has(`level.${id as 'low'}`) ? t(`level.${id as 'low'}`) : id);
   return (
-    <QuietSelect
-      aria-label={t('effortOf', { name })}
-      value={effort === defaultEffort ? '' : (effort ?? '')}
-      onChange={(e) => onPick(e.target.value || null)}
-    >
-      {!defaultEffort && <option value="">{t('defaultLevel')}</option>}
-      {efforts.map((e) => (
-        <option key={e} value={e === defaultEffort ? '' : e}>
-          {level(e)}
-        </option>
-      ))}
-    </QuietSelect>
+    <div className={PLACE}>
+      <Picker
+        quiet
+        label={t('effortOf', { name })}
+        value={effort ?? defaultEffort ?? ''}
+        groups={[
+          {
+            options: [
+              ...(defaultEffort ? [] : [{ value: '', label: t('defaultLevel') }]),
+              ...efforts.map((e) => ({
+                value: e,
+                label: level(e),
+                detail: e === defaultEffort ? t('recommendedLevel') : undefined,
+              })),
+            ],
+          },
+        ]}
+        onPick={(id) => onPick(id === (defaultEffort ?? '') ? null : id)}
+      />
+    </div>
   );
 }
 
 /** Whether this model can take part, in plain words. When it cannot: why, and the one thing that repairs it. */
-function State({ agent, provider, onType }: { agent: Agent; provider: Provider; onType: () => void }) {
+function State({ agent, provider, onChoose }: { agent: Agent; provider: Provider; onChoose: () => void }) {
   const t = useT('settings');
   const trouble = useTrouble();
   const [replacing, setReplacing] = useState(false);
@@ -252,7 +253,7 @@ function State({ agent, provider, onType }: { agent: Agent; provider: Provider; 
     if (agent.unavailable?.code === 'agent_no_model')
       return (
         <Problem text={t(provider.models.length ? 'state.noModel' : 'state.noList')}>
-          <Button onClick={onType}>{t('typeModel')}</Button>
+          <Button onClick={onChoose}>{t('chooseModel')}</Button>
         </Problem>
       );
     const limit = tightest(limits);
@@ -290,57 +291,3 @@ const Problem = ({ text, long, children }: { text: string; long?: boolean; child
     {children}
   </div>
 );
-
-/** Any model by its exact id: companies ship them before the lists know them. The list is searched while typing. */
-function TypeModel({
-  open,
-  onOpenChange,
-  provider,
-  saving,
-  onPick,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  provider: Provider;
-  saving: boolean;
-  onPick: (model: string) => void;
-}) {
-  const t = useT('settings');
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={t('typeModel')}>
-      <form
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!saving) onPick(String(new FormData(e.currentTarget).get('model')).trim());
-        }}
-      >
-        <Field label={t('modelId')} hint={t('modelIdHint')}>
-          {(control) => (
-            <>
-              <Input
-                {...control}
-                name="model"
-                required
-                placeholder={provider.models[0]?.id}
-                list={`${control.id}-list`}
-                className="[&::-webkit-calendar-picker-indicator]:hidden!"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-              />
-              <datalist id={`${control.id}-list`}>
-                {provider.models.map((m) => (
-                  <option key={m.id} value={m.id} label={m.name} />
-                ))}
-              </datalist>
-            </>
-          )}
-        </Field>
-        <Button type="submit" variant="primary" loading={saving}>
-          {t('useModel')}
-        </Button>
-      </form>
-    </Dialog>
-  );
-}

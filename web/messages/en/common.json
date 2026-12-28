@@ -20,5 +20,7 @@
   "questionDeleted": "Question deleted",
   "questionIsDeleted": "You deleted this question.",
   "youDecided": "You decided:",
-  "movedBy": "{name} objected."
+  "movedBy": "{name} objected.",
+  "search": "Search",
+  "nothing": "No results"
 }

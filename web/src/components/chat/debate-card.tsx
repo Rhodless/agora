@@ -1,11 +1,11 @@
 'use client';
 
 import { CaretRightIcon, CheckCircleIcon, CheckIcon } from '@phosphor-icons/react';
-import { type FormEvent, type KeyboardEvent, type ReactNode, useState } from 'react';
+import { type ComponentProps, type FormEvent, type KeyboardEvent, type ReactNode, useState } from 'react';
 import { Markdown } from '@/components/markdown';
 import { Button, button, HIT, Textarea } from '@/components/ui/controls';
 import { Avatar, Pill } from '@/components/ui/display';
-import { Popover } from '@/components/ui/overlay';
+import { Popover, Tip } from '@/components/ui/overlay';
 import { useAgents, useDecide, useGoAgain, useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { AGREEMENT_COLOR, STAND_COLOR, TAG_CLASS } from '@/lib/colors';
@@ -323,9 +323,9 @@ function Position({ stand: { agentId, stand, reason } }: { stand: StandOf }) {
       side="top"
       className="max-w-80 px-3 py-2 text-sm"
       trigger={
-        <button type="button" title={`${name} : ${reason}`} className={look}>
+        <ReasonButton tip={reason} className={look}>
           {inside}
-        </button>
+        </ReasonButton>
       }
     >
       <p className="font-semibold">{name}</p>
@@ -333,6 +333,12 @@ function Position({ stand: { agentId, stand, reason } }: { stand: StandOf }) {
     </Popover>
   );
 }
+
+const ReasonButton = ({ tip, ...p }: ComponentProps<'button'> & { tip: string }) => (
+  <Tip side="top" label={tip}>
+    <button type="button" {...p} />
+  </Tip>
+);
 
 /** A decision that is none of the options. The text stays if the server refuses it. */
 function OwnWords({

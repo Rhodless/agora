@@ -11,7 +11,6 @@
   "defaultLevel": "Default thinking",
   "chooseModel": "Choose a model",
   "older": "Older versions",
-  "otherModel": "Another model, by its exact ID",
   "level": {
     "none": "No thinking",
     "minimal": "Very low thinking",
@@ -41,10 +40,6 @@
   "terminal": "Paste this in a terminal, then come back here.",
   "check": "Check again",
   "replaceKey": "Replace the key",
-  "typeModel": "Choose a model by its ID",
-  "modelId": "Exact ID of the model",
-  "modelIdHint": "Exactly as its company writes it. The models of the list show up while you type.",
-  "useModel": "Use this model",
   "remove": "Remove",
   "removeNamed": "Remove {name}",
   "removeTitle": "Remove {name}?",
@@ -94,5 +89,8 @@
   "connect": "Ask from Claude Code",
   "connectText": "Paste this in a terminal. Then ask Claude to put a question to Agora.",
   "thinkingText": "More thinking takes longer and uses more of your plan.",
-  "through": "through {tool}"
+  "through": "through {tool}",
+  "recommended": "Recommended",
+  "useTyped": "Use “{model}”",
+  "recommendedLevel": "Recommended"
 }

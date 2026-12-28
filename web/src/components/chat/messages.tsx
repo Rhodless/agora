@@ -4,6 +4,7 @@ import { Fragment, type ReactNode, useState } from 'react';
 import { Markdown } from '@/components/markdown';
 import { Button } from '@/components/ui/controls';
 import { Avatar } from '@/components/ui/display';
+import { Tip } from '@/components/ui/overlay';
 import { useUndecide, useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { noteText, useDates, useT } from '@/lib/i18n';
@@ -154,9 +155,11 @@ function Message({
         <p className="flex items-baseline gap-2 leading-[22px]">
           <span className="truncate text-[15px] font-semibold">{name}</span>
           {at && (
-            <time dateTime={new Date(at).toISOString()} title={date(at)} className="shrink-0 text-xs text-faint">
-              {time(at)}
-            </time>
+            <Tip label={date(at)} side="top">
+              <time dateTime={new Date(at).toISOString()} className="shrink-0 text-xs text-faint">
+                {time(at)}
+              </time>
+            </Tip>
           )}
         </p>
         <div className="text-[15px] leading-[22px]">{children}</div>

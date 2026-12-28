@@ -11,7 +11,6 @@
   "defaultLevel": "Réflexion par défaut",
   "chooseModel": "Choisissez un modèle",
   "older": "Versions plus anciennes",
-  "otherModel": "Un autre modèle, par son identifiant exact",
   "level": {
     "none": "Sans réflexion",
     "minimal": "Réflexion très faible",
@@ -41,10 +40,6 @@
   "terminal": "Collez ceci dans un terminal, puis revenez ici.",
   "check": "Vérifier à nouveau",
   "replaceKey": "Remplacer la clé",
-  "typeModel": "Choisir un modèle par son identifiant",
-  "modelId": "Identifiant exact du modèle",
-  "modelIdHint": "Exactement comme son entreprise l’écrit. Les modèles de la liste apparaissent pendant la saisie.",
-  "useModel": "Utiliser ce modèle",
   "remove": "Retirer",
   "removeNamed": "Retirer {name}",
   "removeTitle": "Retirer {name} ?",
@@ -94,5 +89,8 @@
   "connect": "Demander depuis Claude Code",
   "connectText": "Collez ceci dans un terminal. Puis demandez à Claude de poser une question à Agora.",
   "thinkingText": "Plus un modèle réfléchit, plus il est lent et plus il consomme votre abonnement.",
-  "through": "par {tool}"
+  "through": "par {tool}",
+  "recommended": "Recommandé",
+  "useTyped": "Utiliser « {model} »",
+  "recommendedLevel": "Recommandée"
 }

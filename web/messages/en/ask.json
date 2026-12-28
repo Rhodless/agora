@@ -39,5 +39,6 @@
     "end": "Answer or decision",
     "changed": "Changed"
   },
-  "decidedOnes": "Decided"
+  "decidedOnes": "Decided",
+  "clear": "Clear the search"
 }

@@ -1,6 +1,13 @@
 'use client';
 
-import { CircleNotchIcon, GearSixIcon, MagnifyingGlassIcon, NotePencilIcon, TrashIcon } from '@phosphor-icons/react';
+import {
+  CircleNotchIcon,
+  GearSixIcon,
+  MagnifyingGlassIcon,
+  NotePencilIcon,
+  TrashIcon,
+  XIcon,
+} from '@phosphor-icons/react';
 import { type ReactNode, useState } from 'react';
 import {
   useDeletedQuestions,
@@ -18,7 +25,7 @@ import { useKept } from '@/lib/storage';
 import type { QuestionSummary } from '@/lib/types';
 import { Button } from './ui/controls';
 import { Skeleton } from './ui/display';
-import { ConfirmDialog, Dialog } from './ui/overlay';
+import { ConfirmDialog, Dialog, Tip } from './ui/overlay';
 
 /** On a phone the sidebar is a popover: any button opens it with `popoverTarget={SIDEBAR}`. */
 export const SIDEBAR = 'sidebar';
@@ -77,12 +84,23 @@ function Sidebar() {
         >
           <MagnifyingGlassIcon size={18} weight="bold" className="shrink-0 text-soft" />
           <input
-            type="search"
+            type="text"
+            aria-label={t('search')}
             value={words}
             onChange={(e) => setWords(e.target.value)}
             placeholder={t('search')}
-            className="min-w-0 flex-1 bg-transparent font-[500] text-ink outline-none placeholder:text-soft [&::-webkit-search-cancel-button]:cursor-pointer [&::-webkit-search-cancel-button]:grayscale"
+            className="min-w-0 flex-1 bg-transparent font-[500] text-ink outline-none placeholder:text-soft"
           />
+          {words && (
+            <button
+              type="button"
+              aria-label={t('clear')}
+              onClick={() => setWords('')}
+              className="flex size-5 shrink-0 items-center justify-center rounded text-soft hover:bg-hover hover:text-ink"
+            >
+              <XIcon size={12} weight="bold" />
+            </button>
+          )}
         </label>
       </div>
 
@@ -124,25 +142,27 @@ function Group({ title, questions }: { title: string; questions: QuestionSummary
           const here = path === `/q/${q.number}`;
           return (
             <li key={q.id} className="group/item relative">
-              <Link
-                href={`/q/${q.number}`}
-                title={q.title}
-                aria-current={here ? 'page' : undefined}
-                className={cn(ITEM, 'group-hover/item:pr-8', here && 'bg-active text-ink hover:bg-active')}
-              >
-                <span className="flex w-[18px] shrink-0 justify-center">
-                  {q.state === 'debating' ? (
-                    <CircleNotchIcon size={14} weight="bold" className="animate-spin text-blue" />
-                  ) : (
-                    <span className={cn('size-2 rounded-full', q.state === 'decided' ? 'bg-green' : 'bg-[#d9a21b]')} />
-                  )}
-                </span>
-                <span className="truncate">{q.title}</span>
-              </Link>
+              <Tip label={q.title} side="right">
+                <Link
+                  href={`/q/${q.number}`}
+                  aria-current={here ? 'page' : undefined}
+                  className={cn(ITEM, 'group-hover/item:pr-8', here && 'bg-active text-ink hover:bg-active')}
+                >
+                  <span className="flex w-[18px] shrink-0 justify-center">
+                    {q.state === 'debating' ? (
+                      <CircleNotchIcon size={14} weight="bold" className="animate-spin text-blue" />
+                    ) : (
+                      <span
+                        className={cn('size-2 rounded-full', q.state === 'decided' ? 'bg-green' : 'bg-[#d9a21b]')}
+                      />
+                    )}
+                  </span>
+                  <span className="truncate">{q.title}</span>
+                </Link>
+              </Tip>
               <button
                 type="button"
                 aria-label={t('delete', { title: q.title })}
-                title={t('delete', { title: q.title })}
                 onClick={() => remove.mutate(q)}
                 className="absolute top-1/2 right-1 hidden size-6 -translate-y-1/2 items-center justify-center rounded-[5px] text-icon group-hover/item:flex hover:bg-line-strong hover:text-ink focus-visible:flex pointer-coarse:hidden!"
               >

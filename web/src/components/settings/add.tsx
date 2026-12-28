@@ -1,7 +1,8 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { Button, Field, Input, Select } from '@/components/ui/controls';
+import { Button, Field, Input } from '@/components/ui/controls';
 import { Mark } from '@/components/ui/display';
 import { Dialog } from '@/components/ui/overlay';
+import { Picker } from '@/components/ui/picker';
 import { ApiError, useCreateAgent, useSaveKey } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { noteText, useT } from '@/lib/i18n';
@@ -175,19 +176,17 @@ export function KeyForm({
       {!provider && (
         <Field label={t('vendor')}>
           {(control) => (
-            <Select
-              {...control}
+            <Picker
+              id={control.id}
               className="w-full"
+              label={t('vendor')}
               value={vendor}
+              groups={[
+                { options: COMPANIES.map((v) => ({ value: v, label: t(`vendors.${v}`), icon: <Mark vendor={v} /> })) },
+              ]}
               // A key pasted for one company is never sent to another.
-              onChange={(e) => (setVendor(e.target.value as Vendor), setKey(''), save.reset())}
-            >
-              {COMPANIES.map((v) => (
-                <option key={v} value={v}>
-                  {t(`vendors.${v}`)}
-                </option>
-              ))}
-            </Select>
+              onPick={(v) => (setVendor(v as Vendor), setKey(''), save.reset())}
+            />
           )}
         </Field>
       )}

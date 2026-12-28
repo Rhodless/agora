@@ -20,5 +20,7 @@
   "questionDeleted": "Question supprimée",
   "questionIsDeleted": "Vous avez supprimé cette question.",
   "youDecided": "Vous avez décidé :",
-  "movedBy": "Objection de {name}."
+  "movedBy": "Objection de {name}.",
+  "search": "Rechercher",
+  "nothing": "Aucun résultat"
 }

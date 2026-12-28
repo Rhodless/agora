@@ -43,7 +43,7 @@ explains why things are the way they are; this says where they are and what to r
 | `web/src/lib/storage.ts` | What the browser keeps, with the list of its keys. Nothing else touches `sessionStorage` |
 | `web/src/lib/i18n.tsx`, `web/messages/` | Words and dates, by language |
 | `web/src/components/chat/` | A question as a conversation: the card of a debate, its exchanges beside it, the composer |
-| `web/src/components/ui/` | The kit: `controls`, `overlay`, `display`, `toast` |
+| `web/src/components/ui/` | The kit: `controls`, `picker`, `overlay`, `display`, `toast` |
 
 ## How it behaves
 
@@ -85,6 +85,7 @@ explains why things are the way they are; this says where they are and what to r
 - **Icons.** `@phosphor-icons/react`, names ending in `Icon`. `weight="fill"` for objects and navigation, `weight="bold"`
   for action glyphs (plus, cross, chevrons, arrows). Sizes 14, 16, 18, and 12 for small chevrons, crosses and ticks.
 - **Never `window.confirm`, `alert` or `prompt`**: `ConfirmDialog`, `Dialog`, `toast`.
+- **Nothing drawn by the browser**: no `<select>`, `<datalist>`, checkbox or `title` tooltip. `Picker`, `Popover`, `Tip`.
 - **Every control does something.** One that waits shows `loading`. One that is unavailable says why.
 - **States.** Loading is a `Skeleton` with the exact shape of the content, never a page spinner. Empty is `Empty`, with the
   action to begin. An error is the sentence of the API and a way to try again.

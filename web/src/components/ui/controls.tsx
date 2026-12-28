@@ -1,6 +1,6 @@
 'use client';
 
-import { CaretDownIcon, CircleNotchIcon } from '@phosphor-icons/react';
+import { CircleNotchIcon } from '@phosphor-icons/react';
 import { Switch as RSwitch } from 'radix-ui';
 import { type ComponentProps, type ReactNode, useId } from 'react';
 import { cn } from '@/lib/cn';
@@ -82,7 +82,7 @@ export const IconButton = ({
 );
 
 // 16 px with a finger: below that, Safari zooms in on the field.
-const FIELD =
+export const FIELD =
   'w-full rounded-md bg-paper text-ink outline-none pointer-coarse:text-base placeholder:text-faint shadow-[inset_0_0_0_1px_var(--color-line-strong)] transition-shadow duration-100 focus:shadow-[inset_0_0_0_1px_var(--color-blue),0_0_0_3px_#d3e6f9] aria-invalid:shadow-[inset_0_0_0_1px_var(--color-red)]';
 
 export const Input = ({ className, ...p }: ComponentProps<'input'>) => (
@@ -95,19 +95,6 @@ export const Textarea = ({ className, ...p }: ComponentProps<'textarea'>) => (
     className={cn(FIELD, 'field-sizing-content resize-none px-2.5 py-1.5 text-sm leading-normal', className)}
     {...p}
   />
-);
-
-/** The list of the browser itself: `<option>`s inside. */
-export const Select = ({ className, ...p }: ComponentProps<'select'>) => (
-  <span className={cn('relative inline-flex', className)}>
-    <select className={cn(FIELD, 'h-8 appearance-none truncate pr-7 pl-2.5 pointer-coarse:h-11')} {...p} />
-    <CaretDownIcon
-      size={12}
-      weight="bold"
-      aria-hidden
-      className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-icon"
-    />
-  </span>
 );
 
 /** A control with its name above it. Under it, what is wrong, then a hint: it often says how to correct. */
