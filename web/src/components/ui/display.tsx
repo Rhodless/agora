@@ -1,10 +1,12 @@
-import { CaretDownIcon } from '@phosphor-icons/react';
-import type { ComponentProps, ReactNode } from 'react';
+import { UserIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
-import type { Vendor } from '@/lib/types';
+import { STATE_COLOR, TAG_CLASS, type TagColor } from '@/lib/colors';
+import { useT } from '@/lib/i18n';
+import type { QuestionState, Vendor } from '@/lib/types';
 
 /** The mark of the company behind a model, from public/agents. Always beside its name: a screen reader skips it. */
-export const Mark = ({ vendor, size = 20, className }: { vendor: Vendor; size?: number; className?: string }) => (
+export const Mark = ({ vendor, size = 16, className }: { vendor: Vendor; size?: number; className?: string }) => (
   <img
     src={`/agents/${vendor}.svg`}
     alt=""
@@ -15,7 +17,7 @@ export const Mark = ({ vendor, size = 20, className }: { vendor: Vendor; size?: 
 
 /** A line of what is coming. Give it the height and the width of the text it stands for. */
 export const Skeleton = ({ className }: { className?: string }) => (
-  <span aria-hidden className={cn('skeleton block h-5', className)} />
+  <span aria-hidden className={cn('skeleton block h-4', className)} />
 );
 
 /** Nothing to show: why, and the action to begin. It fills the page. */
@@ -27,30 +29,66 @@ export const Empty = ({ title, children, action }: { title: string; children?: R
   </div>
 );
 
-/** A line that opens on the rest. `className` is for the line. */
-export const Fold = ({
-  title,
+/** Square tile of an author: the person, Agora when it speaks for all of them, or the mark of a model. */
+export function Avatar({
+  of,
+  size = 36,
+  className,
+}: {
+  of: 'you' | 'all' | Vendor;
+  size?: number;
+  className?: string;
+}) {
+  const box = { width: size, height: size, borderRadius: Math.max(4, Math.round(size / 5)) };
+  const base = cn('inline-flex shrink-0 items-center justify-center', className);
+  if (of !== 'you' && of !== 'all')
+    return (
+      <span aria-hidden style={box} className={cn(base, 'bg-paper shadow-[inset_0_0_0_1px_var(--color-line-strong)]')}>
+        <Mark vendor={of} size={size * 0.62} />
+      </span>
+    );
+  return (
+    <span aria-hidden style={box} className={cn(base, of === 'you' ? TAG_CLASS.blue : 'bg-ink text-white')}>
+      {of === 'you' ? (
+        <UserIcon size={size * 0.56} weight="fill" />
+      ) : (
+        <UsersThreeIcon size={size * 0.62} weight="fill" />
+      )}
+    </span>
+  );
+}
+
+/** Notion tag, round and with a dot for a state. */
+export const Pill = ({
+  color,
+  dot,
   className,
   children,
-  ...p
-}: Omit<ComponentProps<'details'>, 'title'> & { title: ReactNode }) => (
-  <details
-    // A browser that cannot animate to `auto` opens it at once.
-    className="[interpolate-size:allow-keywords] details-content:h-0 details-content:overflow-y-clip details-content:transition-[height,content-visibility] details-content:transition-discrete details-content:duration-240 details-content:ease-out motion-reduce:details-content:transition-none open:details-content:h-auto"
-    {...p}
+}: {
+  color: TagColor;
+  dot?: boolean;
+  className?: string;
+  children: ReactNode;
+}) => (
+  <span
+    className={cn(
+      'inline-flex h-5 max-w-full shrink-0 items-center gap-1.5 text-[13px] leading-none whitespace-nowrap',
+      dot ? 'rounded-full px-2' : 'rounded px-1.5',
+      TAG_CLASS[color],
+      className,
+    )}
   >
-    <summary className={cn('flex w-fit items-center gap-2 rounded-[4px]', className)}>
-      {title}
-      <CaretDownIcon
-        size={14}
-        weight="bold"
-        aria-hidden
-        className="shrink-0 text-icon transition-transform duration-140 [details[open]>summary>&]:rotate-180"
-      />
-    </summary>
-    {children}
-  </details>
+    {dot && <span className="size-2 shrink-0 rounded-full bg-current" />}
+    <span className="truncate py-0.5">{children}</span>
+  </span>
 );
 
-/** For a text in the line of a `Fold`: one line, all of it once it is open. */
-export const ONE_LINE = 'min-w-0 truncate wrap-anywhere [details[open]>summary_&]:whitespace-normal';
+/** Where a question is. */
+export function State({ state }: { state: QuestionState }) {
+  const t = useT('ask');
+  return (
+    <Pill dot color={STATE_COLOR[state]}>
+      {t(`state.${state}`)}
+    </Pill>
+  );
+}

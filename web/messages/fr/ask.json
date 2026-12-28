@@ -18,16 +18,26 @@
   "exampleQuestion": "Augmenter nos prix, ou les garder un an de plus ?",
   "exampleContext": "Nous vendons un outil de réservation à 210 salles d’escalade, 29 € par mois depuis 2022. Nos coûts ont augmenté de 18 % cette année. Deux concurrents demandent 39 € et 45 €. Six clients partent chaque mois, le plus souvent parce qu’ils ferment.",
   "past": "Vos questions",
-  "search": "Chercher dans vos questions",
+  "search": "Rechercher",
   "nothingFound": "Aucune question ne correspond à « {words} ».",
   "state": {
     "debating": "En débat",
-    "your_turn": "À vous de décider",
+    "your_turn": "À décider",
     "decided": "Décidé"
   },
   "delete": "Supprimer « {title} »",
-  "deleted": "{count, plural, one {# question supprimée} other {# questions supprimées}}",
   "erase": "Supprimer pour de bon",
   "eraseTitle": "Supprimer cette question pour de bon ?",
-  "eraseText": "« {title} » disparaîtra, avec ses débats et votre décision."
+  "eraseText": "« {title} » disparaîtra, avec ses débats et votre décision.",
+  "new": "Nouvelle question",
+  "toDecide": "À décider",
+  "bin": "Corbeille",
+  "binEmpty": "Rien ici. Une question supprimée peut être restaurée depuis la corbeille.",
+  "column": {
+    "question": "Question",
+    "state": "État",
+    "end": "Réponse ou décision",
+    "changed": "Modifiée"
+  },
+  "decidedOnes": "Décidées"
 }

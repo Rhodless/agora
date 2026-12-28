@@ -11,7 +11,9 @@ import { usePath } from '@/lib/router';
 import { Ask } from './ask/ask';
 import { QuestionPage } from './question';
 import { Settings } from './settings/settings';
+import { Shell } from './shell';
 import { Boundary, Down, NotFound } from './states';
+import { TooltipProvider } from './ui/overlay';
 import { Toaster } from './ui/toast';
 
 /** The curve of every movement. Same as `--ease-out` in globals.css, which CSS transitions use by themselves. */
@@ -36,9 +38,11 @@ export function Root() {
   return (
     <QueryClientProvider client={client}>
       <MotionConfig reducedMotion="user" transition={{ duration: 0.24, ease: EASE }}>
-        <Live>
-          <App />
-        </Live>
+        <TooltipProvider delayDuration={400}>
+          <Live>
+            <App />
+          </Live>
+        </TooltipProvider>
       </MotionConfig>
     </QueryClientProvider>
   );
@@ -59,9 +63,11 @@ function App() {
   return (
     <Words locale={locale}>
       {settings ? (
-        <Boundary key={path}>
-          <Screen path={path} />
-        </Boundary>
+        <Shell>
+          <Boundary key={path}>
+            <Screen path={path} />
+          </Boundary>
+        </Shell>
       ) : (
         <Down retry={() => void refetch()} />
       )}

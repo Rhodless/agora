@@ -1,15 +1,14 @@
 @import 'tailwindcss';
 
-/* A phone once its browser has shown its bars, then a phone held sideways or a page zoomed to 200%. */
-@custom-variant short (@media (height < 700px));
-@custom-variant flat (@media (height < 500px));
-
 /* White paper, warm ink, one blue. Every color is solid: no opacity on a surface or an icon. */
 @theme {
-  --font-sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --font-sans:
+    ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', Helvetica, Arial,
+    sans-serif;
   --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
 
   --color-paper: #ffffff;
+  --color-side: #f8f8f7;
   --color-wash: #f4f4f2;
   --color-hover: #efefed;
   --color-active: #e6e5e2;
@@ -17,39 +16,60 @@
   --color-line-strong: #d5d3ce;
   --color-ink: #2c2b28;
   --color-soft: #5f5e59;
-  /* The lightest text: 4.5:1 on white and on the grey of a hover. */
+  /* The lightest text, white on blue, red and green keep 4.5:1 on the backgrounds they are used on. */
   --color-faint: #6e6c67;
-  /* Icons beside a text that says the same, and lines that are not text. */
+  /* Small icons beside a text that already says the same: they stay behind it. Never for text, except the
+     placeholder of a page title, which is large. */
   --color-icon: #91908a;
   --color-blue: #1d75cc;
   --color-blue-hover: #1762ad;
   --color-blue-ink: #1b66ab;
+  --color-blue-wash: #e8f2fb;
   --color-red: #c53533;
   --color-red-hover: #ab2b29;
+  --color-red-wash: #fdebea;
   --color-green: #347a55;
-  /* Only behind words somebody objects to. */
-  --color-yellow: #ffedab;
 
+  /* Pairs for tags: background and ink. */
+  --color-tag-yellow: #faedc6;
+  --color-tag-yellow-ink: #6b4e12;
+  --color-tag-green: #dcecdf;
+  --color-tag-green-ink: #28553b;
+  --color-tag-blue: #d8e8f4;
+  --color-tag-blue-ink: #1f4a70;
+  --color-tag-red: #fde2de;
+  --color-tag-red-ink: #7c2b26;
+
+  --shadow-pop: 0 0 0 1px #e3e2df, 0 4px 10px -2px #0000001a, 0 14px 30px -8px #00000026;
   --shadow-dialog: 0 0 0 1px #dddcd8, 0 24px 60px -12px #00000040;
 
-  /* The one curve. Same as `EASE` in components/root.tsx. */
   --ease-out: cubic-bezier(0.22, 0.8, 0.24, 1);
-  --animate-rise: rise 240ms var(--ease-out) backwards;
+  --animate-pop: pop 140ms var(--ease-out);
+  --animate-pop-out: pop-out 100ms var(--ease-out) forwards;
   --animate-fade: fade 140ms var(--ease-out);
-  /* A skeleton: a quick answer never shows it. */
+  /* Page skeleton: a quick answer never shows it. */
   --animate-late: fade 160ms var(--ease-out) 200ms backwards;
   --animate-fade-out: fade-out 110ms var(--ease-out) forwards;
-  --animate-pop: pop 140ms var(--ease-out);
-  /* Draws a `mark` or an `s` as somebody would, from left to right. Delay it with `animation-delay`. */
-  --animate-draw: draw 280ms var(--ease-out) backwards;
+  --animate-dialog: dialog 200ms var(--ease-out);
+  --animate-dialog-out: dialog-out 120ms var(--ease-out) forwards;
   --animate-shimmer: shimmer 1.5s linear infinite;
-  /* A segment of the timeline. Its duration is the time to read the voice. */
-  --animate-fill: fill linear;
 
-  @keyframes rise {
+  /* Opaque well before it stops moving: the text under a menu or a dialog does not mix with its own. */
+  @keyframes pop {
     from {
       opacity: 0;
-      transform: translateY(6px);
+      transform: translateY(-4px) scale(0.985);
+    }
+    45% {
+      opacity: 1;
+    }
+  }
+  /* An exit has its own name: Radix compares names, and removes the element at once when it is the one of the
+     entrance. */
+  @keyframes pop-out {
+    to {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.985);
     }
   }
   @keyframes fade {
@@ -62,24 +82,19 @@
       opacity: 0;
     }
   }
-  /* Opaque well before it stops moving: the text under a menu or a dialog does not mix with its own. */
-  @keyframes pop {
+  @keyframes dialog {
     from {
       opacity: 0;
-      transform: translateY(-4px) scale(0.985);
+      transform: translateY(8px) scale(0.985);
     }
     45% {
       opacity: 1;
     }
   }
-  @keyframes draw {
-    from {
-      background-size: 0 var(--thick);
-    }
-  }
-  @keyframes fill {
-    from {
-      transform: scaleX(0);
+  @keyframes dialog-out {
+    to {
+      opacity: 0;
+      transform: translateY(8px) scale(0.985);
     }
   }
   @keyframes shimmer {
@@ -92,123 +107,172 @@
   }
 }
 
-/* The sentence at the top of a screen, and the one above each part of it. */
+/* The title of a page, and the one above each part of it. */
 @utility title {
-  font-size: 34px;
-  line-height: 1.2;
-  font-weight: 600;
-  letter-spacing: -0.022em;
-  @media (width < 48rem) {
-    font-size: 27px;
-  }
+  font-size: 26px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.015em;
 }
 @utility heading {
-  font-size: 20px;
-  line-height: 1.35;
+  font-size: 15px;
+  line-height: 1.4;
   font-weight: 600;
 }
 
 @layer base {
+  html,
+  body {
+    height: 100%;
+  }
   body {
     background: var(--color-paper);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-size: 17px;
+    font-size: 14px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     /* Chrome fakes bold on the system font between 501 and 599: text at 550 came out heavier than at 600. */
     font-synthesis-weight: none;
+    overscroll-behavior: none;
   }
   button,
+  [role='button'],
+  [role='menuitem'],
+  [role='option'],
   summary,
   select,
-  label:has(input) {
+  label:has(input[type='checkbox'], input[type='radio']) {
     cursor: pointer;
   }
   button:disabled {
     cursor: default;
-  }
-  summary {
-    list-style: none;
-  }
-  summary::-webkit-details-marker {
-    display: none;
   }
   ::selection {
     background: #cfe4f8;
   }
   :focus-visible {
     outline: 2px solid var(--color-blue);
-    outline-offset: 2px;
+    outline-offset: 1px;
+  }
+  /* Around a radio button, `auto` rounds the corners: the browser ignores a radius there. */
+  input[type='radio']:focus-visible {
+    outline-style: auto;
+  }
+  /* Text fields draw their own frame. */
+  input:not([type='radio'], [type='checkbox']):focus-visible,
+  textarea:focus-visible,
+  [contenteditable]:focus-visible {
+    outline: none;
+  }
+  /* The browser's own checkbox has a heavy tick. This one is drawn like the rest of the app: thin box, light round tick. */
+  input[type='checkbox'] {
+    display: grid;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    appearance: none;
+    border-radius: 4px;
+    background: var(--color-paper);
+    box-shadow: inset 0 0 0 1.5px var(--color-icon);
+    transition:
+      background-color 120ms var(--ease-out),
+      box-shadow 120ms var(--ease-out);
+  }
+  input[type='checkbox']:checked {
+    background: var(--color-blue);
+    box-shadow: none;
+  }
+  input[type='checkbox']:enabled:not(:checked):hover {
+    background: var(--color-hover);
+  }
+  input[type='checkbox']::before {
+    content: '';
+    opacity: 0;
+    transform: scale(0.7);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.4 8.4 2.4 2.4 4.9-5.4'/%3E%3C/svg%3E");
+    transition:
+      opacity 120ms var(--ease-out),
+      transform 120ms var(--ease-out);
+  }
+  input[type='checkbox']:checked::before {
+    opacity: 1;
+    transform: none;
+  }
+  /* A new screen takes the focus (components/page.tsx): Next.js has nothing to announce. */
+  next-route-announcer {
+    display: none;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #d3d1cb transparent;
+  }
+}
+
+@layer base {
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
   }
   /* A part of the page that is given the focus: it is read out, but there is nothing to press. */
   [tabindex='-1']:focus-visible {
     outline: none;
   }
-  /* The browser's own checkbox has a heavy tick. This one is drawn like the rest: thin box, light round tick. */
-  input[type='checkbox'] {
-    flex: none;
-    width: 18px;
-    height: 18px;
-    margin: 0;
-    appearance: none;
-    border: 1.5px solid var(--color-icon);
-    border-radius: 5px;
-    transition: background-color 140ms var(--ease-out);
-  }
-  input[type='checkbox']:checked {
-    border-color: var(--color-ink);
-    background:
-      var(--color-ink)
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.8 8.4 2.7 2.7 5.7-6.2'/%3E%3C/svg%3E")
-      center / 15px;
-  }
-
-  /* `mark`: words somebody objects to. `s`: what is given up. Drawn on every line the words take. */
-  mark,
-  s {
-    --thick: 100%;
-    background: linear-gradient(var(--color-yellow), var(--color-yellow)) 0 56% / 100% var(--thick) no-repeat;
-    color: inherit;
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
-  }
-  s {
-    --thick: 1.5px;
-    background-image: linear-gradient(var(--color-soft), var(--color-soft));
-    color: var(--color-soft);
-    text-decoration: none;
-  }
-
-  /* A new screen takes the focus (components/page.tsx): Next.js has nothing to announce. */
-  next-route-announcer {
-    display: none;
-  }
 }
 
 @layer components {
   .skeleton {
-    border-radius: 6px;
+    border-radius: 5px;
     background: linear-gradient(90deg, #f0efed 30%, #f8f8f7 50%, #f0efed 70%);
     background-size: 220% 100%;
     animation: var(--animate-shimmer);
   }
 
-  /* What a model or a person wrote in Markdown. */
+  /* Rich text: messages, and what is being written. */
   .prose {
     overflow-wrap: anywhere;
+  }
+  .prose > :first-child {
+    margin-top: 0;
+  }
+  .prose > :last-child {
+    margin-bottom: 0;
+  }
+  .prose p {
+    margin: 0.35em 0;
+  }
+  .prose :is(p, li) {
     text-wrap: pretty;
   }
-  .prose > * + * {
-    margin-top: 0.7em;
+  .ProseMirror :is(p, li) {
+    text-wrap: wrap;
   }
-  .prose :is(h1, h2, h3, h4) {
-    font-weight: 600;
+  .prose h1,
+  .prose h2,
+  .prose h3 {
+    font-weight: 650;
     line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+  .prose h1 {
+    font-size: 1.6em;
+    margin: 1.1em 0 0.3em;
+  }
+  .prose h2 {
+    font-size: 1.32em;
+    margin: 1em 0 0.25em;
+  }
+  .prose h3 {
+    font-size: 1.12em;
+    margin: 0.9em 0 0.2em;
   }
   .prose ul,
   .prose ol {
-    padding-left: 1.3em;
+    margin: 0.35em 0;
+    padding-left: 1.5em;
   }
   .prose ul {
     list-style: disc;
@@ -216,51 +280,84 @@
   .prose ol {
     list-style: decimal;
   }
-  .prose li + li,
-  .prose li > :is(ul, ol) {
-    margin-top: 0.35em;
+  .prose li {
+    margin: 0.15em 0;
   }
   .prose li::marker {
-    color: var(--color-icon);
+    color: var(--color-faint);
   }
-  .prose strong {
-    font-weight: 600;
+  .prose li > p {
+    margin: 0;
   }
   .prose a {
     color: var(--color-blue-ink);
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: 2px;
+    text-decoration-color: #a9cbea;
+  }
+  .prose a:hover {
+    text-decoration-color: currentColor;
+  }
+  .prose strong {
+    font-weight: 650;
   }
   .prose blockquote {
+    margin: 0.5em 0;
     padding-left: 0.9em;
-    border-left: 2px solid var(--color-line-strong);
+    border-left: 3px solid var(--color-ink);
   }
   .prose code {
     font-family: var(--font-mono);
     font-size: 0.86em;
-    background: var(--color-wash);
+    background: var(--color-hover);
+    color: #b3322f;
     border-radius: 4px;
     padding: 0.15em 0.35em;
   }
   .prose pre {
+    margin: 0.6em 0;
     padding: 0.9em 1em;
     background: var(--color-wash);
-    border-radius: 8px;
+    border-radius: 6px;
     overflow-x: auto;
   }
   .prose pre code {
+    background: none;
+    color: inherit;
     padding: 0;
   }
+  .prose hr {
+    margin: 1em 0;
+    border: 0;
+    border-top: 1px solid var(--color-line-strong);
+  }
   .prose table {
+    margin: 0.6em 0;
+    border-collapse: collapse;
     display: block;
     overflow-x: auto;
-    border-collapse: collapse;
   }
-  .prose :is(th, td) {
-    padding: 0.35em 0.7em;
+  .prose th,
+  .prose td {
     border: 1px solid var(--color-line-strong);
+    padding: 0.35em 0.6em;
     text-align: left;
     vertical-align: top;
+    min-width: 5em;
+    overflow-wrap: break-word;
+  }
+  .prose th {
+    background: var(--color-side);
+    font-weight: 600;
+  }
+
+  .mention {
+    background: var(--color-blue-wash);
+    color: var(--color-blue-ink);
+    border-radius: 4px;
+    padding: 1px 4px;
+    font-weight: 550;
+    white-space: nowrap;
   }
 }
 
@@ -269,9 +366,7 @@
   ::before,
   ::after {
     animation-duration: 1ms !important;
-    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
-    transition-delay: 0s !important;
   }
 }

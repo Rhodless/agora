@@ -40,8 +40,9 @@ explains why things are the way they are; this says where they are and what to r
 | `crates/agora-server/src/export.rs` | A question as one page, or as Markdown. MCP answers with it too |
 | `crates/agora-server/src/main.rs` | The `agora` command and its options |
 | `web/src/lib/client/api.ts` | Every read and write of the web app, the cache, the live events |
-| `web/src/lib/storage.ts` | What the browser keeps, with the list of its keys. Nothing else touches `localStorage` |
+| `web/src/lib/storage.ts` | What the browser keeps, with the list of its keys. Nothing else touches `sessionStorage` |
 | `web/src/lib/i18n.tsx`, `web/messages/` | Words and dates, by language |
+| `web/src/components/chat/` | A question as a conversation: the card of a debate, its exchanges beside it, the composer |
 | `web/src/components/ui/` | The kit: `controls`, `overlay`, `display`, `toast` |
 
 ## How it behaves
@@ -76,11 +77,11 @@ explains why things are the way they are; this says where they are and what to r
 - **Words.** Short sentences, everyday verbs. A button names its effect and keeps the same word up to the toast. No em
   dash, no strings of middle dots, no capitals for labels, no marketing tone. The polite form in languages that have one.
 - **No sentence in a component**: `useT('chat')` and a key in `web/messages/en`. English is the source.
-- **Look.** White page, `bg-side` for the bar, `border-line` for rules, `text-ink`, then `text-soft`, and `text-faint` at
+- **Look.** The side of Notion, the conversation of Slack. White page, `bg-side` for the bar, `border-line` for rules, `text-ink`, then `text-soft`, and `text-faint` at
   the lightest for icons and placeholders. One blue, for action and selection. Lines and flat areas: no cards with
   shadows, no gradients, no decorative badges.
 - **Solid colours only**: `bg-hover`, never `bg-black/5` or `text-x/60`. Opacities add up and leave stains.
-- **Type.** Exact weights (`font-[550]`, `font-semibold`). Interface 14 px, page 16 px, messages 15 px.
+- **Type.** Exact weights (`font-[550]`, `font-semibold`). Interface 14 px, messages 15 px, the title of a page 26 px and nothing larger.
 - **Icons.** `@phosphor-icons/react`, names ending in `Icon`. `weight="fill"` for objects and navigation, `weight="bold"`
   for action glyphs (plus, cross, chevrons, arrows). Sizes 14, 16, 18, and 12 for small chevrons, crosses and ticks.
 - **Never `window.confirm`, `alert` or `prompt`**: `ConfirmDialog`, `Dialog`, `toast`.

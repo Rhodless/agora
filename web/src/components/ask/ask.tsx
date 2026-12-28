@@ -2,43 +2,31 @@
 
 import { COLUMN, Page } from '@/components/page';
 import { Failed } from '@/components/states';
-import { button } from '@/components/ui/controls';
 import { useAgents, useProviders, useQuestions } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
-import { Link } from '@/lib/router';
-import { DeletedQuestions } from './deleted-questions';
-import { PastQuestions } from './past-questions';
 import { QuestionBox } from './question-box';
+import { QuestionTable } from './question-table';
 
-/** `/`: ask a question, and find the past ones. */
+/** `/`: ask a question, and see where the past ones ended up. */
 export function Ask() {
   const t = useT('ask');
-  const common = useT('common');
   const reads = [useQuestions(), useAgents(), useProviders()] as const;
   const failure = reads.find((r) => !r.data && r.error)?.error;
   const [{ data: questions }] = reads;
   const first = questions?.length === 0;
   return (
-    <Page
-      actions={
-        <Link href="/settings" className={button('quiet')}>
-          {common('settings')}
-        </Link>
-      }
-    >
+    <Page heading={<p className="font-[500]">{t('new')}</p>}>
       {failure ? (
         <Failed text={failure.message} retry={() => reads.forEach((r) => void r.refetch())} />
       ) : (
-        <div
-          // On a phone, the box is wider than the text of the other screens, and its own text starts at the same place.
-          className={cn(COLUMN, 'max-w-[868px] animate-fade pt-[clamp(8px,6vh,64px)] pb-28 max-md:px-2')}
-        >
-          <h1 className="title px-7 text-balance max-md:px-3">{t('title')}</h1>
-          {first && <p className="mt-2.5 max-w-[640px] px-7 text-pretty text-soft max-md:px-3">{t('how')}</p>}
-          <QuestionBox first={first} />
-          {!first && <PastQuestions questions={questions} />}
-          <DeletedQuestions />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className={cn(COLUMN, 'animate-fade pt-14 pb-20 max-md:pt-6')}>
+            <h1 className="title text-balance">{t('title')}</h1>
+            <p className="mt-1.5 text-pretty text-soft">{t('how')}</p>
+            <QuestionBox first={first} />
+            {!first && <QuestionTable questions={questions} />}
+          </div>
         </div>
       )}
     </Page>

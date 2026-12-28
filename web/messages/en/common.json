@@ -19,14 +19,6 @@
   "notFoundText": "The question may have been deleted for good, or the address is incomplete.",
   "questionDeleted": "Question deleted",
   "questionIsDeleted": "You deleted this question.",
-  "theirAnswer": "Their answer:",
   "youDecided": "You decided:",
-  "movedBy": "{name} objected.",
-  "round": {
-    "first": "First answers",
-    "attack": "Objections",
-    "last_word": "Final answers",
-    "answer": "Answer",
-    "result": "The result"
-  }
+  "movedBy": "{name} objected."
 }

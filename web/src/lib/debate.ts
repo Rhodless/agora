@@ -22,3 +22,14 @@ export function headline(t: Turn): string {
     .replace(/\*\*|__|`/g, '');
   return first.match(/^.*?[.!?…](?=\s|$)/)?.[0] ?? first;
 }
+
+/** One model was asked, and it answered: there is no debate, and no result. */
+export const alone = (d: Debate) => d.turns.find((t) => t.kind === 'answer' && t.status === 'done');
+
+/** The debate a decision is about: the last one with a result, else the last answer, else what was said before it ended. */
+export const shown = (debates: Debate[]) =>
+  debates.findLast((d) => d.result) ?? debates.findLast(alone) ?? debates.at(-1);
+
+/** The time to read a turn at ease, in milliseconds. */
+export const readingTime = (t: Turn) =>
+  Math.min(900 + 60 * `${headline(t)} ${t.against?.quote ?? ''} ${t.text}`.split(/\s+/).length, 7000);

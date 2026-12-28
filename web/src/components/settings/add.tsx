@@ -56,10 +56,10 @@ export function AddModel({
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={t('add')}>
       <h3 className="font-semibold">{t('fromPlan')}</h3>
-      <p className="mt-0.5 text-[15px] text-soft">{t('fromPlanText')}</p>
+      <p className="mt-0.5 text-[13px] text-soft">{t('fromPlanText')}</p>
       {sources(plans)}
       <h3 className="mt-7 font-semibold">{t('fromKey')}</h3>
-      <p className="mt-0.5 text-[15px] text-soft">{t('fromKeyText')}</p>
+      <p className="mt-0.5 text-[13px] text-soft">{t('fromKeyText')}</p>
       {/* A key that is refused is replaced on the line of its model. */}
       {sources(providers.filter((p) => p.access === 'api_key' && works(p)))}
       <div className="mt-4">
@@ -95,8 +95,8 @@ function Source({
     <li className="py-1.5">
       <div className="flex items-center gap-3">
         <Mark vendor={p.vendor} />
-        <p className="min-w-0 flex-1 text-[16px] wrap-anywhere">
-          {name} <span className="text-[15px] text-soft max-md:block">{about}</span>
+        <p className="min-w-0 flex-1 wrap-anywhere">
+          {name} <span className="text-[13px] text-soft max-md:block">{about}</span>
         </p>
         {works(p) ? (
           <Button
@@ -115,7 +115,7 @@ function Source({
       </div>
       {!works(p) && repairing && (
         <div className="flex animate-rise flex-wrap gap-2 pt-1 pb-2 pl-8">
-          <p className="basis-full text-[15px] text-soft">
+          <p className="basis-full text-[13px] text-soft">
             {p.state === 'unreachable' && p.detail ? noteText(p.detail) : t('terminal')}
           </p>
           <Repair provider={p} />

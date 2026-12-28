@@ -1,15 +1,90 @@
 'use client';
 
 import { XIcon } from '@phosphor-icons/react';
-import { AlertDialog, Dialog as RDialog } from 'radix-ui';
-import { type ReactNode, useRef } from 'react';
+import { AlertDialog, Dialog as RDialog, Popover as RPopover, Tooltip } from 'radix-ui';
+import { type ReactNode, useId, useRef } from 'react';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { Button, IconButton } from './controls';
 
+/** Dark tooltip. `<TooltipProvider>` is mounted once, in root.tsx. */
+export function Tip({
+  label,
+  keys,
+  side = 'bottom',
+  children,
+}: {
+  /** Empty: nothing shows, for as long as the control is dragged. */
+  label: string;
+  keys?: string;
+  side?: 'top' | 'bottom' | 'left' | 'right';
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
+      {label && (
+        <Tooltip.Portal>
+          <Tooltip.Content
+            side={side}
+            sideOffset={6}
+            collisionPadding={8}
+            className="z-[60] max-w-60 rounded-md bg-ink px-2 py-1 text-xs font-[500] text-white data-[state=closed]:animate-fade-out data-[state=delayed-open]:animate-fade"
+          >
+            {label}
+            {keys && <span className="ml-1.5 text-[#b5b3ad]">{keys}</span>}
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      )}
+    </Tooltip.Root>
+  );
+}
+export const TooltipProvider = Tooltip.Provider;
+
+/** A small window under or above its button, named by it. */
+export function Popover({
+  trigger,
+  children,
+  open,
+  onOpenChange,
+  side = 'bottom',
+  className,
+}: {
+  trigger: ReactNode;
+  children: ReactNode;
+  open?: boolean;
+  onOpenChange?: (o: boolean) => void;
+  side?: 'top' | 'bottom';
+  className?: string;
+}) {
+  const id = useId();
+  return (
+    <RPopover.Root open={open} onOpenChange={onOpenChange}>
+      <RPopover.Trigger id={id} asChild>
+        {trigger}
+      </RPopover.Trigger>
+      <RPopover.Portal>
+        <RPopover.Content
+          aria-labelledby={id}
+          align="start"
+          side={side}
+          sideOffset={5}
+          collisionPadding={10}
+          className={cn(
+            'z-50 origin-(--radix-popper-transform-origin) rounded-lg bg-paper p-1 shadow-pop outline-none data-[state=closed]:animate-pop-out data-[state=open]:animate-pop',
+            className,
+          )}
+        >
+          {children}
+        </RPopover.Content>
+      </RPopover.Portal>
+    </RPopover.Root>
+  );
+}
+
 const OVERLAY = 'fixed inset-0 z-50 bg-[#0f0f0f66] data-[state=closed]:animate-fade-out data-[state=open]:animate-fade';
 const PANEL =
-  'fixed inset-x-0 z-50 mx-auto w-[calc(100vw-24px)] rounded-[14px] bg-paper shadow-dialog data-[state=closed]:animate-fade-out data-[state=open]:animate-pop';
+  'fixed inset-x-0 z-50 mx-auto w-[calc(100vw-24px)] rounded-xl bg-paper shadow-dialog data-[state=closed]:animate-dialog-out data-[state=open]:animate-dialog';
 
 /** Our windows open from a state, not from a trigger, so Radix does not know where the focus was: it goes back there. */
 function useFocusBack() {
@@ -51,15 +126,15 @@ export function Dialog({ open, onOpenChange, title, children }: WindowProps & { 
           aria-describedby={undefined}
           className={cn(PANEL, 'top-[8vh] flex max-h-[84vh] max-w-[520px] flex-col')}
         >
-          <header className="flex items-center justify-between gap-3 py-3 pr-3 pl-6">
+          <header className="flex items-center justify-between gap-3 py-2.5 pr-2.5 pl-5">
             <RDialog.Title className="heading">{title}</RDialog.Title>
             <RDialog.Close asChild>
               <IconButton label={t('close')}>
-                <XIcon size={18} weight="bold" />
+                <XIcon size={16} weight="bold" />
               </IconButton>
             </RDialog.Close>
           </header>
-          <div className="min-h-0 overflow-y-auto px-6 pt-1 pb-6">{children}</div>
+          <div className="min-h-0 overflow-y-auto px-5 pt-1 pb-5">{children}</div>
         </RDialog.Content>
       </RDialog.Portal>
     </RDialog.Root>
@@ -82,10 +157,10 @@ export function ConfirmDialog({
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={OVERLAY} />
-        <AlertDialog.Content {...focus} className={cn(PANEL, 'top-[24vh] max-w-[440px] p-6')}>
+        <AlertDialog.Content {...focus} className={cn(PANEL, 'top-[24vh] max-w-[400px] p-5')}>
           <AlertDialog.Title className="heading wrap-anywhere">{title}</AlertDialog.Title>
           <AlertDialog.Description className="mt-2 text-soft wrap-anywhere">{text}</AlertDialog.Description>
-          <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
             <AlertDialog.Cancel asChild>
               <Button>{t('cancel')}</Button>
             </AlertDialog.Cancel>

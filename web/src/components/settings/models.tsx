@@ -37,11 +37,11 @@ export function Models() {
       <h1 id="models" className="title text-balance">
         {looking ? t('looking') : t('takePart', { count: ready })}
       </h1>
-      {!looking && ready < 2 && <p className="mt-2.5 text-pretty text-soft">{t(agents.length ? 'needTwo' : 'none')}</p>}
+      {!looking && ready < 2 && <p className="mt-1.5 text-pretty text-soft">{t(agents.length ? 'needTwo' : 'none')}</p>}
       {looking ? (
         <Lines />
       ) : (
-        <ul className="mt-6">
+        <ul className="mt-5">
           <AnimatePresence initial={false}>
             {agents.map((a) => {
               const provider = providers.find((p) => p.id === a.providerId);
@@ -50,13 +50,13 @@ export function Models() {
           </AnimatePresence>
         </ul>
       )}
-      {ready > 0 && <p className="border-t border-line pt-3 text-[15px] text-soft">{t('thinkingText')}</p>}
+      {ready > 0 && <p className="border-t border-line pt-2.5 text-[13px] text-soft">{t('thinkingText')}</p>}
       <Button
         variant={agents.length || looking ? 'secondary' : 'primary'}
         className="mt-4"
         onClick={() => setAdding(true)}
       >
-        <PlusIcon size={16} weight="bold" />
+        <PlusIcon size={14} weight="bold" />
         {t('add')}
       </Button>
       <AddModel open={adding} onOpenChange={setAdding} providers={providers} agents={agents} />
@@ -73,10 +73,10 @@ const Loading = () => (
 const Lines = () => (
   <div className="mt-6">
     {[1, 2, 3].map((i) => (
-      <div key={i} className="grid grid-cols-[24px_1fr] gap-x-3 border-t border-line py-3">
-        <Skeleton className="my-2.5 size-6" />
-        <Skeleton className="my-3 w-24" />
-        <Skeleton className="col-start-2 my-[3px] h-4 w-72 max-w-full" />
+      <div key={i} className="grid grid-cols-[20px_1fr] gap-x-2.5 border-t border-line py-2.5">
+        <Skeleton className="my-1 size-5" />
+        <Skeleton className="my-1.5 w-24" />
+        <Skeleton className="col-start-2 my-1 h-3.5 w-72 max-w-full" />
       </div>
     ))}
   </div>
@@ -97,12 +97,12 @@ function ModelRow({ agent, provider, agents }: { agent: Agent; provider: Provide
   return (
     <Row
       // The margins leave room for the focus rings, and on the right for the button that removes the line.
-      className="-mx-1.5 px-1.5 min-[940px]:-mr-12 min-[940px]:pr-12"
+      className="-mx-1.5 px-1.5 min-[940px]:-mr-9 min-[940px]:pr-9"
     >
-      <div className="relative grid grid-cols-[24px_minmax(0,1fr)_auto_40px] items-center gap-x-3 border-t border-line py-3 min-[940px]:grid-cols-[24px_minmax(0,1fr)_432px_40px]">
-        <Mark vendor={agent.vendor} size={24} className={agent.enabled ? undefined : 'grayscale'} />
-        <h2 className={cn('truncate text-[17px] font-[550]', !agent.enabled && 'text-faint')}>{agent.name}</h2>
-        <div className="-ml-3 flex flex-wrap max-[940px]:col-span-full max-[940px]:col-start-2 max-[940px]:row-start-3 min-[940px]:ml-0">
+      <div className="relative grid grid-cols-[20px_minmax(0,1fr)_auto_30px] items-center gap-x-2.5 border-t border-line py-2.5 min-[940px]:grid-cols-[20px_minmax(0,1fr)_330px_30px]">
+        <Mark vendor={agent.vendor} size={20} className={agent.enabled ? undefined : 'grayscale'} />
+        <h2 className={cn('truncate font-[600]', !agent.enabled && 'text-faint')}>{agent.name}</h2>
+        <div className="-ml-2.5 flex flex-wrap max-[940px]:col-span-full max-[940px]:col-start-2 max-[940px]:row-start-3 min-[940px]:ml-0">
           <ModelSelect agent={agent} provider={provider} onPick={pick} onOther={() => setTyping(true)} />
           <EffortSelect agent={agent} provider={provider} onPick={(effort) => patch.mutate({ id: agent.id, effort })} />
         </div>
@@ -114,12 +114,12 @@ function ModelRow({ agent, provider, agents }: { agent: Agent; provider: Provide
         />
         <IconButton
           label={t('removeNamed', { name: agent.name })}
-          className="focus-visible:z-10 max-[940px]:relative max-[940px]:col-start-3 max-[940px]:row-start-1 min-[940px]:absolute min-[940px]:top-3 min-[940px]:-right-12"
+          className="focus-visible:z-10 max-[940px]:relative max-[940px]:col-start-3 max-[940px]:row-start-1 min-[940px]:absolute min-[940px]:top-2.5 min-[940px]:-right-9"
           onClick={() => setRemoving(true)}
         >
-          <TrashIcon size={18} weight="fill" />
+          <TrashIcon size={16} weight="fill" />
         </IconButton>
-        <div className="col-span-3 col-start-2 row-start-2 text-[15px]">
+        <div className="col-span-3 col-start-2 row-start-2 text-[13px]">
           {agent.enabled ? (
             <State agent={agent} provider={provider} onType={() => setTyping(true)} />
           ) : (
@@ -153,10 +153,10 @@ function ModelRow({ agent, provider, agents }: { agent: Agent; provider: Provide
 
 /** A list as wide as its choice, without a border: there are two on each line, and nobody has to touch them. */
 const QuietSelect = (p: ComponentProps<typeof Select>) => (
-  <div className="max-w-full min-[940px]:w-54">
+  <div className="max-w-full min-[940px]:w-[165px]">
     <Select
       {...p}
-      className="max-w-full [&>select]:field-sizing-content [&>select]:border-transparent [&>select]:pr-8 [&>select]:hover:bg-hover"
+      className="max-w-full [&>select]:field-sizing-content [&>select]:border-transparent [&>select]:pr-7 [&>select]:hover:bg-hover"
     />
   </div>
 );

@@ -12,13 +12,11 @@ One word for one thing, in the app, the export, the MCP server and the README. E
 | The rounds in the middle | objections, "Claude objects" | objections, « Claude objecte » |
 | The last round | final answers | réponses finales |
 | What a model abandons | gives up, gave up | abandonne, a abandonné |
-| The result, on the stage | "The result", "See the result" | « Le résultat », « Voir le résultat » |
-| What it says | "Their answer:" | « Leur réponse : » |
+| How far they agree | agreement, partial agreement, disagreement | accord, accord partiel, désaccord |
 | Where a model stands on an option | for, not sure, against | pour, hésite, contre |
-| Another debate on the same question | ask again | relancer |
-| Another decision | "Change my decision" | « Changer ma décision » |
+| Another debate on the same question | run again | relancer |
 | A question that cannot come back | delete for good | supprimer pour de bon |
-| A state in the list | debating, ready for your decision, decided | en débat, à vous de décider, décidé |
+| A state in the list | debating, to decide, decided | en débat, à décider, décidé |
 | Who debates | model, never "agent" | modèle, jamais « agent » |
 | How a model is reached | plan, API key | abonnement, clé d’API |
 

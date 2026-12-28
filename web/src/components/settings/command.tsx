@@ -16,12 +16,12 @@ export function Command({ text }: { text: string }) {
       () => toast(t('copyFailed')),
     );
   return (
-    <div className="flex items-start rounded-[9px] bg-wash pl-3.5">
-      <code className="min-w-0 flex-1 py-[11px] font-mono text-[14px] leading-[22px] wrap-anywhere select-all">
+    <div className="flex items-start rounded-md border border-line bg-wash pl-3">
+      <code className="min-w-0 flex-1 py-1.5 font-mono text-[13px] leading-[20px] wrap-anywhere select-all">
         {text}
       </code>
       <IconButton label={t(copied ? 'copied' : 'copy')} onClick={copy}>
-        {copied ? <CheckIcon size={18} weight="bold" className="text-green" /> : <CopyIcon size={18} weight="fill" />}
+        {copied ? <CheckIcon size={16} weight="bold" className="text-green" /> : <CopyIcon size={16} weight="fill" />}
       </IconButton>
     </div>
   );

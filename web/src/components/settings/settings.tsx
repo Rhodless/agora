@@ -29,37 +29,39 @@ export function Settings() {
 
   if (!settings) return null; // The app is only drawn once they are read.
   return (
-    <Page title={t('title')} heading={t('title')}>
+    <Page title={t('title')} heading={<p className="font-[500]">{t('title')}</p>}>
       {failure ? (
         <Failed text={failure.message} retry={() => reads.forEach((r) => void r.refetch())} />
       ) : (
-        <div className={cn(COLUMN, 'max-w-[812px] animate-fade pt-[clamp(8px,6vh,64px)] pb-28')}>
-          <Models />
-          <Section title={t('rounds')}>
-            <Choice
-              label={t('rounds')}
-              options={[2, 3, 4, 5].map((n) => ({ value: n, label: n }))}
-              value={settings.rounds}
-              onPick={(rounds) => patch.mutate({ rounds })}
-            />
-            <p role="status" className="mt-2.5 text-[15px] text-soft">
-              {t(`roundsText.${settings.rounds as 3}`)}
-            </p>
-          </Section>
-          <Section title={t('language')}>
-            <Choice
-              label={t('language')}
-              options={Object.entries(LOCALES).map(([value, label]) => ({ value: value as Locale, label }))}
-              value={locale}
-              onPick={(locale) => patch.mutate({ locale })}
-            />
-          </Section>
-          <Section title={t('about')} text={t('aboutHint')}>
-            <About saved={settings.about} />
-          </Section>
-          <Section title={t('connect')} text={t('connectText')}>
-            <Command text={`claude mcp add --scope user --transport http agora ${location.origin}/api/mcp`} />
-          </Section>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className={cn(COLUMN, 'animate-fade pt-14 pb-20 max-md:pt-6')}>
+            <Models />
+            <Section title={t('rounds')}>
+              <Choice
+                label={t('rounds')}
+                options={[2, 3, 4, 5].map((n) => ({ value: n, label: n }))}
+                value={settings.rounds}
+                onPick={(rounds) => patch.mutate({ rounds })}
+              />
+              <p role="status" className="mt-2 text-[13px] text-soft">
+                {t(`roundsText.${settings.rounds as 3}`)}
+              </p>
+            </Section>
+            <Section title={t('language')}>
+              <Choice
+                label={t('language')}
+                options={Object.entries(LOCALES).map(([value, label]) => ({ value: value as Locale, label }))}
+                value={locale}
+                onPick={(locale) => patch.mutate({ locale })}
+              />
+            </Section>
+            <Section title={t('about')} text={t('aboutHint')}>
+              <About saved={settings.about} />
+            </Section>
+            <Section title={t('connect')} text={t('connectText')}>
+              <Command text={`claude mcp add --scope user --transport http agora ${location.origin}/api/mcp`} />
+            </Section>
+          </div>
         </div>
       )}
     </Page>
@@ -67,10 +69,10 @@ export function Settings() {
 }
 
 const Section = ({ title, text, children }: { title: string; text?: string; children: ReactNode }) => (
-  <section className="mt-12">
+  <section className="mt-9">
     <h2 className="heading">{title}</h2>
-    {text && <p className="mt-0.5 text-[15px] text-pretty text-soft">{text}</p>}
-    <div className="mt-3">{children}</div>
+    {text && <p className="mt-0.5 text-pretty text-soft">{text}</p>}
+    <div className="mt-2.5">{children}</div>
   </section>
 );
 
@@ -106,7 +108,7 @@ function About({ saved }: { saved: string }) {
         onChange={(e) => setText(e.target.value)}
         onBlur={save}
       />
-      <p role="status" className="h-0 pt-1 text-[15px] text-soft">
+      <p role="status" className="h-0 pt-1 text-[13px] text-soft">
         {patch.isSuccess && text === saved && t('saved')}
       </p>
     </>
