@@ -133,7 +133,10 @@ async fn start(cli: &Cli) -> anyhow::Result<()> {
         bail!("another program already answers at {url}: stop it, or choose another port with --port");
     }
 
-    println!("\n  Agora {}\n\n  {url}", env!("CARGO_PKG_VERSION"));
+    println!("\n  Agora {}\n", env!("CARGO_PKG_VERSION"));
+    if cli.host_name.is_empty() {
+        println!("  {url}");
+    }
     if let Some(ip) = network_ip().filter(|_| cli.allow_open) {
         println!("  http://{ip}:{port}  from your network");
     }
@@ -186,8 +189,11 @@ async fn doctor(cli: &Cli) -> anyhow::Result<()> {
     for provider in engine.providers().await? {
         line(&provider.label, &describe(&provider));
     }
-    println!("\nTo ask from Claude Code, while Agora runs:");
-    println!("claude mcp add --scope user --transport http agora http://localhost:{}/api/mcp", cli.port);
+    // Behind a proxy, it depends on what the proxy asks for: docs/mcp.md.
+    if cli.host_name.is_empty() {
+        println!("\nTo ask from Claude Code, while Agora runs:");
+        println!("claude mcp add --scope user --transport http agora http://localhost:{}/api/mcp", cli.port);
+    }
     Ok(())
 }
 

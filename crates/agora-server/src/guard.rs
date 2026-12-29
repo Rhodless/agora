@@ -37,7 +37,10 @@ pub async fn guard(State(app): State<App>, req: Request, next: Next) -> Result<R
 fn check(headers: &HeaderMap, path: &str, allow_open: bool, names: &[String]) -> Result<()> {
     let hosts: Vec<_> = headers.get_all(HOST).iter().chain(headers.get_all(FORWARDED_HOST)).collect();
     let hosts: Vec<_> = hosts.into_iter().map(|host| host.to_str().unwrap_or_default()).collect();
-    if hosts.is_empty() || !hosts.iter().all(|host| is_ours(host, allow_open, names)) {
+    // With a public name, the API keeps to it. A tool that runs here could be talked into reading `localhost` by a page.
+    let named = !names.is_empty() && !allow_open && path.starts_with("/api");
+    let known = |host: &&str| is_ours(host, names) || !named && is_here(host, allow_open);
+    if hosts.is_empty() || !hosts.iter().all(known) {
         return Err(Error::forbidden("unknown_host"));
     }
     // A tunnel or a proxy put in front of a server started for this machine alone.
@@ -62,14 +65,17 @@ fn check(headers: &HeaderMap, path: &str, allow_open: bool, names: &[String]) ->
     Ok(())
 }
 
-/// Whether the server answers to this name. Without this, any site could point its own name at 127.0.0.1, and read
-/// everything from the browser of whoever visits it. Nobody can do that with an IP address, nor with a name that `names`
-/// holds: it belongs to the person.
-fn is_ours(host: &str, allow_open: bool, names: &[String]) -> bool {
+/// Whether this is a name that the person gave. The server answers to no other: any site could point its own name at
+/// 127.0.0.1, and read everything from the browser of whoever visits it.
+fn is_ours(host: &str, names: &[String]) -> bool {
+    host.parse::<Authority>().is_ok_and(|host| names.iter().any(|ours| host.host().eq_ignore_ascii_case(ours)))
+}
+
+/// Whether this names the machine itself. No site can take an IP address for its name.
+fn is_here(host: &str, allow_open: bool) -> bool {
     let Ok(host) = host.parse::<Authority>() else { return false };
     let name = host.host().trim_matches(['[', ']']);
     name.eq_ignore_ascii_case("localhost")
-        || names.iter().any(|ours| name.eq_ignore_ascii_case(ours))
         || name.parse().is_ok_and(|ip: IpAddr| allow_open || ip.to_canonical().is_loopback())
 }
 
@@ -157,6 +163,12 @@ mod tests {
                 "unknown_host",
                 "{host}"
             );
+        }
+        // A tool in its sandbox shares the network of this machine. Health checks only need the page, which holds nothing.
+        for host in ["localhost:3400", "127.0.0.1:3400", "[::1]:3400"] {
+            assert_eq!(named("/api/questions", [("host", host)]), "unknown_host", "{host}");
+            let through = [("host", host), ("x-forwarded-host", "agora.example.com")];
+            assert_eq!(named("/api/questions", through), "unknown_host", "{host}");
         }
         // The page is served over https, and the proxy speaks http to this server.
         let page = |origin, site| {

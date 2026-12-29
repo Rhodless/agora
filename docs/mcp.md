@@ -11,7 +11,8 @@ While Agora runs:
 claude mcp add --scope user --transport http agora http://localhost:3400/api/mcp
 ```
 
-There is no key: Agora only answers the machine it runs on. Any other client that speaks MCP over HTTP works with the same
+There is no key: Agora only answers the machine it runs on. [Behind a proxy](configuration.md#behind-a-proxy), use its public
+name, and add with `--header` what the proxy asks of a program: a service token for Cloudflare Access. Any other client that speaks MCP over HTTP works with the same
 address. Agora answers one JSON-RPC request per `POST`, with JSON; it opens no session and no stream.
 
 ## Then ask

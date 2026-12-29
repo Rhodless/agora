@@ -8,7 +8,7 @@ rounds, what the models should know about you) is in the settings of the app. Th
 | Command | What it does |
 | --- | --- |
 | `agora` | Starts Agora. `Ctrl+C` stops it |
-| `agora doctor` | Says whether the data folder is writable and which models are ready, and prints how to connect Claude Code |
+| `agora doctor` | Says whether the data folder is writable and which models are ready and, without `--host-name`, how to connect Claude Code |
 | `agora export 12` | Prints question 12 with its debates as one web page: `agora export 12 > question.html`. `--md` gives Markdown |
 
 `doctor` and `export` work while Agora runs.
@@ -73,10 +73,11 @@ the proxy needs no password. A firewall does it, or a network policy in Kubernet
 
 What the proxy has to do:
 
-- keep the `Host` of the request;
+- keep the `Host` of the request: Agora then gives nothing under another name, `localhost` included;
 - say `X-Forwarded-Proto: https` when it serves https, for the links that Agora gives to other tools;
 - pass on `GET /api/stream` as it comes. It never ends, and Agora asks not to buffer or compress it. It says something every 15
   seconds, so any longer timeout will do;
 - wait a minute for an answer: a tool that waits for a debate over MCP is answered after 50 seconds at most.
 
-To check that Agora is up, ask for `/` with `localhost` as `Host`: it refuses its own IP address without `--allow-open`.
+To check that Agora is up, ask for `/` with `localhost` as `Host`: the page holds nothing of yours. An IP address is refused
+without `--allow-open`.

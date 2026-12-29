@@ -58,9 +58,12 @@ export function Settings() {
             <Section title={t('about')} text={t('aboutHint')}>
               <About saved={settings.about} />
             </Section>
-            <Section title={t('connect')} text={t('connectText')}>
-              <Command text={`claude mcp add --scope user --transport http agora ${location.origin}/api/mcp`} />
-            </Section>
+            {/* Behind a public name, a proxy asks who comes in: a command alone would not get through. */}
+            {/^(localhost|[\d.]+)$/.test(location.hostname) && (
+              <Section title={t('connect')} text={t('connectText')}>
+                <Command text={`claude mcp add --scope user --transport http agora ${location.origin}/api/mcp`} />
+              </Section>
+            )}
           </div>
         </div>
       )}

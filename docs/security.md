@@ -78,7 +78,9 @@ On macOS:
 On Linux:
 
 - The programs in `/usr` can run, inside the same sandbox.
-- Services listening on the machine can be reached, because the network is shared.
+- Services listening on the machine can be reached, because the network is shared. Agora is one of them: a page that a model
+  reads could talk it into opening `localhost`, and reading your questions there. With
+  [`--host-name`](configuration.md#behind-a-proxy), Agora gives nothing at `localhost`.
 - Codex, Grok and Muse replace their sign-in by moving a new file into their settings folder, which has to stay open for
   that. What it holds is hidden or read-only, and so are the settings Agora knows of that do not exist yet, for which you
   may find empty files. But a tool could add a file under another name, or replace one that is a link.
@@ -120,5 +122,5 @@ already runs at home.
 
 `--allow-open` lifts the first point: see [Configuration](configuration.md#from-another-machine). So does
 [`--host-name`](configuration.md#behind-a-proxy), for a proxy that checks who comes in. The others hold: Agora answers to the
-names you gave and to no other, and a page of another site, a neighbour under the same domain included, still gets nothing. But
+names you gave and to no other, not even `localhost`, and a page of another site, a neighbour under the same domain included, still gets nothing. But
 Agora takes the word of whoever reaches its port: nothing but the proxy should.

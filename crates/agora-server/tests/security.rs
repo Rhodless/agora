@@ -52,11 +52,14 @@ async fn behind_a_proxy_it_answers_to_its_public_name() {
     let page = through(&Method::GET, "/questions", "agora.example.com").header(ORIGIN, "https://agora.example.com");
     assert_eq!(page.header("sec-fetch-site", "same-origin").send().await.unwrap().status(), StatusCode::OK);
     for (method, path) in ROUTES {
-        for host in ["evil.test", "agora.example.com.evil.test", "192.168.1.7:3400"] {
+        // This machine too: the tools it runs share its network.
+        for host in ["evil.test", "agora.example.com.evil.test", "192.168.1.7:3400", "localhost:3400", "127.0.0.1"] {
             let refused = refusal(through(&method, path, host).send().await.unwrap()).await;
             assert_eq!(refused, (403, "unknown_host".into()), "{method} {path} at {host}");
         }
     }
+    let health = me.http.get(&server.url).header(HOST, "localhost").send().await.unwrap();
+    assert_ne!(health.status(), StatusCode::FORBIDDEN);
     let live = through(&Method::GET, "/stream", "agora.example.com").send().await.unwrap();
     assert_eq!(live.headers()["cache-control"], "no-store, no-transform", "no proxy holds the events back");
     assert_eq!(live.headers()["x-accel-buffering"], "no");
@@ -94,7 +97,8 @@ async fn a_page_the_person_visits_can_neither_read_nor_start_anything() {
         assert!(me.questions("").await.is_empty());
 
         // No answer ever allows another site to read it, and its own pages do pass.
-        let mine = me.request(Method::GET, "/questions").header(ORIGIN, &server.url);
+        let origin = names.first().map_or(server.url.clone(), |name| format!("https://{name}"));
+        let mine = me.request(Method::GET, "/questions").header(ORIGIN, origin);
         let mine = mine.header("sec-fetch-site", "same-origin").send().await.unwrap();
         assert_eq!(mine.status(), StatusCode::OK);
         assert!(!mine.headers().contains_key("access-control-allow-origin"));
