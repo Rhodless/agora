@@ -43,6 +43,7 @@
   "about_too_long": "Ce que les modèles savent de vous fait {max} caractères au maximum. Raccourcissez-le.",
   "name_required": "Indiquez un nom.",
   "name_too_long": "Un nom fait {max} caractères au maximum. Raccourcissez-le.",
+  "name_invalid": "Ce nom contient des caractères invisibles. Saisissez-le à nouveau.",
   "agent_not_found": "Ce modèle n’est plus dans votre liste. Rechargez la page.",
   "agent_deleted": "Ce modèle a été retiré de votre liste.",
   "agent_disabled": "Ce modèle est désactivé. Activez-le dans les réglages.",

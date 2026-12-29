@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use agora_agents::{Engine, Secrets, sandbox_name};
 use agora_server::{App, create_link, english, export, is_here, serve};
-use agora_store::{LinkTo, Store};
+use agora_store::{LinkTo, Store, text::printable};
 use agora_types::{Provider, ProviderState};
 use anyhow::{Context, bail};
 use clap::builder::FalseyValueParser;
@@ -213,7 +213,7 @@ async fn print_link(cli: &Cli, email: Option<&str>) -> anyhow::Result<()> {
                     "nobody with the address {email} can come in: check it, or let them in with the link of the team"
                 );
             };
-            let what = format!("It gives {} a new password. It works once, for 24 hours.", person.name);
+            let what = format!("It gives {} a new password. It works once, for 24 hours.", printable(&person.name));
             (LinkTo::PasswordFromTerminal(person.id), what)
         }
         None => (LinkTo::Admin, "It creates the account of an admin. It works once, for 7 days.".to_owned()),

@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use agora_store::text::printable;
 use agora_types::*;
 use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, html::push_html};
 use serde_json::Value;
@@ -45,12 +46,12 @@ pub fn html(question: &Question, agents: &[Agent], people: &[Person], locale: Lo
     push_html(&mut body, Parser::new_ext(&source, OPTIONS).filter_map(tame));
     let mut title = String::new();
     push_html(&mut title, std::iter::once(Event::Text(question.summary.title.as_str().into())));
-    format!(
+    without_controls(format!(
         "<!DOCTYPE html>\n<html lang=\"{locale}\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width\">\n<meta name=\"referrer\" content=\"no-referrer\">\n\
          <meta http-equiv=\"Content-Security-Policy\" content=\"{CONTENT_POLICY}\">\n\
          <title>{title}</title>\n<style>{STYLE}</style>\n</head>\n<body>\n<main>\n{body}</main>\n</body>\n</html>\n"
-    )
+    ))
 }
 
 /// The page only gets text, and links to the web. `quote` already took the rest away: this holds even if it misses one.
@@ -69,11 +70,18 @@ fn tame(event: Event<'_>) -> Option<Event<'_>> {
 }
 
 pub fn markdown(question: &Question, agents: &[Agent], people: &[Person], locale: Locale) -> String {
-    let agents = agents.iter().map(|agent| (agent.id.as_str(), line(&agent.name)));
-    let names = agents.chain(people.iter().map(|person| (person.id.as_str(), line(&person.name)))).collect();
+    let agents = agents.iter().map(|agent| (agent.id.as_str(), &agent.name));
+    let names = agents.chain(people.iter().map(|person| (person.id.as_str(), &person.name)));
+    let names = names.map(|(id, name)| (id, line(&printable(name)))).collect();
     let mut page = Page { out: String::new(), names, locale };
     page.question(question);
-    page.out
+    without_controls(page.out)
+}
+
+/// `agora export` prints on a terminal, which would obey them.
+fn without_controls(mut page: String) -> String {
+    page.retain(|c| !c.is_control() || matches!(c, '\n' | '\t'));
+    page
 }
 
 struct Page<'a> {
@@ -498,6 +506,20 @@ mod tests {
         let head = page.split_once("<main>").unwrap().0;
         assert!(head.contains(CONTENT_POLICY) && !head.contains("src=") && !head.contains("href="));
         assert!(!page.contains("<script"));
+    }
+
+    #[test]
+    fn a_terminal_gets_no_orders_and_a_name_does_not_turn_the_line_around() {
+        let (mut question, mut agents) = full("Fine\u{1b}]0;Owned\u{7}\u{9b}31m\tthen");
+        let ada = json!({ "id": "p", "name": "Ada\u{202e}\u{1b}[31m", "email": "", "admin": true, "createdAt": 0, "seenAt": null, "removed": false });
+        question.summary.asked_by = Some("p".to_owned());
+        agents[1].name = "GPT\u{2066}".to_owned();
+        let ada = [serde_json::from_value(ada).unwrap()];
+        for page in [markdown(&question, &agents, &ada, Locale::En), html(&question, &agents, &ada, Locale::En)] {
+            assert!(page.chars().all(|c| !c.is_control() || matches!(c, '\n' | '\t')), "{page:?}");
+            assert!(!page.contains(['\u{202e}', '\u{2066}']), "{page:?}");
+            assert!(page.contains("by Ada") && page.contains("GPT"), "{page:?}");
+        }
     }
 
     #[test]

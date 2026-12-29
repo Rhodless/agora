@@ -43,6 +43,7 @@
   "about_too_long": "What the models know about you can be {max} characters at most. Shorten it.",
   "name_required": "Enter a name.",
   "name_too_long": "A name can be {max} characters at most. Shorten it.",
+  "name_invalid": "This name holds characters that do not show. Type it again.",
   "agent_not_found": "This model is no longer in your list. Reload the page.",
   "agent_deleted": "This model was removed from your list.",
   "agent_disabled": "This model is turned off. Turn it on in the settings.",

@@ -241,6 +241,7 @@ async fn one_link_brings_a_whole_team_until_there_is_a_new_one() {
         (json!({ "name": "Bob", "email": "bob@example.com", "password": "a".repeat(201) }), "password_too_long"),
         (json!({ "email": "bob@example.com", "password": PASSWORD }), "name_required"),
         (json!({ "name": "é".repeat(81), "email": "bob@example.com", "password": PASSWORD }), "name_too_long"),
+        (json!({ "name": "\u{1b}[31mBob\u{202e}", "email": "bob@example.com", "password": PASSWORD }), "name_invalid"),
         (json!({ "name": "Bob", "password": PASSWORD }), "email_invalid"),
     ] {
         assert_eq!(visitor.refused(Method::POST, &link, body).await, (400, code.into()));
