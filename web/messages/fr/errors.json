@@ -18,7 +18,7 @@
   "person_not_found": "Cette personne n’existe pas ou a été retirée. Rechargez la page.",
   "admins_only": "Cette action est réservée aux administrateurs.",
   "last_admin": "Il faut toujours un administrateur. Nommez-en d’abord un autre.",
-  "key_refused": "Cette clé n’ouvre pas Agora. Créez-en une nouvelle dans les réglages, et envoyez-la dans X-Agora-Key.",
+  "key_refused": "Votre clé manque ou a été refusée. Créez-en une dans les réglages d’Agora, et envoyez-la dans X-Agora-Key.",
   "accounts_off": "Personne ne se connecte ici : Agora ne répond qu’à l’ordinateur où il tourne. Pour l’utiliser à plusieurs, lancez-le avec --allow-open ou --host-name.",
   "question_not_found": "Cette question n’existe pas.",
   "question_deleted": "Cette question est supprimée. Restaurez-la pour la modifier.",
