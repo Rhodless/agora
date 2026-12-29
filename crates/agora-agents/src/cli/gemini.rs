@@ -22,6 +22,7 @@ impl Tool for Gemini {
         // Nothing else of `~/.gemini`: its settings open the whole disk, and personal conversations are in there.
         write: &[KEYCHAIN[0], KEYCHAIN[1], TOKEN],
         settings: &[],
+        cache: None,
         folder: None,
         sessions: None,
         programs: &["/usr/bin/security"],

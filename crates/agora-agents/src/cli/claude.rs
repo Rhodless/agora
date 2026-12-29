@@ -20,6 +20,9 @@ impl Tool for Claude {
         read: &[".claude.json", ".claude/policy-limits.json", ".claude/remote-settings.json"],
         write: &[KEYCHAIN[0], KEYCHAIN[1], ".claude.lock", ".claude/.credentials"],
         settings: &[],
+        // It asks Anthropic for its models each time it starts, and waits 1.5 seconds. When the answer is late, it falls
+        // back on the last one, if it could keep it, or else on four names of its own.
+        cache: Some(".claude/cache/model-catalog"),
         folder: None,
         sessions: None,
         programs: &["/usr/bin/security"],
@@ -139,10 +142,16 @@ fn read_status(about: &Value, usage: &Value) -> ProviderStatus {
 }
 
 fn read_model(model: &Value) -> Model {
+    let (name, description) = (text(&model["displayName"]), text(&model["description"]));
+    // Its own list says "Opus", and which one in the description: "Opus 5.6 · For complex work".
+    let (name, description) = match description.split_once(" · ") {
+        Some((full, rest)) if full.starts_with(&name) => (full.to_owned(), rest.to_owned()),
+        _ => (name, description),
+    };
     Model {
         id: text(&model["value"]),
-        name: text(&model["displayName"]),
-        description: text(&model["description"]),
+        name,
+        description,
         efforts: model["supportedEffortLevels"].as_array().into_iter().flatten().map(text).collect(),
         default_effort: None,
         legacy: model["overflow"] == true,
@@ -209,6 +218,18 @@ mod tests {
                 Limit { window_minutes: Some(10_080), used_percent: 10.0, resets_at: Some(1_798_898_400_000) },
             ]
         );
+    }
+
+    #[test]
+    fn a_model_is_named_with_its_version_whichever_list_it_comes_from() {
+        let name = |name: &str, description: &str| {
+            let model = read_model(&json!({ "value": "opus", "displayName": name, "description": description }));
+            (model.name, model.description)
+        };
+        let expected = ("Opus 5.6".to_owned(), "For complex work".to_owned());
+        assert_eq!(name("Opus 5.6", "For complex work"), expected);
+        assert_eq!(name("Opus", "Opus 5.6 · For complex work"), expected);
+        assert_eq!(name("Opus 5.6", "Fast · For complex work").0, "Opus 5.6");
     }
 
     #[test]

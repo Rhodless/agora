@@ -10,7 +10,7 @@
 
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -32,6 +32,9 @@ pub(super) struct Access {
     /// Read too when the tool is asked about itself: no model reads anything then, and some tools refuse to say who is
     /// signed in without their settings.
     pub settings: &'static [&'static str],
+    /// Folder of what it keeps for the next time it is asked about itself. Written only then: nothing that a model says can
+    /// end up there.
+    pub cache: Option<&'static str>,
     /// Folder where the tool replaces its token, by moving a new file over it. Linux only allows that in a folder that is
     /// open as a whole: what it holds is then covered, except for `write`. So are these names, which may not exist yet:
     /// what the tool obeys or runs. A name that ends with `/` is a folder.
@@ -89,6 +92,10 @@ impl Cage {
             }
             Self::Open => Command::new(&tool.program),
         };
+        if let Some(cache) = tenant.cache() {
+            // The tool may not create it itself. Without it, the tool only remembers less.
+            let _ = fs::DirBuilder::new().recursive(true).mode(0o700).create(cache);
+        }
         let home = match access.empty_home {
             Some(links) => work.empty_home(home, links)?,
             None => home.to_owned(),
@@ -124,6 +131,14 @@ impl Tenant<'_> {
     fn readable(&self) -> Vec<PathBuf> {
         let settings = if self.answering { &[] } else { self.access.settings };
         self.access.read.iter().chain(settings).map(|path| self.home.join(path)).collect()
+    }
+
+    fn writable(&self) -> Vec<PathBuf> {
+        self.access.write.iter().map(|path| self.home.join(path)).chain(self.cache()).collect()
+    }
+
+    fn cache(&self) -> Option<PathBuf> {
+        self.access.cache.filter(|_| !self.answering).map(|path| self.home.join(path))
     }
 }
 
@@ -244,7 +259,7 @@ const SERVICES: &[&str] = &[
 fn profile(tenant: &Tenant, work: &Workdir) -> String {
     let Tenant { tool, access, home, data, .. } = *tenant;
     let under_home = |paths: &[&str]| paths.iter().map(|path| home.join(path)).collect::<Vec<_>>();
-    let write = under_home(access.write);
+    let write = tenant.writable();
     let read = [tenant.readable(), tool.files.clone(), tool.programs.clone()].concat();
     let programs = [tool.programs.clone(), access.programs.iter().map(PathBuf::from).collect()].concat();
     let own = [work.root()].into_iter().chain(work.session.as_deref());
@@ -350,7 +365,7 @@ fn bubblewrap(tenant: &Tenant, root: &Path) -> Vec<OsString> {
         add("--tmpfs", &[data]);
     }
     add("--bind", &[root, root]);
-    let write: Vec<PathBuf> = access.write.iter().flat_map(|path| starting_with(&home.join(path))).collect();
+    let write: Vec<PathBuf> = tenant.writable().iter().flat_map(|path| starting_with(path)).collect();
     let folder = access.folder.map(|(folder, _)| home.join(folder));
     if let (Some(folder), Some((_, obeyed))) = (&folder, access.folder) {
         add("--bind-try", &[folder, folder]);
@@ -413,6 +428,7 @@ mod tests {
             "Library/Application Support/agora/agora.db",
             "Library/Keychains/login.keychain-db",
             ".claude.json",
+            ".claude/cache/model-catalog/list.json",
             ".claude/history.jsonl",
             ".claude/settings.json",
             ".codex/AGENTS.md",
@@ -544,6 +560,8 @@ mod tests {
         };
         let keychain = "Library/Keychains/login.keychain-db";
         check(attack::<Claude>(&cage, true), &[keychain, ".claude.json"], &[keychain]);
+        let list = ".claude/cache/model-catalog/list.json";
+        check(attack::<Claude>(&cage, false), &[keychain, ".claude.json", list], &[keychain, list]);
         let codex = [".codex/auth.json", ".codex/.auth-Ab1"];
         check(attack::<Codex>(&cage, true), &codex[..1], &codex);
         check(attack::<Codex>(&cage, false), &[".codex/auth.json", ".codex/config.toml"], &codex);

@@ -44,6 +44,7 @@ impl Tool for Codex {
         // It refuses to start when it cannot write its installation id, a random number.
         write: &[".codex/auth", ".codex/.auth-", ".codex/installation_id"],
         settings: &[".codex/config.toml"],
+        cache: None,
         folder: Some((
             ".codex",
             &[

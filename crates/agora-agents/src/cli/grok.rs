@@ -18,6 +18,7 @@ impl Tool for Grok {
         read: &[".grok/config.toml", ".grok/models_cache.json", ".grok/agent_id"],
         write: &[".grok/auth"],
         settings: &[],
+        cache: None,
         folder: Some((
             ".grok",
             &["config.toml", "managed_config.toml", "AGENTS.md", "bin/", "downloads/", "hooks/", "plugins/", "skills/"],

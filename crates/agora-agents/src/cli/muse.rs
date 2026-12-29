@@ -34,6 +34,7 @@ impl Tool for Muse {
         ],
         write: &[KEYCHAIN[0], KEYCHAIN[1], ".config/muse/auth", ".config/muse/.auth"],
         settings: &[],
+        cache: None,
         // It takes an empty settings file for a broken one, so none is put there.
         folder: Some((".config/muse", &[])),
         sessions: None,

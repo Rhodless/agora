@@ -42,7 +42,8 @@ tool:
 - finds your home directory closed, except for the files it needs to sign in and to start, and the data folder of Agora
   too;
 - writes only its own sign-in, and in a temporary folder removed after the call. It cannot change its program, its
-  settings or its instructions, which would then act outside of the sandbox the next time you run it yourself;
+  settings or its instructions, which would then act outside of the sandbox the next time you run it yourself. Claude Code
+  also keeps its list of models, when Agora asks for it and no model is answering;
 - does not see your other conversations with it, nor the personal instructions you wrote for it on this machine;
 - receives no environment variable of the server, and none of your API keys;
 - cannot run other programs than the few it is made of, or signal other processes;
