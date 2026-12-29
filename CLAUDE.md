@@ -45,6 +45,8 @@ explains why things are the way they are; this says where they are and what to r
 | `web/src/lib/client/api.ts` | Every read and write of the web app, the cache, the live events |
 | `web/src/lib/storage.ts` | What the browser keeps, with the list of its keys. Nothing else touches `sessionStorage` |
 | `web/src/lib/i18n.tsx`, `web/messages/` | Words and dates, by language |
+| `web/src/components/auth.tsx` | What shows before the app where people sign in: signing in, the first account, the links |
+| `web/src/lib/people.ts` | The initials and the colour of someone |
 | `web/src/components/chat/` | A question as a conversation: the card of a debate, its exchanges beside it, the composer |
 | `web/src/components/ui/` | The kit: `controls`, `picker`, `overlay`, `display`, `toast` |
 
