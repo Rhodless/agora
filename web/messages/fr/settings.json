@@ -53,7 +53,7 @@
   "signIn": "Se connecter",
   "signOut": "Se déconnecter",
   "signOutTitle": "Se déconnecter de {tool} ?",
-  "signOutText": "Ses modèles ne pourront plus répondre tant que vous ne vous reconnectez pas. {tool} sera déconnecté partout sur l’ordinateur où Agora tourne.",
+  "signOutText": "Ses modèles ne répondront plus jusqu’à votre prochaine connexion. {tool} sera déconnecté partout là où Agora tourne.",
   "signing": {
     "title": "Se connecter à {account}",
     "starting": "Lancement de {tool}",
@@ -95,7 +95,7 @@
   "keyOptional": "Laissez vide si votre serveur n’en demande pas.",
   "keyRefused": "{vendor, select, custom {Votre serveur} other {{name}}} refuse cette clé. Copiez-la à nouveau, en entier.",
   "address": "Adresse du serveur",
-  "addressHint": "Ollama, LM Studio, vLLM ou tout serveur compatible avec OpenAI. L’adresse finit souvent par /v1.",
+  "addressHint": "Ollama, LM Studio, vLLM ou tout serveur compatible avec OpenAI. Donnez son adresse telle que la voit la machine où Agora tourne. Elle finit souvent par /v1.",
   "rounds": "Nombre de tours d’un débat",
   "roundsText": {
     "2": "Premières réponses, puis réponses finales. Le plus rapide.",

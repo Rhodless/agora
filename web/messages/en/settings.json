@@ -53,7 +53,7 @@
   "signIn": "Sign in",
   "signOut": "Sign out",
   "signOutTitle": "Sign out of {tool}?",
-  "signOutText": "Its models cannot answer until you sign in again. {tool} will be signed out everywhere on the computer that runs Agora.",
+  "signOutText": "Its models cannot answer until you sign in again. {tool} will be signed out everywhere on the machine that runs Agora.",
   "signing": {
     "title": "Sign in to {account}",
     "starting": "Starting {tool}",
@@ -95,7 +95,7 @@
   "keyOptional": "Leave it empty if your server does not need one.",
   "keyRefused": "{vendor, select, custom {Your server} other {{name}}} refuses this key. Copy it again, in full.",
   "address": "Address of the server",
-  "addressHint": "Ollama, LM Studio, vLLM or any server compatible with OpenAI. The address often ends in /v1.",
+  "addressHint": "Ollama, LM Studio, vLLM or any server compatible with OpenAI. Give its address as the machine that runs Agora sees it. It often ends in /v1.",
   "rounds": "How many rounds they debate",
   "roundsText": {
     "2": "First answers, then final answers. The fastest.",
