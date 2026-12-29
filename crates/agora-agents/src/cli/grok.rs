@@ -67,7 +67,11 @@ impl Tool for Grok {
     }
 
     async fn status(host: &Host) -> Result<ProviderStatus, AgentError> {
-        let (list, errors) = host.output(&["models"]).await?;
+        let (mut list, mut errors) = host.output(&["models"]).await?;
+        if list.contains(SIGNED_OUT) {
+            // It also says so when its token has expired, while it renews it.
+            (list, errors) = host.output(&["models"]).await?;
+        }
         // Only there once signed in. The list itself gives nothing but names.
         let details = std::fs::read(host.home.join(".grok/models_cache.json")).unwrap_or_default();
         let status = read_status(&list, &serde_json::from_slice(&details).unwrap_or_default());
@@ -78,12 +82,14 @@ impl Tool for Grok {
     }
 }
 
+const SIGNED_OUT: &str = "not authenticated";
+
 /// Lines such as `* grok-4.6 (default)` and `- grok-4.5`, after a sentence about the account.
 fn read_status(list: &str, details: &Value) -> ProviderStatus {
     let entries = || list.lines().filter_map(|line| line.trim().strip_prefix(['*', '-'])).map(str::trim);
     let id = |entry: &str| entry.split(' ').next().unwrap_or_default().to_owned();
     let models: Vec<Model> = entries().map(|entry| read_model(id(entry), details)).collect();
-    let state = if list.contains("not authenticated") {
+    let state = if list.contains(SIGNED_OUT) {
         status_after(Note::new("agent_signed_out"))
     } else {
         ProviderStatus::new(ProviderState::Ok, None)
