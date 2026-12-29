@@ -47,7 +47,7 @@ There is one connection to the database, behind a mutex, on blocking threads. Qu
 
 1. `Engine::open` checks that someone can answer and that there is room, then creates the question and its debate.
 2. `debate.rs` conducts the rounds. Each model of a round has a `turn`, created before it answers so that people see who is
-   thinking.
+   thinking. The last one to finish has two minutes, then the debate goes on without it.
 3. The model's `Backend` streams its text. `headers.rs` takes the lines that open a turn (`CLAIM`, `AGAINST`, `DROPPED`)
    out of it. The engine sends the rest to the web app about thirty times a second, and saves it twice a second.
 4. `result.rs` reads the result that a model wrote, and works out from the turns what the debate changed.
