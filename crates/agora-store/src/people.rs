@@ -179,10 +179,12 @@ impl Store {
         .await
     }
 
-    /// Closes every way in at once. The link of the team goes too: anyone may have kept it.
+    /// Closes every way in at once. The link of the team goes too: anyone may have kept it. So does what this person wrote
+    /// about themselves: someone else may come back with their address.
     pub async fn remove_person(&self, id: &str) -> Result<()> {
         let removed = self.change_person(id, |tx, id| {
-            tx.execute("UPDATE people SET removed_at = ?, admin = 0, key = NULL WHERE id = ?", params![now(), id])?;
+            let sql = "UPDATE people SET removed_at = ?, admin = 0, key = NULL, about = '', locale = NULL WHERE id = ?";
+            tx.execute(sql, params![now(), id])?;
             tx.execute("DELETE FROM sessions WHERE person_id = ?", [id])?;
             tx.execute("DELETE FROM links WHERE person_id = ? OR NOT admin", [id])?;
             keep_an_admin(tx)

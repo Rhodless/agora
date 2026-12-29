@@ -225,6 +225,7 @@ async fn one_link_brings_a_whole_team_until_there_is_a_new_one() {
 
     // Someone who was removed comes back as the same person, by a link that they did not know.
     let id = bob.me().await.id;
+    let _: Settings = bob.patch("/settings", json!({ "about": "I leave in June.", "locale": "fr" })).await;
     let promoted: agora_types::Person = ada.patch(&format!("/people/{id}"), json!({ "admin": true })).await;
     assert!(promoted.admin && bob.me().await.admin);
     ada.send(Method::DELETE, &format!("/people/{id}")).await;
@@ -233,7 +234,11 @@ async fn one_link_brings_a_whole_team_until_there_is_a_new_one() {
     assert_eq!(visitor.refused(Method::POST, "/sign-in", known).await, (401, "wrong_credentials".into()));
     let kept = second.path.replace("/join/", "/links/");
     assert_eq!(visitor.refused(Method::GET, &kept, ()).await.1, "link_expired");
-    let back = server.member("Bob").await.me().await;
+    let back = server.member("Bob").await;
+    // Anyone may give that address: what the person wrote for themselves is gone.
+    let bare: Settings = back.get("/settings").await;
+    assert_eq!((bare.about.as_str(), bare.locale), ("", None));
+    let back = back.me().await;
     assert_eq!((back.id, back.admin), (id, false));
 
     let ada_id = ada.me().await.id;

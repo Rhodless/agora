@@ -72,8 +72,10 @@ the models should know about you belong to each person: a debate gets what was w
 
 Removing someone closes everything at once: their sessions, their key, and every link that an admin made and nobody has used yet, that
 of the team included, since they may have kept one. Those links also end when someone is no longer an admin, or when an admin
-changes their password. A link made with `agora link` stays. What the person did keeps their name. If they come back with the same address, through a new link, they find the same account, without the rights of an
-admin.
+changes their password. A link made with `agora link` stays.
+
+What the person did keeps their name, and what they wrote about themselves is erased. If they come back with the same address, through
+a new link, they find the same account, without the rights of an admin.
 
 Questions from before the accounts stay, without a name.
 
