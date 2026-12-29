@@ -177,7 +177,11 @@ function Waiting({
       )}
       {wantsCode ? (
         <div className="mt-5">
-          <Field label={t(error ? 'signing.reply' : 'signing.answer')} error={refusal} hint={hint}>
+          <Field
+            label={t(error?.code === 'sign_in_asks_again' ? 'signing.reply' : 'signing.answer')}
+            error={refusal}
+            hint={hint}
+          >
             {(control) => (
               <div className="flex gap-2 max-md:flex-wrap">
                 <Input
