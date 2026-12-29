@@ -1,0 +1,7 @@
+{"type":"thread.started"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I am checking the latest release.","phase":"commentary"}}
+{"type":"item.started","item":{"id":"item_1","type":"web_search","query":"","action":{"type":"other"}}}
+{"type":"error","message":"Reconnecting... 1/5"}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"The latest release is **1.5.0** — see the café’s notes.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":22155,"output_tokens":110}}

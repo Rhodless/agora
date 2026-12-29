@@ -1,0 +1,30 @@
+name: Image
+
+# Built and tried, never pushed: it holds the vendors' own programs, which are not ours to hand out.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.0
+      # Here rather than in the Dockerfile, for the notices: they need Cargo too.
+      - run: bun install --frozen-lockfile && bun run build && bun scripts/third-party.mjs > out/third-party.txt
+        working-directory: web
+      - run: docker build --build-context web=web/out --tag agora .
+      - name: The five tools answer in their sandbox
+        run: docker compose run --rm agora doctor | tee doctor.txt && [ "$(grep -c 'signed out' doctor.txt)" = 5 ]
+        env:
+          AGORA_APPARMOR: crun
