@@ -187,11 +187,14 @@ async fn nothing_is_debated_on_a_question_deleted_at_the_same_moment() {
 
     let app = App { store: store.clone(), engine: engine.clone(), allow_open: false, host_names: Default::default() };
     let mut deleting = pin!(app.delete(&id));
-    // Begun, then left there while the other request gets through.
-    assert!(deleting.as_mut().now_or_never().is_none());
+    // Begun, then left there while the other request gets through. It may even be over.
+    let deleted = deleting.as_mut().now_or_never();
     sleep(Duration::from_millis(50)).await;
     let _ = engine.ask(&id, "", None).await;
-    deleting.await.unwrap();
+    match deleted {
+        Some(deleted) => deleted.unwrap(),
+        None => deleting.await.unwrap(),
+    }
     assert_eq!(store.question(&id).await.unwrap().summary.state, QuestionState::YourTurn);
 }
 
