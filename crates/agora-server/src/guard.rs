@@ -114,7 +114,8 @@ async fn admit(app: &App, parts: &Parts) -> Result<Caller> {
         return Ok(Caller::default());
     }
     let is_mcp = route.is_some_and(|route| route.ends_with(MCP));
-    let caller = Caller::find(app, &parts.headers, is_mcp).await?;
+    let mut caller = Caller::find(app, &parts.headers, is_mcp).await?;
+    caller.as_admin = needs == Needs::Admin;
     match (&caller.person, needs) {
         (None, Needs::Session | Needs::Admin) => {
             let code = if is_mcp { "key_refused" } else { "signed_out" };

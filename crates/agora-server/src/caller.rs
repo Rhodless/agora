@@ -3,7 +3,7 @@
 use std::convert::Infallible;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 
-use agora_store::{Pass, Result, now};
+use agora_store::{Pass, Result, Store, now};
 use agora_types::{Millis, Person};
 use axum::extract::{ConnectInfo, FromRequestParts};
 use axum::http::header::{COOKIE, SET_COOKIE};
@@ -34,6 +34,8 @@ type Cookie = (HeaderName, String);
 pub struct Caller {
     pub person: Option<Person>,
     pass: Option<Pass>,
+    /// The route is one for admins.
+    pub as_admin: bool,
 }
 
 impl Caller {
@@ -45,7 +47,16 @@ impl Caller {
             Some(pass) => app.store.holder(pass).await?,
             None => None,
         };
-        Ok(Self { person, pass })
+        Ok(Self { person, pass, as_admin: false })
+    }
+
+    /// The store, for what must not survive the rights of this person: a link, a key, whatever takes long to prepare. `guard`
+    /// checked them before that.
+    pub fn store(&self, app: &App) -> Store {
+        match &self.pass {
+            Some(pass) => app.store.written_by(pass.clone(), self.as_admin),
+            None => app.store.clone(),
+        }
     }
 
     /// Who did it, for the store.

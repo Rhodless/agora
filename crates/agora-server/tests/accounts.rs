@@ -229,6 +229,36 @@ async fn a_sign_in_under_way_does_not_outlive_the_password() {
 }
 
 #[tokio::test]
+async fn a_link_or_a_key_under_way_does_not_outlive_the_rights_it_needed() {
+    for round in 0..10 {
+        let (server, ada, mal, bob) = two_admins().await;
+        let (mal_id, for_ada) = (mal.me().await.id, format!("/people/{}/link", ada.me().await.id));
+        let ask = || mal.request(Method::POST, &for_ada);
+        let gone = async {
+            if round % 2 == 0 {
+                ada.send(Method::DELETE, &format!("/people/{mal_id}")).await;
+            } else {
+                let _: Value = ada.patch(&format!("/people/{mal_id}"), json!({ "admin": false })).await;
+            }
+        };
+        let (links, ()) = meanwhile(ask, gone).await;
+        assert!(!links.is_empty());
+        for link in links {
+            let link = link.json::<NewLink>().await.unwrap().path.replace("/join/", "/links/");
+            assert_eq!(server.visitor().refused(Method::GET, &link, ()).await.1, "link_expired", "round {round}");
+        }
+
+        // A session that someone stole asks for keys while Bob changes his password somewhere else.
+        let laptop = server.visitor().sign_in("Bob", PASSWORD).await;
+        let change = json!({ "password": { "current": PASSWORD, "next": "another long one" } });
+        let ask = || bob.request(Method::POST, "/me/key");
+        let (keys, _) = meanwhile(ask, laptop.patch::<Value>("/me", change)).await;
+        assert!(!keys.is_empty());
+        assert!(!laptop.get::<Me>("/me").await.has_key, "round {round}");
+    }
+}
+
+#[tokio::test]
 async fn a_stranger_who_keeps_guessing_does_not_keep_the_owner_out() {
     let server = team().await;
     let stranger = async || {

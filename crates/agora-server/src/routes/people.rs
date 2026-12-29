@@ -72,7 +72,7 @@ async fn change_me(
 
 async fn create_key(State(app): State<App>, Extension(caller): Extension<Caller>) -> Reply<NewKey> {
     let key = format!("agora_{}", secret());
-    app.store.set_key(&signed_in(&caller)?.id, Some(&digest(&key))).await?;
+    caller.store(&app).set_key(&signed_in(&caller)?.id, Some(&digest(&key))).await?;
     Ok(Json(NewKey { key }))
 }
 
@@ -137,12 +137,16 @@ async fn people(State(app): State<App>) -> Reply<Vec<Person>> {
     Ok(Json(app.store.people().await?))
 }
 
-async fn invite(State(app): State<App>) -> Reply<NewLink> {
-    Ok(Json(create_link(&app.store, LinkTo::Team).await?))
+async fn invite(State(app): State<App>, Extension(caller): Extension<Caller>) -> Reply<NewLink> {
+    Ok(Json(create_link(&caller.store(&app), LinkTo::Team).await?))
 }
 
-async fn renew_password(State(app): State<App>, Path(id): Path<String>) -> Reply<NewLink> {
-    Ok(Json(create_link(&app.store, LinkTo::Password(id)).await?))
+async fn renew_password(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<String>,
+) -> Reply<NewLink> {
+    Ok(Json(create_link(&caller.store(&app), LinkTo::Password(id)).await?))
 }
 
 async fn change(

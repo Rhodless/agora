@@ -56,18 +56,7 @@ impl Store {
     pub async fn holder(&self, pass: &Pass) -> Result<Option<Person>> {
         let pass = pass.clone();
         self.write(move |tx, _| {
-            let found = match pass {
-                Pass::Session(digest) => tx
-                    .prepare_cached(
-                        "SELECT p.* FROM sessions s JOIN people p ON p.id = s.person_id
-                         WHERE s.digest = ? AND s.expires_at > ? AND p.removed_at IS NULL",
-                    )?
-                    .query_row(params![digest, now()], read),
-                Pass::Key(digest) => tx
-                    .prepare_cached("SELECT * FROM people WHERE key = ? AND removed_at IS NULL")?
-                    .query_row([digest], read),
-            };
-            let Some(mut person) = found.optional()? else { return Ok(None) };
+            let Some(mut person) = find_holder(tx, &pass)? else { return Ok(None) };
             if person.seen_at.is_none_or(|seen| now() - seen >= SEEN_EVERY) {
                 person.seen_at = Some(now());
                 tx.execute("UPDATE people SET seen_at = ? WHERE id = ?", params![person.seen_at, person.id])?;
@@ -242,6 +231,30 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Person> {
         seen_at: row.get("seen_at")?,
         removed: row.get::<_, Option<Millis>>("removed_at")?.is_some(),
     })
+}
+
+fn find_holder(db: &Connection, pass: &Pass) -> Result<Option<Person>> {
+    let found = match pass {
+        Pass::Session(digest) => db
+            .prepare_cached(
+                "SELECT p.* FROM sessions s JOIN people p ON p.id = s.person_id
+                 WHERE s.digest = ? AND s.expires_at > ? AND p.removed_at IS NULL",
+            )?
+            .query_row(params![digest, now()], read),
+        Pass::Key(digest) => {
+            db.prepare_cached("SELECT * FROM people WHERE key = ? AND removed_at IS NULL")?.query_row([digest], read)
+        }
+    };
+    Ok(found.optional()?)
+}
+
+/// Whether whoever holds this may still write.
+pub(crate) fn check_writer(db: &Connection, pass: &Pass, as_admin: bool) -> Result<()> {
+    match find_holder(db, pass)? {
+        None => Err(Error::new(ErrorKind::Unauthorized, "signed_out")),
+        Some(person) if as_admin && !person.admin => Err(Error::forbidden("admins_only")),
+        Some(_) => Ok(()),
+    }
 }
 
 /// Someone who can come in.
@@ -440,6 +453,31 @@ pub(crate) mod tests {
         store.link("admin").await.unwrap();
         assert_eq!(store.use_link("hers", "", "", "hash").await.unwrap().id, ada.id);
         assert_eq!(code(store.link("hers").await), "link_expired", "it works once");
+    }
+
+    #[tokio::test]
+    async fn whoever_loses_their_rights_leaves_nothing_behind() {
+        let (store, ada, bob) = team().await;
+        store.set_admin(&bob.id, true).await.unwrap();
+        store.open_session(&bob.id, "hash", "session", LATER).await.unwrap();
+        // Begun while Bob was an admin.
+        let (as_admin, as_bob) =
+            (store.written_by(session("session"), true), store.written_by(session("session"), false));
+        let link = async |digest: &str| as_admin.create_link(LinkTo::Password(ada.id.clone()), digest, LATER).await;
+        link("before").await.unwrap();
+        as_bob.set_key(&bob.id, Some("before")).await.unwrap();
+
+        store.set_admin(&bob.id, false).await.unwrap();
+        assert_eq!(code(link("demoted").await), "admins_only");
+        as_bob.set_key(&bob.id, Some("still")).await.unwrap();
+        store.close_session("session").await.unwrap();
+        assert_eq!(code(as_bob.set_key(&bob.id, Some("late")).await), "signed_out");
+        assert!(store.holder(&Pass::Key("late".into())).await.unwrap().is_none());
+        store.remove_person(&bob.id).await.unwrap();
+        assert_eq!(code(link("removed").await), "signed_out");
+        for digest in ["before", "demoted", "removed"] {
+            assert_eq!(code(store.link(digest).await), "link_expired", "{digest}");
+        }
     }
 
     #[tokio::test]

@@ -7,7 +7,8 @@ use rand::RngExt;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use tokio::sync::broadcast;
 
-use crate::{Error, Result};
+use crate::people::check_writer;
+use crate::{Error, Pass, Result};
 
 /// Changes to the schema, in order. `PRAGMA user_version` remembers how many ran: only ever append.
 const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("accounts.sql")];
@@ -16,6 +17,8 @@ const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("accounts
 #[derive(Clone)]
 pub struct Store {
     inner: Arc<Inner>,
+    /// Who writes, and whether as an admin. `None`: Agora itself, or whoever is at this machine.
+    writer: Option<(Pass, bool)>,
 }
 
 struct Inner {
@@ -39,7 +42,13 @@ impl Store {
         migrate(&mut db)?;
         // Written in the file, so only once it is known to be ours.
         db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL")?;
-        Ok(Self { inner: Arc::new(Inner { db: Mutex::new(db), events: broadcast::channel(4096).0 }) })
+        Ok(Self { inner: Arc::new(Inner { db: Mutex::new(db), events: broadcast::channel(4096).0 }), writer: None })
+    }
+
+    /// The same, for what this person does. Each of its writes is refused once they may no longer do it: the check is in the
+    /// transaction, so that nothing can happen in between.
+    pub fn written_by(&self, pass: Pass, as_admin: bool) -> Self {
+        Self { writer: Some((pass, as_admin)), ..self.clone() }
     }
 
     /// Folder of the database, links resolved. `None` when it is in memory.
@@ -69,6 +78,9 @@ impl Store {
         blocking(move || {
             let mut db = lock(&store.inner.db);
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            if let Some((pass, as_admin)) = &store.writer {
+                check_writer(&tx, pass, *as_admin)?;
+            }
             let mut events = Vec::new();
             let out = f(&tx, &mut events)?;
             tx.commit()?;
