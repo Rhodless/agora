@@ -58,7 +58,7 @@ async fn change_me(
     let me = signed_in(&caller)?;
     let password = match password {
         Some(PasswordChange { current, next }) => {
-            let attempt = throttle.password(&me.id, &address)?;
+            let attempt = throttle.password(&me.id, address.as_deref())?;
             let stored = app.store.credentials(&me.email).await?.map(|(_, stored)| stored);
             if !verify(current, stored).await {
                 return Err(Error::invalid("wrong_password").into());
@@ -92,7 +92,7 @@ async fn sign_in(
     Json(Credentials { email, password }): Json<Credentials>,
 ) -> SignedIn {
     let email = clean_email(&email)?;
-    let attempt = throttle.password(&email, &address)?;
+    let attempt = throttle.password(&email, address.as_deref())?;
     let (person, stored) = app.store.credentials(&email).await?.unzip();
     let right = verify(password, stored).await;
     let person = person.filter(|_| right).ok_or_else(|| Error::new(ErrorKind::Unauthorized, "wrong_credentials"))?;

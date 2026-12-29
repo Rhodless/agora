@@ -101,10 +101,30 @@ What the proxy has to do:
 - keep the `Host` of the request: Agora then gives nothing under another name, `localhost` included;
 - say `X-Forwarded-Proto: https`: the cookie of a session then never travels in clear, and the links that Agora gives to other tools
   are right;
-- add the address of the caller to `X-Forwarded-For`, as they all do: wrong passwords are counted by address;
+- add the address of the caller at the end of `X-Forwarded-For`: wrong passwords are counted by address. Caddy, Traefik, Apache and
+  Cloudflare Tunnel do it by themselves. nginx and HAProxy only do it when told to. Without it, Agora cannot tell one caller from
+  another: it still stops whoever guesses the password of one account, but after 100 tries instead of 8;
 - pass on `GET /api/stream` as it comes. It never ends, and Agora asks not to buffer or compress it. It says something every 15
   seconds, so any longer timeout will do;
 - wait a minute for an answer: a tool that waits for a debate over MCP is answered after 50 seconds at most.
+
+With nginx, whose own `Host` would be refused:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name agora.example.com;
+    ssl_certificate     /etc/ssl/agora.example.com.pem;
+    ssl_certificate_key /etc/ssl/agora.example.com.key;
+
+    location / {
+        proxy_pass http://127.0.0.1:3400;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
 
 Agora now listens on the network too. **Let only the proxy reach its port**, with a firewall or a network policy in Kubernetes: around
 the proxy, passwords would travel in clear, and a caller could hide where its wrong guesses come from.

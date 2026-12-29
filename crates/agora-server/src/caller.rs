@@ -100,8 +100,8 @@ pub fn is_https(headers: &HeaderMap) -> bool {
     headers.get("x-forwarded-proto").is_some_and(|proto| proto == "https")
 }
 
-/// Address of the caller, as far as it can be trusted. Only used to count tries.
-pub struct Address(pub String);
+/// Address of the caller, as far as it can be trusted. `None` when the proxy does not say it. Only used to count tries.
+pub struct Address(pub Option<String>);
 
 impl FromRequestParts<App> for Address {
     type Rejection = Infallible;
@@ -114,11 +114,11 @@ impl FromRequestParts<App> for Address {
 /// Behind a proxy, the address it says. Anyone can write that header, so it only counts when it comes from this machine
 /// or, once a public name says that a proxy exists, from the private network.
 ///
+/// A proxy that says nothing, as nginx does until it is told to, hides everyone behind its own address: that is nobody's.
+///
 /// The smallest network a provider gives over IPv6 is a /64: whoever holds one has all its addresses, and counts once.
-fn address(headers: &HeaderMap, extensions: &Extensions, behind_proxy: bool) -> String {
-    let Some(ConnectInfo(peer)) = extensions.get::<ConnectInfo<SocketAddr>>() else {
-        return "unknown".to_owned();
-    };
+fn address(headers: &HeaderMap, extensions: &Extensions, behind_proxy: bool) -> Option<String> {
+    let ConnectInfo(peer) = extensions.get::<ConnectInfo<SocketAddr>>()?;
     let peer = peer.ip().to_canonical();
     let is_proxy = match peer {
         IpAddr::V4(ip) => ip.is_loopback() || behind_proxy && ip.is_private(),
@@ -126,10 +126,15 @@ fn address(headers: &HeaderMap, extensions: &Extensions, behind_proxy: bool) -> 
     };
     let forwarded = headers.get_all(FORWARDED_FOR).iter().next_back().and_then(|list| list.to_str().ok());
     let forwarded = forwarded.and_then(|list| list.rsplit(',').next()?.trim().parse::<IpAddr>().ok());
-    match forwarded.filter(|_| is_proxy).map_or(peer, |ip| ip.to_canonical()) {
+    let caller = match forwarded {
+        Some(ip) if is_proxy => ip.to_canonical(),
+        None if is_proxy && behind_proxy => return None,
+        _ => peer,
+    };
+    Some(match caller {
         IpAddr::V4(ip) => ip.to_string(),
         IpAddr::V6(ip) => Ipv6Addr::from_bits(ip.to_bits() >> 64 << 64).to_string(),
-    }
+    })
 }
 
 #[cfg(test)]
@@ -139,11 +144,26 @@ mod tests {
     use super::*;
 
     fn counted(peer: &str, forwarded: &'static str, behind_proxy: bool) -> String {
+        address_of(peer, Some(forwarded), behind_proxy).expect("an address")
+    }
+
+    fn address_of(peer: &str, forwarded: Option<&'static str>, behind_proxy: bool) -> Option<String> {
         let mut extensions = Extensions::new();
         extensions.insert(ConnectInfo(SocketAddr::new(peer.parse().unwrap(), 5000)));
-        let headers =
-            HeaderMap::from_iter([(HeaderName::from_static(FORWARDED_FOR), HeaderValue::from_static(forwarded))]);
-        address(&headers, &extensions, behind_proxy)
+        let header = |list| (HeaderName::from_static(FORWARDED_FOR), HeaderValue::from_static(list));
+        address(&forwarded.map(header).into_iter().collect(), &extensions, behind_proxy)
+    }
+
+    #[test]
+    fn a_proxy_that_does_not_say_who_calls_is_not_taken_for_the_caller() {
+        for proxy in ["127.0.0.1", "172.17.0.1", "fd00::1"] {
+            for said in [None, Some("unknown"), Some("")] {
+                assert_eq!(address_of(proxy, said, true), None, "{proxy} {said:?}");
+            }
+        }
+        // Without a proxy, it is the caller. From elsewhere, whoever reaches the port has an address too.
+        assert_eq!(address_of("192.168.1.8", None, false).as_deref(), Some("192.168.1.8"));
+        assert_eq!(address_of("8.8.8.8", None, true).as_deref(), Some("8.8.8.8"));
     }
 
     #[test]

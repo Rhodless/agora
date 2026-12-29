@@ -160,7 +160,7 @@ async fn passwords_open_sessions_and_signing_out_closes_them() {
 #[tokio::test]
 async fn guessing_a_password_is_cut_short() {
     let server = team().await;
-    let visitor = server.visitor();
+    let visitor = server.visitor().from("203.0.113.9");
     let guess = |password: &str| json!({ "email": "ada@example.com", "password": password });
     for _ in 0..8 {
         assert_eq!(visitor.refused(Method::POST, "/sign-in", guess("not this one")).await.0, 401);
@@ -175,13 +175,24 @@ async fn guessing_a_password_is_cut_short() {
         assert_eq!(visitor.refused(Method::POST, "/sign-in", &unknown).await.0, expected);
     }
     // The one who guesses is kept out, not Ada somewhere else.
-    let elsewhere = visitor.request(Method::POST, "/sign-in").header("x-forwarded-for", "192.0.2.7");
-    assert_eq!(elsewhere.json(&guess(PASSWORD)).send().await.unwrap().status(), 200);
+    server.visitor().from("192.0.2.7").sign_in("Ada", PASSWORD).await;
     // Nor can the current password be guessed from a session left open.
+    let ada = server.person().from("203.0.113.9");
     let change = json!({ "password": { "current": "not this one", "next": "another long one" } });
     for expected in [[400; 8].as_slice(), &[429]].concat() {
-        assert_eq!(server.person().refused(Method::PATCH, "/me", &change).await.0, expected);
+        assert_eq!(ada.refused(Method::PATCH, "/me", &change).await.0, expected);
     }
+}
+
+#[tokio::test]
+async fn a_proxy_that_does_not_say_who_calls_keeps_nobody_out() {
+    let server = team().await;
+    let visitor = server.visitor();
+    let guess = json!({ "email": "nobody@example.com", "password": "not this one" });
+    for _ in 0..41 {
+        assert_eq!(visitor.refused(Method::POST, "/sign-in", &guess).await.0, 401);
+    }
+    visitor.sign_in("Ada", PASSWORD).await;
 }
 
 #[tokio::test]

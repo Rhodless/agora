@@ -27,18 +27,19 @@ pub struct Attempt {
 }
 
 impl Throttle {
-    /// Counts a password before it is checked, so that simultaneous requests cannot slip under the limit.
-    pub fn password(&self, account: &str, ip: &str) -> Result<Attempt> {
+    /// Counts a password before it is checked, so that simultaneous requests cannot slip under the limit. Without an address,
+    /// only for the account: one person who guesses would otherwise keep everyone out.
+    pub fn password(&self, account: &str, ip: Option<&str>) -> Result<Attempt> {
         self.password_at(account, ip, Instant::now())
     }
 
-    fn password_at(&self, account: &str, ip: &str, now: Instant) -> Result<Attempt> {
-        let limits =
-            [(format!("{account} {ip}"), PER_ACCOUNT), (account.to_owned(), PER_PASSWORD), (ip.to_owned(), PER_IP)];
-        self.count(limits, now)
+    fn password_at(&self, account: &str, ip: Option<&str>, now: Instant) -> Result<Attempt> {
+        let by_ip = ip.map(|ip| [(format!("{account} {ip}"), PER_ACCOUNT), (ip.to_owned(), PER_IP)]);
+        let limits = [(account.to_owned(), PER_PASSWORD)].into_iter().chain(by_ip.into_iter().flatten());
+        self.count(limits.collect(), now)
     }
 
-    fn count<const N: usize>(&self, limits: [(String, usize); N], now: Instant) -> Result<Attempt> {
+    fn count(&self, limits: Vec<(String, usize)>, now: Instant) -> Result<Attempt> {
         let mut tries = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         tries.retain(|_, times| {
             times.retain(|t| now.duration_since(*t) < WINDOW);
@@ -56,7 +57,7 @@ impl Throttle {
             let minutes = wait.as_secs().div_ceil(60);
             return Err(Error::new(ErrorKind::TooMany, "too_many_attempts").with("minutes", minutes));
         }
-        let keys = limits.map(|(key, _)| key).to_vec();
+        let keys: Vec<_> = limits.into_iter().map(|(key, _)| key).collect();
         for key in &keys {
             tries.entry(key.clone()).or_default().push(now);
         }
@@ -92,12 +93,12 @@ mod tests {
         let start = Instant::now();
         let minute = Duration::from_secs(60);
         for _ in 0..8 {
-            assert!(throttle.password_at("ada", "10.0.0.9", start).is_ok());
+            assert!(throttle.password_at("ada", Some("10.0.0.9"), start).is_ok());
         }
-        assert_eq!(wait(throttle.password_at("ada", "10.0.0.9", start)).as_deref(), Some("15"));
-        assert_eq!(wait(throttle.password_at("ada", "10.0.0.9", start + 10 * minute)).as_deref(), Some("5"));
-        assert!(throttle.password_at("grace", "10.0.0.9", start).is_ok(), "other accounts are not affected");
-        assert!(throttle.password_at("ada", "10.0.0.9", start + 15 * minute).is_ok());
+        assert_eq!(wait(throttle.password_at("ada", Some("10.0.0.9"), start)).as_deref(), Some("15"));
+        assert_eq!(wait(throttle.password_at("ada", Some("10.0.0.9"), start + 10 * minute)).as_deref(), Some("5"));
+        assert!(throttle.password_at("grace", Some("10.0.0.9"), start).is_ok(), "other accounts are not affected");
+        assert!(throttle.password_at("ada", Some("10.0.0.9"), start + 15 * minute).is_ok());
     }
 
     #[test]
@@ -105,10 +106,10 @@ mod tests {
         let throttle = Throttle::default();
         let now = Instant::now();
         for i in 0..99 {
-            assert!(throttle.password_at("ada", &format!("10.0.0.{}", i / 8), now).is_ok());
+            assert!(throttle.password_at("ada", Some(&format!("10.0.0.{}", i / 8)), now).is_ok());
         }
-        assert!(throttle.password_at("ada", "192.0.2.7", now).is_ok());
-        assert!(throttle.password_at("ada", "192.0.2.8", now).is_err(), "guessing from many addresses ends too");
+        assert!(throttle.password_at("ada", Some("192.0.2.7"), now).is_ok());
+        assert!(throttle.password_at("ada", Some("192.0.2.8"), now).is_err(), "guessing from many addresses ends too");
     }
 
     #[test]
@@ -116,17 +117,28 @@ mod tests {
         let throttle = Throttle::default();
         let now = Instant::now();
         for i in 0..40 {
-            assert!(throttle.password_at(&format!("user{i}"), "10.0.0.1", now).is_ok());
+            assert!(throttle.password_at(&format!("user{i}"), Some("10.0.0.1"), now).is_ok());
         }
-        assert!(throttle.password_at("ada", "10.0.0.1", now).is_err());
-        assert!(throttle.password_at("ada", "10.0.0.2", now).is_ok());
+        assert!(throttle.password_at("ada", Some("10.0.0.1"), now).is_err());
+        assert!(throttle.password_at("ada", Some("10.0.0.2"), now).is_ok());
+    }
+
+    #[test]
+    fn behind_a_proxy_that_hides_everyone_guessing_one_password_leaves_the_others_in() {
+        let throttle = Throttle::default();
+        let now = Instant::now();
+        for _ in 0..100 {
+            assert!(throttle.password_at("ada", None, now).is_ok());
+        }
+        assert!(throttle.password_at("ada", None, now).is_err());
+        assert!(throttle.password_at("grace", None, now).is_ok());
     }
 
     #[test]
     fn a_right_password_does_not_count() {
         let throttle = Throttle::default();
         for _ in 0..100 {
-            throttle.password("ada", "10.0.0.1").unwrap().forget();
+            throttle.password("ada", Some("10.0.0.1")).unwrap().forget();
         }
     }
 }

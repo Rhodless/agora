@@ -132,6 +132,13 @@ impl Person {
         Self::new(&self.url, headers)
     }
 
+    /// The same browser, behind a proxy that says where it calls from.
+    pub fn from(&self, address: &str) -> Self {
+        let mut headers = self.headers.clone();
+        headers.insert("x-forwarded-for", address.parse().unwrap());
+        Self::new(&self.url, headers)
+    }
+
     /// Creates the account that a link gives.
     pub async fn join(&self, link: &str, name: &str) -> Self {
         let body = json!({ "name": name, "email": email(name), "password": PASSWORD });
