@@ -186,6 +186,38 @@ async fn guessing_a_password_is_cut_short() {
 }
 
 #[tokio::test]
+async fn a_stranger_who_keeps_guessing_does_not_keep_the_owner_out() {
+    let server = team().await;
+    let stranger = async || {
+        // From a hundred places at once, or behind a proxy that does not say from where.
+        let guess = json!({ "email": "ada@example.com", "password": "not this one" });
+        let visitor = server.visitor();
+        let guesses = (0..100).map(|_| visitor.refused(Method::POST, "/sign-in", &guess));
+        futures_util::future::join_all(guesses).await;
+    };
+    let laptop = server.visitor().sign_in("Ada", PASSWORD).await;
+    laptop.send(Method::POST, "/sign-out").await;
+    stranger().await;
+    let right = json!({ "email": "ada@example.com", "password": PASSWORD });
+    let new_browser = server.visitor().refused(Method::POST, "/sign-in", &right).await;
+    assert_eq!(new_browser, (429, "too_many_attempts".into()), "it stops the guessing");
+    let laptop = laptop.sign_in("Ada", PASSWORD).await;
+
+    // Whoever took this browser cannot guess for ever either, and takes nothing from the others.
+    let phone = server.person();
+    for expected in [[401; 8].as_slice(), &[429]].concat() {
+        let guess = json!({ "email": "ada@example.com", "password": "not this one" });
+        assert_eq!(laptop.refused(Method::POST, "/sign-in", guess).await.0, expected);
+    }
+    // It is worth something with the current password alone, and the browser that chooses a new one has it.
+    let change = json!({ "password": { "current": PASSWORD, "next": "another long one" } });
+    let phone = phone.with_cookie(phone.request(Method::PATCH, "/me").json(&change).send().await.unwrap()).await;
+    let next = json!({ "email": "ada@example.com", "password": "another long one" });
+    assert_eq!(laptop.refused(Method::POST, "/sign-in", &next).await.0, 429);
+    phone.sign_in("Ada", "another long one").await;
+}
+
+#[tokio::test]
 async fn a_proxy_that_does_not_say_who_calls_keeps_nobody_out() {
     let server = team().await;
     let visitor = server.visitor();
@@ -632,8 +664,10 @@ async fn whoever_has_a_terminal_on_the_server_lets_people_in_and_no_secret_is_wr
     assert!(is_written("ada@example.com"), "the search itself works");
     let token = |link: &str| link.replace("/join/", "");
     let secrets = [token(&first), token(&second), token(&another), token(&forgotten), token(&team.path), key];
-    let session = back.cookie().split_once('=').unwrap().1.to_owned();
-    for secret in secrets.iter().map(String::as_str).chain([PASSWORD, "a brand new password", &session]) {
+    let cookies = back.cookie();
+    let cookies: Vec<_> = cookies.split("; ").map(|cookie| cookie.split_once('=').unwrap().1).collect();
+    assert_eq!(cookies.len(), 2);
+    for secret in secrets.iter().map(String::as_str).chain([PASSWORD, "a brand new password"]).chain(cookies) {
         assert!(secret.len() > 10 && !is_written(secret), "{secret}");
     }
 }

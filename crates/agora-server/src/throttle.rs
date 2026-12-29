@@ -9,7 +9,7 @@ use agora_store::{Error, ErrorKind, Result};
 const WINDOW: Duration = Duration::from_secs(15 * 60);
 /// Tries for one account from one address. Eight is plenty for someone who hesitates between two passwords.
 const PER_ACCOUNT: usize = 8;
-/// Tries for one account from everywhere. Wide, or eight wrong passwords sent by anyone would keep its owner out.
+/// Tries for one account from everywhere. Wide, or eight wrong passwords sent by anyone would close it to a new browser.
 const PER_PASSWORD: usize = 100;
 /// Tries from one address: a whole office may share it.
 const PER_IP: usize = 40;
@@ -31,6 +31,12 @@ impl Throttle {
     /// only for the account: one person who guesses would otherwise keep everyone out.
     pub fn password(&self, account: &str, ip: Option<&str>) -> Result<Attempt> {
         self.password_at(account, ip, Instant::now())
+    }
+
+    /// The same for the browsers that have already signed in with the password of this hash: strangers cannot use their tries
+    /// up, and a new password starts afresh.
+    pub fn known(&self, stored: &str) -> Result<Attempt> {
+        self.count(vec![(stored.to_owned(), PER_ACCOUNT)], Instant::now())
     }
 
     fn password_at(&self, account: &str, ip: Option<&str>, now: Instant) -> Result<Attempt> {

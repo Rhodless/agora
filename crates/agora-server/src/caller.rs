@@ -9,22 +9,25 @@ use axum::extract::{ConnectInfo, FromRequestParts};
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::request::Parts;
 use axum::http::{Extensions, HeaderMap, HeaderName};
+use axum::response::AppendHeaders;
 
 use crate::App;
-use crate::password::{digest, secret};
+use crate::password::{digest, mark, secret};
 
-/// Named [`SAFE`] behind https.
 const SESSION_COOKIE: &str = "agora_session";
-/// A browser takes a name that begins so from this very host alone, over https: a neighbour under the same domain can plant
-/// none.
+/// How our cookies begin behind https. A browser takes such a name from this very host alone: a neighbour under the same
+/// domain can plant none.
 const SAFE: &str = "__Host-";
 const SESSION_SECONDS: Millis = 30 * 24 * 3600;
+/// Holds [`mark`]. It stays after signing out, and opens nothing.
+const KNOWN_COOKIE: &str = "agora_known";
+const KNOWN_SECONDS: Millis = 365 * 24 * 3600;
 /// For the tools that call MCP. A proxy may want `Authorization` for itself.
 const KEY: &str = "x-agora-key";
 /// The addresses a request went through. Each proxy adds the one it was called from at the end.
 pub const FORWARDED_FOR: &str = "x-forwarded-for";
 
-type Cookie = [(HeaderName, String); 1];
+type Cookie = (HeaderName, String);
 
 /// Put in every request by `guard`. Nobody is behind it where nobody signs in, and on the few routes open to everyone.
 #[derive(Clone, Default)]
@@ -66,17 +69,24 @@ impl Caller {
         }
     }
 
-    /// Opens a session. The one this browser held until now dies with its cookie.
-    pub async fn sign_in(&self, app: &App, headers: &HeaderMap, person: &Person) -> Result<Cookie> {
+    /// Opens a session for whoever has just given this password, or chosen it: `stored` is its hash. The session that this
+    /// browser held until now dies with its cookie.
+    pub async fn sign_in(
+        &self,
+        app: &App,
+        headers: &HeaderMap,
+        person: &Person,
+        stored: &str,
+    ) -> Result<AppendHeaders<[Cookie; 2]>> {
         let token = secret();
         app.store.open_session(&person.id, &digest(&token), now() + SESSION_SECONDS * 1000).await?;
         self.close(app).await?;
-        Ok(cookie(headers, &token, SESSION_SECONDS))
+        Ok(AppendHeaders([cookie(headers, SESSION_COOKIE, &token, SESSION_SECONDS), known(headers, stored)]))
     }
 
-    pub async fn sign_out(&self, app: &App, headers: &HeaderMap) -> Result<Cookie> {
+    pub async fn sign_out(&self, app: &App, headers: &HeaderMap) -> Result<[Cookie; 1]> {
         self.close(app).await?;
-        Ok(cookie(headers, "", 0))
+        Ok([cookie(headers, SESSION_COOKIE, "", 0)])
     }
 
     async fn close(&self, app: &App) -> Result<()> {
@@ -88,24 +98,36 @@ impl Caller {
 }
 
 fn session(headers: &HeaderMap) -> Option<String> {
+    read(headers, SESSION_COOKIE).map(digest)
+}
+
+/// Whether this browser has already signed in with the password of this hash.
+pub fn is_known(headers: &HeaderMap, stored: &str) -> bool {
+    read(headers, KNOWN_COOKIE).is_some_and(|value| value == mark(stored))
+}
+
+/// The cookie that says so.
+pub fn known(headers: &HeaderMap, stored: &str) -> Cookie {
+    cookie(headers, KNOWN_COOKIE, &mark(stored), KNOWN_SECONDS)
+}
+
+/// One of our cookies. With two of them, one was planted, and nothing says which.
+fn read<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    let name = full_name(headers, name);
     let lists = headers.get_all(COOKIE).iter().filter_map(|list| list.to_str().ok());
     let cookies = lists.flat_map(|list| list.split(';')).filter_map(|cookie| cookie.trim().split_once('='));
-    let name = cookie_name(headers);
-    let mut found = cookies.filter(|(found, _)| *found == name).map(|(_, token)| token);
-    // With two of them, one was planted, and nothing says which.
-    let token = found.next()?;
-    found.next().is_none().then(|| digest(token))
+    let mut found = cookies.filter(|(found, _)| *found == name).map(|(_, value)| value);
+    found.next().filter(|_| found.next().is_none())
 }
 
-fn cookie_name(headers: &HeaderMap) -> String {
-    format!("{}{SESSION_COOKIE}", if is_https(headers) { SAFE } else { "" })
+fn cookie(headers: &HeaderMap, name: &str, value: &str, seconds: Millis) -> Cookie {
+    let (name, secure) = (full_name(headers, name), if is_https(headers) { "; Secure" } else { "" });
+    let cookie = format!("{name}={value}; Path=/; Max-Age={seconds}; HttpOnly; SameSite=Lax{secure}");
+    (SET_COOKIE, cookie)
 }
 
-fn cookie(headers: &HeaderMap, token: &str, seconds: Millis) -> Cookie {
-    let secure = if is_https(headers) { "; Secure" } else { "" };
-    let name = cookie_name(headers);
-    let cookie = format!("{name}={token}; Path=/; Max-Age={seconds}; HttpOnly; SameSite=Lax{secure}");
-    [(SET_COOKIE, cookie)]
+fn full_name(headers: &HeaderMap, name: &str) -> String {
+    format!("{}{name}", if is_https(headers) { SAFE } else { "" })
 }
 
 /// A proxy that speaks https says so. The first value is that of the one the browser speaks to: others may follow.
@@ -130,7 +152,7 @@ impl FromRequestParts<App> for Address {
 ///
 /// A proxy that says nothing, as nginx does until it is told to, hides everyone behind its own address: that is nobody's.
 ///
-/// The smallest network a provider gives over IPv6 is a /64: whoever holds one has all its addresses, and counts once.
+/// Over IPv6, a home is given up to a /56, which is 256 networks and all their addresses: it counts once.
 fn address(headers: &HeaderMap, extensions: &Extensions, behind_proxy: bool) -> Option<String> {
     let ConnectInfo(peer) = extensions.get::<ConnectInfo<SocketAddr>>()?;
     let peer = peer.ip().to_canonical();
@@ -147,7 +169,7 @@ fn address(headers: &HeaderMap, extensions: &Extensions, behind_proxy: bool) -> 
     };
     Some(match caller {
         IpAddr::V4(ip) => ip.to_string(),
-        IpAddr::V6(ip) => Ipv6Addr::from_bits(ip.to_bits() >> 64 << 64).to_string(),
+        IpAddr::V6(ip) => Ipv6Addr::from_bits(ip.to_bits() >> 72 << 72).to_string(),
     })
 }
 
@@ -193,8 +215,8 @@ mod tests {
     #[test]
     fn one_ipv6_network_counts_as_one_caller() {
         let ip = |forwarded| counted("127.0.0.1", forwarded, false);
-        assert_eq!(ip("2001:db8:1:2::7"), ip("2001:db8:1:2:aaaa:bbbb:cccc:dddd"));
-        assert_ne!(ip("2001:db8:1:2::7"), ip("2001:db8:1:3::7"));
+        assert_eq!(ip("2001:db8:1:200::7"), ip("2001:db8:1:2ff:aaaa:bbbb:cccc:dddd"));
+        assert_ne!(ip("2001:db8:1:200::7"), ip("2001:db8:1:300::7"));
         assert_eq!(ip("::ffff:9.9.9.9"), "9.9.9.9");
     }
 
@@ -226,7 +248,7 @@ mod tests {
         {
             assert_eq!(is_https(&over(proto, "a=b")), expected, "{proto}");
         }
-        let [(_, cookie)] = cookie(&over("https, http", "a=b"), "token", 60);
+        let (_, cookie) = cookie(&over("https, http", "a=b"), SESSION_COOKIE, "token", 60);
         assert_eq!(cookie, "__Host-agora_session=token; Path=/; Max-Age=60; HttpOnly; SameSite=Lax; Secure");
     }
 }

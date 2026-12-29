@@ -42,6 +42,12 @@ pub fn digest(secret: impl AsRef<[u8]>) -> String {
     Sha256::digest(secret).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// What a browser keeps once it has signed in with a password: it proves that, and nothing else. Only this server can make
+/// it, from a hash whose salt never leaves the database, and a new password makes it worthless.
+pub fn mark(stored: &str) -> String {
+    digest(format!("known {stored}"))
+}
+
 /// Refuses a password too short to protect an account.
 pub async fn hash(password: String) -> Result<String> {
     let length = password.chars().count();

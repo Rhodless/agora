@@ -123,12 +123,13 @@ impl Person {
         Self { http, url: url.to_owned(), headers }
     }
 
-    /// The same browser, with the cookie of this answer.
+    /// The same browser, with the cookies of this answer.
     pub async fn with_cookie(&self, answer: Response) -> Self {
         assert_eq!(answer.status(), StatusCode::OK, "{}", answer.text().await.unwrap());
         let mut headers = self.headers.clone();
-        let cookie = answer.headers()[SET_COOKIE].to_str().unwrap();
-        headers.insert(COOKIE, cookie.split(';').next().unwrap().parse().unwrap());
+        let cookies = answer.headers().get_all(SET_COOKIE).iter().map(|cookie| cookie.to_str().unwrap());
+        let cookies: Vec<_> = cookies.map(|cookie| cookie.split(';').next().unwrap()).collect();
+        headers.insert(COOKIE, cookies.join("; ").parse().unwrap());
         Self::new(&self.url, headers)
     }
 
@@ -151,7 +152,7 @@ impl Person {
         self.with_cookie(self.request(Method::POST, "/sign-in").json(&body).send().await.unwrap()).await
     }
 
-    /// What proves who this is, as the browser keeps it.
+    /// What proves who this is, as the browser keeps it: the session, then that it once signed in.
     pub fn cookie(&self) -> String {
         self.headers[COOKIE].to_str().unwrap().to_owned()
     }

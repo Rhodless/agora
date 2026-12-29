@@ -4,17 +4,18 @@ use agora_store::{Error, ErrorKind, LinkTo, text::clean_email};
 use agora_types::*;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderName, StatusCode};
+use axum::response::AppendHeaders;
 use axum::routing::{get, patch, post};
 use axum::{Extension, Json, Router};
 
 use crate::App;
-use crate::caller::{Address, Caller};
+use crate::caller::{Address, Caller, is_known, known};
 use crate::error::{DONE, Done, Failure, Reply};
 use crate::password::{create_link, digest, hash, secret, verify};
 use crate::throttle::Throttle;
 
-/// What comes with the cookie of a session.
-type SignedIn = Result<([(HeaderName, String); 1], Json<Person>), Failure>;
+type Cookie = (HeaderName, String);
+type SignedIn = Result<(AppendHeaders<[Cookie; 2]>, Json<Person>), Failure>;
 
 pub fn routes() -> Router<App> {
     Router::new()
@@ -49,8 +50,9 @@ async fn change_me(
     Extension(throttle): Extension<Throttle>,
     Extension(caller): Extension<Caller>,
     Address(address): Address,
+    headers: HeaderMap,
     Json(MePatch { name, password }): Json<MePatch>,
-) -> Reply<Person> {
+) -> Result<(AppendHeaders<Option<Cookie>>, Json<Person>), Failure> {
     let me = signed_in(&caller)?;
     let password = match password {
         Some(PasswordChange { current, next }) => {
@@ -64,7 +66,8 @@ async fn change_me(
         }
         None => None,
     };
-    Ok(Json(app.store.change_me(&me.id, name.as_deref(), password.as_deref(), caller.session()).await?))
+    let me = app.store.change_me(&me.id, name.as_deref(), password.as_deref(), caller.session()).await?;
+    Ok((AppendHeaders(password.map(|stored| known(&headers, &stored))), Json(me)))
 }
 
 async fn create_key(State(app): State<App>, Extension(caller): Extension<Caller>) -> Reply<NewKey> {
@@ -88,12 +91,17 @@ async fn sign_in(
     Json(Credentials { email, password }): Json<Credentials>,
 ) -> SignedIn {
     let email = clean_email(&email)?;
-    let attempt = throttle.password(&email, address.as_deref())?;
-    let (person, stored) = app.store.credentials(&email).await?.unzip();
+    let found = app.store.credentials(&email).await?;
+    let stored = found.as_ref().map(|(_, stored)| stored.clone());
+    let attempt = match &stored {
+        Some(stored) if is_known(&headers, stored) => throttle.known(stored),
+        _ => throttle.password(&email, address.as_deref()),
+    }?;
     let right = verify(password, stored).await;
-    let person = person.filter(|_| right).ok_or_else(|| Error::new(ErrorKind::Unauthorized, "wrong_credentials"))?;
+    let found = found.filter(|_| right);
+    let (person, stored) = found.ok_or_else(|| Error::new(ErrorKind::Unauthorized, "wrong_credentials"))?;
     attempt.forget();
-    Ok((caller.sign_in(&app, &headers, &person).await?, Json(person)))
+    Ok((caller.sign_in(&app, &headers, &person, &stored).await?, Json(person)))
 }
 
 /// Works without a session: signing out must succeed even when it is over.
@@ -101,7 +109,7 @@ async fn sign_out(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
     headers: HeaderMap,
-) -> Result<([(HeaderName, String); 1], StatusCode), Failure> {
+) -> Result<([Cookie; 1], StatusCode), Failure> {
     Ok((caller.sign_out(&app, &headers).await?, StatusCode::NO_CONTENT))
 }
 
@@ -122,7 +130,7 @@ async fn use_link(
     let password = hash(password).await?;
     let (name, email) = (name.unwrap_or_default(), email.unwrap_or_default());
     let person = app.store.use_link(&link, &name, &email, &password).await?;
-    Ok((caller.sign_in(&app, &headers, &person).await?, Json(person)))
+    Ok((caller.sign_in(&app, &headers, &person, &password).await?, Json(person)))
 }
 
 async fn people(State(app): State<App>) -> Reply<Vec<Person>> {
