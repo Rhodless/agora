@@ -82,6 +82,23 @@ impl Engine {
         self.provider(id).await
     }
 
+    /// The plan takes part in the debates, unless one of its models already does.
+    pub async fn take_part(&self, plan: Provider) -> Result<()> {
+        let mut agents = self.store.agents().await?;
+        agents.retain(|agent| !agent.deleted);
+        if agents.iter().any(|agent| agent.provider_id == plan.id) {
+            return Ok(());
+        }
+        // Claude Code and Codex are the tools: Claude and GPT are who speaks.
+        let name = match plan.vendor {
+            Vendor::Openai => "GPT",
+            _ => plan.label.split(' ').next().unwrap_or_default(),
+        };
+        let name = numbered(name, " ", |name| agents.iter().any(|agent| agent.name.eq_ignore_ascii_case(name)));
+        let agent = NewAgent { name, provider_id: plan.id, model: None, effort: None };
+        self.store.create_agent(agent).await.map(drop)
+    }
+
     pub async fn refresh(&self, provider_id: &str) -> Result<Provider> {
         self.refresh_after(provider_id, None).await
     }

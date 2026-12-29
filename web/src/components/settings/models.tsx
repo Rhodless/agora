@@ -107,8 +107,6 @@ export function Models() {
           provider={account}
           open={signingIn.open}
           onClose={() => setSigningIn({ ...signingIn, open: false })}
-          // Whoever signs in to a plan wants it to take part.
-          onDone={() => works(account) && unused(account) && add(account)}
         />
       )}
     </section>

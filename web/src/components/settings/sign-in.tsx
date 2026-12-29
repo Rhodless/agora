@@ -14,29 +14,19 @@ import { useTrouble } from './trouble';
  * Signs in to a plan: the page of its company to open, then a code to type there or to bring back here. Closing the
  * window gives up.
  */
-export function SignInWindow({
-  provider,
-  open,
-  onClose,
-  onDone,
-}: {
-  provider: Provider;
-  open: boolean;
-  onClose: () => void;
-  onDone: () => void;
-}) {
+export function SignInWindow({ provider, open, onClose }: { provider: Provider; open: boolean; onClose: () => void }) {
   const t = useT('settings');
   const close = () => (giveUpSignIn(provider.id), onClose());
   // Its account, not yet its plan: the title stays the same until the end.
   const account = planName({ ...provider, plan: null });
   return (
     <Dialog open={open} onOpenChange={close} title={t('signing.title', { account })}>
-      <Steps provider={provider} open={open} onClose={close} onDone={onDone} />
+      <Steps provider={provider} open={open} onClose={close} />
     </Dialog>
   );
 }
 
-function Steps({ provider: p, open, onClose, onDone }: ComponentProps<typeof SignInWindow>) {
+function Steps({ provider: p, open, onClose }: ComponentProps<typeof SignInWindow>) {
   const t = useT('settings');
   const common = useT('common');
   const trouble = useTrouble();
@@ -50,8 +40,6 @@ function Steps({ provider: p, open, onClose, onDone }: ComponentProps<typeof Sig
   // It has read an answer and asks for another one: the code is incomplete, or the account has several plans.
   const again = step === 'waiting' && !!now?.error;
   useEffect(() => start(p.id), [start, p.id]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when it gets there.
-  useEffect(() => void (step === 'done' && onDone()), [step]);
   // What to press next is ready under the keyboard.
   // biome-ignore lint/correctness/useExhaustiveDependencies: each step has its own.
   useEffect(() => box.current?.querySelector<HTMLElement>('[data-next]')?.focus(), [step, again]);

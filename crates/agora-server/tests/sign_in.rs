@@ -149,6 +149,9 @@ async fn from_the_button_to_the_models() {
     assert_eq!(done.error, None);
     let provider = agora.provider("gemini-cli").await;
     assert_eq!((provider.state, provider.models.len()), (ProviderState::Ok, 1));
+    // It takes part at once, even if the page is gone.
+    let agents: Vec<Agent> = person.get("/agents").await;
+    assert_eq!(agents.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>(), ["Gemini"]);
     assert_eq!(person.refused(Method::POST, sign_in, ()).await, (409, "already_signed_in".into()));
 
     let out: Provider = person.post("/providers/gemini-cli/sign-out", ()).await;

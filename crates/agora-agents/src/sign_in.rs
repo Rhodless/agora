@@ -109,10 +109,9 @@ impl Engine {
         let through = match backend.sign_in(pasted, &show, run.token()).await {
             Err(AgentError::Stopped) => return,
             Err(AgentError::Failed(note)) => Err(note),
-            Ok(through) => match run.token().run_until_cancelled(self.refresh(&id)).await {
+            Ok(through) => match run.token().run_until_cancelled(self.settle(&id, through)).await {
                 None => return,
-                Some(Err(e)) => Err(public(e)),
-                Some(Ok(provider)) => outcome(through, provider),
+                Some(through) => through,
             },
         };
         let mut desks = lock(&self.desks);
@@ -125,6 +124,13 @@ impl Engine {
         }
     }
 
+    /// Whoever signs in to a plan wants it to take part. The page may be gone by now: a phone drops the one it leaves.
+    async fn settle(&self, id: &str, through: bool) -> Result<(), Note> {
+        let provider = self.refresh(id).await.map_err(public)?;
+        outcome(through, &provider)?;
+        self.take_part(provider).await.map_err(public)
+    }
+
     /// Called with the desks locked, so that clients hear of the steps in their order.
     fn show(&self, provider_id: &str, now: Option<&SignIn>) {
         self.store.sign_in(provider_id, now.cloned());
@@ -132,13 +138,13 @@ impl Engine {
 }
 
 /// The provider, asked again, counts more than what the tool said: Muse can sign in and yet complain.
-fn outcome(through: bool, provider: Provider) -> Result<(), Note> {
+fn outcome(through: bool, provider: &Provider) -> Result<(), Note> {
     match provider.state {
         state if works(state) => Ok(()),
         ProviderState::SignedOut if through => Err(Note::new("sign_in_lost")),
         ProviderState::SignedOut => Err(Note::new("sign_in_refused")),
         _ if through => Ok(()),
-        _ => Err(provider.detail.unwrap_or_else(|| Note::new("sign_in_refused"))),
+        _ => Err(provider.detail.clone().unwrap_or_else(|| Note::new("sign_in_refused"))),
     }
 }
 

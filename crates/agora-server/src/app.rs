@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use agora_agents::Engine;
 use agora_store::{Error, Result, Store};
-use agora_types::{NewAgent, ProviderState, Vendor};
+use agora_types::ProviderState;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::{DefaultBodyLimit, MatchedPath, Request, State};
@@ -60,19 +60,7 @@ impl App {
         }
         for provider in self.engine.providers().await? {
             if matches!(provider.state, ProviderState::Ok | ProviderState::Limited) {
-                // Claude Code and Codex are the tools: Claude and GPT are who speaks.
-                let name = match provider.vendor {
-                    Vendor::Openai => "GPT",
-                    _ => provider.label.split(' ').next().unwrap_or_default(),
-                };
-                self.store
-                    .create_agent(NewAgent {
-                        name: name.to_owned(),
-                        provider_id: provider.id,
-                        model: None,
-                        effort: None,
-                    })
-                    .await?;
+                self.engine.take_part(provider).await?;
             }
         }
         Ok(())
@@ -183,7 +171,7 @@ async fn stopped(mut stopping: watch::Receiver<bool>) {
 mod tests {
     use agora_agents::Secrets;
     use agora_store::{ProviderRow, ProviderStatus};
-    use agora_types::Access;
+    use agora_types::{Access, Vendor};
 
     use super::*;
 
