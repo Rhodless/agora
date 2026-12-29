@@ -1,7 +1,0 @@
-{"type":"thread.started"}
-{"type":"turn.started"}
-{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Je vérifie la dernière version stable publiée par Bun.","phase":"commentary"}}
-{"type":"item.started","item":{"id":"item_1","type":"web_search","query":"","action":{"type":"other"}}}
-{"type":"item.completed","item":{"id":"item_1","type":"web_search","query":"https://github.com/oven-sh/bun/releases/latest","action":{"type":"open_page","url":"https://github.com/oven-sh/bun/releases/latest"}}}
-{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"La dernière version stable de Bun est **1.5.0**, d’après le [dépôt officiel sur GitHub](https://github.com/oven-sh/bun/releases/tag/bun-v1.5.0).","phase":"final_answer"}}
-{"type":"turn.completed","usage":{"input_tokens":22155,"cached_input_tokens":9472,"cache_write_input_tokens":0,"output_tokens":110,"reasoning_output_tokens":0}}

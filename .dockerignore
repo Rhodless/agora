@@ -1,0 +1,10 @@
+# Only what the image is built from.
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+!web
+web/node_modules
+web/.next
+web/out
+**/.env*
