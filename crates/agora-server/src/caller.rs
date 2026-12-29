@@ -114,7 +114,7 @@ fn session(headers: &HeaderMap) -> Option<String> {
 
 /// Whether this browser has already signed in with the password of this hash.
 pub fn is_known(headers: &HeaderMap, stored: &str) -> bool {
-    read(headers, KNOWN_COOKIE).is_some_and(|value| value == mark(stored))
+    read(headers, KNOWN_COOKIE).is_some_and(|value| value == mark(stored).as_bytes())
 }
 
 /// The cookie that says so.
@@ -122,12 +122,12 @@ pub fn known(headers: &HeaderMap, stored: &str) -> Cookie {
     cookie(headers, KNOWN_COOKIE, &mark(stored), KNOWN_SECONDS)
 }
 
-/// One of our cookies. With two of them, one was planted, and nothing says which.
-fn read<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
-    let name = full_name(headers, name);
-    let lists = headers.get_all(COOKIE).iter().filter_map(|list| list.to_str().ok());
-    let cookies = lists.flat_map(|list| list.split(';')).filter_map(|cookie| cookie.trim().split_once('='));
-    let mut found = cookies.filter(|(found, _)| *found == name).map(|(_, value)| value);
+/// One of our cookies. With two of them, one was planted, and nothing says which. In bytes: a neighbour under the same domain
+/// may add one that is no text.
+fn read<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a [u8]> {
+    let start = format!("{}=", full_name(headers, name));
+    let cookies = headers.get_all(COOKIE).iter().flat_map(|list| list.as_bytes().split(|byte| *byte == b';'));
+    let mut found = cookies.filter_map(|cookie| cookie.trim_ascii().strip_prefix(start.as_bytes()));
     found.next().filter(|_| found.next().is_none())
 }
 
@@ -243,6 +243,14 @@ mod tests {
         assert_eq!(found("not_agora_session=token; agora_session_=token"), None);
         // Nothing says which one this browser was given here.
         assert_eq!(found("agora_session=planted; agora_session=token"), None);
+    }
+
+    #[test]
+    fn an_odd_cookie_of_a_neighbour_signs_nobody_out() {
+        for odd in [&b"x=\xc3\xa9; "[..], b"\xff=\xfe;", b"=; ;;x; "] {
+            let list = HeaderValue::from_bytes(&[odd, b"agora_session=token"].concat()).unwrap();
+            assert_eq!(session(&HeaderMap::from_iter([(COOKIE, list)])), Some(digest("token")), "{odd:?}");
+        }
     }
 
     #[test]
