@@ -35,22 +35,27 @@ exported page, which holds no script and asks for nothing outside.
 
 API keys need no sandbox: nothing runs on your machine.
 
-Subscriptions go through a program, `claude` for instance, which could do anything you can. So Agora runs each one in a
+Plans go through a program, `claude` for instance, which could do anything you can. So Agora runs each one in a
 sandbox, `sandbox-exec` on macOS and [bubblewrap](https://github.com/containers/bubblewrap) on Linux. For every call, the
 tool:
 
 - finds your home directory closed, except for the files it needs to sign in and to start, and the data folder of Agora
   too;
 - writes only its own sign-in, and in a temporary folder removed after the call. It cannot change its program, its
-  settings or its instructions, which would then act outside of the sandbox the next time you run it yourself;
+  settings or its instructions, which would then act outside of the sandbox the next time you run it yourself. Claude Code
+  also keeps its list of models, when Agora asks for it and no model is answering;
 - does not see your other conversations with it, nor the personal instructions you wrote for it on this machine;
 - receives no environment variable of the server, and none of your API keys;
 - cannot run other programs than the few it is made of, or signal other processes;
 - cannot reach your windows, keyboard, clipboard, terminal or the preferences of other applications;
-- cannot reach services on your machine.
+- on macOS, cannot reach services on your machine.
 
 Its own tools are taken away too, except for the search on the web. Muse keeps some that no option removes, to read files or
 start helpers: the sandbox is what closes your files to them. With [`--no-web`](models.md#web-search), it has none.
+
+When you sign in or out from the settings, the tool runs in the same sandbox, without any model. Claude Code and Antigravity
+then have their own folder as a whole, which they need to move the new sign-in into place, and Claude Code its `.claude.json`.
+Agora only shows an address of the vendor. It neither stores nor logs that address, the code you paste or what the tool says.
 
 What the sandbox does not do, anywhere:
 
@@ -64,7 +69,7 @@ What the sandbox does not do, anywhere:
 
 On macOS:
 
-- Claude Code and Gemini CLI can read what other command line tools stored in your keychain, the token of GitHub's `gh`
+- Claude Code and Antigravity can read what other command line tools stored in your keychain, the token of GitHub's `gh`
   for instance: they go through a program of the system, `security`, which those tools use too.
 - A tool can read the arguments and the environment of your other programs. A key exported in a terminal is within reach.
 - A tool can tell whether a file exists, even where it cannot read it.
@@ -73,7 +78,9 @@ On macOS:
 On Linux:
 
 - The programs in `/usr` can run, inside the same sandbox.
-- Services listening on the machine can be reached, because the network is shared.
+- Services listening on the machine can be reached, because the network is shared. Agora is one of them: a page that a model
+  reads could talk it into opening `localhost`, and reading your questions there. Behind a public name, given with
+  [`--host-name`](configuration.md#behind-a-proxy), Agora gives nothing at `localhost`.
 - Codex, Grok and Muse replace their sign-in by moving a new file into their settings folder, which has to stay open for
   that. What it holds is hidden or read-only, and so are the settings Agora knows of that do not exist yet, for which you
   may find empty files. But a tool could add a file under another name, or replace one that is a link.
@@ -113,4 +120,7 @@ There is no password. Your questions are private because only your machine is an
 Every program and every account of your machine can reach Agora, as you do: it protects you from the outside, not from what
 already runs at home.
 
-`--allow-open` lifts the first point: see [Configuration](configuration.md#from-another-machine).
+`--allow-open` lifts the first point: see [Configuration](configuration.md#from-another-machine). So does
+[`--host-name`](configuration.md#behind-a-proxy), for a proxy that checks who comes in. The others hold: Agora answers to the
+names you gave and to no other, not even `localhost`, and a page of another site, a neighbour under the same domain included, still gets nothing. But
+Agora takes the word of whoever reaches its port: nothing but the proxy should.

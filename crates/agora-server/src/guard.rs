@@ -1,5 +1,5 @@
-//! Who may call. There is no account: the data is private because only this machine is answered, and because the pages of
-//! other sites, which the browser of this machine runs too, can neither read nor start anything.
+//! Who may call. There is no account: the data is private because only this machine is answered, or whoever a proxy lets
+//! through, and because the pages of other sites, which the same browser runs too, can neither read nor start anything.
 
 use std::net::IpAddr;
 use std::panic::resume_unwind;
@@ -25,7 +25,7 @@ const FORWARDED_HOST: &str = "x-forwarded-host";
 
 /// Stands in front of every route.
 pub async fn guard(State(app): State<App>, req: Request, next: Next) -> Result<Response, Failure> {
-    check(req.headers(), req.uri().path(), app.allow_open)?;
+    check(req.headers(), req.uri().path(), app.allow_open, &app.host_names)?;
     // A key can take 20 seconds to check: whoever cancels meanwhile must not find it saved.
     if req.uri().path().starts_with("/api/providers") {
         return Ok(next.run(req).await);
@@ -34,16 +34,20 @@ pub async fn guard(State(app): State<App>, req: Request, next: Next) -> Result<R
     Ok(finished(tokio::spawn(next.run(req).instrument(tracing::Span::current()))).await)
 }
 
-fn check(headers: &HeaderMap, path: &str, allow_open: bool) -> Result<()> {
+fn check(headers: &HeaderMap, path: &str, allow_open: bool, names: &[String]) -> Result<()> {
     let hosts: Vec<_> = headers.get_all(HOST).iter().chain(headers.get_all(FORWARDED_HOST)).collect();
     let hosts: Vec<_> = hosts.into_iter().map(|host| host.to_str().unwrap_or_default()).collect();
-    if hosts.is_empty() || !hosts.iter().all(|host| is_ours(host, allow_open)) {
+    // With a public name, the API keeps to it. A tool that runs here could be talked into reading `localhost` by a page.
+    let named = !names.is_empty() && !allow_open && path.starts_with("/api");
+    let known = |host: &&str| is_ours(host, names) || !named && is_here(host, allow_open);
+    if hosts.is_empty() || !hosts.iter().all(known) {
         return Err(Error::forbidden("unknown_host"));
     }
     // A tunnel or a proxy put in front of a server started for this machine alone.
     let here = |ip: &str| ip.trim().parse().is_ok_and(|ip: IpAddr| ip.to_canonical().is_loopback());
     let mut callers = headers.get_all(FORWARDED_FOR).iter();
-    if !allow_open && !callers.all(|list| list.to_str().is_ok_and(|list| list.split(',').all(here))) {
+    let open = allow_open || !names.is_empty();
+    if !open && !callers.all(|list| list.to_str().is_ok_and(|list| list.split(',').all(here))) {
         return Err(Error::forbidden("open_refused"));
     }
     // Browsers say `Origin` with every write, and with the reads a page of another site makes to see the answer. A
@@ -61,9 +65,14 @@ fn check(headers: &HeaderMap, path: &str, allow_open: bool) -> Result<()> {
     Ok(())
 }
 
-/// Whether the server answers to this name. Without this, any site could point its own name at 127.0.0.1, and read
-/// everything from the browser of whoever visits it. Nobody can do that with an IP address.
-fn is_ours(host: &str, allow_open: bool) -> bool {
+/// Whether this is a name that the person gave. The server answers to no other: any site could point its own name at
+/// 127.0.0.1, and read everything from the browser of whoever visits it.
+fn is_ours(host: &str, names: &[String]) -> bool {
+    host.parse::<Authority>().is_ok_and(|host| names.iter().any(|ours| host.host().eq_ignore_ascii_case(ours)))
+}
+
+/// Whether this names the machine itself. No site can take an IP address for its name.
+fn is_here(host: &str, allow_open: bool) -> bool {
     let Ok(host) = host.parse::<Authority>() else { return false };
     let name = host.host().trim_matches(['[', ']']);
     name.eq_ignore_ascii_case("localhost")
@@ -95,11 +104,22 @@ mod tests {
 
     use super::*;
 
+    type Headers<const N: usize> = [(&'static str, &'static str); N];
+
     /// The code of the refusal, or "" when it goes through.
-    fn verdict<const N: usize>(allow_open: bool, path: &str, list: [(&'static str, &'static str); N]) -> String {
+    fn verdict<const N: usize>(allow_open: bool, path: &str, list: Headers<N>) -> String {
+        code(allow_open, &[], path, list)
+    }
+
+    /// The same behind a proxy, for a server that has a public name.
+    fn named<const N: usize>(path: &str, list: Headers<N>) -> String {
+        code(false, &["agora.example.com".to_owned()], path, list)
+    }
+
+    fn code<const N: usize>(allow_open: bool, names: &[String], path: &str, list: Headers<N>) -> String {
         let headers =
             list.into_iter().map(|(k, v)| (HeaderName::from_static(k), HeaderValue::from_static(v))).collect();
-        check(&headers, path, allow_open).err().map(|e| e.note.code).unwrap_or_default()
+        check(&headers, path, allow_open, names).err().map(|e| e.note.code).unwrap_or_default()
     }
 
     #[test]
@@ -116,6 +136,50 @@ mod tests {
         // Opened to the network, it has an address there. A name could still belong to anyone.
         assert_eq!(verdict(true, "/", [("host", "192.168.1.7:3400")]), "");
         assert_eq!(verdict(true, "/", [("host", "evil.test")]), "unknown_host");
+    }
+
+    #[test]
+    fn a_public_name_opens_to_that_name_and_nothing_else() {
+        for host in ["agora.example.com", "AGORA.example.com", "agora.example.com:443", "localhost:3400"] {
+            assert_eq!(named("/", [("host", host), ("x-forwarded-for", "203.0.113.9")]), "", "{host}");
+        }
+        for host in [
+            "example.com",
+            "evil.agora.example.com",
+            "agora.example.com.evil.test",
+            "evil-agora.example.com",
+            "agora.example.com@evil.test",
+            "agora.example.com, evil.test",
+            "agora.example.com.",
+            "https://agora.example.com",
+            "192.168.1.7:3400",
+        ] {
+            assert_eq!(named("/", [("host", host)]), "unknown_host", "{host}");
+            let through = [("host", "agora.example.com"), ("x-forwarded-host", host)];
+            assert_eq!(named("/", through), "unknown_host", "{host}");
+            // A page can set this header on requests to its own site, whose name then leads here.
+            assert_eq!(
+                named("/", [("host", host), ("x-forwarded-host", "agora.example.com")]),
+                "unknown_host",
+                "{host}"
+            );
+        }
+        // A tool in its sandbox shares the network of this machine. Health checks only need the page, which holds nothing.
+        for host in ["localhost:3400", "127.0.0.1:3400", "[::1]:3400"] {
+            assert_eq!(named("/api/questions", [("host", host)]), "unknown_host", "{host}");
+            let through = [("host", host), ("x-forwarded-host", "agora.example.com")];
+            assert_eq!(named("/api/questions", through), "unknown_host", "{host}");
+        }
+        // The page is served over https, and the proxy speaks http to this server.
+        let page = |origin, site| {
+            named("/api/questions", [("host", "agora.example.com"), ("origin", origin), ("sec-fetch-site", site)])
+        };
+        assert_eq!(page("https://agora.example.com", "same-origin"), "");
+        for origin in ["https://example.com", "https://agora.example.com:8443", "https://localhost", "null"] {
+            assert_eq!(page(origin, "same-origin"), "bad_origin", "{origin}");
+        }
+        // Whoever holds the network can forge the page of this very name without https: browsers call it another site.
+        assert_eq!(page("http://agora.example.com", "cross-site"), "bad_origin");
     }
 
     #[test]

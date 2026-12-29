@@ -15,7 +15,7 @@ use crate::export::{self, CONTENT_POLICY};
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/questions", get(list).post(ask))
-        .route("/questions/{id}", get(read).patch(change).delete(remove))
+        .route("/questions/{id}", get(read).delete(remove))
         .route("/questions/{id}/restore", post(restore))
         .route("/questions/{id}/forever", delete(forget))
         .route("/questions/{id}/debates", post(go_again))
@@ -42,10 +42,6 @@ async fn ask(State(app): State<App>, Json(question): Json<NewQuestion>) -> Reply
 
 async fn read(State(app): State<App>, Path(id): Path<String>) -> Reply<Question> {
     Ok(Json(app.store.question(&id).await?))
-}
-
-async fn change(State(app): State<App>, Path(id): Path<String>, Json(patch): Json<QuestionPatch>) -> Reply<Question> {
-    Ok(Json(app.store.change_question(&id, patch).await?))
 }
 
 async fn remove(State(app): State<App>, Path(id): Path<String>) -> Done {
@@ -104,7 +100,7 @@ async fn export(
 ) -> Result<Response, Failure> {
     let question = app.store.question(&id).await?;
     let agents = app.store.agents().await?;
-    let locale = app.store.settings().await?.locale;
+    let locale = app.store.settings().await?.language();
     let (kind, extension, text) = match format {
         Format::Html => ("text/html; charset=utf-8", "html", export::html(&question, &agents, locale)),
         Format::Md => ("text/markdown; charset=utf-8", "md", export::markdown(&question, &agents, locale)),

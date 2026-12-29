@@ -106,7 +106,7 @@ interface WindowProps {
   title: string;
 }
 
-/** A window for a short form. Its first control takes the focus: no `autoFocus` inside. */
+/** A window for a short form. Its first control takes the focus, or the window itself: no `autoFocus` inside. */
 export function Dialog({ open, onOpenChange, title, children }: WindowProps & { children: ReactNode }) {
   const t = useT('common');
   const focus = useFocusBack();
@@ -117,10 +117,10 @@ export function Dialog({ open, onOpenChange, title, children }: WindowProps & { 
         <RDialog.Content
           onOpenAutoFocus={(e) => {
             focus.onOpenAutoFocus();
-            const first = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(
-              ':scope > div :is(input, select, textarea, button)',
-            );
-            if (first) e.preventDefault(), first.focus();
+            e.preventDefault();
+            const panel = e.currentTarget as HTMLElement;
+            const first = panel.querySelector<HTMLElement>(':scope > div :is(input, select, textarea, button)');
+            (first ?? panel).focus();
           }}
           onCloseAutoFocus={focus.onCloseAutoFocus}
           aria-describedby={undefined}

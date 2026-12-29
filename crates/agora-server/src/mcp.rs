@@ -47,13 +47,15 @@ struct Request {
 type RpcError = (i32, String);
 
 async fn serve(State(app): State<App>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
-    // Checked by `guard`: the address this tool uses also opens the app.
-    let host = headers.get(HOST).and_then(|host| host.to_str().ok()).unwrap_or("localhost").to_owned();
+    // Checked by `guard`: the address this tool uses also opens the app. A proxy that speaks https says so.
+    let host = headers.get(HOST).and_then(|host| host.to_str().ok()).unwrap_or("localhost");
+    let scheme = if headers.get("x-forwarded-proto").is_some_and(|proto| proto == "https") { "https" } else { "http" };
+    let address = format!("{scheme}://{host}");
     let (id, result) = match serde_json::from_value::<Request>(body) {
         // A notification expects no answer.
         Ok(Request { id: None, .. }) => return StatusCode::ACCEPTED.into_response(),
         Ok(Request { id: Some(id), jsonrpc, method, params }) if jsonrpc == "2.0" => {
-            (id, answer(Desk { app, host }, &method, params).await)
+            (id, answer(Desk { app, address }, &method, params).await)
         }
         _ => (Value::Null, Err((INVALID_REQUEST, "This is not a JSON-RPC 2.0 request.".to_owned()))),
     };
@@ -140,7 +142,7 @@ fn tools() -> Vec<Value> {
             "List the questions",
             Effect::Reads,
             "Lists the questions, the last changed first, each with the models' answer and the person's decision. State: \
-             debating, your_turn (the person has yet to decide) or decided. Search here before asking something that may have \
+             debating, to decide (the person has yet to) or decided. Search here before asking something that may have \
              been asked already.",
             &[],
             json!({
@@ -149,8 +151,8 @@ fn tools() -> Vec<Value> {
             }),
         ),
         tool(
-            "go_again",
-            "Go again",
+            "run_again",
+            "Run again",
             Effect::Adds,
             "Starts another debate on a question whose debate is over, with everything said so far and what the person adds. \
              Only when they asked for it.",
@@ -224,7 +226,7 @@ fn tool(name: &str, title: &str, effect: Effect, description: &str, required: &[
             "readOnlyHint": effect == Effect::Reads,
             "destructiveHint": effect == Effect::Removes,
             // The models it calls run at outside vendors.
-            "openWorldHint": matches!(name, "ask" | "go_again"),
+            "openWorldHint": matches!(name, "ask" | "run_again"),
         },
     })
 }
@@ -297,10 +299,10 @@ enum Ref {
     Text(String),
 }
 
-/// One call: the app, and the address its links start with.
+/// One call: the app, and what its links start with.
 struct Desk {
     app: App,
-    host: String,
+    address: String,
 }
 
 impl Desk {
@@ -318,8 +320,8 @@ impl Desk {
                  to each other's answers and give up what does not hold. The person reads their answer, and decides.\n\
                  Models ready to answer: {ready}.\n\
                  A debate takes a few minutes and uses the person's plans: start one only when they ask for it, then call \
-                 wait_for_result until it is over. Tell them the answer, what the debate changed and what is still disputed, \
-                 and give the link.\n\
+                 wait_for_result until it is over. Tell them the answer, what the models gave up and what they still disagree \
+                 on, and give the link.\n\
                  Only the person decides. The models run on outside services: never send them confidential data."
             ),
         }))
@@ -333,7 +335,7 @@ impl Desk {
                 let new = NewQuestion { title: question, context, agent_ids: None };
                 self.started(self.app.engine.open(new).await?.summary.number, wait).await?
             }
-            "go_again" => {
+            "run_again" => {
                 let Again { question, text, models, wait } = serde_json::from_value(args)?;
                 let question = self.question(&question).await?.summary;
                 let agent_ids = match models {
@@ -363,7 +365,7 @@ impl Desk {
                     return Ok("No debate is running on this question.".to_owned());
                 };
                 self.app.engine.stop(&debate.id).await?;
-                "The debate is stopped.".to_owned()
+                "Debate stopped.".to_owned()
             }
             "delete_question" => {
                 let number = self.one(args).await?.summary.number;
@@ -448,15 +450,20 @@ impl Desk {
     }
 
     fn summary(&self, question: &QuestionSummary) -> Value {
+        let state = match question.state {
+            QuestionState::Debating => "debating",
+            QuestionState::YourTurn => "to decide",
+            QuestionState::Decided => "decided",
+        };
         json!({
-            "number": question.number, "question": question.title, "state": question.state, "answer": question.answer,
+            "number": question.number, "question": question.title, "state": state, "answer": question.answer,
             "decision": question.decision, "updated": day(question.updated_at), "deleted": question.deleted_at.map(day),
             "link": self.link(question.number),
         })
     }
 
     fn link(&self, number: i64) -> String {
-        format!("http://{}/q/{number}", self.host)
+        format!("{}/q/{number}", self.address)
     }
 }
 

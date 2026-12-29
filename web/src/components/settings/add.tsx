@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
 import { noteText, useT } from '@/lib/i18n';
 import type { Agent, Provider, Vendor } from '@/lib/types';
 import { Repair } from './command';
-import { newAgent, planName } from './rules';
+import { newAgent, planName, works } from './rules';
 
 /** Where each company hands out keys. */
 const KEY_PAGE: Partial<Record<Vendor, string>> = {
@@ -21,48 +21,39 @@ const KEY_PAGE: Partial<Record<Vendor, string>> = {
   openrouter: 'https://openrouter.ai/settings/keys',
 };
 const COMPANIES: Vendor[] = ['anthropic', 'openai', 'google', 'meta', 'xai', 'mistral', 'openrouter', 'custom'];
-const works = (p: Provider) => p.state === 'ok' || p.state === 'limited' || p.state === 'unchecked';
 
-/** One more model: through a plan of this computer, a key that is already there, or a new key. */
+/** One more model: through a plan, a key that is already there, or a new key. */
 export function AddModel({
   open,
   onOpenChange,
   providers,
   agents,
+  onSignIn,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   providers: Provider[];
   agents: Agent[];
+  onSignIn: (p: Provider) => void;
 }) {
   const t = useT('settings');
   const create = useCreateAgent();
   const add = (p: Provider) => create.mutate(newAgent(p, agents), { onSuccess: () => onOpenChange(false) });
-  const sources = (list: Provider[]) => (
-    <ul className="mt-2">
-      {list.map((p) => (
-        <Source
-          key={p.id}
-          provider={p}
-          used={agents.some((a) => a.providerId === p.id)}
-          loading={create.isPending && create.variables.providerId === p.id}
-          onAdd={() => add(p)}
-        />
-      ))}
-    </ul>
-  );
-  // What can be added first, then what takes part already, then what does not work yet.
-  const rank = (p: Provider) => (!works(p) ? 2 : agents.some((a) => a.providerId === p.id) ? 1 : 0);
-  const plans = providers.filter((p) => p.access === 'subscription').sort((a, b) => rank(a) - rank(b));
+  const lines = { agents, onSignIn, onAdd: add, adding: create.isPending ? create.variables.providerId : null };
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={t('add')}>
-      <h3 className="font-semibold">{t('fromPlan')}</h3>
-      <p className="mt-0.5 text-[13px] text-soft">{t('fromPlanText')}</p>
-      {sources(plans)}
-      <h3 className="mt-7 font-semibold">{t('fromKey')}</h3>
+      {/* On a first start the page itself shows the plans. */}
+      {agents.length > 0 && (
+        <>
+          <h3 className="font-semibold">{t('fromPlan')}</h3>
+          <p className="mt-0.5 text-[13px] text-soft">{t('fromPlanText')}</p>
+          <Sources {...lines} className="mt-2 mb-7" providers={providers.filter((p) => p.access === 'subscription')} />
+        </>
+      )}
+      <h3 className="font-semibold">{t('fromKey')}</h3>
       <p className="mt-0.5 text-[13px] text-soft">{t('fromKeyText')}</p>
       {/* A key that is refused is replaced on the line of its model. */}
-      {sources(providers.filter((p) => p.access === 'api_key' && works(p)))}
+      <Sources {...lines} className="mt-2" providers={providers.filter((p) => p.access === 'api_key' && works(p))} />
       <div className="mt-4">
         <KeyForm
           company={COMPANIES.find((v) => !agents.some((a) => a.vendor === v))}
@@ -74,28 +65,68 @@ export function AddModel({
   );
 }
 
+/** Plans and keys, each with the one thing to do: add a model, sign in, or install its tool. */
+export function Sources({
+  providers,
+  agents,
+  adding,
+  onAdd,
+  onSignIn,
+  className,
+}: {
+  providers: Provider[];
+  agents: Agent[];
+  /** The one that a model is being added from. */
+  adding: string | null;
+  onAdd: (p: Provider) => void;
+  onSignIn: (p: Provider) => void;
+  className?: string;
+}) {
+  const used = (p: Provider) => agents.some((a) => a.providerId === p.id);
+  // What can be added first, then what only needs to sign in, what takes part already, and what does not work.
+  const rank = (p: Provider) => (works(p) ? (used(p) ? 2 : 0) : p.state === 'signed_out' ? 1 : 3);
+  return (
+    <ul className={className}>
+      {providers
+        .toSorted((a, b) => rank(a) - rank(b))
+        .map((p) => (
+          <Source
+            key={p.id}
+            provider={p}
+            used={used(p)}
+            loading={adding === p.id}
+            onAdd={() => onAdd(p)}
+            onSignIn={() => onSignIn(p)}
+          />
+        ))}
+    </ul>
+  );
+}
+
 function Source({
   provider: p,
   used,
   loading,
   onAdd,
+  onSignIn,
 }: {
   provider: Provider;
   used: boolean;
   loading: boolean;
   onAdd: () => void;
+  onSignIn: () => void;
 }) {
   const t = useT('settings');
   const [repairing, setRepairing] = useState(false);
   const key = p.access === 'api_key';
-  const name = !key ? planName(p, t(`vendors.${p.vendor}`)) : p.vendor === 'custom' ? t('vendors.custom') : p.label;
+  const name = !key ? planName(p) : p.vendor === 'custom' ? t('vendors.custom') : p.label;
   const about = !key
-    ? t('through', { tool: p.label })
+    ? name !== p.label && t('through', { tool: p.label })
     : (p.baseUrl ?? (p.keyHint && t('keyEnds', { hint: p.keyHint })));
   return (
     <li className="py-1.5">
-      <div className="flex items-center gap-3">
-        <Mark vendor={p.vendor} />
+      <div className="flex items-center gap-2.5">
+        <Mark vendor={p.vendor} size={20} />
         <p className="min-w-0 flex-1 wrap-anywhere">
           {name} <span className="text-[13px] text-soft max-md:block">{about}</span>
         </p>
@@ -108,14 +139,16 @@ function Source({
           >
             {t(used ? 'addAnother' : 'addThis')}
           </Button>
+        ) : p.state === 'signed_out' ? (
+          <Button onClick={onSignIn}>{t('signIn')}</Button>
         ) : (
           <Button variant="quiet" className="-mr-3" aria-expanded={repairing} onClick={() => setRepairing(!repairing)}>
-            {t(p.state === 'missing' ? 'howToInstall' : p.state === 'signed_out' ? 'howToSignIn' : 'whyNot')}
+            {t(p.state === 'missing' ? 'howToInstall' : 'whyNot')}
           </Button>
         )}
       </div>
-      {!works(p) && repairing && (
-        <div className="flex animate-rise flex-wrap gap-2 pt-1 pb-2 pl-8">
+      {(p.state === 'missing' || p.state === 'unreachable') && repairing && (
+        <div className="flex animate-rise flex-wrap gap-2 pt-1 pb-2 pl-[30px]">
           <p className="basis-full text-[13px] text-soft">
             {p.state === 'unreachable' && p.detail ? noteText(p.detail) : t('terminal')}
           </p>

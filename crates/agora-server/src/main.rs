@@ -37,9 +37,21 @@ struct Cli {
     /// Answer other machines too. There is no password: whoever reaches it can read everything and use your plans.
     #[arg(long, env = "AGORA_ALLOW_OPEN", value_parser = FalseyValueParser::new())]
     allow_open: bool,
+    /// Answer at this name too, for a proxy or a tunnel in front of Agora: agora.example.com. It has to check who comes in:
+    /// there is no password.
+    #[arg(long, env = "AGORA_HOST_NAMES", value_name = "NAME", value_delimiter = ',', value_parser = host_name)]
+    host_name: Vec<String>,
     /// Keep the models off the web, without any tool: they answer from what they know and what you tell them.
     #[arg(long)]
     no_web: bool,
+}
+
+/// A scheme or a port would never match what a browser says.
+fn host_name(text: &str) -> Result<String, &'static str> {
+    let known = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.');
+    let name = text.trim();
+    let is_name = !name.is_empty() && name.bytes().all(known);
+    if is_name { Ok(name.to_owned()) } else { Err("give the name alone, such as agora.example.com") }
 }
 
 #[derive(Subcommand)]
@@ -109,7 +121,8 @@ async fn start(cli: &Cli) -> anyhow::Result<()> {
     let store = Store::open(&file)?;
     let secrets = Secrets::load_or_create(&dir.join("secret.key")).context("cannot read the encryption key")?;
 
-    let host = if cli.allow_open { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
+    let open = cli.allow_open || !cli.host_name.is_empty();
+    let host = if open { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
     let listener = TcpListener::bind((host, cli.port)).await.map_err(|e| match e.kind() {
         ErrorKind::AddrInUse => anyhow::anyhow!("port {} is already in use: choose another one with --port", cli.port),
         _ => anyhow::Error::new(e).context(format!("cannot listen on port {}", cli.port)),
@@ -120,17 +133,23 @@ async fn start(cli: &Cli) -> anyhow::Result<()> {
         bail!("another program already answers at {url}: stop it, or choose another port with --port");
     }
 
-    println!("\n  Agora {}\n\n  {url}", env!("CARGO_PKG_VERSION"));
-    if cli.allow_open {
-        if let Some(ip) = network_ip() {
-            println!("  http://{ip}:{port}  from your network");
-        }
+    println!("\n  Agora {}\n", env!("CARGO_PKG_VERSION"));
+    if cli.host_name.is_empty() {
+        println!("  {url}");
+    }
+    if let Some(ip) = network_ip().filter(|_| cli.allow_open) {
+        println!("  http://{ip}:{port}  from your network");
+    }
+    for name in &cli.host_name {
+        println!("  {name}  through your proxy");
+    }
+    if open {
         println!("\n  There is no password: whoever reaches it can read everything and use your plans.");
     }
     println!("\n  Your data stays in {}\n  Press Ctrl+C to stop.\n", dir.display());
 
     let engine = Engine::new(store.clone(), secrets, cli.no_web);
-    let app = App { store, engine, allow_open: cli.allow_open };
+    let app = App { store, engine, allow_open: cli.allow_open, host_names: cli.host_name.clone().into() };
     let preparing = app.clone();
     tokio::spawn(async move {
         if let Err(e) = preparing.prepare().await {
@@ -151,7 +170,7 @@ async fn print_question(cli: &Cli, number: &str, md: bool) -> anyhow::Result<()>
     }
     let store = Store::open(&file)?;
     let question = store.question(number.trim_start_matches('#')).await?;
-    let (agents, locale) = (store.agents().await?, store.settings().await?.locale);
+    let (agents, locale) = (store.agents().await?, store.settings().await?.language());
     let page = if md { export::markdown } else { export::html };
     // Not `print!`, which panics when the other command stops reading.
     Ok(std::io::stdout().write_all(page(&question, &agents, locale).as_bytes())?)
@@ -170,8 +189,11 @@ async fn doctor(cli: &Cli) -> anyhow::Result<()> {
     for provider in engine.providers().await? {
         line(&provider.label, &describe(&provider));
     }
-    println!("\nTo ask from Claude Code, while Agora runs:");
-    println!("claude mcp add --scope user --transport http agora http://localhost:{}/api/mcp", cli.port);
+    // Behind a proxy, it depends on what the proxy asks for: docs/mcp.md.
+    if cli.host_name.is_empty() {
+        println!("\nTo ask from Claude Code, while Agora runs:");
+        println!("claude mcp add --scope user --transport http agora http://localhost:{}/api/mcp", cli.port);
+    }
     Ok(())
 }
 
@@ -180,14 +202,13 @@ fn line(name: &str, text: &str) {
 }
 
 fn describe(provider: &Provider) -> String {
-    let hint = |command: &Option<String>| command.as_ref().map(|c| format!(": {c}")).unwrap_or_default();
     match provider.state {
         ProviderState::Ok => match &provider.plan {
             Some(plan) => format!("ready, {plan}"),
             None => "ready".to_owned(),
         },
-        ProviderState::Missing => format!("not installed{}", hint(&provider.install_command)),
-        ProviderState::SignedOut => format!("signed out{}", hint(&provider.login_command)),
+        ProviderState::Missing => format!("not installed: {}", provider.install_command.as_deref().unwrap_or_default()),
+        ProviderState::SignedOut => "signed out: sign in from the settings of Agora".to_owned(),
         state => provider.detail.as_ref().map_or_else(|| state.to_string(), english),
     }
 }
@@ -275,7 +296,13 @@ mod tests {
         let cli = Cli::parse_from(["agora", "export", "12", "--md", "--data-dir", "/tmp/a"]);
         assert_eq!(cli.data_dir, Some("/tmp/a".into()));
         assert!(matches!(cli.command, Some(Command::Export { number, md: true }) if number == "12"));
-        assert!(!Cli::parse_from(["agora", "--port", "4000"]).allow_open);
+        let cli = Cli::parse_from(["agora", "--port", "4000"]);
+        assert!(!cli.allow_open && cli.host_name.is_empty());
+        let cli = Cli::parse_from(["agora", "--host-name", "a.example.com, b.example.com", "--host-name", "c"]);
+        assert_eq!(cli.host_name, ["a.example.com", "b.example.com", "c"]);
+        for wrong in ["", "a,", "https://a.example.com", "a.example.com:443", "*.example.com", "a.example.com/x"] {
+            assert!(Cli::try_parse_from(["agora", "--host-name", wrong]).is_err(), "{wrong}");
+        }
     }
 
     #[tokio::test]

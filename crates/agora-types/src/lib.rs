@@ -137,6 +137,15 @@ wire_enum! {
         Missing = "missing",
         Unreachable = "unreachable",
     }
+
+    /// `starting`: no address yet. `waiting`: for the person. `checking`: the tool, then Agora, look at what they did.
+    pub enum SignInStep {
+        Starting = "starting",
+        Waiting = "waiting",
+        Checking = "checking",
+        Done = "done",
+        Failed = "failed",
+    }
 }
 
 /// A sentence for people, kept as a code and its values so every reader sees it in their own language.
@@ -164,18 +173,9 @@ pub struct ApiError {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
-pub struct Instance {
-    pub version: String,
-    pub locale: Locale,
-    /// At least one enabled agent is available: a question can be asked.
-    pub ready: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
 pub struct Settings {
-    pub locale: Locale,
+    /// `null` until somebody chooses one: the web app then saves the browser's.
+    pub locale: Option<Locale>,
     /// From 2 to 5.
     pub rounds: u8,
     /// What every model should know about the person, sent with each question.
@@ -241,10 +241,8 @@ pub struct Provider {
     pub models: Vec<Model>,
     /// Model used when an agent does not pick one.
     pub default_model: Option<String>,
-    /// Commands to paste in a terminal, for tools that are not installed or signed out.
+    /// To paste in a terminal, for a tool that is not installed.
     pub install_command: Option<String>,
-    pub login_command: Option<String>,
-    pub checked_at: Option<Millis>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -263,6 +261,32 @@ pub struct NewProvider {
 pub struct ProviderPatch {
     /// Empty for a server that needs none.
     pub key: String,
+}
+
+/// A sign-in to a plan: the tool of the vendor runs its own command, and the person follows it from the app.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct SignIn {
+    pub step: SignInStep,
+    /// Page of the vendor to open, always `https`.
+    pub url: Option<String>,
+    /// To type on that page, or to compare with the one it shows.
+    pub code: Option<String>,
+    /// The page gives a code to bring back here.
+    pub wants_code: bool,
+    /// The last lines of the tool, at most 2000 characters: help when something unexpected happens.
+    pub said: String,
+    /// Why it failed or, while it waits, why the last answer was not enough.
+    pub error: Option<Note>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct SignInAnswer {
+    /// What the page gave, on one line.
+    pub text: String,
 }
 
 /// A participant: a model, and how hard it thinks.
@@ -378,15 +402,6 @@ pub struct NewQuestion {
     #[serde(default)]
     #[ts(optional)]
     pub agent_ids: Option<Vec<String>>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase", default)]
-#[ts(optional_fields)]
-pub struct QuestionPatch {
-    pub title: Option<String>,
-    pub context: Option<String>,
 }
 
 /// Starts again with what was said so far. A single agent answers alone, without a result.
@@ -592,9 +607,20 @@ pub enum Event {
     /// Agents changed, or whether they are available.
     Agents,
     Providers,
+    /// A sign-in moved on: read it again. Its address and its code only go to whoever asks.
+    SignIn {
+        provider_id: String,
+    },
     Settings,
     /// Events may have been missed: read everything again.
     Resync,
+}
+
+impl Settings {
+    /// Whoever writes something needs a language, even when nobody chose one.
+    pub fn language(&self) -> Locale {
+        self.locale.unwrap_or(Locale::En)
+    }
 }
 
 impl Note {

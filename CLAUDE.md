@@ -32,9 +32,10 @@ explains why things are the way they are; this says where they are and what to r
 | `crates/agora-agents/src/engine.rs` | Who takes part in a debate, and how many run at once. `live.rs`: a model writes its turn under the eyes of the person |
 | `crates/agora-agents/src/debate.rs` | The rounds, then the result. `prompts.rs` holds every word sent to a model; `headers.rs` and `result.rs` read what comes back |
 | `crates/agora-agents/src/providers.rs` | The plans and keys that reach models, and whether they answer |
+| `crates/agora-agents/src/sign_in.rs` | Signing in to a plan, step by step. `cli/login.rs` reads what the tool says |
 | `crates/agora-agents/src/cli/` | Plans: one file per vendor's tool, `sandbox.rs` around them, `process.rs` to run them |
 | `crates/agora-agents/src/api/` | API keys: one file per format |
-| `crates/agora-server/src/guard.rs` | Who may call: this machine, and Agora's own pages |
+| `crates/agora-server/src/guard.rs` | Who may call: this machine or its public name, and Agora's own pages |
 | `crates/agora-server/src/routes/` | HTTP routes, one file per area |
 | `crates/agora-server/src/mcp.rs` | The MCP server and its tools |
 | `crates/agora-server/src/export.rs` | A question as one page, or as Markdown. MCP answers with it too |
@@ -55,7 +56,8 @@ explains why things are the way they are; this says where they are and what to r
 - Only the person decides, and nobody sets the state of a question: it is computed from its debates and its decision.
 - Deleting can be undone, until someone erases for good.
 - Models see what they are given: no files, no shell. Every vendor's tool runs through `cli/sandbox.rs`.
-- There is no account. The server only answers its own machine, unless `--allow-open`.
+- There is no account. The server only answers its own machine, unless `--allow-open` or, behind a proxy that checks who
+  comes in, `--host-name`.
 - Lists of models and thinking levels come from the tool or the API, never from our code.
 
 ## Rust

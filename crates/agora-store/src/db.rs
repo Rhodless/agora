@@ -95,6 +95,11 @@ impl Store {
         });
     }
 
+    /// A sign-in moved on. It is not stored: it dies with the server.
+    pub fn sign_in(&self, provider_id: &str) {
+        self.emit(Event::SignIn { provider_id: provider_id.to_owned() });
+    }
+
     fn emit(&self, event: Event) {
         let _ = self.inner.events.send(event); // No client connected is not a failure.
     }

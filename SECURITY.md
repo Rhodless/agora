@@ -27,4 +27,5 @@ Anything that breaks a promise of the [security page](docs/security.md). For exa
 - A model that is talked into a wrong answer, or into searching the web for something: the limits are described in
   [What models can do](docs/security.md#what-models-can-do). A model that is talked into leaving its sandbox does count.
 - What someone with access to your account or to the data folder can do.
-- An instance opened to the network with `--allow-open`, or run with `AGORA_UNSANDBOXED=1`.
+- An instance opened to the network with `--allow-open`, or with `--host-name` and nothing in front that checks who comes in, or
+  run with `AGORA_UNSANDBOXED=1`.

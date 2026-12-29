@@ -4,6 +4,7 @@ use agora_store::ProviderStatus;
 use agora_types::{Limit, Model, Note, ProviderState};
 use serde_json::{Value, json};
 
+use super::login::Login;
 use super::sandbox::Access;
 use super::{Call, Host, Speech, Step, Tool, both, explain, option, owned, text};
 use crate::backend::status_after;
@@ -44,6 +45,7 @@ impl Tool for Codex {
         // It refuses to start when it cannot write its installation id, a random number.
         write: &[".codex/auth", ".codex/.auth-", ".codex/installation_id"],
         settings: &[".codex/config.toml"],
+        cache: None,
         folder: Some((
             ".codex",
             &[
@@ -62,6 +64,16 @@ impl Tool for Codex {
         sessions: None,
         programs: &[],
         empty_home: None,
+    };
+    const LOGIN: &'static Login = &Login {
+        enter: &["login", "--device-auth"],
+        leave: &["logout"],
+        site: "auth.openai.com",
+        brings_code: false,
+        only_choice: None,
+        folder: ".codex",
+        notes: None,
+        access: Self::ACCESS,
     };
 
     fn call(ask: &Ask, prompt_file: &Path) -> Call {

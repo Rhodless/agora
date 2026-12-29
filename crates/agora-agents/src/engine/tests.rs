@@ -125,9 +125,15 @@ impl Stage {
         self.engine.ask(&self.question, "", self.named(names)).await
     }
 
+    /// The debate as it is now.
+    async fn read(&self, id: &str) -> Debate {
+        let debates = self.store.question(&self.question).await.unwrap().debates;
+        debates.into_iter().find(|debate| debate.id == id).unwrap()
+    }
+
     /// The debate once it has ended.
     async fn over(&self, id: &str) -> Debate {
-        self.until(async || Some(self.store.debate(id).await.unwrap()).filter(|debate| debate.ended_at.is_some())).await
+        self.until(async || Some(self.read(id).await).filter(|debate| debate.ended_at.is_some())).await
     }
 
     async fn debate(&self, names: &[&str]) -> Debate {
@@ -141,7 +147,7 @@ impl Stage {
                 if let Some(value) = check().await {
                     return value;
                 }
-                sleep(Duration::from_millis(5)).await;
+                sleep(Duration::from_millis(100)).await;
             }
         };
         timeout(Duration::from_secs(600), wait).await.expect("nothing comes")
@@ -287,6 +293,45 @@ async fn an_agent_that_fails_leaves_and_the_debate_goes_on() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_last_one_has_two_minutes_once_the_others_are_done() {
+    let stage = Stage::new().await;
+    let slow = |minutes: u64, round: &'static str| {
+        move |call: Call| async move {
+            if (call.who, part(&call.ask)) != ("Muse", round) {
+                sleep(Duration::from_secs(60)).await;
+                return play_along(call).await;
+            }
+            call.sink.send("CLAIM: Wait.\n\nHalf".to_owned()).unwrap();
+            tokio::select! {
+                () = sleep(Duration::from_secs(60 * minutes)) => play_along(call).await,
+                () = call.cancel.cancelled() => Err(AgentError::Stopped),
+            }
+        }
+    };
+    let everyone = ["Claude", "Codex", "Muse"];
+    stage.play(slow(2, "first"));
+    let waited = stage.debate(&everyone).await;
+    assert_eq!(stage.turns(&waited)[2..6], ["1 Muse done", "2 Claude done", "2 Codex done", "2 Muse done"]);
+
+    stage.play(slow(4, "first"));
+    let debate = stage.debate(&everyone).await;
+    assert_eq!(stage.turns(&debate)[2..5], ["1 Muse error", "2 Claude done", "2 Codex done"]);
+    let left = &debate.turns[2];
+    assert_eq!(left.error, Some(Note::new("agent_left_behind").with("seconds", 120)));
+    assert_eq!((left.text.as_str(), debate.status), ("Half", DebateStatus::Done));
+    assert_eq!((left.ended_at.is_some(), debate.error), (true, None));
+
+    // With a single other answer there would be no debate at all. Once both have spoken, there is a result to give.
+    stage.play(slow(4, "first"));
+    let two = stage.debate(&["Claude", "Muse"]).await;
+    assert_eq!(stage.turns(&two)[..3], ["1 Claude done", "1 Muse done", "2 Claude done"]);
+    stage.play(slow(4, "attack"));
+    let two = stage.debate(&["Claude", "Muse"]).await;
+    assert_eq!(stage.turns(&two)[2..], ["2 Claude done", "2 Muse error"]);
+    assert!(two.result.is_some());
+}
+
+#[tokio::test(start_paused = true)]
 async fn without_two_answers_there_is_no_debate() {
     let stage = Stage::new().await;
     stage.play(|_| async { failure("agent_overloaded") });
@@ -383,7 +428,7 @@ async fn stopping_keeps_what_was_written_and_the_question_can_be_asked_again() {
     assert_eq!(stage.ask(&["Claude"]).await.unwrap_err().note.code, "debate_running");
     sleep(Duration::from_millis(50)).await;
     stage.engine.stop(&id).await.unwrap();
-    let stopped = stage.store.debate(&id).await.unwrap();
+    let stopped = stage.read(&id).await;
     assert_eq!(
         (stopped.status, stopped.error.as_ref()),
         (DebateStatus::Stopped, None),
@@ -467,7 +512,7 @@ async fn shutdown_stops_and_waits() {
     let id = stage.ask(&["Claude", "Codex"]).await.unwrap().id;
     sleep(Duration::from_millis(50)).await;
     stage.engine.shutdown().await;
-    let debate = stage.store.debate(&id).await.unwrap();
+    let debate = stage.read(&id).await;
     assert_eq!(debate.error, Some(Note::new("server_restarted")), "nobody pressed Stop");
     assert!(debate.turns.len() == 2 && debate.turns.iter().all(|t| t.text == "Start"));
 }
@@ -688,7 +733,7 @@ async fn detection_lists_the_tools_once() {
     let tools: Vec<_> = providers.iter().filter(|p| p.access == Access::Subscription).collect();
     let ids: Vec<_> = tools.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(ids, ["claude-code", "codex", "gemini-cli", "muse", "grok"]);
-    assert!(tools.iter().all(|p| p.login_command.is_some() && p.checked_at.is_some()));
+    assert!(tools.iter().all(|p| p.install_command.is_some() && p.state != ProviderState::Unchecked));
     assert_eq!(tools[4].state, ProviderState::Missing, "nobody plays Grok here");
 }
 
@@ -722,11 +767,11 @@ async fn a_real_debate() {
     let question = store.create_question(&var("AGORA_QUESTION"), &var("AGORA_CONTEXT")).await.unwrap().summary.id;
     let added = [Some(String::new()), Some(var("AGORA_ADD")).filter(|added| !added.is_empty())];
     for added in added.into_iter().flatten() {
-        let id = engine.ask(&question, &added, Some(team.keys().cloned().collect())).await.unwrap().id;
-        while store.debate(&id).await.unwrap().ended_at.is_none() {
+        engine.ask(&question, &added, Some(team.keys().cloned().collect())).await.unwrap();
+        while store.question(&question).await.unwrap().running().is_some() {
             sleep(Duration::from_millis(200)).await;
         }
-        let debate = store.debate(&id).await.unwrap();
+        let debate = store.question(&question).await.unwrap().debates.pop().unwrap();
         let name = |id: &String| team[id];
         for turn in &debate.turns {
             let seconds = (turn.ended_at.unwrap() - turn.created_at) / 1000;

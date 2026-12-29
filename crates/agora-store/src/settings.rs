@@ -2,7 +2,7 @@ use agora_types::*;
 use rusqlite::{Transaction, params};
 
 use crate::text::limited;
-use crate::{Error, Result, Store, row};
+use crate::{Error, Result, Store};
 
 const MAX_ABOUT: usize = 8000;
 
@@ -30,7 +30,12 @@ impl Store {
 
 fn settings(tx: &Transaction<'_>) -> Result<Settings> {
     Ok(tx.query_row("SELECT * FROM settings", [], |r| {
-        Ok(Settings { locale: row::text(r, "locale")?, rounds: r.get("rounds")?, about: r.get("about")? })
+        let locale: Option<String> = r.get("locale")?;
+        Ok(Settings {
+            locale: locale.and_then(|locale| locale.parse().ok()),
+            rounds: r.get("rounds")?,
+            about: r.get("about")?,
+        })
     })?)
 }
 
@@ -42,7 +47,7 @@ mod tests {
     async fn a_patch_changes_only_what_it_names() {
         let store = Store::memory().unwrap();
         let first = store.settings().await.unwrap();
-        assert_eq!(first, Settings { locale: Locale::En, rounds: 3, about: String::new() });
+        assert_eq!(first, Settings { locale: None, rounds: 3, about: String::new() });
 
         let mut events = store.events();
         let about = SettingsPatch { about: Some("I ship alone.".into()), ..Default::default() };
@@ -50,7 +55,7 @@ mod tests {
         assert_eq!(events.try_recv().unwrap(), Event::Settings);
         let after =
             store.change_settings(SettingsPatch { locale: Some(Locale::Fr), ..Default::default() }).await.unwrap();
-        assert_eq!(after, Settings { locale: Locale::Fr, rounds: 3, about: "I ship alone.".into() });
+        assert_eq!(after, Settings { locale: Some(Locale::Fr), rounds: 3, about: "I ship alone.".into() });
     }
 
     #[tokio::test]
@@ -65,7 +70,7 @@ mod tests {
             patch.locale = Some(Locale::Fr);
             assert_eq!(store.change_settings(patch).await.unwrap_err().note.code, code);
         }
-        assert_eq!(store.settings().await.unwrap().locale, Locale::En);
+        assert_eq!(store.settings().await.unwrap().locale, None);
         store.change_settings(SettingsPatch { about: Some("é".repeat(8000)), ..Default::default() }).await.unwrap();
     }
 }

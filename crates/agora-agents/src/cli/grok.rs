@@ -4,6 +4,7 @@ use agora_store::ProviderStatus;
 use agora_types::{Model, Note, ProviderState};
 use serde_json::Value;
 
+use super::login::Login;
 use super::sandbox::Access;
 use super::{Call, Host, Step, Tool, both, claude, option, owned, rank, text};
 use crate::backend::status_after;
@@ -18,6 +19,7 @@ impl Tool for Grok {
         read: &[".grok/config.toml", ".grok/models_cache.json", ".grok/agent_id"],
         write: &[".grok/auth"],
         settings: &[],
+        cache: None,
         folder: Some((
             ".grok",
             &["config.toml", "managed_config.toml", "AGENTS.md", "bin/", "downloads/", "hooks/", "plugins/", "skills/"],
@@ -26,6 +28,16 @@ impl Tool for Grok {
         sessions: Some(".grok/sessions"),
         programs: &[],
         empty_home: None,
+    };
+    const LOGIN: &'static Login = &Login {
+        enter: &["login", "--device-auth"],
+        leave: &["logout"],
+        site: "accounts.x.ai",
+        brings_code: false,
+        only_choice: None,
+        folder: ".grok",
+        notes: None,
+        access: Self::ACCESS,
     };
 
     fn call(ask: &Ask, prompt_file: &Path) -> Call {
@@ -56,7 +68,11 @@ impl Tool for Grok {
     }
 
     async fn status(host: &Host) -> Result<ProviderStatus, AgentError> {
-        let (list, errors) = host.output(&["models"]).await?;
+        let (mut list, mut errors) = host.output(&["models"]).await?;
+        if list.contains(SIGNED_OUT) {
+            // It also says so when its token has expired, while it renews it.
+            (list, errors) = host.output(&["models"]).await?;
+        }
         // Only there once signed in. The list itself gives nothing but names.
         let details = std::fs::read(host.home.join(".grok/models_cache.json")).unwrap_or_default();
         let status = read_status(&list, &serde_json::from_slice(&details).unwrap_or_default());
@@ -67,12 +83,14 @@ impl Tool for Grok {
     }
 }
 
+const SIGNED_OUT: &str = "not authenticated";
+
 /// Lines such as `* grok-4.6 (default)` and `- grok-4.5`, after a sentence about the account.
 fn read_status(list: &str, details: &Value) -> ProviderStatus {
     let entries = || list.lines().filter_map(|line| line.trim().strip_prefix(['*', '-'])).map(str::trim);
     let id = |entry: &str| entry.split(' ').next().unwrap_or_default().to_owned();
     let models: Vec<Model> = entries().map(|entry| read_model(id(entry), details)).collect();
-    let state = if list.contains("not authenticated") {
+    let state = if list.contains(SIGNED_OUT) {
         status_after(Note::new("agent_signed_out"))
     } else {
         ProviderStatus::new(ProviderState::Ok, None)

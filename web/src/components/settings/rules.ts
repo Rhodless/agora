@@ -16,6 +16,9 @@ function companyAndName(m: Model): [company: string, name: string] {
   return at < 0 ? ['', m.name] : [m.name.slice(0, at), m.name.slice(at + 2)];
 }
 
+/** Its models can be asked, or soon: `unchecked` is the first minute, `limited` waits for its quota. */
+export const works = (p: Provider) => p.state === 'ok' || p.state === 'limited' || p.state === 'unchecked';
+
 /** The model that answers. `null`: the one that the plan or the API recommends. */
 export const modelOf = (p: Provider, id: string | null) => p.models.find((m) => m.id === (id ?? p.defaultModel));
 
@@ -25,9 +28,9 @@ function modelName(p: Provider, id: string | null): string | null {
   return known ? companyAndName(known)[1] : (id ?? p.defaultModel);
 }
 
-/** The plan as people call it: "Claude Max", "ChatGPT Plus". Nobody says its name: that of its company. */
-export const planName = ({ vendor, plan }: Provider, company: string) =>
-  vendor === 'openai' ? `ChatGPT ${plan ?? ''}`.trim() : (plan ?? company);
+/** The plan as people call it: "Claude Max", "ChatGPT Plus". Until its tool says which one it is: "Claude", "ChatGPT". */
+export const planName = ({ vendor, plan, label }: Provider) =>
+  vendor === 'openai' ? `ChatGPT ${plan ?? ''}`.trim() : (plan ?? FAMILY[vendor] ?? label);
 
 /** The models to choose from: those without a company, then company by company, then the older versions (`null`). */
 export function modelGroups(models: Model[]): { company: string | null; models: { id: string; name: string }[] }[] {

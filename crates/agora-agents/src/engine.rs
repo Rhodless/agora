@@ -11,6 +11,7 @@ use tokio_util::task::TaskTracker;
 use crate::debate::Session;
 use crate::live::Live;
 use crate::prompts::Topic;
+use crate::sign_in::Desks;
 use crate::{Backend, Secrets, api, cli};
 
 #[cfg(test)]
@@ -31,6 +32,7 @@ pub struct Engine {
     /// Models may search the web.
     web: bool,
     pub(crate) live: Arc<Mutex<Live>>,
+    pub(crate) desks: Arc<Mutex<Desks>>,
     /// Room for debates.
     seats: Arc<Semaphore>,
     /// Providers are saved one at a time: each save depends on what is there.
@@ -58,6 +60,7 @@ impl Engine {
             backends,
             web: !no_web,
             live: Arc::default(),
+            desks: Arc::default(),
             seats: Arc::new(Semaphore::new(MAX_DEBATES)),
             saving: Arc::default(),
             tasks: TaskTracker::new(),

@@ -82,6 +82,24 @@ impl Engine {
         self.provider(id).await
     }
 
+    /// The plan takes part in the debates, unless one of its models already does.
+    pub async fn take_part(&self, plan: Provider) -> Result<()> {
+        let mut agents = self.store.agents().await?;
+        agents.retain(|agent| !agent.deleted);
+        if agents.iter().any(|agent| agent.provider_id == plan.id) {
+            return Ok(());
+        }
+        // Claude Code, Codex and Antigravity are the tools: Claude, GPT and Gemini are who speaks.
+        let name = match plan.vendor {
+            Vendor::Openai => "GPT",
+            Vendor::Google => "Gemini",
+            _ => plan.label.split(' ').next().unwrap_or_default(),
+        };
+        let name = numbered(name, " ", |name| agents.iter().any(|agent| agent.name.eq_ignore_ascii_case(name)));
+        let agent = NewAgent { name, provider_id: plan.id, model: None, effort: None };
+        self.store.create_agent(agent).await.map(drop)
+    }
+
     pub async fn refresh(&self, provider_id: &str) -> Result<Provider> {
         self.refresh_after(provider_id, None).await
     }
@@ -132,7 +150,7 @@ impl Engine {
         });
     }
 
-    async fn row(&self, id: &str) -> Result<ProviderRow> {
+    pub(crate) async fn row(&self, id: &str) -> Result<ProviderRow> {
         self.store.provider(id).await?.ok_or_else(|| Error::not_found("provider_not_found"))
     }
 
@@ -181,14 +199,13 @@ fn vendor_name(vendor: Vendor) -> &'static str {
 }
 
 fn provider(row: ProviderRow) -> Provider {
-    let checked_at = row.status.as_ref().map(|s| s.checked_at);
     let status = row.status.unwrap_or_else(|| ProviderStatus::new(ProviderState::Unchecked, None));
     let tool = cli::TOOLS.iter().find(|tool| row.access == Access::Subscription && tool.vendor == row.vendor);
     Provider {
         id: row.id,
         vendor: row.vendor,
         access: row.access,
-        label: row.label,
+        label: tool.map_or(row.label, |tool| tool.label.to_owned()),
         base_url: row.base_url,
         key_hint: row.key_hint,
         state: status.state,
@@ -198,8 +215,6 @@ fn provider(row: ProviderRow) -> Provider {
         models: status.models,
         default_model: status.default_model,
         install_command: tool.map(|tool| tool.install.to_owned()),
-        login_command: tool.map(|tool| tool.login.to_owned()),
-        checked_at,
     }
 }
 

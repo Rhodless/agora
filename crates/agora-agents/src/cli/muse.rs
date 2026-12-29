@@ -4,6 +4,7 @@ use agora_store::ProviderStatus;
 use agora_types::{Model, ProviderState};
 use serde_json::Value;
 
+use super::login::Login;
 use super::sandbox::{Access, KEYCHAIN};
 use super::{Call, Host, LEVELS, Speech, Step, Tool, both, option, owned, text};
 use crate::{AgentError, Ask};
@@ -34,12 +35,23 @@ impl Tool for Muse {
         ],
         write: &[KEYCHAIN[0], KEYCHAIN[1], ".config/muse/auth", ".config/muse/.auth"],
         settings: &[],
+        cache: None,
         // It takes an empty settings file for a broken one, so none is put there.
         folder: Some((".config/muse", &[])),
         sessions: None,
         // The tool is a launcher written in bash.
         programs: &["/bin/bash", "/usr/bin/env", "/usr/bin/readlink"],
         empty_home: None,
+    };
+    const LOGIN: &'static Login = &Login {
+        enter: &["login"],
+        leave: &["logout"],
+        site: "auth.meta.com",
+        brings_code: false,
+        only_choice: None,
+        folder: ".config/muse",
+        notes: None,
+        access: Self::ACCESS,
     };
 
     fn call(ask: &Ask, prompt_file: &Path) -> Call {

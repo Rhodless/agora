@@ -1,6 +1,6 @@
--- A single row, for the single person who uses this file.
+-- A single row, for the single person who uses this file. locale: NULL until somebody chooses.
 CREATE TABLE settings (
-  id INTEGER PRIMARY KEY CHECK (id = 1), locale TEXT NOT NULL DEFAULT 'en', rounds INTEGER NOT NULL DEFAULT 3, about TEXT NOT NULL DEFAULT ''
+  id INTEGER PRIMARY KEY CHECK (id = 1), locale TEXT, rounds INTEGER NOT NULL DEFAULT 3, about TEXT NOT NULL DEFAULT ''
 ) STRICT;
 INSERT INTO settings (id) VALUES (1);
 

@@ -30,7 +30,7 @@ the web app cannot drift from the server.
 
 ## A write
 
-1. `guard` checks that the request comes from this machine and from Agora's own pages.
+1. `guard` checks that the request comes from this machine, or through its public name, and from Agora's own pages.
 2. A handler in `routes/` calls one method of `Store`, which checks the rules and writes in a single transaction.
 3. Once the transaction is committed, and never before, the store broadcasts an `Event`.
 4. `GET /api/stream` pushes the event to every open tab as a server-sent event.
@@ -47,7 +47,7 @@ There is one connection to the database, behind a mutex, on blocking threads. Qu
 
 1. `Engine::open` checks that someone can answer and that there is room, then creates the question and its debate.
 2. `debate.rs` conducts the rounds. Each model of a round has a `turn`, created before it answers so that people see who is
-   thinking.
+   thinking. The last one to finish has two minutes, then the debate goes on without it.
 3. The model's `Backend` streams its text. `headers.rs` takes the lines that open a turn (`CLAIM`, `AGAINST`, `DROPPED`)
    out of it. The engine sends the rest to the web app about thirty times a second, and saves it twice a second.
 4. `result.rs` reads the result that a model wrote, and works out from the turns what the debate changed.
@@ -65,10 +65,11 @@ app and for the server when it answers a program. What went wrong inside goes to
 ## Choices worth knowing
 
 - **No account.** Plans belong to one person, and vendors do not let a team share them. Agora answers one machine, which
-  replaces sign-in, roles and keys for MCP.
+  replaces sign-in, roles and keys for MCP. On a server, a proxy that already knows how to recognise people stands in front
+  (`--host-name`).
 - **The state of a question is computed**, from its debates and its decision. Nobody sets it, and it cannot be wrong.
 - **An option is a line of a result**, not an object that someone creates, edits or votes on.
-- **Search without an index.** It reads everything, in a tenth of a second for ten million characters. FTS5 would miss parts of
-  words.
+- **Search without an index.** It reads everything, which is fast enough for one person. An index would be one more thing to
+  keep right.
 - **Server-sent events, not WebSockets.** Traffic goes one way, and browsers reconnect by themselves.
 - **Vendor tools, not their private APIs.** A plan is used through the program its vendor ships, never by imitating it.

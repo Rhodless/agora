@@ -1,15 +1,22 @@
 //! Runs a debate from the first answers to the result.
 
+use std::time::Duration;
+
 use agora_store::{DebateChange, NewTurn, Result};
 use agora_types::*;
-use futures_util::future::join_all;
+use futures_util::stream::{FuturesUnordered, StreamExt};
 use tokio::sync::mpsc;
+use tokio::time::sleep;
 
 use crate::headers::Floor;
 use crate::live::Run;
 use crate::prompts::{self, Mistake, Topic};
 use crate::result;
 use crate::{AgentError, Engine};
+
+/// Time the last one has once all the others are done. A turn usually takes less than a minute: after two more, it is
+/// stuck rather than thinking, and a person is waiting.
+pub(crate) const LAST_ONE: Duration = Duration::from_secs(120);
 
 /// A debate under way.
 pub(crate) struct Session {
@@ -56,7 +63,7 @@ impl Session {
         self.conclude(&heard, &alive, &turns).await.map(Some)
     }
 
-    /// Everyone speaks at once. Returns the turns of those who did: the others leave the debate.
+    /// Everyone speaks at once. Returns the turns of those who did, in the order of `speakers`: the others leave the debate.
     async fn round(&self, round: u8, speakers: &[Agent], turns: &[Turn]) -> Result<Vec<Turn>, AgentError> {
         let kind = match round {
             _ if self.team.len() == 1 => Move::Answer,
@@ -65,7 +72,8 @@ impl Session {
             _ => Move::Attack,
         };
         let stop = self.run.token();
-        let mut speeches = Vec::new();
+        let late = &stop.child_token();
+        let mut speeches = FuturesUnordered::new();
         for (place, agent) in speakers.iter().enumerate() {
             let new = NewTurn { debate_id: self.debate.id.clone(), agent_id: agent.id.clone(), round, kind };
             let turn = self.engine.store.create_turn(new).await?;
@@ -74,10 +82,27 @@ impl Session {
             let rival = (kind == Move::Attack).then(|| &speakers[(place + next()) % speakers.len()]);
             let ask = prompts::turn(&self.topic, agent, &self.team, rival, kind, turns);
             let floor = Floor { kind, speaker: agent, team: &self.team, rival, heard: turns };
-            speeches.push(async move { self.engine.speak(turn, agent, &ask, &floor, stop).await.ok() });
+            speeches.push(async move { (place, self.engine.speak(turn, agent, &ask, &floor, stop, late).await.ok()) });
         }
-        let said = join_all(speeches).await.into_iter().flatten().collect();
-        if stop.is_cancelled() { Err(AgentError::Stopped) } else { Ok(said) }
+        // Without two first answers there is no debate: the last one is worth waiting for.
+        let enough = if round == 1 { 2 } else { 1 };
+        let mut said = Vec::new();
+        loop {
+            let last = speeches.len() == 1 && said.len() >= enough;
+            tokio::select! {
+                spoken = speeches.next() => match spoken {
+                    Some((place, turn)) => said.extend(turn.map(|turn| (place, turn))),
+                    None => break,
+                },
+                () = sleep(LAST_ONE), if last => late.cancel(),
+            }
+        }
+        said.sort_by_key(|(place, _)| *place);
+        if stop.is_cancelled() {
+            Err(AgentError::Stopped)
+        } else {
+            Ok(said.into_iter().map(|(_, turn)| turn).collect())
+        }
     }
 
     /// Two tries by an agent, then two by another. What the debate changed is read from the turns: whoever writes the

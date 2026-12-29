@@ -20,7 +20,7 @@ purpose, 40 to 80 words each.
 
 ## Their answer
 
-One of the models then writes the result: the answer in one sentence, why, two to four options with who is for, not sure or
+One of the models then writes the result: the answer in one sentence, why, up to four options with who is for, not sure or
 against and the reason, what they still disagree on, and what to check before acting. It is told to report, not to add its
 opinion. If it cannot be read, it tries once more, then another model takes over.
 
@@ -31,7 +31,7 @@ Two things are not left to it:
 
 The page never says that the models agree when one of them is not for the first option.
 
-## Decide, or go again
+## Decide, or run again
 
 Nothing is decided for you. Choose an option or write your own words; you can change your mind.
 
@@ -42,13 +42,15 @@ said, and say what it changes. You can also ask a single model, which answers al
 
 - A model that fails says why at its place, and the debate goes on without it. With a single one left, the rounds stop
   there and the result reports what was said. If only one could give a first answer, there is no debate: its answer is kept.
+- The last one to answer in a round has two minutes once all the others are done. Then the debate goes on without it, unless
+  there would be no debate left.
 - Stop a debate at any time. What was said stays.
 - If Agora stops during a debate, what was said is kept, and the question says so.
 
 ## What it costs
 
 One call per model per round, and one for the result: three models and three rounds make 10 calls, in one to three minutes.
-At most three debates run at once, and one per question. A model has ten minutes for a turn.
+At most three debates run at once, and one per question. A model has ten minutes at most for a turn.
 
 Agora does not count tokens or money. Your vendor does.
 

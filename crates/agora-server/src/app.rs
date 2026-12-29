@@ -1,9 +1,10 @@
 use std::pin::pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 use agora_agents::Engine;
 use agora_store::{Error, Result, Store};
-use agora_types::{NewAgent, ProviderState};
+use agora_types::ProviderState;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::{DefaultBodyLimit, MatchedPath, Request, State};
@@ -40,6 +41,8 @@ pub struct App {
     pub engine: Engine,
     /// Answers other machines too: whoever reaches it can read everything and spend the plans of its owner.
     pub allow_open: bool,
+    /// Public names of the proxy in front, which decides who comes in: the server answers to them, and to other machines.
+    pub host_names: Arc<[String]>,
 }
 
 impl App {
@@ -57,9 +60,7 @@ impl App {
         }
         for provider in self.engine.providers().await? {
             if matches!(provider.state, ProviderState::Ok | ProviderState::Limited) {
-                // "Claude Code" is the tool, Claude is who speaks.
-                let name = provider.label.split(' ').next().unwrap_or_default().to_owned();
-                self.store.create_agent(NewAgent { name, provider_id: provider.id, model: None, effort: None }).await?;
+                self.engine.take_part(provider).await?;
             }
         }
         Ok(())
@@ -78,6 +79,7 @@ fn router(app: App) -> Router {
     let api = Router::new()
         .merge(routes::questions::routes())
         .merge(routes::models::routes())
+        .merge(routes::providers::routes())
         .merge(routes::settings::routes())
         .merge(routes::stream::routes())
         .merge(mcp::routes())
@@ -177,14 +179,15 @@ mod tests {
     async fn the_plans_that_answer_take_part_the_first_time_only() {
         let store = Store::memory().unwrap();
         let engine = Engine::new(store.clone(), Secrets::ephemeral(), true);
-        for (id, label, state) in [
-            ("claude-code", "Claude Code", ProviderState::Ok),
-            ("gemini-cli", "Gemini CLI", ProviderState::Limited),
-            ("grok", "Grok", ProviderState::SignedOut),
+        for (id, vendor, label, state) in [
+            ("claude-code", Vendor::Anthropic, "Claude Code", ProviderState::Ok),
+            ("codex", Vendor::Openai, "Codex", ProviderState::Ok),
+            ("gemini-cli", Vendor::Google, "Antigravity", ProviderState::Limited),
+            ("grok", Vendor::Xai, "Grok", ProviderState::SignedOut),
         ] {
             let row = ProviderRow {
                 id: id.into(),
-                vendor: Vendor::Anthropic,
+                vendor,
                 access: Access::Subscription,
                 label: label.into(),
                 base_url: None,
@@ -195,10 +198,10 @@ mod tests {
             store.put_provider(row).await.unwrap();
             store.save_status(id, ProviderStatus::new(state, None)).await.unwrap();
         }
-        let app = App { store: store.clone(), engine, allow_open: false };
+        let app = App { store: store.clone(), engine, allow_open: false, host_names: Arc::default() };
         app.add_first_agents().await.unwrap();
         let agents = store.agents().await.unwrap();
-        assert_eq!(agents.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>(), ["Claude", "Gemini"]);
+        assert_eq!(agents.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>(), ["Claude", "GPT", "Gemini"]);
 
         for agent in &agents {
             store.delete_agent(&agent.id).await.unwrap();

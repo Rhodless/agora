@@ -1,7 +1,7 @@
 import { PlusIcon, TrashIcon } from '@phosphor-icons/react';
 import { AnimatePresence } from 'motion/react';
 import { type ReactNode, useState } from 'react';
-import { Button, IconButton, Switch } from '@/components/ui/controls';
+import { Button, button, IconButton, Switch } from '@/components/ui/controls';
 import { Mark, Skeleton } from '@/components/ui/display';
 import { ConfirmDialog, Dialog } from '@/components/ui/overlay';
 import { Picker } from '@/components/ui/picker';
@@ -9,36 +9,54 @@ import { Row } from '@/components/ui/row';
 import {
   looking as isLooking,
   useAgents,
+  useCreateAgent,
   useDeleteAgent,
   useDeleteProvider,
   usePatchAgent,
   useProviders,
+  useQuestions,
 } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { Link } from '@/lib/router';
 import type { Agent, Provider } from '@/lib/types';
-import { AddModel, KeyForm } from './add';
+import { AddModel, KeyForm, Sources } from './add';
 import { Repair } from './command';
-import { modelGroups, modelOf, planName, tightest, windowOf, withModel } from './rules';
+import { modelGroups, modelOf, newAgent, planName, tightest, windowOf, withModel, works } from './rules';
+import { SignInWindow, SignOut } from './sign-in';
 import { useTrouble } from './trouble';
 
-/** Who debates: each model, on or off, and what keeps it from answering. */
+/**
+ * Who debates: each model, on or off, and what keeps it from answering. Then the plans that nobody uses yet: on a first
+ * start, there is nothing else.
+ */
 export function Models() {
   const t = useT('settings');
+  const ask = useT('ask');
   const { data: everyone } = useAgents();
   const { data: providers } = useProviders();
+  const { data: questions } = useQuestions();
+  const create = useCreateAgent();
   const [adding, setAdding] = useState(false);
+  const [signingIn, setSigningIn] = useState({ id: '', open: false });
   if (!everyone || !providers) return <Loading />;
 
   const agents = everyone.filter((a) => !a.deleted);
   const ready = agents.filter((a) => a.available).length;
   const looking = isLooking(everyone, providers);
+  const first = !looking && !agents.length;
+  const plans = providers.filter((p) => p.access === 'subscription');
+  const unused = (p: Provider) => !agents.some((a) => a.providerId === p.id);
+  const left = plans.filter((p) => (p.state === 'signed_out' || works(p)) && unused(p));
+  const account = providers.find((p) => p.id === signingIn.id);
+  const add = (p: Provider) => create.mutate(newAgent(p, agents));
+  const signIn = ({ id }: Provider) => (setAdding(false), setSigningIn({ id, open: true }));
   return (
     <section tabIndex={-1} aria-labelledby="models">
       <h1 id="models" className="title text-balance">
-        {looking ? t('looking') : t('takePart', { count: ready })}
+        {looking ? t('looking') : first ? t('first') : t('takePart', { count: ready })}
       </h1>
-      {!looking && ready < 2 && <p className="mt-1.5 text-pretty text-soft">{t(agents.length ? 'needTwo' : 'none')}</p>}
+      {!looking && ready < 2 && <p className="mt-1.5 text-pretty text-soft">{t('needTwo')}</p>}
       {looking ? (
         <Lines />
       ) : (
@@ -46,21 +64,51 @@ export function Models() {
           <AnimatePresence initial={false}>
             {agents.map((a) => {
               const provider = providers.find((p) => p.id === a.providerId);
-              return provider && <ModelRow key={a.id} agent={a} provider={provider} agents={agents} />;
+              return (
+                provider && (
+                  <ModelRow
+                    key={a.id}
+                    agent={a}
+                    provider={provider}
+                    agents={agents}
+                    onSignIn={() => signIn(provider)}
+                  />
+                )
+              );
             })}
           </AnimatePresence>
         </ul>
       )}
+      {!looking && (
+        <Sources
+          className="*:border-t *:border-line"
+          providers={first ? plans : left}
+          agents={agents}
+          adding={create.isPending ? create.variables.providerId : null}
+          onAdd={add}
+          onSignIn={signIn}
+        />
+      )}
       {ready > 0 && <p className="border-t border-line pt-2.5 text-[13px] text-soft">{t('thinkingText')}</p>}
-      <Button
-        variant={agents.length || looking ? 'secondary' : 'primary'}
-        className="mt-4"
-        onClick={() => setAdding(true)}
-      >
-        <PlusIcon size={14} weight="bold" />
-        {t('add')}
-      </Button>
-      <AddModel open={adding} onOpenChange={setAdding} providers={providers} agents={agents} />
+      <div className="mt-4 flex flex-wrap gap-2">
+        {ready > 1 && questions?.length === 0 && (
+          <Link href="/" className={button('primary')}>
+            {ask('new')}
+          </Link>
+        )}
+        <Button onClick={() => setAdding(true)}>
+          <PlusIcon size={14} weight="bold" />
+          {t(first ? 'useKey' : 'add')}
+        </Button>
+      </div>
+      <AddModel open={adding} onOpenChange={setAdding} providers={providers} agents={agents} onSignIn={signIn} />
+      {account && (
+        <SignInWindow
+          provider={account}
+          open={signingIn.open}
+          onClose={() => setSigningIn({ ...signingIn, open: false })}
+        />
+      )}
     </section>
   );
 }
@@ -83,7 +131,17 @@ const Lines = () => (
   </div>
 );
 
-function ModelRow({ agent, provider, agents }: { agent: Agent; provider: Provider; agents: Agent[] }) {
+function ModelRow({
+  agent,
+  provider,
+  agents,
+  onSignIn,
+}: {
+  agent: Agent;
+  provider: Provider;
+  agents: Agent[];
+  onSignIn: () => void;
+}) {
   const t = useT('settings');
   const patch = usePatchAgent();
   const remove = useDeleteAgent();
@@ -121,7 +179,7 @@ function ModelRow({ agent, provider, agents }: { agent: Agent; provider: Provide
         </IconButton>
         <div className="col-span-3 col-start-2 row-start-2 text-[13px]">
           {agent.enabled ? (
-            <State agent={agent} provider={provider} onChoose={() => setChoosing(true)} />
+            <State agent={agent} provider={provider} onChoose={() => setChoosing(true)} onSignIn={onSignIn} />
           ) : (
             <p className="text-soft">{t('state.off')}</p>
           )}
@@ -242,7 +300,17 @@ function EffortPicker({
 }
 
 /** Whether this model can take part, in plain words. When it cannot: why, and the one thing that repairs it. */
-function State({ agent, provider, onChoose }: { agent: Agent; provider: Provider; onChoose: () => void }) {
+function State({
+  agent,
+  provider,
+  onChoose,
+  onSignIn,
+}: {
+  agent: Agent;
+  provider: Provider;
+  onChoose: () => void;
+  onSignIn: () => void;
+}) {
   const t = useT('settings');
   const trouble = useTrouble();
   const [replacing, setReplacing] = useState(false);
@@ -258,15 +326,24 @@ function State({ agent, provider, onChoose }: { agent: Agent; provider: Provider
       );
     const limit = tightest(limits);
     return (
-      <p role="status" className="text-soft">
-        {access === 'api_key'
-          ? t('state.key', { key: baseUrl ?? label, own: baseUrl ? 'yes' : 'no' })
-          : t('state.plan', { plan: planName(provider, t(`vendors.${provider.vendor}`)) })}{' '}
-        {limit && t('used', { used: limit.usedPercent / 100, ...windowOf(limit.windowMinutes) })}
+      <p className="text-soft">
+        <span role="status">
+          {access === 'api_key'
+            ? t('state.key', { key: baseUrl ?? label, own: baseUrl ? 'yes' : 'no' })
+            : t('state.plan', { plan: planName(provider) })}{' '}
+          {limit && t('used', { used: limit.usedPercent / 100, ...windowOf(limit.windowMinutes) })}
+        </span>{' '}
+        {access === 'subscription' && <SignOut provider={provider} />}
       </p>
     );
   }
-  if (state === 'signed_out' && access === 'api_key')
+  if (state === 'signed_out' && access === 'subscription')
+    return (
+      <Problem text={trouble(provider)}>
+        <Button onClick={onSignIn}>{t('signIn')}</Button>
+      </Problem>
+    );
+  if (state === 'signed_out')
     return (
       <Problem text={trouble(provider)}>
         <Button onClick={() => setReplacing(true)}>{t('replaceKey')}</Button>
@@ -275,10 +352,11 @@ function State({ agent, provider, onChoose }: { agent: Agent; provider: Provider
         </Dialog>
       </Problem>
     );
-  const command = state === 'signed_out' || state === 'missing';
+  const missing = state === 'missing';
   return (
-    <Problem text={`${trouble(provider)} ${command ? t('terminal') : ''}`} long={command}>
+    <Problem text={`${trouble(provider)} ${missing ? t('terminal') : ''}`} long={missing}>
       <Repair provider={provider} />
+      {state === 'limited' && access === 'subscription' && <SignOut provider={provider} />}
     </Problem>
   );
 }

@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/). Each release tak
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-29
+
 First public version.
 
 ### Added
@@ -13,11 +15,14 @@ First public version.
   other's answers and give up what does not hold. You watch it live.
 - Their answer in one sentence, what the debate changed, the options with who is for and against, what they still disagree on,
   and what to check before acting.
-- Your decision: an option, or your own words. You can change your mind, or add a fact and go again.
+- Your decision: an option, or your own words. You can change your mind, or add a fact and run the debate again.
 - Models through the plan you already pay for, with the vendor's own tool in a sandbox, or through an API key. Plans that answer
   take part from the first start.
+- Sign in to a plan, and out of it, from the settings, on your computer or on a server. It goes on when you close the window.
 - `--no-web`, to keep every model off the web and without any tool.
 - One page to send to someone who does not have the app: `agora export 12`, or from the app.
 - An MCP server without a key, so that Claude Code and other tools of your machine can ask, wait for the answer and write your
   decision down.
+- `--host-name agora.example.com`, to reach Agora on a server through a proxy that checks who comes in.
+- A container with the tools of the five plans, for a server. It is built on your machine.
 - One binary for macOS and Linux, and an installer that verifies what it downloads. English and French.

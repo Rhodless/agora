@@ -75,11 +75,6 @@ impl Store {
         .await
     }
 
-    pub async fn debate(&self, id: &str) -> Result<Debate> {
-        let id = id.to_owned();
-        self.read(move |tx| load(tx, &id)).await
-    }
-
     /// A final status ends the debate, and stops the turns still open: save their text first.
     pub async fn change_debate(&self, id: &str, change: DebateChange) -> Result<()> {
         let id = id.to_owned();
@@ -297,6 +292,10 @@ pub(crate) mod tests {
         DebateChange { status: Some(DebateStatus::Done), result: Some(result), ..Default::default() }
     }
 
+    async fn last(store: &Store, question_id: &str) -> Debate {
+        store.question(question_id).await.unwrap().debates.pop().unwrap()
+    }
+
     async fn store() -> (Store, String) {
         let store = Store::memory().unwrap();
         let id = store.create_question("Raise the price?", "").await.unwrap().summary.id;
@@ -338,7 +337,7 @@ pub(crate) mod tests {
         store.change_turn(&attack.id, change).await.unwrap();
         end(&store, &debate, agreed("Yes")).await;
 
-        let after = store.debate(&debate.id).await.unwrap();
+        let after = last(&store, &id).await;
         let turns: Vec<_> = after.turns.iter().map(|t| (t.agent_id.as_str(), t.round, t.text.as_str())).collect();
         assert_eq!(turns, [("codex", 1, "B"), ("claude", 1, "A"), ("claude", 2, "C")]);
         assert_eq!((&after.turns[2].against, &after.turns[2].dropped), (&Some(against), &vec![dropped]));
@@ -359,7 +358,7 @@ pub(crate) mod tests {
         let debate = ask(&store, &id).await;
         let turn = say(&store, &debate, "claude", 1, "So far").await;
         end(&store, &debate, DebateChange { status: Some(DebateStatus::Stopped), ..Default::default() }).await;
-        let stopped = store.debate(&debate.id).await.unwrap();
+        let stopped = last(&store, &id).await;
         assert_eq!((stopped.turns[0].status, stopped.turns[0].text.as_str()), (TurnStatus::Stopped, "So far"));
         assert!(stopped.ended_at.is_some() && stopped.turns[0].ended_at == stopped.ended_at);
 
@@ -370,7 +369,7 @@ pub(crate) mod tests {
         end(&store, &debate, agreed("Too late")).await;
         let next = NewTurn { debate_id: debate.id.clone(), agent_id: "codex".into(), round: 1, kind: Move::First };
         assert_eq!(store.create_turn(next).await.unwrap_err().note.code, "debate_ended");
-        assert_eq!(store.debate(&debate.id).await.unwrap(), stopped);
+        assert_eq!(last(&store, &id).await, stopped);
         assert_eq!(drain(&mut events), []);
     }
 
@@ -382,13 +381,13 @@ pub(crate) mod tests {
         let id = store.create_question("Raise the price?", "").await.unwrap().summary.id;
         let over = ask(&store, &id).await;
         end(&store, &over, agreed("Yes")).await;
+        let before = last(&store, &id).await;
         let cut = ask(&store, &id).await;
         say(&store, &cut, "claude", 1, "So far").await;
         store
             .change_debate(&cut.id, DebateChange { status: Some(DebateStatus::Concluding), ..Default::default() })
             .await
             .unwrap();
-        let before = store.debate(&over.id).await.unwrap();
         drop(store);
 
         let store = Store::open(&path).unwrap();

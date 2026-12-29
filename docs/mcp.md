@@ -11,7 +11,8 @@ While Agora runs:
 claude mcp add --scope user --transport http agora http://localhost:3400/api/mcp
 ```
 
-There is no key: Agora only answers the machine it runs on. Any other client that speaks MCP over HTTP works with the same
+There is no key: Agora only answers the machine it runs on. [Behind a proxy](configuration.md#behind-a-proxy), use its public
+name, and add with `--header` what the proxy asks of a program: a service token for Cloudflare Access. Any other client that speaks MCP over HTTP works with the same
 address. Agora answers one JSON-RPC request per `POST`, with JSON; it opens no session and no stream.
 
 ## Then ask
@@ -19,7 +20,7 @@ address. Agora answers one JSON-RPC request per `POST`, with JSON; it opens no s
 > I hesitate between a heat pump and a pellet stove. Have it debated in Agora with what you know of my house, then tell me
 > what comes out of it.
 
-> Add to question 12 that the landlord said no, and go again.
+> Add to question 12 that the landlord said no, and run the debate again.
 
 > I take the first option. Write it down.
 
@@ -29,9 +30,9 @@ address. Agora answers one JSON-RPC request per `POST`, with JSON; it opens no s
 | --- | --- |
 | `ask` | Creates a question, with its context, and starts its debate |
 | `wait_for_result` | Waits up to 50 seconds for the debate to end, then returns the question. Called again until it is over |
-| `read_question` | Returns a question in Markdown: decision, answer, options, what the debate changed, every round |
+| `read_question` | Returns a question in Markdown: decision, answer, what the debate changed, options, every round |
 | `list_questions` | Lists the questions, searches them, or lists the deleted ones |
-| `go_again` | Starts another debate with a new fact or an objection. With one model named, it answers alone |
+| `run_again` | Starts another debate with a new fact or an objection. With one model named, it answers alone |
 | `decide` | Writes down what you decided: the number of an option, or your words |
 | `stop_debate` | Stops a debate. What was said stays |
 | `delete_question`, `restore_question` | Takes a question out of the list, or brings it back. Nothing here erases one for good |

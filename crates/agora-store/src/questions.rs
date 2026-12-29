@@ -61,17 +61,6 @@ impl Store {
         .await
     }
 
-    pub async fn change_question(&self, id: &str, patch: QuestionPatch) -> Result<Question> {
-        let title = patch.title.as_deref().map(clean_title).transpose()?;
-        let context = patch.context.as_deref().map(clean_context).transpose()?;
-        self.change(id, move |tx, id| {
-            let sql = "UPDATE questions SET title = coalesce(?, title), context = coalesce(?, context) WHERE id = ?";
-            tx.execute(sql, params![title, context, id])?;
-            Ok(())
-        })
-        .await
-    }
-
     /// Leaves the list. Nothing is erased, and no other debate can start. One that runs goes on.
     pub async fn delete_question(&self, id: &str) -> Result<Question> {
         let id = id.to_owned();
@@ -353,7 +342,6 @@ mod tests {
         assert_eq!(store.questions("", true).await.unwrap(), deleted, "deleting twice changes nothing");
         assert_eq!(store.question(&id).await.unwrap().debates, before.debates, "it can still be read");
         assert_eq!(code(store.undecide(&id).await), "question_deleted");
-        assert_eq!(code(store.change_question(&id, QuestionPatch::default()).await), "question_deleted");
 
         assert_eq!(store.restore_question(&id).await.unwrap(), before);
         assert!(store.questions("", true).await.unwrap().is_empty());
@@ -363,7 +351,7 @@ mod tests {
         store.forget_question(&id).await.unwrap();
         assert_eq!(drain(&mut events), [Event::Gone { id: id.clone() }]);
         assert_eq!(code(store.question(&id).await), "question_not_found");
-        assert_eq!(code(store.debate(&debate.id).await), "debate_not_found");
+        assert_eq!(code(store.change_debate(&debate.id, DebateChange::default()).await), "debate_not_found");
         assert_eq!(code(store.restore_question(&id).await), "question_not_found");
         let next = store.create_question("Another one", "").await.unwrap().summary;
         assert_eq!(next.number, first.summary.number + 1, "an address is never used twice");
@@ -408,9 +396,7 @@ mod tests {
         store.create_question("Another one", "").await.unwrap();
         // Dates have a precision of a millisecond.
         store.write(|tx, _| Ok(tx.execute("UPDATE questions SET updated_at = 1", [])?)).await.unwrap();
-        let context = QuestionPatch { context: Some(String::new()), ..Default::default() };
-        let changed = store.change_question("1", context).await.unwrap();
-        assert_eq!((changed.summary.title.as_str(), changed.context.as_str()), ("Raise the price?", ""));
+        store.undecide("1").await.unwrap();
         assert_eq!(titles(store.questions("", false).await.unwrap()), ["Raise the price?", "Another one"]);
 
         assert_eq!(code(store.create_question(" \n", "").await), "title_required");

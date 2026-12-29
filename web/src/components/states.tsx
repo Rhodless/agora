@@ -7,8 +7,8 @@ import { Page } from './page';
 import { Button, button } from './ui/controls';
 import { Empty } from './ui/display';
 
-/** The server has not answered yet. It is asked again on its own, and by hand. */
-export function Down({ retry }: { retry: () => void }) {
+/** The server has not answered yet. It is asked again on its own, and by hand. `text` says why it refuses, if it does. */
+export function Down({ text, retry }: { text?: string; retry: () => void }) {
   const t = useT('common');
   return (
     <main role="alert" className="flex h-dvh flex-col">
@@ -20,7 +20,7 @@ export function Down({ retry }: { retry: () => void }) {
           </Button>
         }
       >
-        {t('downText')}
+        {text ?? t('downText')}
       </Empty>
     </main>
   );

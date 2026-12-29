@@ -62,7 +62,7 @@ async fn it_follows_the_protocol() {
     let tools = list["result"]["tools"].as_array().unwrap();
     let names: Vec<_> = tools.iter().filter_map(|tool| tool["name"].as_str()).collect();
     assert_eq!(names[..4], ["ask", "wait_for_result", "read_question", "list_questions"]);
-    assert_eq!(names[4..], ["go_again", "decide", "stop_debate", "delete_question", "restore_question"]);
+    assert_eq!(names[4..], ["run_again", "decide", "stop_debate", "delete_question", "restore_question"]);
     for listed in tools {
         let answer = tool.rpc("tools/call", json!({ "name": listed["name"], "arguments": {} })).await;
         let requires = !listed["inputSchema"]["required"].as_array().unwrap().is_empty();
@@ -73,7 +73,7 @@ async fn it_follows_the_protocol() {
         tools.iter().filter(|t| t["annotations"][hint] == true).filter_map(|t| t["name"].as_str()).collect()
     };
     assert_eq!(hinted("destructiveHint"), ["decide", "stop_debate", "delete_question"]);
-    assert_eq!(hinted("openWorldHint"), ["ask", "go_again"]);
+    assert_eq!(hinted("openWorldHint"), ["ask", "run_again"]);
 }
 
 #[tokio::test]
@@ -109,8 +109,8 @@ async fn a_tool_has_a_question_debated_and_writes_the_decision_down() {
 
     // One model alone, by its name.
     let again = json!({ "question": 1, "text": "Sure?", "models": ["beta"], "wait": true });
-    assert!(tool.call("go_again", again).await.contains("Round 1: one model asked alone"));
-    let (refused, failed) = tool.say("go_again", json!({ "question": 1, "models": ["Zoe"] })).await;
+    assert!(tool.call("run_again", again).await.contains("### One model alone"));
+    let (refused, failed) = tool.say("run_again", json!({ "question": 1, "models": ["Zoe"] })).await;
     assert!(failed && refused.contains("Zoe") && refused.contains("Alpha, Beta"), "{refused}");
 }
 
@@ -142,7 +142,7 @@ async fn a_tool_takes_a_question_away_and_brings_it_back() {
     tool.call("ask", json!({ "question": "Which database?" })).await;
     assert_eq!(tool.list(json!({})).await[0]["state"], "debating");
     tool.call("stop_debate", one.clone()).await;
-    assert_eq!(tool.list(json!({})).await[0]["state"], "your_turn");
+    assert_eq!(tool.list(json!({})).await[0]["state"], "to decide");
     assert!(tool.call("stop_debate", one.clone()).await.starts_with("No debate"));
 
     tool.call("delete_question", one.clone()).await;
