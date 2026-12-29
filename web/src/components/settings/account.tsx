@@ -23,7 +23,7 @@ export function Account() {
       <header className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
         <Avatar of={{ who: 'person', id, name }} size={48} />
         <div className="min-w-0 flex-1 basis-48">
-          <h1 className="title truncate">{name}</h1>
+          <h1 className="title wrap-anywhere">{name}</h1>
           <p className="flex flex-wrap items-center gap-x-2 wrap-anywhere text-soft">
             {email}
             {admin && <Pill color="blue">{t('admin')}</Pill>}

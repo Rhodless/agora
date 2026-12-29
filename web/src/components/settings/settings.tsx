@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { COLUMN, Page } from '@/components/page';
 import { Failed } from '@/components/states';
-import { Choice } from '@/components/ui/controls';
+import { Choice, HIT } from '@/components/ui/controls';
 import { useAdmin, useAgents, useMe, usePatchSettings, usePeople, useProviders, useSettings } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
@@ -75,7 +75,10 @@ function Parts({ shown }: { shown: Part }) {
           key={part}
           href={part === 'models' ? '/settings' : `/settings/${part}`}
           aria-current={part === shown ? 'page' : undefined}
-          className="flex h-7 items-center rounded-md px-2 font-[500] whitespace-nowrap text-soft transition-colors duration-100 hover:bg-hover hover:text-ink aria-[current=page]:bg-active aria-[current=page]:text-ink pointer-coarse:h-10"
+          className={cn(
+            HIT,
+            'flex h-7 items-center rounded-md px-2 font-[500] whitespace-nowrap text-soft transition-colors duration-100 hover:bg-hover hover:text-ink aria-[current=page]:bg-active aria-[current=page]:text-ink',
+          )}
         >
           {t(`part.${part}`)}
         </Link>
