@@ -109,11 +109,12 @@ export function Menu({
           sideOffset={5}
           collisionPadding={10}
           // The focus goes back to the button, unless a window that the menu opened has it.
-          onCloseAutoFocus={(e) => {
-            e.preventDefault();
-            if (document.activeElement === document.body) buttonOf(e.currentTarget as Element)?.focus();
-          }}
-          className="z-50 min-w-48 origin-(--radix-popper-transform-origin) rounded-lg bg-paper p-1 shadow-pop outline-none data-[state=closed]:animate-pop-out data-[state=open]:animate-pop"
+          onCloseAutoFocus={(e) => document.activeElement?.closest('[role$=dialog]') && e.preventDefault()}
+          className={cn(
+            'z-50 min-w-48 origin-(--radix-popper-transform-origin) rounded-lg bg-paper p-1 shadow-pop outline-none data-[state=open]:animate-pop',
+            // The sidebar of a phone closes with its menu: hidden, an exit would never end.
+            within ? 'md:data-[state=closed]:animate-pop-out' : 'data-[state=closed]:animate-pop-out',
+          )}
         >
           {children}
         </DropdownMenu.Content>
