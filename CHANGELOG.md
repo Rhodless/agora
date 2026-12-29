@@ -19,6 +19,8 @@ and versions follow [Semantic Versioning](https://semver.org/). Each release tak
 
 ### Changed
 
+- **Copy your data folder before you update.** The first command of this version that opens it changes it, `agora export`
+  included, and version 0.1.0 then refuses it.
 - **With `--allow-open`, or a `--host-name` other than `localhost`, people now have to sign in.** After the update, open the link that
   Agora prints when it starts (`docker compose logs agora`) to create the first account. Your questions are kept, without a name. The
   tools you connected over MCP need a key.
