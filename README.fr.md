@@ -6,13 +6,15 @@
 
 <p align="center"><strong>Marre qu’une IA vous renvoie votre propre avis ? Faites-en débattre trois.</strong></p>
 
+<p align="center">Une application open source qui tourne sur votre machine, avec les abonnements IA que vous payez déjà ou des clés d’API.</p>
+
 <p align="center"><a href="#lancer-agora">Lancer Agora</a> ou <a href="README.md">read in English</a></p>
 
 ## Vous ne vous entendez plus avec votre associé ?
 
 Léa veut lever 500 000 €, parce qu’un concurrent vient d’en lever trois millions. Tom refuse de perdre le contrôle. Leur
-logiciel équipe 60 cabinets d’infirmières et leur laisse 1 500 € par mois. Après trois semaines de dispute, ils interrogent
-trois modèles : Claude, GPT, et Muse, celui de Meta.
+logiciel équipe 60 cabinets d’infirmières et leur laisse 1 500 € par mois. Après trois semaines de dispute, ils posent la
+question à trois modèles : Claude, GPT, et Muse, celui de Meta.
 
 **Chacun répond sans voir les autres.**
 
@@ -22,7 +24,8 @@ trois modèles : Claude, GPT, et Muse, celui de Meta.
 >
 > **Muse :** Restez indépendants et n’embauchez personne tant que vos revenus ne paient pas les salaires.
 
-Tom a gagné ? Pas si vite. **Chacun s’en prend maintenant à la réponse d’un autre.**
+Tom a gagné ? Pas si vite. Les trois sont d’accord, et un seul aurait suffi pour en arriver là. **Mais chacun s’en prend
+maintenant à la réponse d’un autre.**
 
 > **Claude, à GPT :** Neuf cabinets perdus suffisent à effacer cette marge, et GPT ne compte pas les départs.
 >
@@ -30,42 +33,45 @@ Tom a gagné ? Pas si vite. **Chacun s’en prend maintenant à la réponse d�
 >
 > **GPT, à Muse :** Attendre les recettes peut bloquer une embauche indispensable pour honorer des contrats déjà signés.
 
-**Puis chacun dit ce qu’il abandonne.** Claude ne compte plus seulement les départs : « Muse a raison, un départ arrive trop
-tard. » Muse accepte une embauche, « pour un contrat signé ». Voici où ils arrivent :
+**Puis chacun dit ce qu’il abandonne.** Claude ne regarde plus seulement les cabinets qui partent, mais aussi ceux qui refusent
+le logiciel à cause du concurrent : « Muse a raison, un départ arrive trop tard. » Muse accepte une embauche, « pour un contrat
+signé ». Voici où ils arrivent :
 
 > Restez indépendants pour l’instant et comptez chaque mois les refus et les départs.
 
-Tom garde le contrôle. Léa obtient qu’on surveille le concurrent. Il leur reste à fixer ensemble le nombre qui rouvrira la
-question.
+Tom garde le contrôle. Léa obtient qu’on compte chaque mois les clients perdus et ceux qui ont dit non. À eux deux de fixer le
+nombre qui rouvrira la question.
 
-![La question de Léa et Tom dans Agora : la réponse, les options avec qui est pour et qui est contre, et le débat à côté](docs/images/debate.fr.png)
+![La question de Léa et Tom dans Agora : les options avec qui est pour et qui est contre, et à côté les objections, chacune avec la phrase qu’elle attaque](docs/images/debate.fr.png)
 
 *Léa et Tom sont inventés, comme les personnes qui suivent. Les mots des modèles ne le sont pas : ce débat a duré 97 secondes,
 et chaque citation est exacte au mot près.*
 
 ## Deux autres
 
+**Faut-il démissionner ?** L’application de Nora rapporte 1 260 € par mois. Elle en dépense 2 200, et tout le monde lui dit de se
+lancer. Claude aussi. GPT et Muse lui disent de garder son emploi. Après les objections, ces deux-là lui conseillent de redemander
+une semaine de quatre jours, à l’essai. Claude n’y croit pas : son patron a déjà refusé. Le débat s’arrête sur ce désaccord, et
+c’est Nora qui tranche. [Son histoire est racontée en anglais](README.md)
+
 **Pas un jour de repos à deux.** Le lundi, leur café ne fait que 190 €. Les trois modèles conseillent de fermer. Les patrons
 demandent alors à Claude seul : « Et si on ouvrait seulement le matin ? » Oui, si la salariée peut tenir le café sans eux :
 « Vous avez votre lundi entier à deux, elle garde ses heures et sa paie sans rien changer à son contrat ».
 
-**La moitié de l’équipe veut réécrire l’application PHP.** Les trois modèles ont dit non d’emblée, et un seul aurait suffi pour
-cela. Mais Claude accusait le code sans preuve, et Muse le lui a fait reconnaître. Avant tout, il faut donc chercher où sont
-passées les trois semaines de la dernière fonctionnalité. [Lire en anglais](README.md#two-more)
-
 ## Est-ce mieux qu’un seul bon modèle ?
 
-Personne ne l’a montré, et nous non plus. Trois modèles peuvent se tromper ensemble. Ce que vous y gagnez, c’est de savoir ce
-qu’on peut opposer à chaque réponse, avant d’agir.
+Nous n’en savons rien. D’après [une étude](https://arxiv.org/abs/2305.14325), débattre aide les modèles en maths et sur les
+faits. D’après [une autre](https://arxiv.org/abs/2502.08788), plus récente, cela ne fait souvent pas mieux que d’interroger
+plusieurs fois le même modèle. Aucune ne porte sur un choix comme celui de Léa et Tom, et nous ne l’avons pas mesuré. Trois
+modèles peuvent aussi se tromper ensemble.
 
-<!-- measure -->
+Vous pourriez demander à votre modèle habituel de plaider le contraire. Ici, la contradiction vient du modèle d’une autre
+entreprise. Il a répondu avant de voir la première réponse, et doit citer la phrase qu’il attaque. Agora vérifie la citation.
 
 D’autres ont eu l’idée avant nous. Dans [LLM Council](https://github.com/karpathy/llm-council), d’Andrej Karpathy, les modèles
 classent les réponses des autres sans savoir qui les a écrites, puis l’un d’eux rédige la réponse finale. **Prenez-le si vous
-voulez une bonne réponse à lire.** Agora sert à faire un choix qui vous revient, et ne mélange donc pas les réponses. Pour
-objecter, un modèle doit citer la phrase qu’il attaque, et Agora vérifie la citation. Chacun dit ce qu’il abandonne, et celui
-qui rédige le résultat ne peut rien y changer. Vous choisissez entre des options, en sachant qui est pour, qui est contre et
-pourquoi.
+voulez une bonne réponse à lire.** Agora se termine par des options, avec qui est pour, qui est contre et pourquoi, parce que le
+choix vous revient.
 
 ## Lancer Agora
 
@@ -76,22 +82,33 @@ curl -fsSL https://github.com/Rhodless/agora/raw/main/install.sh | sh
 ~/.local/bin/agora --open
 ```
 
-Ou dans un conteneur, puis ouvrez `http://localhost:3400`. Sur ARM, [construisez d’abord l’image](docs/self-hosting.md#with-docker) :
+[Le script](install.sh) télécharge un seul programme, vérifie son empreinte et le place dans `~/.local/bin`. Vos questions
+restent dans [un dossier](docs/configuration.md#the-data-folder). Pour désinstaller Agora, supprimez les deux.
+
+Ou dans un conteneur, puis ouvrez `http://localhost:3400`. Sur ARM, donc sur les Mac récents,
+[construisez d’abord l’image](docs/self-hosting.md#with-docker) :
 
 ```sh
 curl -fsSLO https://github.com/Rhodless/agora/raw/main/compose.yaml
 docker compose up -d
 ```
 
-Deux modèles suffisent, de préférence d’entreprises rivales. Cliquez sur **Se connecter** dans les réglages pour vous servir des
-abonnements que vous payez déjà : Claude, ChatGPT, Gemini, Meta ou Grok. Tout se passe sur la page du fournisseur, et Agora ne
-voit jamais votre mot de passe. Les clés d’API fonctionnent aussi, tout comme votre propre serveur, avec Ollama par exemple.
-[Toutes les possibilités](docs/models.md) (la documentation est en anglais)
+Connectez ensuite deux modèles ou plus dans les réglages, de préférence d’entreprises rivales :
+
+- **Un abonnement que vous payez déjà** : Claude, ChatGPT, Gemini, Meta ou Grok. Les réglages donnent la commande qui installe
+  l’outil de l’entreprise, puis un bouton **Se connecter**. Vous vous connectez sur la page de l’entreprise, et c’est son outil qui
+  garde la connexion : Agora ne voit jamais votre mot de passe. Certaines limitent cet usage :
+  [lisez d’abord ce que permet la vôtre](docs/models.md#what-the-companies-say) (la documentation est en anglais).
+- **Une clé d’API**, qu’Agora garde chiffrée, ou [votre propre serveur](docs/models.md#a-server-of-your-own), avec Ollama par
+  exemple.
+
+Sous Linux, ces outils ont aussi besoin de [bubblewrap](docs/models.md#the-plans-you-already-pay-for). Le conteneur contient déjà
+le tout.
 
 ## Comment se passe un débat
 
 Premières réponses, objections, réponses finales, puis l’un des modèles rédige le résultat : dix appels pour trois modèles, en
-une à trois minutes. Ne les gaspillez pas pour la couleur d’un bouton. Ajoutez un fait, et ils recommencent.
+une à trois minutes. Ne les gaspillez pas pour la couleur d’un bouton. Ajoutez un élément, et le débat reprend.
 [En savoir plus](docs/debates.md)
 
 ## Depuis Claude Code
@@ -104,25 +121,18 @@ Demandez-lui ensuite de [faire débattre une question dans Agora](docs/mcp.md).
 
 ## Ce qui quitte votre machine
 
-L’entreprise de chaque modèle reçoit la question, son contexte, ce qui a déjà été dit et décidé à son sujet, et ce que vous avez
-écrit sur vous dans les réglages, mais rien de vos autres questions. Agora n’envoie aucune télémétrie. Les modèles ne peuvent
-pas ouvrir vos fichiers, mais la plupart peuvent chercher sur le web. S’ils tournent tous sur votre propre serveur, rien ne
-sort de votre réseau. [Détails et limites](docs/security.md)
+L’entreprise de chaque modèle reçoit la question, ce qui a déjà été dit et décidé à son sujet, et ce que vous avez écrit sur vous
+dans les réglages, mais rien de vos autres questions. Agora n’envoie aucune télémétrie. Les modèles ne peuvent pas ouvrir vos
+fichiers, mais la plupart peuvent chercher sur le web. S’ils tournent tous sur votre propre serveur, aucune question ne sort de
+votre réseau. [Détails et limites](docs/security.md)
 
 ## Ce qu’Agora ne fait pas
 
-Agora ne décide pas à votre place, et un débat ne rend pas une réponse juste. Il sert à une seule personne : pas de comptes, pas
-d’équipe, pas de votes. Il ne compte pas ce que coûte un débat : votre fournisseur s’en charge.
+Agora ne décide pas à votre place, et une réponse n’est pas juste parce qu’elle sort d’un débat. Il n’a ni comptes, ni équipe, ni
+votes : on s’en sert seul, ou à deux devant le même écran.
 
-## Si vous l’installez sur un serveur
-
-Agora n’a pas de mot de passe. Quiconque y accède lit vos questions et se sert de vos abonnements : il ne répond donc qu’à la
-machine où il tourne. Pour l’ouvrir depuis ailleurs, mettez devant un verrou qui vérifie qui entre : Cloudflare Access, un VPN
-ou un proxy avec connexion. Rien d’autre ne doit atteindre son port. [Donnez ensuite son nom à Agora](docs/self-hosting.md) :
-
-```sh
-agora --host-name agora.example.com
-```
+Il n’a pas non plus de mot de passe. Quiconque y accède lit vos questions et se sert de vos abonnements : il ne répond donc qu’à la
+machine où il tourne. Pour y accéder d’ailleurs, [placez devant lui un contrôle d’accès](docs/self-hosting.md#from-anywhere).
 
 ## Documentation
 
