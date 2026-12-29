@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/). Each release tak
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
 ### Added
 
 - Accounts, as soon as Agora answers other machines: everyone signs in with an email address and a password. Alone on your computer,

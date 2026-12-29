@@ -14,7 +14,7 @@ dependencies = [
 
 [[package]]
 name = "agora-agents"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "agora-store",
  "agora-types",
@@ -36,7 +36,7 @@ dependencies = [
 
 [[package]]
 name = "agora-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "agora-agents",
  "agora-store",
@@ -64,7 +64,7 @@ dependencies = [
 
 [[package]]
 name = "agora-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "agora-types",
  "rand",
@@ -79,7 +79,7 @@ dependencies = [
 
 [[package]]
 name = "agora-types"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
