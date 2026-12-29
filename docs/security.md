@@ -35,7 +35,7 @@ exported page, which holds no script and asks for nothing outside.
 
 API keys need no sandbox: nothing runs on your machine.
 
-Subscriptions go through a program, `claude` for instance, which could do anything you can. So Agora runs each one in a
+Plans go through a program, `claude` for instance, which could do anything you can. So Agora runs each one in a
 sandbox, `sandbox-exec` on macOS and [bubblewrap](https://github.com/containers/bubblewrap) on Linux. For every call, the
 tool:
 
@@ -48,7 +48,7 @@ tool:
 - receives no environment variable of the server, and none of your API keys;
 - cannot run other programs than the few it is made of, or signal other processes;
 - cannot reach your windows, keyboard, clipboard, terminal or the preferences of other applications;
-- cannot reach services on your machine.
+- on macOS, cannot reach services on your machine.
 
 Its own tools are taken away too, except for the search on the web. Muse keeps some that no option removes, to read files or
 start helpers: the sandbox is what closes your files to them. With [`--no-web`](models.md#web-search), it has none.
@@ -79,7 +79,7 @@ On Linux:
 
 - The programs in `/usr` can run, inside the same sandbox.
 - Services listening on the machine can be reached, because the network is shared. Agora is one of them: a page that a model
-  reads could talk it into opening `localhost`, and reading your questions there. With
+  reads could talk it into opening `localhost`, and reading your questions there. Behind a public name, given with
   [`--host-name`](configuration.md#behind-a-proxy), Agora gives nothing at `localhost`.
 - Codex, Grok and Muse replace their sign-in by moving a new file into their settings folder, which has to stay open for
   that. What it holds is hidden or read-only, and so are the settings Agora knows of that do not exist yet, for which you

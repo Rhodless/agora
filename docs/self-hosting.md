@@ -16,8 +16,8 @@ holds the five vendors' tools. `docker compose exec agora agora doctor` says wha
 If it says that there is no sandbox, the server is likely on Ubuntu 24.04: write `AGORA_APPARMOR=crun` in a file named `.env` next to
 `compose.yaml`, then run `docker compose up -d` again.
 
-The published image is for x86-64. For ARM, or for an image of your own, run `docker build --tag agora .` in the sources and write
-`AGORA_IMAGE=agora` in `.env`.
+The published image is for x86-64. For ARM, recent Macs included, or for an image of your own, run `docker build --tag agora .` in
+the sources and write `AGORA_IMAGE=agora` in `.env`.
 
 ## From anywhere
 
@@ -30,11 +30,14 @@ AGORA_HOST_NAMES=agora.example.com
 
 ## What `compose.yaml` allows
 
-Each tool runs in a [sandbox](security.md#the-sandbox) inside the container, which keeps it away from your questions and from the
-sign-ins of the others. Docker does not let a container make one, so `compose.yaml` lifts its filters on system calls, on
-`/proc` and of AppArmor. In exchange, nothing in the container is root, can become it, or holds any capability.
+Each tool runs in a [sandbox](security.md#the-sandbox) inside the container, which closes the data folder and the sign-ins of the
+others to it. It does not close the network: until `AGORA_HOST_NAMES` holds a public name, a tool that a web page talks into it can
+read your questions at `localhost`.
 
-Kubernetes wants the same, said its own way:
+Docker does not let a container make a sandbox, so `compose.yaml` lifts its filters on system calls, on `/proc` and of AppArmor.
+In exchange, nothing in the container is root, can become it, or holds any capability.
+
+Kubernetes wants the same, said its own way. This needs version 1.33 or later:
 
 ```yaml
 spec:
