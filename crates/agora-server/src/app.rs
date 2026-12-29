@@ -91,6 +91,7 @@ fn router(app: App) -> Router {
     let api = Router::new()
         .merge(routes::questions::routes())
         .merge(routes::models::routes())
+        .merge(routes::providers::routes())
         .merge(routes::settings::routes())
         .merge(routes::stream::routes())
         .merge(mcp::routes())
