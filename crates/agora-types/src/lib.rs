@@ -137,6 +137,15 @@ wire_enum! {
         Missing = "missing",
         Unreachable = "unreachable",
     }
+
+    /// `starting`: no address yet. `waiting`: for the person. `checking`: the tool, then Agora, look at what they did.
+    pub enum SignInStep {
+        Starting = "starting",
+        Waiting = "waiting",
+        Checking = "checking",
+        Done = "done",
+        Failed = "failed",
+    }
 }
 
 /// A sentence for people, kept as a code and its values so every reader sees it in their own language.
@@ -253,6 +262,32 @@ pub struct NewProvider {
 pub struct ProviderPatch {
     /// Empty for a server that needs none.
     pub key: String,
+}
+
+/// A sign-in to a plan: the tool of the vendor runs its own command, and the person follows it from the app.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct SignIn {
+    pub step: SignInStep,
+    /// Page of the vendor to open, always `https`.
+    pub url: Option<String>,
+    /// To type on that page, or to compare with the one it shows.
+    pub code: Option<String>,
+    /// The page gives a code to bring back here.
+    pub wants_code: bool,
+    /// The last lines of the tool, at most 2000 characters: help when something unexpected happens.
+    pub said: String,
+    /// Why it failed or, while it waits, why the last answer was not enough.
+    pub error: Option<Note>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct SignInAnswer {
+    /// What the page gave, on one line.
+    pub text: String,
 }
 
 /// A participant: a model, and how hard it thinks.
@@ -573,6 +608,11 @@ pub enum Event {
     /// Agents changed, or whether they are available.
     Agents,
     Providers,
+    /// A sign-in moved on. `null`: it was given up.
+    SignIn {
+        provider_id: String,
+        sign_in: Option<SignIn>,
+    },
     Settings,
     /// Events may have been missed: read everything again.
     Resync,

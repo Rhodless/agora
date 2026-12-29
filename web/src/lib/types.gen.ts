@@ -127,7 +127,7 @@ export type Event = { "type": "question", question: QuestionSummary, } | { "type
 /**
  * Length of the text before it, in UTF-16 units: what `length` says in a browser.
  */
-at: number, text: string, } | { "type": "agents" } | { "type": "providers" } | { "type": "settings" } | { "type": "resync" };
+at: number, text: string, } | { "type": "agents" } | { "type": "providers" } | { "type": "sign_in", providerId: string, signIn: SignIn | null, } | { "type": "settings" } | { "type": "resync" };
 
 /**
  * Starts again with what was said so far. A single agent answers alone, without a result.
@@ -300,6 +300,42 @@ about: string, };
 export type SettingsPatch = { locale?: Locale, rounds?: number, about?: string, };
 
 export type Side = { agentIds: Array<string>, view: string, };
+
+/**
+ * A sign-in to a plan: the tool of the vendor runs its own command, and the person follows it from the app.
+ */
+export type SignIn = { step: SignInStep, 
+/**
+ * Page of the vendor to open, always `https`.
+ */
+url: string | null, 
+/**
+ * To type on that page, or to compare with the one it shows.
+ */
+code: string | null, 
+/**
+ * The page gives a code to bring back here.
+ */
+wantsCode: boolean, 
+/**
+ * The last lines of the tool, at most 2000 characters: help when something unexpected happens.
+ */
+said: string, 
+/**
+ * Why it failed or, while it waits, why the last answer was not enough.
+ */
+error: Note | null, };
+
+export type SignInAnswer = { 
+/**
+ * What the page gave, on one line.
+ */
+text: string, };
+
+/**
+ * `starting`: no address yet. `waiting`: for the person. `checking`: the tool, then Agora, look at what they did.
+ */
+export type SignInStep = "starting" | "waiting" | "checking" | "done" | "failed";
 
 export type SkippedAgent = { agentId: string, reason: Note, };
 
