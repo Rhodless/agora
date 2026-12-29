@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use agora_agents::{Engine, Secrets, sandbox_name};
 use agora_server::{App, create_link, english, export, is_here, serve};
-use agora_store::{Error, LinkTo, Store};
+use agora_store::{LinkTo, Store};
 use agora_types::{Provider, ProviderState};
 use anyhow::{Context, bail};
 use clap::builder::FalseyValueParser;
@@ -208,7 +208,11 @@ async fn print_link(cli: &Cli, email: Option<&str>) -> anyhow::Result<()> {
     let store = cli.existing()?;
     let (to, what) = match email {
         Some(email) => {
-            let (person, _) = store.credentials(email).await?.ok_or_else(|| Error::not_found("person_not_found"))?;
+            let Some((person, _)) = store.credentials(email).await? else {
+                bail!(
+                    "nobody with the address {email} can come in: check it, or let them in with the link of the team"
+                );
+            };
             let what = format!("It gives {} a new password. It works once, for 24 hours.", person.name);
             (LinkTo::Password(person.id), what)
         }

@@ -216,11 +216,9 @@ impl Page<'_> {
                 "Le débat était en cours quand ce fichier a été écrit.",
             )),
             DebateStatus::Stopped => {
-                self.block(&self.say("/stoppedAt", &[("round", &at), ("rounds", &all)]));
-                if debate.stopped_by.is_some() {
-                    let by = self.by(&debate.stopped_by);
-                    self.block(&format!("{}{by}.", self.t("Stopped", "Arrêté")));
-                }
+                let who = debate.stopped_by.as_deref().map(|id| self.name(id)).unwrap_or_default();
+                let key = if who.is_empty() { "/stoppedAt" } else { "/stoppedBy" };
+                self.block(&self.say(key, &[("name", &who), ("round", &at), ("rounds", &all)]));
             }
             DebateStatus::Error => self.block(&format!("{}.", self.say("/debateFailed", &[]))),
         }
@@ -566,6 +564,26 @@ mod tests {
             for words in expected {
                 assert!(page.contains(words), "{words} in:\n{page}");
             }
+            // The same, once people sign in: only their names are added.
+            let ada = json!({ "id": "p", "name": "Ada_L", "email": "", "admin": true, "createdAt": 0, "seenAt": null, "removed": true });
+            let ada = [serde_json::from_value(ada).unwrap()];
+            assert_eq!(markdown(&question, &agents, &ada, locale), page);
+            let by = Some("p".to_owned());
+            (question.summary.asked_by, question.decided_by) = (by.clone(), by.clone());
+            question.debates[0].stopped_by = by;
+            let named = markdown(&question, &agents, &ada, locale);
+            let expected = match locale {
+                Locale::En => [
+                    "asked on 1970-01-01 by Ada\\_L.",
+                    "Decided on 1970-01-01 by Ada\\_L.",
+                    "Ada\\_L stopped it at round 3",
+                ],
+                Locale::Fr => ["posée le 1970-01-01 par Ada\\_L.", "Prise le 1970-01-01 par Ada\\_L.", "Ada\\_L"],
+            };
+            for words in expected {
+                assert!(named.contains(words), "{words} in:\n{named}");
+            }
+            page += &named;
             question.debates[0].status = DebateStatus::Error;
             page += &markdown(&question, &agents, &[], locale);
             // A key that is gone from the app would show as it is.

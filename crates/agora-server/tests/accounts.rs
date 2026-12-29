@@ -356,9 +356,13 @@ async fn what_each_one_does_keeps_their_name() {
     ada.send(Method::DELETE, &format!("/people/{bob_id}")).await;
     let page = ada.request(Method::GET, "/questions/1/export?format=md").send().await.unwrap().text().await.unwrap();
     let day = page.split("asked on ").nth(1).unwrap().split(' ').next().unwrap();
-    for said in
-        ["asked on {} by Bob.", "Deleted on {} by Bob.", "Decided on {} by Bob.", "Stopped by Ada.", "Started by Ada."]
-    {
+    for said in [
+        "asked on {} by Bob.",
+        "Deleted on {} by Bob.",
+        "Decided on {} by Bob.",
+        "Ada stopped it at round 1 of 3",
+        "Started by Ada.",
+    ] {
         assert!(page.contains(&said.replace("{}", day)), "{said} in {page}");
     }
     let restored: Question = ada.post("/questions/1/restore", json!({})).await;
@@ -398,7 +402,7 @@ async fn a_tool_acts_in_the_name_of_whose_key_it_has() {
     let question = bob.question("1").await;
     assert_eq!((question.decided_by.as_ref(), question.debates[0].stopped_by.as_ref()), (Some(&bob_id), Some(&bob_id)));
     let page = say(&key, call("read_question", json!({ "question": 1 }))).await;
-    assert!(page.contains(" by Bob.") && page.contains("Stopped by Bob."), "{page}");
+    assert!(page.contains(" by Bob.") && page.contains("Bob stopped it at round 1"), "{page}");
     say(&key, call("delete_question", json!({ "question": 1 }))).await;
     let listed: Value =
         serde_json::from_str(&say(&key, call("list_questions", json!({ "deleted": true }))).await).unwrap();
@@ -501,7 +505,7 @@ async fn whoever_has_a_terminal_on_the_server_lets_people_in_and_no_secret_is_wr
     assert_eq!(back.me().await.name, "Ada");
     assert_eq!(ada.refused(Method::GET, "/people", ()).await.0, 401);
     let (nothing, said) = link(&["nobody@example.com"]);
-    assert!(nothing.is_empty() && said.contains("does not exist"), "{said}");
+    assert!(nothing.is_empty() && said.contains("nobody with the address"), "{said}");
 
     let team: NewLink = back.post("/people/link", json!({})).await;
     let NewKey { key } = back.post("/me/key", json!({})).await;
