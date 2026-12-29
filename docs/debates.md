@@ -20,7 +20,7 @@ purpose, 40 to 80 words each.
 
 ## Their answer
 
-One of the models then writes the result: the answer in one sentence, why, two to four options with who is for, not sure or
+One of the models then writes the result: the answer in one sentence, why, up to four options with who is for, not sure or
 against and the reason, what they still disagree on, and what to check before acting. It is told to report, not to add its
 opinion. If it cannot be read, it tries once more, then another model takes over.
 
