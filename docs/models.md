@@ -26,8 +26,8 @@ the same when Agora runs on a server. You can also sign in from a terminal:
 - Signing in or out in Agora does the same for the tool everywhere on that machine.
 - Claude ends a sign-in after some time, even if you use it. The settings then offer to sign in again.
 
-The first time it starts, Agora looks for these tools and adds a model for each plan that answers. Later, add one in the
-settings, which also say what is not ready. `agora doctor` says the same in a terminal.
+The first time it starts, Agora looks for these tools and adds a model for each plan that answers. A plan you sign in to from the
+settings gets its model too. You can add others there, and see what is not ready. `agora doctor` says the same in a terminal.
 
 Your plan is yours: this is meant for your own use, on your own machine. Read what your vendor says about it.
 
