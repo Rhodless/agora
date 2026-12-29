@@ -425,7 +425,9 @@ async fn a_tool_acts_in_the_name_of_whose_key_it_has() {
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     server.person().send(Method::DELETE, &format!("/people/{bob_id}")).await;
     let answer: Value = within("the end of the wait", waiting).await.unwrap().unwrap().json().await.unwrap();
-    assert!(answer["result"]["isError"] == true && !answer.to_string().contains("Which database"), "{answer}");
+    // Refused at the door when the machine is so slow that they are gone before it got there.
+    let refused = answer["result"]["isError"] == true || answer["error"]["code"] == "key_refused";
+    assert!(refused && !answer.to_string().contains("Which database"), "{answer}");
     assert_eq!(send(&second, ping()).await.unwrap().status(), 401);
 }
 
