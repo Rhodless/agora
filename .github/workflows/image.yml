@@ -33,8 +33,8 @@ jobs:
       - run: |
           docker build --build-context web=web/out --cache-from "$IMAGE:cache" --cache-to type=inline \
             --tag "$IMAGE:$GITHUB_SHA" --tag "$IMAGE:cache" .
-      - name: The tools run in their sandbox
-        run: docker compose run --rm agora doctor | tee doctor.txt && grep 'signed out' doctor.txt
+      - name: The five tools answer in their sandbox
+        run: docker compose run --rm agora doctor | tee doctor.txt && [ "$(grep -c 'signed out' doctor.txt)" = 5 ]
         env:
           AGORA_IMAGE: ${{ env.IMAGE }}:${{ github.sha }}
           AGORA_APPARMOR: crun
