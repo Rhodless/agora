@@ -95,9 +95,10 @@ fn cookie(headers: &HeaderMap, token: &str, seconds: Millis) -> Cookie {
     [(SET_COOKIE, cookie)]
 }
 
-/// A proxy that speaks https says so.
+/// A proxy that speaks https says so. The first value is that of the one the browser speaks to: others may follow.
 pub fn is_https(headers: &HeaderMap) -> bool {
-    headers.get("x-forwarded-proto").is_some_and(|proto| proto == "https")
+    let list = headers.get("x-forwarded-proto").and_then(|list| list.to_str().ok()).unwrap_or_default();
+    list.split(',').next().is_some_and(|proto| proto.trim().eq_ignore_ascii_case("https"))
 }
 
 /// Address of the caller, as far as it can be trusted. `None` when the proxy does not say it. Only used to count tries.
@@ -184,10 +185,25 @@ mod tests {
         assert_eq!(ip("::ffff:9.9.9.9"), "9.9.9.9");
     }
 
+    fn over(proto: &'static str, cookies: &'static str) -> HeaderMap {
+        let proto = (HeaderName::from_static("x-forwarded-proto"), HeaderValue::from_static(proto));
+        HeaderMap::from_iter([(COOKIE, HeaderValue::from_static(cookies)), proto])
+    }
+
     #[test]
     fn the_session_is_found_among_other_cookies() {
-        let found = |list| session(&HeaderMap::from_iter([(COOKIE, HeaderValue::from_static(list))]));
+        let found = |list| session(&over("http", list));
         assert_eq!(found("theme=dark; agora_session=token; a=b"), Some(digest("token")));
         assert_eq!(found("not_agora_session=token; agora_session_=token"), None);
+    }
+
+    #[test]
+    fn a_chain_of_proxies_starts_with_the_one_the_browser_speaks_to() {
+        for (proto, expected) in [("https", true), ("https, http", true), ("HTTPS,http", true), ("http, https", false)]
+        {
+            assert_eq!(is_https(&over(proto, "a=b")), expected, "{proto}");
+        }
+        let [(_, cookie)] = cookie(&over("https, http", "a=b"), "token", 60);
+        assert_eq!(cookie, "agora_session=token; Path=/; Max-Age=60; HttpOnly; SameSite=Lax; Secure");
     }
 }
