@@ -13,7 +13,7 @@ First public version.
   other's answers and give up what does not hold. You watch it live.
 - Their answer in one sentence, what the debate changed, the options with who is for and against, what they still disagree on,
   and what to check before acting.
-- Your decision: an option, or your own words. You can change your mind, or add a fact and go again.
+- Your decision: an option, or your own words. You can change your mind, or add a fact and run the debate again.
 - Models through the plan you already pay for, with the vendor's own tool in a sandbox, or through an API key. Plans that answer
   take part from the first start.
 - `--no-web`, to keep every model off the web and without any tool.

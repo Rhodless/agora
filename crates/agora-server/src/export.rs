@@ -4,9 +4,11 @@
 //! a longer text keeps its lists and its bold, inside a quote it cannot leave ([`quote`]).
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use agora_types::*;
 use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, html::push_html};
+use serde_json::Value;
 
 /// Written in the page too, so that it holds wherever the file is opened: no script, no request.
 pub const CONTENT_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
@@ -121,11 +123,7 @@ impl Page<'_> {
         self.block(self.t("## Their answer", "## Leur réponse"));
         self.block(&format!("**{}**", line(&result.answer)));
         self.quote("", &result.why);
-        self.block(match result.agreement {
-            Agreement::Agree => self.t("The models agree.", "Les modèles sont d’accord."),
-            Agreement::Partly => self.t("The models agree in part.", "Les modèles sont d’accord en partie."),
-            Agreement::Split => self.t("The models do not agree.", "Les modèles ne sont pas d’accord."),
-        });
+        self.block(&self.say(&format!("/agreement/{}", result.agreement), &[]));
 
         if !result.changed.is_empty() {
             self.block(self.t("### What the debate changed", "### Ce que le débat a changé"));
@@ -146,18 +144,15 @@ impl Page<'_> {
                 self.block(&format!("{number}. **{}**", line(&option.title)));
                 self.quote("   ", &option.detail);
                 for StandOf { agent_id, stand, reason } in &option.stands {
-                    let stand = match stand {
-                        Stand::For => self.label("For", "Pour"),
-                        Stand::Unsure => self.label("Not sure", "Hésite"),
-                        Stand::Against => self.label("Against", "Contre"),
-                    };
+                    let stand = self.say(&format!("/stand/{stand}"), &[]);
+                    let stand = self.label(&stand, &stand);
                     self.out += &format!("   - {stand} **{}**. {}\n", self.name(agent_id), line(reason));
                 }
                 self.out.push('\n');
             }
         }
         if !result.disagreements.is_empty() {
-            self.block(self.t("### What they still disagree on", "### Ce qui les sépare encore"));
+            self.block(&format!("### {}", plural(&self.say("/disagree", &[]), result.disagreements.len())));
             for Disagreement { about, sides } in &result.disagreements {
                 self.item(0, &format!("**{}**", line(about)));
                 for Side { agent_ids, view } in sides {
@@ -168,7 +163,7 @@ impl Page<'_> {
             self.out.push('\n');
         }
         if !result.check.is_empty() {
-            self.block(self.t("### To check before acting", "### À vérifier avant d’agir"));
+            self.block(&format!("### {}", plural(&self.say("/before", &[]), result.check.len())));
             // The box keeps a sentence that starts with a dash or a number from opening a list of its own.
             result.check.iter().for_each(|check| self.item(0, &format!("[ ] {}", line(check))));
             self.out.push('\n');
@@ -184,37 +179,32 @@ impl Page<'_> {
         if let Some(result) = debate.result.as_ref().filter(|_| ended) {
             self.block(&format!("{} **{}**", self.label("Their answer", "Leur réponse"), line(&result.answer)));
         }
-        if !debate.skipped.is_empty() {
-            let names: Vec<_> = debate.skipped.iter().map(|skipped| self.name(&skipped.agent_id)).collect();
-            self.block(&format!(
-                "{} {}.",
-                self.label("Could not take part", "N’ont pas pu participer"),
-                names.join(", ")
-            ));
+        for skipped in &debate.skipped {
+            self.block(self.say("/leftOut", &[("name", &self.name(&skipped.agent_id)), ("reason", "")]).trim());
         }
+        let (at, all) = (debate.round.to_string(), debate.rounds.to_string());
         let mut round = 0;
         for turn in &debate.turns {
             if turn.round != round {
                 round = turn.round;
                 let title = match turn.kind {
-                    Move::First => self.t("first answers", "premières réponses"),
-                    Move::Attack => self.t("objections", "objections"),
-                    Move::LastWord => self.t("final answers", "réponses finales"),
-                    Move::Answer => self.t("one model asked alone", "un modèle interrogé seul"),
+                    Move::First => self.say("/round/first", &[]),
+                    Move::Attack => self.say("/round/attack", &[("round", &round.to_string())]),
+                    Move::LastWord => self.say("/round/last", &[]),
+                    Move::Answer => self.t("One model alone", "Un seul modèle").to_owned(),
                 };
-                self.block(&format!("### {} {title}", self.label(&format!("Round {round}"), &format!("Tour {round}"))));
+                self.block(&format!("### {title}"));
             }
             self.turn(turn);
         }
         match debate.status {
             DebateStatus::Done => {}
             DebateStatus::Running | DebateStatus::Concluding => self.block(self.t(
-                "This debate was still going on when this file was written.",
-                "Ce débat était encore en cours quand ce fichier a été écrit.",
+                "The debate was going on when this file was written.",
+                "Le débat était en cours quand ce fichier a été écrit.",
             )),
-            DebateStatus::Stopped | DebateStatus::Error => {
-                self.block(self.t("This debate stopped before its end.", "Ce débat s’est arrêté avant la fin."));
-            }
+            DebateStatus::Stopped => self.block(&self.say("/stoppedAt", &[("round", &at), ("rounds", &all)])),
+            DebateStatus::Error => self.block(&format!("{}.", self.say("/debateFailed", &[]))),
         }
     }
 
@@ -223,7 +213,7 @@ impl Page<'_> {
         if let Some(Against { agent_id, quote, why }) = &turn.against {
             self.block(&format!("#### {who} {} {}", self.t("objects to", "objecte à"), self.name(agent_id)));
             if let Some(quote) = quote {
-                self.block(&self.t("“{}”", "« {} »").replace("{}", &line(quote)));
+                self.block(&self.say("/quote", &[("text", &line(quote))]));
             }
             self.block(&format!("**{}**", line(why)));
         } else {
@@ -238,8 +228,8 @@ impl Page<'_> {
         }
         self.quote("", &turn.text);
         match turn.status {
-            TurnStatus::Error => self.block(self.t("This model could not answer.", "Ce modèle n’a pas pu répondre.")),
-            TurnStatus::Stopped => self.block(self.t("Stopped here.", "Arrêté ici.")),
+            TurnStatus::Error => self.block(&format!("{}.", self.say("/agent/silent", &[("name", &who)]))),
+            TurnStatus::Stopped => self.block(&format!("{}.", self.say("/answerStopped", &[]))),
             TurnStatus::Pending | TurnStatus::Writing | TurnStatus::Done => {}
         }
     }
@@ -270,6 +260,18 @@ impl Page<'_> {
         }
     }
 
+    /// The sentence that the app shows for this key of `chat.json`: the file speaks as the app does.
+    fn say(&self, key: &str, values: &[(&str, &str)]) -> String {
+        static EN: LazyLock<Value> = LazyLock::new(|| catalog(include_str!("../../../web/messages/en/chat.json")));
+        static FR: LazyLock<Value> = LazyLock::new(|| catalog(include_str!("../../../web/messages/fr/chat.json")));
+        let words: &Value = match self.locale {
+            Locale::En => &EN,
+            Locale::Fr => &FR,
+        };
+        let text = words.pointer(key).and_then(Value::as_str).unwrap_or(key);
+        values.iter().fold(text.to_owned(), |text, (name, value)| text.replace(&format!("{{{name}}}"), value))
+    }
+
     /// What comes before a value: French puts a no-break space before the colon.
     fn label(&self, en: &str, fr: &str) -> String {
         match self.locale {
@@ -297,6 +299,19 @@ impl Page<'_> {
         }
         self.out.push('\n');
     }
+}
+
+fn catalog(json: &str) -> Value {
+    serde_json::from_str(json).expect("chat.json is JSON, as the build of the web app checks")
+}
+
+/// The form of a sentence for this count: "on {count, plural, =1 {one point} other {# points}}".
+fn plural(text: &str, count: usize) -> String {
+    let Some((before, forms)) = text.split_once("{count, plural, ") else { return text.to_owned() };
+    let form = |name: &str| forms.split_once(&format!("{name} {{"))?.1.split('}').next();
+    let form = form(&format!("={count}")).or_else(|| form("other")).unwrap_or_default();
+    let after = forms.rsplit_once("}}").map_or("", |(_, after)| after);
+    format!("{before}{}{after}", form.replace('#', &count.to_string()))
 }
 
 /// On one line, and shown letter for letter.
@@ -452,7 +467,7 @@ mod tests {
                 after.iter().all(|text| !text.contains("Forged") && !text.contains("evil.test")),
                 "{hostile}\n{page}"
             );
-            assert!(page.contains("<h3>Round 3: final answers</h3>"), "{hostile}\n{page}");
+            assert!(page.contains("<h3>Last round, final answers</h3>"), "{hostile}\n{page}");
             assert!(!page.contains("<img") && !page.contains("href=\"javascript"), "{hostile}\n{page}");
         }
         let (question, agents) = full("[here](https://example.com/a)");
@@ -469,8 +484,8 @@ mod tests {
         let page = markdown(&question, &agents, Locale::Fr);
         let order = ["# Raise", "## La décision", "## Leur réponse", "### Ce que le débat a changé", "### Options"];
         let after = [
-            "### Ce qui les sépare encore",
-            "### À vérifier avant d’agir",
+            "### Ils restent en désaccord sur un point",
+            "### Une chose à vérifier avant d’agir",
             "## Ce que les modèles savaient",
             "## Le débat",
         ];
@@ -482,5 +497,57 @@ mod tests {
             )
         );
         assert!(page.contains("Question 12, posée le 1970-01-01."));
+    }
+
+    #[test]
+    fn it_speaks_as_the_app_does() {
+        for (locale, expected) in [
+            (
+                Locale::En,
+                [
+                    "Partial agreement",
+                    "For: **Claude**.",
+                    "### They still disagree on one point",
+                    "GPT did not take part.\n",
+                    "### Round 1, first answers",
+                    "### Round 2, objections",
+                    "“Fine”",
+                    "Claude could not answer.",
+                    "Answer stopped.",
+                    "Stopped at round 3 of 3, before the result.",
+                ],
+            ),
+            (
+                Locale::Fr,
+                [
+                    "Accord partiel",
+                    "Pour\u{a0}: **Claude**.",
+                    "### Ils restent en désaccord sur un point",
+                    "GPT n’a pas participé.\n",
+                    "### Tour 1, premières réponses",
+                    "### Tour 2, objections",
+                    "«\u{a0}Fine\u{a0}»",
+                    "Claude n’a pas pu répondre.",
+                    "Réponse arrêtée.",
+                    "Arrêté au tour 3 sur 3, avant le résultat.",
+                ],
+            ),
+        ] {
+            let (mut question, mut agents) = full("Fine");
+            (agents[0].name, agents[1].name) = ("Claude".into(), "GPT".into());
+            let debate = &mut question.debates[0];
+            debate.status = DebateStatus::Stopped;
+            (debate.turns[1].status, debate.turns[2].status) = (TurnStatus::Error, TurnStatus::Stopped);
+            let mut page = markdown(&question, &agents, locale);
+            for words in expected {
+                assert!(page.contains(words), "{words} in:\n{page}");
+            }
+            question.debates[0].status = DebateStatus::Error;
+            page += &markdown(&question, &agents, locale);
+            // A key that is gone from the app would show as it is.
+            assert!(!page.contains("\n/") && !page.contains(" /") && !page.contains(['{', '}']), "{page}");
+        }
+        let points = "on {count, plural, =1 {one point} =2 {two points} other {# points}}.";
+        assert_eq!([1, 2, 12].map(|n| plural(points, n)), ["on one point.", "on two points.", "on 12 points."]);
     }
 }

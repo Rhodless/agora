@@ -31,7 +31,7 @@ Two things are not left to it:
 
 The page never says that the models agree when one of them is not for the first option.
 
-## Decide, or go again
+## Decide, or run again
 
 Nothing is decided for you. Choose an option or write your own words; you can change your mind.
 
