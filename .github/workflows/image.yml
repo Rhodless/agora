@@ -1,0 +1,43 @@
+name: Image
+
+# ghcr.io/<owner>/<repository>:<commit>, and `latest` for main.
+on:
+  push:
+    branches: [main, feat/hosted]
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  image:
+    name: Container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.0
+      # Here rather than in the Dockerfile, for the notices: they need Cargo too.
+      - run: bun install --frozen-lockfile && bun run build && bun scripts/third-party.mjs > out/third-party.txt
+        working-directory: web
+      - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ github.token }}
+      # From the last image, the layers of the tools: whoever updates Agora then does not download them again.
+      - run: |
+          docker build --build-context web=web/out --cache-from "$IMAGE:cache" --cache-to type=inline \
+            --tag "$IMAGE:$GITHUB_SHA" --tag "$IMAGE:cache" .
+      - name: The tools run in their sandbox
+        run: docker compose run --rm agora doctor | tee doctor.txt && grep 'signed out' doctor.txt
+        env:
+          AGORA_IMAGE: ${{ env.IMAGE }}:${{ github.sha }}
+          AGORA_APPARMOR: crun
+      - run: docker push "$IMAGE:$GITHUB_SHA" && docker push --quiet "$IMAGE:cache"
+      - if: github.ref_name == 'main'
+        run: docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:latest" && docker push --quiet "$IMAGE:latest"
