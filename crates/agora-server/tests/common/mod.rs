@@ -8,10 +8,10 @@ use std::path::Path;
 use std::time::Duration;
 
 use agora_agents::{Engine, Secrets};
-use agora_server::{App, serve};
-use agora_store::Store;
+use agora_server::{App, create_link, serve};
+use agora_store::{LinkTo, Store};
 use agora_types::*;
-use reqwest::header::HOST;
+use reqwest::header::{COOKIE, HOST, HeaderMap, SET_COOKIE};
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -26,10 +26,14 @@ pub use models::{Answer, Call, Models, debating, silent};
 /// Far beyond what anything here takes, so that only a real hang reaches it.
 const PATIENCE: Duration = Duration::from_secs(10);
 
+pub const PASSWORD: &str = "correct horse battery";
+
 pub struct Server {
     pub url: String,
     /// Public name, behind a proxy.
     name: Option<String>,
+    /// Ada, who manages everything where people sign in.
+    ada: Option<Person>,
     dir: TempDir,
     shutdown: oneshot::Sender<()>,
     task: JoinHandle<anyhow::Result<()>>,
@@ -54,10 +58,17 @@ impl Server {
         let name = host_names.first().map(ToString::to_string);
         let host_names = host_names.iter().map(ToString::to_string).collect();
         let (shutdown, stopped) = oneshot::channel();
-        let task = tokio::spawn(serve(App { store, engine, allow_open, host_names }, listener, async {
+        let app = App { store: store.clone(), engine, allow_open, host_names };
+        let has_accounts = app.has_accounts();
+        let task = tokio::spawn(serve(app, listener, async {
             let _ = stopped.await;
         }));
-        Self { url, name, dir, shutdown, task }
+        let mut server = Self { url, name, ada: None, dir, shutdown, task };
+        if has_accounts {
+            let link = create_link(&store, LinkTo::Admin).await.unwrap().path;
+            server.ada = Some(server.visitor().join(&link, "Ada").await);
+        }
+        server
     }
 
     /// Stops the server as Ctrl-C does, and starts it again on the same data.
@@ -81,10 +92,21 @@ impl Server {
         self.dir.path()
     }
 
-    /// Whoever is at this machine, or behind the proxy.
+    /// Whoever is at this machine or, where people sign in, an admin who did.
     pub fn person(&self) -> Person {
+        self.ada.clone().unwrap_or_else(|| self.visitor())
+    }
+
+    /// Someone who has not signed in.
+    pub fn visitor(&self) -> Person {
         let host = self.name.iter().map(|name| (HOST, name.parse().unwrap())).collect();
-        Person { http: Client::builder().default_headers(host).build().unwrap(), url: self.url.clone() }
+        Person::new(&self.url, host)
+    }
+
+    /// Someone who opened the link of the team.
+    pub async fn member(&self, name: &str) -> Person {
+        let link: NewLink = self.person().post("/people/link", json!({})).await;
+        self.visitor().join(&link.path, name).await
     }
 }
 
@@ -92,9 +114,45 @@ impl Server {
 pub struct Person {
     pub http: Client,
     pub url: String,
+    headers: HeaderMap,
 }
 
 impl Person {
+    pub fn new(url: &str, headers: HeaderMap) -> Self {
+        let http = Client::builder().default_headers(headers.clone()).build().unwrap();
+        Self { http, url: url.to_owned(), headers }
+    }
+
+    /// The same browser, with the cookie of this answer.
+    pub async fn with_cookie(&self, answer: Response) -> Self {
+        assert_eq!(answer.status(), StatusCode::OK, "{}", answer.text().await.unwrap());
+        let mut headers = self.headers.clone();
+        let cookie = answer.headers()[SET_COOKIE].to_str().unwrap();
+        headers.insert(COOKIE, cookie.split(';').next().unwrap().parse().unwrap());
+        Self::new(&self.url, headers)
+    }
+
+    /// Creates the account that a link gives.
+    pub async fn join(&self, link: &str, name: &str) -> Self {
+        let body = json!({ "name": name, "email": email(name), "password": PASSWORD });
+        let path = link.replace("/join/", "/links/");
+        self.with_cookie(self.request(Method::POST, &path).json(&body).send().await.unwrap()).await
+    }
+
+    pub async fn sign_in(&self, name: &str, password: &str) -> Self {
+        let body = json!({ "email": email(name), "password": password });
+        self.with_cookie(self.request(Method::POST, "/sign-in").json(&body).send().await.unwrap()).await
+    }
+
+    /// What proves who this is, as the browser keeps it.
+    pub fn cookie(&self) -> String {
+        self.headers[COOKIE].to_str().unwrap().to_owned()
+    }
+
+    pub async fn me(&self) -> agora_types::Person {
+        self.get::<Me>("/me").await.person.expect("signed in")
+    }
+
     pub fn request(&self, method: Method, path: &str) -> RequestBuilder {
         self.http.request(method, format!("{}/api{path}", self.url))
     }
@@ -172,6 +230,10 @@ impl Person {
         }
         agents.try_into().unwrap()
     }
+}
+
+pub fn email(name: &str) -> String {
+    format!("{}@example.com", name.to_lowercase())
 }
 
 pub async fn refusal(response: Response) -> (u16, String) {

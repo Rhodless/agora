@@ -151,9 +151,11 @@ mod tests {
     use std::pin::pin;
     use std::task::{Context, Waker};
 
-    use agora_types::SettingsPatch;
+    use agora_types::{DebateStatus, SettingsPatch};
 
     use super::*;
+    use crate::LinkTo;
+    use crate::people::tests::person;
 
     #[tokio::test]
     async fn an_older_database_in_the_folder_is_left_as_it_was() {
@@ -180,6 +182,47 @@ mod tests {
         let mut files: Vec<_> = fs::read_dir(dir.path()).unwrap().map(|f| f.unwrap().file_name()).collect();
         files.sort();
         assert_eq!(files, ["agora.db", "questions.db"]);
+    }
+
+    #[tokio::test]
+    async fn a_database_of_the_first_version_keeps_everything_and_names_nobody() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("questions.db");
+        let first = Connection::open(&path).unwrap();
+        first.execute_batch(MIGRATIONS[0]).unwrap();
+        first
+            .execute_batch(
+                "PRAGMA user_version = 1;
+                 UPDATE settings SET locale = 'fr', rounds = 4, about = 'I ship alone.';
+                 INSERT INTO questions (id, title, context, decision, decided_at, created_at, updated_at, deleted_at)
+                   VALUES ('q', 'Which price?', 'We sell to schools', 'Ten', 3, 1, 2, NULL), ('d', 'Old one', '', NULL, NULL, 1, 2, 5);
+                 INSERT INTO debates (id, question_id, text, agent_ids, skipped, rounds, status, created_at, ended_at)
+                   VALUES ('x', 'q', '', '[\"a\"]', '[]', 3, 'stopped', 1, 2);",
+            )
+            .unwrap();
+        drop(first);
+
+        let store = Store::open(&path).unwrap();
+        let question = store.question("1").await.unwrap();
+        assert_eq!(
+            (question.summary.title.as_str(), question.context.as_str()),
+            ("Which price?", "We sell to schools")
+        );
+        assert_eq!((question.summary.decision.as_deref(), question.decided_at), (Some("Ten"), Some(3)));
+        assert_eq!((question.summary.asked_by, question.decided_by), (None, None));
+        let debate = &question.debates[0];
+        assert_eq!((debate.status, &debate.asked_by, &debate.stopped_by), (DebateStatus::Stopped, &None, &None));
+        let deleted = store.questions("", true).await.unwrap().remove(0);
+        assert_eq!((deleted.id.as_str(), deleted.deleted_by), ("d", None));
+        let settings = store.settings(None).await.unwrap();
+        assert_eq!((settings.rounds, settings.about.as_str()), (4, "I ship alone."));
+        assert!(store.is_empty().await.unwrap());
+        // What comes next has a name, on what was there before too.
+        let ada = person(&store, "ada", LinkTo::Admin).await.id;
+        store.delete_question("1", Some(&ada)).await.unwrap();
+        drop(store);
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.question("1").await.unwrap().summary.deleted_by, Some(ada));
     }
 
     #[tokio::test]

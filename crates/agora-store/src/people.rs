@@ -376,7 +376,13 @@ pub(crate) mod tests {
         assert_eq!(listed, [("ada".into(), false), ("eve".into(), false), ("bob".into(), true)]);
         // Their address opens the same account again, without the rights it had.
         let back = person(&store, "bob", LinkTo::Team).await;
-        assert_eq!((back.id, back.admin, back.removed), (bob.id, false, false));
+        assert_eq!((back.id.as_str(), back.admin, back.removed), (bob.id.as_str(), false, false));
+        for pass in [session("session"), key] {
+            assert!(store.holder(&pass).await.unwrap().is_none(), "what was closed stays closed");
+        }
+        // Whoever has a terminal on the server decides otherwise.
+        store.remove_person(&bob.id).await.unwrap();
+        assert!(person(&store, "bob", LinkTo::Admin).await.admin);
         assert!(!store.has_key(&ada.id).await.unwrap());
     }
 
