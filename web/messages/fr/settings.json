@@ -140,7 +140,7 @@
   "newPasswordText": "Envoyez-lui ce lien. Il fonctionne une seule fois, pendant 24 heures, et ferme ses autres sessions. Copiez-le maintenant : il ne sera plus affiché.",
   "makeAdmin": "Nommer administrateur",
   "unmakeAdmin": "Retirer des administrateurs",
-  "removePersonText": "Sa session se ferme aussitôt et cette personne ne peut plus entrer. Ce qu’elle a fait garde son nom. Le lien d’invitation en cours cesse aussi de fonctionner.",
+  "removePersonText": "Sa session se ferme aussitôt et cette personne ne peut plus entrer. Ce qu’elle a fait garde son nom. Le lien d’invitation en cours cesse aussi de fonctionner : il en faudra un nouveau pour qui ne l’a pas encore utilisé.",
   "name": "Nom",
   "nameText": "Affiché à côté de ce que vous écrivez et décidez.",
   "password": "Mot de passe",

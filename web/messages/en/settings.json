@@ -140,7 +140,7 @@
   "newPasswordText": "Send them this link. It works once, for 24 hours, and signs them out everywhere else. Copy it now: it is not shown again.",
   "makeAdmin": "Make admin",
   "unmakeAdmin": "Remove as admin",
-  "removePersonText": "They are signed out at once and can no longer come in. What they did keeps their name. The link you invite people with stops too.",
+  "removePersonText": "They are signed out at once and can no longer come in. What they did keeps their name. The link you invite people with stops too: whoever has not used it yet needs a new one.",
   "name": "Name",
   "nameText": "Shown beside what you write and decide.",
   "password": "Password",
