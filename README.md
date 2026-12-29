@@ -4,143 +4,123 @@
 
 <h1 align="center">Agora</h1>
 
-<p align="center"><strong>Tired of one model and one biased opinion? Make several argue.</strong></p>
+<p align="center"><strong>Tired of asking one AI and getting your own opinion back? Have three argue about it.</strong></p>
 
-<p align="center">
-  <a href="#run-it">Run it</a> · <a href="docs/getting-started.md">Docs</a> · <a href="docs/mcp.md">From Claude Code</a> · <a href="README.fr.md">Français</a>
-</p>
+<p align="center"><a href="#run-it">Run it</a> or <a href="README.fr.md">lire en français</a></p>
 
-Ask an AI about your problem and it tends to agree with you. Ask again and it agrees again. Agora puts the question to
-models from different companies, has them attack each other's best argument, and lets your team decide.
+## "Should I quit my job?"
 
-Open source, on your own machine.
+Nora's app brings in €1,260 a month. She spends €2,200, and works on it in the evenings. Everybody tells her to go for it, her
+AI included. So she asks three: Claude, GPT, and Muse, which is Meta's.
 
-## You and your co-founder can't agree?
+**Each one answers without seeing the others.**
 
-Lea wants to raise €2M now. Tom wants to cut two costs and stay independent. They have been arguing for three weeks. Lea's AI
-would probably side with Lea, and Tom's with Tom. So they asked three, for a compromise to sign on Monday.
-
-*Lea and Tom are invented. The debate is real: 43 seconds, quoted word for word, […] where we cut.*
-
-**Round 1. Nobody sees the other answers.**
-
-> **Claude:** Sign a 90-day deal on Monday: run Tom's plan now, with Lea's raise starting automatically on 31 March if it
-> misses agreed numbers.
+> **Claude:** Yes, hand in your notice now, because your savings last longer than the app needs to cover your spending.
 >
-> **GPT:** Sign a six-week agreement on Monday […] Lea gets written commitments from three prospects to buy if specific
-> features ship […]
+> **GPT:** Keep your job until the app consistently brings in enough after costs and taxes to cover your living expenses.
 >
-> **Muse:** Do not raise €2M now […] Trigger: if cash runway falls below 6 months […] launch the €2M raise within 7 days.
+> **Muse:** Do not hand in your notice now.
 
-**Round 2. Agreeing is forbidden.**
+**Then each one goes after another's answer.**
 
-> **Muse, to Claude:** Miss on 31 March and you start a 4–6 month raise with ~8 months left; one slip and you negotiate
-> with <3 months cash, when terms collapse.
+> **Muse, to Claude:** It treats €1,260 before tax and costs as if it were money you can spend.
 >
-> **Claude, to GPT:** […] three prospects show demand, not a €2M need.
+> **Claude, to GPT:** With 15 hours a week already swamped by support, the app may never reach that bar.
 >
-> **GPT, to Muse:** […] six months leaves no margin if fundraising takes six months.
+> **GPT, to Muse:** Ask again for a four-day week, this time as a trial with an end date.
 
-**Round 3. Say what you give up.**
+**Then each one says what it gives up.** GPT drops its whole first answer: "Limited hours may keep the app from ever reaching
+that point." This is where they end up:
 
-> **Claude:** 31 March: Muse is right that one slip in a raise started then leaves under three months of cash.
->
-> **GPT:** I give up my three-prospect trigger.
->
-> **Muse:** I give up my 6-month runway trigger […]
+> Keep your job for now and ask again for a four-day week as a trial.
 
-**The consensus.**
+Nobody had started there. GPT and Muse are for it. Claude still is not: "GPT's four-day trial hangs on a boss who already
+refused." Nora reads both sides, and chooses the four-day week.
 
-> **Sign a six-week break-even trial on Monday, prepare the raise in parallel, and let a pre-signed cash rule decide by 9
-> February.**
->
-> […] Claude dropped its 90 days for GPT's six weeks; Muse still wants 90.
+![Nora's question in Agora: the answer, the options with who is for and against, and the debate beside it](docs/images/debate.png)
 
-Tom gets his cuts. Lea gets her raise prepared. They still have to settle the cash threshold, and sign.
+*Nora is invented, like the people below. The words of the models are not: this debate took 100 seconds, and every quote is
+word for word.*
 
-![The same problem in Agora: Lea and Tom's page on the left, and on the right the consensus of three models, with their disagreements and their votes](docs/images/debate.png)
+## Two more
 
-*The same debate, in the app.*
+**Half the team wants to rewrite the PHP app.** All three models said no at once, and one would have been enough for that. But
+Claude blamed "tangled, untested code", and Muse answered: "You gave a symptom and no cause." Claude took it back. So before
+anything else: "Trace where the three weeks of your last feature went".
 
-## Or is it one of these?
+**Two co-founders no longer agree.** Lea wants to raise €500,000, Tom wants to keep control. The models sided with Tom, then
+found the hole in his plan: nine customers leaving would eat the whole margin. [The full story is in French](README.fr.md)
 
-These debates are real too.
+## Is it better than one good model?
 
-**Every AI calls your idea brilliant,** and you are about to quit your job. All three said to keep it and test for
-30 days. Claude: "A pass earns a prototype, not a resignation."
+Nobody has shown that, and neither have we. Three models can be wrong together. What you get is what can be said against each
+answer, before you act.
 
-**Half the team wants a rewrite.** Features take three weeks, so PHP must go. Claude: "And nobody has shown that PHP causes
-the three weeks."
+<!-- measure -->
 
-**Nobody dares to raise the price.** Muse wanted to tell customers the rise would pay for two hires. Claude: "Customers
-don't pay more to fund your payroll." Muse dropped it.
-
-A debate like these makes ten model calls. Don't spend them on the colour of a button.
+Others had the idea first. In Andrej Karpathy's [LLM Council](https://github.com/karpathy/llm-council), models rank each
+other's answers without knowing who wrote what, then one of them writes the final response. **Take it when you want one good
+answer to read.** Agora is for a choice that is yours to make, so it keeps the answers apart. A model has to quote the sentence
+it objects to, and Agora checks the quote. Each one says what it gives up, and the one that writes the result cannot touch that.
+You choose between options, with who is for, who is against and why.
 
 ## Run it
 
-On macOS or Linux:
+On macOS or Linux, or in WSL on Windows:
 
 ```sh
 curl -fsSL https://github.com/Rhodless/agora/raw/main/install.sh | sh
 ~/.local/bin/agora --open
 ```
 
-Your browser opens on `http://localhost:3400`. Connect two models, create a problem, then type `@Agents` and your question
-in its conversation. [Your first debate](docs/getting-started.md)
-
-With Docker, the logs give you the [setup link](docs/self-hosting.md#docker):
+Or in a container, then open `http://localhost:3400`. On ARM, [build the image](docs/self-hosting.md#with-docker) first:
 
 ```sh
 curl -fsSLO https://github.com/Rhodless/agora/raw/main/compose.yaml
-docker compose up -d && docker compose logs agora
+docker compose up -d
 ```
 
-## How it works
+Two models are enough, better from rival companies. Press **Sign in** in the settings to use the plans you already pay for:
+Claude, ChatGPT, Gemini, Meta or Grok. It happens on the vendor's page, and Agora never sees your password. API keys work too,
+and so does a server of your own, such as Ollama. [All the ways](docs/models.md)
 
-The facts go on a page, the arguing beside it. Between rounds, you can step in. Your team votes and decides.
+## How a debate works
 
-The models have no stake in the outcome. They do share blind spots, and a consensus is not a proof.
-[More about debates](docs/debates.md)
-
-## Models
-
-Two vendors are enough. [Mix as you like](docs/models.md):
-
-- **A plan you already pay for:** Claude, ChatGPT, Gemini, Meta or Grok, through the vendor's own tool on your machine.
-  For your own use, and not in Docker.
-- **API keys, for a team:** Anthropic, OpenAI, Google, Meta, xAI, Mistral, OpenRouter.
-- **Your own server:** Ollama, or any OpenAI-compatible server.
+First answers, objections, final answers, then one of the models writes the result: ten calls for three models, in one to three
+minutes. Don't spend them on the colour of a button. Add a fact and they start again. [More](docs/debates.md)
 
 ## From Claude Code
 
-Agora is also an [MCP server](docs/mcp.md). Start a debate from your terminal:
-
 ```sh
-claude mcp add --scope user --transport http agora http://localhost:3400/api/mcp \
-  --header "Authorization: Bearer $(~/.local/bin/agora token 'Claude Code')"
+claude mcp add --scope user --transport http agora http://localhost:3400/api/mcp
 ```
+
+Then ask it to have something [debated in Agora](docs/mcp.md).
 
 ## What leaves your machine
 
-No telemetry, and your data is one folder. The provider of each model in a debate, and of the one that writes the
-consensus, receives the page, the conversation, your shared context and the names of the people in the workspace. If every
-model runs on your own server, none of it leaves your network.
+The company behind each model receives the question, its context, what was said and decided about it, and what you wrote about
+yourself in the settings, but nothing of your other questions. Agora has no telemetry. Models cannot open your files, but most
+can search the web. With models on your own server only, nothing leaves your network. [Details and limits](docs/security.md)
 
-Agents cannot open your files or your terminal. API keys are encrypted; problems and messages are not, so encrypt your
-disk. [Details and limits](docs/security.md)
+## What it does not do
 
-## Agora Cloud
+It does not decide for you, and a debate does not make an answer right. It is for one person: no accounts, no team, no votes.
+It does not count what a debate costs: your vendor does.
 
-Self-hosting is free and complete, and stays so. A hosted version is coming: follow the
-[releases](https://github.com/Rhodless/agora/releases) to know when.
+## If you put it on a server
 
-## Docs and contributing
+Agora has no password. Whoever reaches it reads your questions and uses your plans, so it only answers the machine it runs on.
+To open it from elsewhere, put a lock in front that checks who comes in: Cloudflare Access, a VPN, or a proxy with a sign-in.
+Let nothing else reach its port, and [give Agora its name](docs/self-hosting.md):
 
-[Pages written by an agent](docs/writing.md), [self-hosting](docs/self-hosting.md),
-[configuration](docs/configuration.md), [architecture](docs/architecture.md), [translating](docs/translating.md).
+```sh
+agora --host-name agora.example.com
+```
 
-[Contributions](CONTRIBUTING.md) are welcome. Report [security problems](SECURITY.md) privately. Agora is young: back up
-before you update.
+## Documentation
 
-[MIT licence](LICENSE)
+[Configuration](docs/configuration.md), [self-hosting](docs/self-hosting.md), [architecture](docs/architecture.md),
+[contributing](CONTRIBUTING.md), [reporting a security problem](SECURITY.md).
+
+Agora is young: back up before you update. [MIT licence](LICENSE)

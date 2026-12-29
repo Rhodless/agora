@@ -4,150 +4,129 @@
 
 <h1 align="center">Agora</h1>
 
-<p align="center"><strong>Marre de parler à un seul modèle et d’avoir un avis biaisé ? Faites-les débattre.</strong></p>
+<p align="center"><strong>Marre qu’une IA vous renvoie votre propre avis ? Faites-en débattre trois.</strong></p>
 
-<p align="center">
-  <a href="#lancer-agora">Lancer Agora</a> · <a href="docs/getting-started.md">Documentation</a> · <a href="docs/mcp.md">Depuis Claude Code</a> · <a href="README.md">English</a>
-</p>
+<p align="center"><a href="#lancer-agora">Lancer Agora</a> ou <a href="README.md">read in English</a></p>
 
-Exposez votre problème à une IA : elle a tendance à vous donner raison. Reposez-lui la question, elle vous donne encore
-raison. Agora interroge des modèles d’entreprises différentes, leur fait attaquer le meilleur argument des autres, et
-laisse votre équipe trancher.
+## Vous ne vous entendez plus avec votre associé ?
 
-Open source, sur votre machine.
+Léa veut lever 500 000 €, parce qu’un concurrent vient d’en lever trois millions. Tom refuse de perdre le contrôle. Leur
+logiciel équipe 60 cabinets d’infirmières et leur laisse 1 500 € par mois. Après trois semaines de dispute, ils interrogent
+trois modèles : Claude, GPT, et Muse, celui de Meta.
 
-## Votre associé et vous n’arrivez pas à vous mettre d’accord ?
+**Chacun répond sans voir les autres.**
 
-Léa veut lever 2 M€ maintenant. Tom veut réduire deux dépenses et rester indépendant. Voilà trois semaines qu’ils se
-disputent. L’IA de Léa donnerait sans doute raison à Léa, et celle de Tom à Tom. Alors ils en ont interrogé trois, pour
-trouver un compromis à signer lundi.
-
-*Léa et Tom sont inventés. Le débat est vrai et a duré 43 secondes. Il est fidèlement traduit de l’anglais, avec […] là où
-nous avons coupé.*
-
-**Tour 1. Personne ne voit les réponses des autres.**
-
-> **Claude :** Signez lundi un accord de 90 jours : appliquez dès maintenant le plan de Tom, et la levée de Léa démarre
-> automatiquement le 31 mars s’il n’atteint pas les chiffres convenus.
+> **Claude :** Ne levez pas 500 000 € maintenant : restez indépendants et fixez ensemble le signal qui rouvrirait la question.
 >
-> **GPT :** Signez lundi un accord de six semaines […] Léa obtient de trois prospects l’engagement écrit d’acheter si
-> des fonctionnalités précises sont livrées […]
+> **GPT :** Restez indépendants.
 >
-> **Muse :** Ne levez pas 2 M€ maintenant […] Déclencheur : s’il reste moins de 6 mois de trésorerie […] lancez la levée
-> de 2 M€ sous 7 jours.
+> **Muse :** Restez indépendants et n’embauchez personne tant que vos revenus ne paient pas les salaires.
 
-**Tour 2. Interdit d’être d’accord.**
+Tom a gagné ? Pas si vite. **Chacun s’en prend maintenant à la réponse d’un autre.**
 
-> **Muse, à Claude :** Objectifs manqués le 31 mars, et vous entamez une levée de 4 à 6 mois avec environ 8 mois devant
-> vous ; un seul contretemps, et vous négociez avec moins de 3 mois de trésorerie, quand les conditions s’effondrent.
+> **Claude, à GPT :** Neuf cabinets perdus suffisent à effacer cette marge, et GPT ne compte pas les départs.
 >
-> **Claude, à GPT :** […] trois prospects montrent une demande, pas un besoin de 2 M€.
+> **Muse, à Claude :** Attendre des départs vous fait réagir quand vos revenus ont déjà baissé.
 >
-> **GPT, à Muse :** […] six mois ne laissent aucune marge si la levée en prend six.
+> **GPT, à Muse :** Attendre les recettes peut bloquer une embauche indispensable pour honorer des contrats déjà signés.
 
-**Tour 3. Dites ce que vous cédez.**
+**Puis chacun dit ce qu’il abandonne.** Claude ne compte plus seulement les départs : « Muse a raison, un départ arrive trop
+tard. » Muse accepte une embauche, « pour un contrat signé ». Voici où ils arrivent :
 
-> **Claude :** 31 mars : Muse a raison, un seul contretemps dans une levée lancée à cette date laisse moins de trois mois
-> de trésorerie.
->
-> **GPT :** Je renonce à mon déclencheur des trois prospects.
->
-> **Muse :** Je renonce à mon déclencheur à 6 mois de trésorerie […]
+> Restez indépendants pour l’instant et comptez chaque mois les refus et les départs.
 
-**Le consensus.**
+Tom garde le contrôle. Léa obtient qu’on surveille le concurrent. Il leur reste à fixer ensemble le nombre qui rouvrira la
+question.
 
-> **Signez lundi un essai de six semaines pour viser l’équilibre, préparez la levée en parallèle, et laissez une règle de
-> trésorerie signée d’avance décider d’ici au 9 février.**
->
-> […] Claude a abandonné ses 90 jours pour les six semaines de GPT ; Muse veut toujours 90 jours.
+![La question de Léa et Tom dans Agora : la réponse, les options avec qui est pour et qui est contre, et le débat à côté](docs/images/debate.fr.png)
 
-Tom obtient ses économies. Léa peut préparer sa levée. Il leur reste à fixer le seuil de trésorerie, et à signer.
+*Léa et Tom sont inventés, comme les personnes qui suivent. Les mots des modèles ne le sont pas : ce débat a duré 97 secondes,
+et chaque citation est exacte au mot près.*
 
-![Le même problème dans Agora : la page de Léa et Tom à gauche, et à droite le consensus des trois modèles, avec leurs désaccords et leurs votes](docs/images/debate.png)
+## Deux autres
 
-*Le même débat, dans l’application (en anglais).*
+**Pas un jour de repos à deux.** Le lundi, leur café ne fait que 190 €. Les trois modèles conseillent de fermer. Les patrons
+demandent alors à Claude seul : « Et si on ouvrait seulement le matin ? » Oui, si la salariée peut tenir le café sans eux :
+« Vous avez votre lundi entier à deux, elle garde ses heures et sa paie sans rien changer à son contrat ».
 
-## Ou serait-ce plutôt l’un de ces cas ?
+**La moitié de l’équipe veut réécrire l’application PHP.** Les trois modèles ont dit non d’emblée, et un seul aurait suffi pour
+cela. Mais Claude accusait le code sans preuve, et Muse le lui a fait reconnaître. Avant tout, il faut donc chercher où sont
+passées les trois semaines de la dernière fonctionnalité. [Lire en anglais](README.md#two-more)
 
-Ces débats sont vrais aussi, et traduits de l’anglais.
+## Est-ce mieux qu’un seul bon modèle ?
 
-**Toutes les IA trouvent votre idée géniale,** et vous êtes à deux doigts de démissionner pour elle. Les trois modèles ont
-conseillé de garder votre emploi et de tester pendant 30 jours. Claude : « Un test réussi mérite un prototype, pas une
-démission. »
+Personne ne l’a montré, et nous non plus. Trois modèles peuvent se tromper ensemble. Ce que vous y gagnez, c’est de savoir ce
+qu’on peut opposer à chaque réponse, avant d’agir.
 
-**La moitié de l’équipe veut tout réécrire.** Chaque fonctionnalité prend trois semaines, donc PHP doit disparaître.
-Claude : « Et personne n’a montré que PHP soit la cause de ces trois semaines. »
+<!-- measure -->
 
-**Personne n’ose augmenter le prix.** Muse voulait dire aux clients que la hausse paierait deux embauches. Claude : « Les
-clients ne paient pas plus pour financer vos salaires. » Muse a laissé tomber.
-
-Un débat comme ceux-là, c’est dix appels aux modèles. Ne les gaspillez pas pour la couleur d’un bouton.
+D’autres ont eu l’idée avant nous. Dans [LLM Council](https://github.com/karpathy/llm-council), d’Andrej Karpathy, les modèles
+classent les réponses des autres sans savoir qui les a écrites, puis l’un d’eux rédige la réponse finale. **Prenez-le si vous
+voulez une bonne réponse à lire.** Agora sert à faire un choix qui vous revient, et ne mélange donc pas les réponses. Pour
+objecter, un modèle doit citer la phrase qu’il attaque, et Agora vérifie la citation. Chacun dit ce qu’il abandonne, et celui
+qui rédige le résultat ne peut rien y changer. Vous choisissez entre des options, en sachant qui est pour, qui est contre et
+pourquoi.
 
 ## Lancer Agora
 
-Sur macOS ou Linux :
+Sur macOS ou Linux, ou sous Windows dans WSL :
 
 ```sh
 curl -fsSL https://github.com/Rhodless/agora/raw/main/install.sh | sh
 ~/.local/bin/agora --open
 ```
 
-Votre navigateur s’ouvre sur `http://localhost:3400`. Connectez deux modèles, créez un problème, puis écrivez `@Agents`
-et votre question dans sa conversation. [Votre premier débat](docs/getting-started.md) (la documentation est en anglais)
-
-Avec Docker, les journaux vous donnent le [lien de configuration](docs/self-hosting.md#docker) :
+Ou dans un conteneur, puis ouvrez `http://localhost:3400`. Sur ARM, [construisez d’abord l’image](docs/self-hosting.md#with-docker) :
 
 ```sh
 curl -fsSLO https://github.com/Rhodless/agora/raw/main/compose.yaml
-docker compose up -d && docker compose logs agora
+docker compose up -d
 ```
 
-## Comment ça marche
+Deux modèles suffisent, de préférence d’entreprises rivales. Cliquez sur **Se connecter** dans les réglages pour vous servir des
+abonnements que vous payez déjà : Claude, ChatGPT, Gemini, Meta ou Grok. Tout se passe sur la page du fournisseur, et Agora ne
+voit jamais votre mot de passe. Les clés d’API fonctionnent aussi, tout comme votre propre serveur, avec Ollama par exemple.
+[Toutes les possibilités](docs/models.md) (la documentation est en anglais)
 
-Les faits sont sur une page, la dispute se tient à côté. Entre deux tours, vous pouvez intervenir. Votre équipe vote et
-tranche.
+## Comment se passe un débat
 
-Les modèles n’ont rien à gagner à l’issue du débat. Ils partagent en revanche des angles morts, et un consensus n’est pas
-une preuve. [En savoir plus sur les débats](docs/debates.md)
-
-## Modèles
-
-Deux fournisseurs suffisent. [Mélangez à votre guise](docs/models.md) :
-
-- **Un abonnement que vous payez déjà :** Claude, ChatGPT, Gemini, Meta ou Grok, avec l’outil du fournisseur, sur votre
-  machine. Pour votre propre usage, et pas dans Docker.
-- **Des clés d’API, pour une équipe :** Anthropic, OpenAI, Google, Meta, xAI, Mistral, OpenRouter.
-- **Votre propre serveur :** Ollama, ou tout serveur compatible avec l’API d’OpenAI.
+Premières réponses, objections, réponses finales, puis l’un des modèles rédige le résultat : dix appels pour trois modèles, en
+une à trois minutes. Ne les gaspillez pas pour la couleur d’un bouton. Ajoutez un fait, et ils recommencent.
+[En savoir plus](docs/debates.md)
 
 ## Depuis Claude Code
 
-Agora est aussi un [serveur MCP](docs/mcp.md). Lancez un débat depuis votre terminal :
-
 ```sh
-claude mcp add --scope user --transport http agora http://localhost:3400/api/mcp \
-  --header "Authorization: Bearer $(~/.local/bin/agora token 'Claude Code')"
+claude mcp add --scope user --transport http agora http://localhost:3400/api/mcp
 ```
+
+Demandez-lui ensuite de [faire débattre une question dans Agora](docs/mcp.md).
 
 ## Ce qui quitte votre machine
 
-Aucune télémétrie, et vos données tiennent dans un dossier. Le fournisseur de chaque modèle du débat, et de celui qui
-rédige le consensus, reçoit la page, la conversation, votre contexte partagé et les noms des membres de l’espace. Si tous
-les modèles tournent sur votre propre serveur, rien de tout cela ne sort de votre réseau.
+L’entreprise de chaque modèle reçoit la question, son contexte, ce qui a déjà été dit et décidé à son sujet, et ce que vous avez
+écrit sur vous dans les réglages, mais rien de vos autres questions. Agora n’envoie aucune télémétrie. Les modèles ne peuvent
+pas ouvrir vos fichiers, mais la plupart peuvent chercher sur le web. S’ils tournent tous sur votre propre serveur, rien ne
+sort de votre réseau. [Détails et limites](docs/security.md)
 
-Les agents ne peuvent ouvrir ni vos fichiers ni votre terminal. Les clés d’API sont chiffrées ; les problèmes et les
-messages ne le sont pas, alors chiffrez votre disque. [Détails et limites](docs/security.md)
+## Ce qu’Agora ne fait pas
 
-## Agora Cloud
+Agora ne décide pas à votre place, et un débat ne rend pas une réponse juste. Il sert à une seule personne : pas de comptes, pas
+d’équipe, pas de votes. Il ne compte pas ce que coûte un débat : votre fournisseur s’en charge.
 
-La version à héberger soi-même est gratuite et complète, et le restera. Une version hébergée arrive : suivez les
-[versions publiées](https://github.com/Rhodless/agora/releases) pour savoir quand.
+## Si vous l’installez sur un serveur
 
-## Documentation et contributions
+Agora n’a pas de mot de passe. Quiconque y accède lit vos questions et se sert de vos abonnements : il ne répond donc qu’à la
+machine où il tourne. Pour l’ouvrir depuis ailleurs, mettez devant un verrou qui vérifie qui entre : Cloudflare Access, un VPN
+ou un proxy avec connexion. Rien d’autre ne doit atteindre son port. [Donnez ensuite son nom à Agora](docs/self-hosting.md) :
 
-[Pages écrites par un agent](docs/writing.md), [hébergement](docs/self-hosting.md),
-[configuration](docs/configuration.md), [architecture](docs/architecture.md), [traduction](docs/translating.md).
+```sh
+agora --host-name agora.example.com
+```
 
-Les [contributions](CONTRIBUTING.md) sont bienvenues. Signalez les [failles de sécurité](SECURITY.md) en privé. Agora est
-jeune : faites une sauvegarde avant chaque mise à jour.
+## Documentation
 
-[Licence MIT](LICENSE)
+[Configuration](docs/configuration.md), [hébergement](docs/self-hosting.md), [architecture](docs/architecture.md),
+[contribuer](CONTRIBUTING.md), [signaler une faille](SECURITY.md).
+
+Agora est jeune : faites une sauvegarde avant chaque mise à jour. [Licence MIT](LICENSE)
