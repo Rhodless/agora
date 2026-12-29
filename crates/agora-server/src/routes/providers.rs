@@ -14,7 +14,7 @@ pub fn routes() -> Router<App> {
         .route("/providers", get(providers).post(add_provider))
         .route("/providers/{id}", patch(patch_provider).delete(delete_provider))
         .route("/providers/{id}/refresh", post(refresh))
-        .route("/providers/{id}/sign-in", get(signing_in).post(sign_in).delete(give_up_sign_in))
+        .route("/providers/{id}/sign-in", get(signing_in).post(sign_in))
         .route("/providers/{id}/sign-in/answer", post(answer_sign_in))
         .route("/providers/{id}/sign-out", post(sign_out))
 }
@@ -59,11 +59,6 @@ async fn answer_sign_in(
     Json(SignInAnswer { text }): Json<SignInAnswer>,
 ) -> Done {
     app.engine.answer_sign_in(&id, &text)?;
-    DONE
-}
-
-async fn give_up_sign_in(State(app): State<App>, Path(id): Path<String>) -> Done {
-    app.engine.give_up_sign_in(&id).await;
     DONE
 }
 

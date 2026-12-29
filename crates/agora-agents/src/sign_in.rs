@@ -1,4 +1,4 @@
-//! Signing in to a plan from the app: one at a time for each plan, followed step by step, given up at any moment.
+//! Signing in to a plan from the app: one at a time for each plan, followed step by step. It goes on without the page.
 
 use std::collections::HashMap;
 
@@ -36,7 +36,7 @@ impl Engine {
                     let (answers, pasted) = mpsc::unbounded_channel();
                     let now = cli::starting();
                     desks.insert(row.id.clone(), Desk { now: now.clone(), answers });
-                    self.show(&row.id, Some(&now));
+                    self.store.sign_in(&row.id);
                     self.tasks.spawn(self.clone().conduct(row.id, backend, pasted, run));
                     return Ok(now);
                 }
@@ -44,7 +44,7 @@ impl Engine {
                     return Ok(desk.now.clone());
                 }
             }
-            self.cancel(&work).await; // It was given up, and its tool is not gone yet.
+            self.cancel(&work).await; // Someone signed out, and its tool is not gone yet.
         }
     }
 
@@ -66,24 +66,16 @@ impl Engine {
         }
         let _ = desk.answers.send(text.to_owned()); // Its tool has just ended: the next step says so.
         desk.now = SignIn { step: SignInStep::Checking, error: None, ..desk.now.clone() };
-        self.show(provider_id, Some(&desk.now));
+        self.store.sign_in(provider_id);
         Ok(())
-    }
-
-    /// Returns once the tool is gone. Does nothing when there is no sign-in.
-    pub async fn give_up_sign_in(&self, provider_id: &str) {
-        {
-            let mut desks = lock(&self.desks);
-            if desks.remove(provider_id).is_some() {
-                self.show(provider_id, None);
-            }
-        }
-        self.cancel(&work(provider_id)).await;
     }
 
     pub async fn sign_out(&self, provider_id: &str) -> Result<Provider> {
         let (row, backend) = self.plan(provider_id).await?;
-        self.give_up_sign_in(&row.id).await;
+        // A sign-in under way ends first.
+        lock(&self.desks).remove(&row.id);
+        self.store.sign_in(&row.id);
+        self.cancel(&work(&row.id)).await;
         match backend.sign_out().await {
             Err(AgentError::Failed(note)) => return Err(Error { kind: ErrorKind::Conflict, note, cause: None }),
             Ok(()) | Err(AgentError::Stopped) => {}
@@ -103,16 +95,14 @@ impl Engine {
         let show = |now: SignIn| {
             if let Some(desk) = lock(&self.desks).get_mut(&id) {
                 desk.now = now;
-                self.show(&id, Some(&desk.now));
+                self.store.sign_in(&id);
             }
         };
         let through = match backend.sign_in(pasted, &show, run.token()).await {
             Err(AgentError::Stopped) => return,
             Err(AgentError::Failed(note)) => Err(note),
-            Ok(through) => match run.token().run_until_cancelled(self.settle(&id, through)).await {
-                None => return,
-                Some(through) => through,
-            },
+            // Nothing stops the check: the tool may be signed in by now, and Agora has to know.
+            Ok(through) => self.settle(&id, through).await,
         };
         let mut desks = lock(&self.desks);
         // Together with the last step: whoever reads it can start again.
@@ -120,7 +110,7 @@ impl Engine {
         if let Some(desk) = desks.get_mut(&id) {
             desk.now.step = if through.is_ok() { SignInStep::Done } else { SignInStep::Failed };
             desk.now.error = through.err();
-            self.show(&id, Some(&desk.now));
+            self.store.sign_in(&id);
         }
     }
 
@@ -129,11 +119,6 @@ impl Engine {
         let provider = self.refresh(id).await.map_err(public)?;
         outcome(through, &provider)?;
         self.take_part(provider).await.map_err(public)
-    }
-
-    /// Called with the desks locked, so that clients hear of the steps in their order.
-    fn show(&self, provider_id: &str, now: Option<&SignIn>) {
-        self.store.sign_in(provider_id, now.cloned());
     }
 }
 

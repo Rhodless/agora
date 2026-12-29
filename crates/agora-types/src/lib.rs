@@ -608,10 +608,9 @@ pub enum Event {
     /// Agents changed, or whether they are available.
     Agents,
     Providers,
-    /// A sign-in moved on. `null`: it was given up.
+    /// A sign-in moved on: read it again. Its address and its code only go to whoever asks.
     SignIn {
         provider_id: String,
-        sign_in: Option<SignIn>,
     },
     Settings,
     /// Events may have been missed: read everything again.

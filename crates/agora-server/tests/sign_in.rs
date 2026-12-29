@@ -116,12 +116,15 @@ async fn from_the_button_to_the_models() {
     // Twice, as two tabs would: one tool.
     let (first, second) = tokio::join!(person.post::<SignIn>(sign_in, ()), person.post::<SignIn>(sign_in, ()));
     assert!([first, second].iter().all(|now| matches!(now.step, SignInStep::Starting | SignInStep::Waiting)));
-    let heard = live.until("the address", |event| match event {
-        Event::SignIn { provider_id, sign_in: Some(now) } if provider_id == "gemini-cli" => now.url,
-        _ => None,
-    });
-    assert_eq!(heard.await, "https://accounts.google.com/o/oauth2/auth?state=private-address");
+    let waiting = agora.step("gemini-cli", SignInStep::Waiting).await;
+    assert_eq!(waiting.url.as_deref(), Some("https://accounts.google.com/o/oauth2/auth?state=private-address"));
+    // Whoever closed the window finds it as it was.
+    assert_eq!(person.post::<SignIn>(sign_in, ()).await, waiting);
     assert_eq!(agora.read("started").lines().count(), 1);
+    live.until("the news", |event| {
+        matches!(event, Event::SignIn { provider_id } if provider_id == "gemini-cli").then_some(())
+    })
+    .await;
 
     for wrong in ["", " \n", "two\nlines", &"x".repeat(4001)] {
         assert_eq!(person.refused(Method::POST, answer, code(wrong)).await, (400, "sign_in_answer_invalid".into()));
@@ -133,14 +136,12 @@ async fn from_the_button_to_the_models() {
     assert!(failed.said.ends_with("private-mistake is malformed"), "{}", failed.said);
     assert_eq!(person.refused(Method::POST, answer, code("x")).await, (409, "sign_in_not_waiting".into()));
 
-    // Given up: the tool is gone when the answer comes.
+    // Signing out ends a sign-in under way: the tool is gone when the answer comes.
     person.post::<SignIn>(sign_in, ()).await;
     agora.step("gemini-cli", SignInStep::Waiting).await;
-    person.send(Method::DELETE, sign_in).await;
+    person.post::<Provider>("/providers/gemini-cli/sign-out", ()).await;
     assert!(!alive(agora.read("started").lines().nth(1).unwrap()));
     assert_eq!(person.refused(Method::GET, sign_in, ()).await.0, 404);
-    let gone = live.until("the end", |event| matches!(event, Event::SignIn { sign_in: None, .. }).then_some(()));
-    gone.await;
 
     person.post::<SignIn>(sign_in, ()).await;
     agora.step("gemini-cli", SignInStep::Waiting).await;

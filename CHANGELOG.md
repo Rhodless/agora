@@ -16,7 +16,7 @@ First public version.
 - Your decision: an option, or your own words. You can change your mind, or add a fact and run the debate again.
 - Models through the plan you already pay for, with the vendor's own tool in a sandbox, or through an API key. Plans that answer
   take part from the first start.
-- Sign in to a plan, and out of it, from the settings, on your computer or on a server.
+- Sign in to a plan, and out of it, from the settings, on your computer or on a server. It goes on when you close the window.
 - `--no-web`, to keep every model off the web and without any tool.
 - One page to send to someone who does not have the app: `agora export 12`, or from the app.
 - An MCP server without a key, so that Claude Code and other tools of your machine can ask, wait for the answer and write your

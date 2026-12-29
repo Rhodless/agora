@@ -127,7 +127,7 @@ export type Event = { "type": "question", question: QuestionSummary, } | { "type
 /**
  * Length of the text before it, in UTF-16 units: what `length` says in a browser.
  */
-at: number, text: string, } | { "type": "agents" } | { "type": "providers" } | { "type": "sign_in", providerId: string, signIn: SignIn | null, } | { "type": "settings" } | { "type": "resync" };
+at: number, text: string, } | { "type": "agents" } | { "type": "providers" } | { "type": "sign_in", providerId: string, } | { "type": "settings" } | { "type": "resync" };
 
 /**
  * Starts again with what was said so far. A single agent answers alone, without a result.

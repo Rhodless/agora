@@ -3,7 +3,7 @@ import { type ComponentProps, type FormEvent, type ReactNode, useEffect, useRef,
 import { Button, button, Field, Input } from '@/components/ui/controls';
 import { Mark } from '@/components/ui/display';
 import { ConfirmDialog, Dialog } from '@/components/ui/overlay';
-import { giveUpSignIn, useAnswerSignIn, useSignIn, useSignOut, useStartSignIn } from '@/lib/client/api';
+import { useAnswerSignIn, useSignIn, useSignOut, useStartSignIn } from '@/lib/client/api';
 import { noteText, useT } from '@/lib/i18n';
 import type { Provider, SignIn } from '@/lib/types';
 import { Command } from './command';
@@ -11,16 +11,15 @@ import { planName, works } from './rules';
 import { useTrouble } from './trouble';
 
 /**
- * Signs in to a plan: the page of its company to open, then a code to type there or to bring back here. Closing the
- * window gives up.
+ * Signs in to a plan: the page of its company to open, then a code to type there or to bring back here. It goes on when
+ * the window is closed, and opening it again finds it as it was.
  */
 export function SignInWindow({ provider, open, onClose }: { provider: Provider; open: boolean; onClose: () => void }) {
   const t = useT('settings');
-  const close = () => (giveUpSignIn(provider.id), onClose());
   // Its account, not yet its plan: the title stays the same until the end.
   const account = planName({ ...provider, plan: null });
   return (
-    <Dialog open={open} onOpenChange={close} title={t('signing.title', { account })}>
+    <Dialog open={open} onOpenChange={onClose} title={t('signing.title', { account })}>
       <Steps provider={provider} open={open} onClose={close} />
     </Dialog>
   );

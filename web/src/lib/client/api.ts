@@ -270,7 +270,7 @@ export function useStartSignIn() {
   });
 }
 /**
- * Where it is. `undefined` until it starts here, `null` once it was given up elsewhere. A window that is closing (`open`)
+ * Where it is. `undefined` until it starts here, `null` once someone signed out elsewhere. A window that is closing (`open`)
  * keeps what it shows.
  */
 export const useSignIn = (id: string, open: boolean) =>
@@ -289,9 +289,6 @@ export const useAnswerSignIn = (id: string) =>
   useMutation({
     mutationFn: (text: string) => api<unknown>(`/providers/${id}/sign-in/answer`, { body: { text } }),
   });
-/** Nobody waits for the answer: what is left alone ends by itself. */
-export const giveUpSignIn = (id: string) =>
-  void api<unknown>(`/providers/${id}/sign-in`, { method: 'DELETE' }).catch(() => {});
 export const useSignOut = () =>
   useWrite((id: string) => api<unknown>(`/providers/${id}/sign-out`, { method: 'POST' }), keys.providers, keys.agents);
 
