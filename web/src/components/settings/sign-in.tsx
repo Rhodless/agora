@@ -98,7 +98,7 @@ function Steps({ provider: p, open, onClose }: ComponentProps<typeof SignInWindo
         )}
       </div>
       {now?.said && step !== 'done' && step !== 'starting' && (
-        <details open={again} className="group mt-4 text-[13px]">
+        <details open={now.error?.code === 'sign_in_asks_again'} className="group mt-4 text-[13px]">
           <summary className="-ml-1 inline-flex items-center gap-1 rounded-md py-1 pr-2 pl-1 text-soft hover:text-ink">
             <CaretRightIcon
               size={12}

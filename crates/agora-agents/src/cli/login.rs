@@ -44,6 +44,8 @@ pub(super) struct Login {
     pub only_choice: Option<(&'static str, &'static str)>,
     /// Folder of the sign-in. It is created first: the cage of Linux only opens what exists.
     pub folder: &'static str,
+    /// File in JSON that it keeps beside that folder, created too. Without it, the tool complains and says how to repair it.
+    pub notes: Option<&'static str>,
     /// What it needs then. No model runs, so nothing but the tool itself decides what is written there.
     pub access: &'static Access,
 }
@@ -188,7 +190,10 @@ impl Page {
 
     fn ask_again(&mut self) {
         self.now.step = SignInStep::Waiting;
-        self.now.error = Some(Note::new("sign_in_asks_again"));
+        // Gemini may have several plans to choose from. A tool that only wants the code did not get all of it.
+        let only_wants_code = self.login.only_choice.is_none();
+        self.now.error =
+            Some(Note::new(if only_wants_code { "sign_in_code_incomplete" } else { "sign_in_asks_again" }));
         self.changed = true;
         self.quiet_at = None;
     }
@@ -345,7 +350,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let person = |now: &SignIn| match (now.step, &now.error) {
             (SignInStep::Waiting, None) => Some("half"),
-            (SignInStep::Waiting, Some(why)) if why.code == "sign_in_asks_again" => Some("good"),
+            (SignInStep::Waiting, Some(why)) if why.code == "sign_in_code_incomplete" => Some("good"),
             _ => None,
         };
         let played = play::<Claude>(dir.path(), &format!("{CLAUDE}\n{READS}"), person).await;
@@ -365,9 +370,9 @@ mod tests {
         let played = play::<Gemini>(dir.path(), &plans(1), once("code")).await;
         assert_eq!((played.path(), &played.ended), (vec!["waiting", "checking"], &Ok(true)));
 
-        let person = |now: &SignIn| match (now.step, now.said.contains("Select a plan")) {
-            (SignInStep::Waiting, false) => Some("code"),
-            (SignInStep::Waiting, true) => Some("2"),
+        let person = |now: &SignIn| match (now.step, &now.error) {
+            (SignInStep::Waiting, None) => Some("code"),
+            (SignInStep::Waiting, Some(why)) if why.code == "sign_in_asks_again" => Some("2"),
             _ => None,
         };
         let played = play::<Gemini>(dir.path(), &plans(2), person).await;

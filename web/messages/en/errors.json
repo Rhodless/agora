@@ -47,6 +47,7 @@
   "sign_in_not_found": "No sign-in is under way. Start again.",
   "sign_in_not_waiting": "No code is expected right now. Wait a moment, or start again.",
   "sign_in_answer_invalid": "Paste the code of the page: a single line of at most {max} characters.",
+  "sign_in_code_incomplete": "This code is incomplete. Copy all of it, including the # in the middle.",
   "sign_in_asks_again": "The tool needs something else. Read what it says, then answer again.",
   "sign_in_refused": "The sign-in did not go through. Start again: you will get a new address.",
   "sign_in_lost": "The tool accepted the sign-in, but still says that you are signed out. Start again.",

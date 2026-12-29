@@ -37,6 +37,7 @@ impl Tool for Gemini {
         // It asks which plan to use even when there is a single one.
         only_choice: Some(("Enter plan number (1-1, or q to cancel):", "1")),
         folder: ".gemini/antigravity-cli",
+        notes: None,
         // In the real home: what it writes in an empty one goes away with it.
         access: &Access {
             write: &[KEYCHAIN[0], KEYCHAIN[1], SCOPE, ".gemini/antigravity-cli"],

@@ -36,6 +36,7 @@ impl Tool for Grok {
         brings_code: false,
         only_choice: None,
         folder: ".grok",
+        notes: None,
         access: Self::ACCESS,
     };
 

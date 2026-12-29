@@ -72,6 +72,7 @@ impl Tool for Codex {
         brings_code: false,
         only_choice: None,
         folder: ".codex",
+        notes: None,
         access: Self::ACCESS,
     };
 

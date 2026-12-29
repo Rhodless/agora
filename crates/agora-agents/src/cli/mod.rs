@@ -11,10 +11,11 @@ mod muse;
 mod process;
 mod sandbox;
 
-use std::fs::DirBuilder;
+use std::fs::{DirBuilder, OpenOptions};
+use std::io::{ErrorKind, Write};
 use std::marker::PhantomData;
 use std::ops::ControlFlow;
-use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -193,8 +194,18 @@ impl<T: Tool> Cli<T> {
         let mut host = Host::find::<T>(self.data.clone()).map_err(AgentError::Failed)?;
         host.access = T::LOGIN.access;
         let folder = DirBuilder::new().recursive(true).mode(0o700).create(host.home.join(T::LOGIN.folder));
-        folder.map_err(|e| host.gave_up(&e.to_string(), None))?;
+        let ready = folder.and_then(|()| T::LOGIN.notes.map_or(Ok(()), |notes| empty_notes(&host.home.join(notes))));
+        ready.map_err(|e| host.gave_up(&e.to_string(), None))?;
         Ok(host)
+    }
+}
+
+/// Leaves alone those that are there.
+fn empty_notes(file: &Path) -> std::io::Result<()> {
+    match OpenOptions::new().write(true).create_new(true).mode(0o600).open(file) {
+        Ok(mut file) => file.write_all(b"{}"),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(e),
     }
 }
 

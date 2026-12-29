@@ -50,6 +50,7 @@ impl Tool for Muse {
         brings_code: false,
         only_choice: None,
         folder: ".config/muse",
+        notes: None,
         access: Self::ACCESS,
     };
 

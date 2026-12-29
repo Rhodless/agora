@@ -158,6 +158,14 @@ async fn from_the_button_to_the_models() {
     let out: Provider = person.post("/providers/gemini-cli/sign-out", ()).await;
     assert_eq!(out.state, ProviderState::SignedOut);
 
+    // Claude Code finds its notes, and keeps those it has.
+    for notes in ["{}", r#"{"mine": true}"#] {
+        person.post::<SignIn>("/providers/claude-code/sign-in", ()).await;
+        agora.step("claude-code", SignInStep::Failed).await;
+        assert_eq!(agora.read(".claude.json"), notes);
+        fs::write(agora.path(".claude.json"), r#"{"mine": true}"#).unwrap();
+    }
+
     // A key has nothing to sign in to.
     let models = Models::new(debating).await;
     person.hire(&models, ["One"]).await;

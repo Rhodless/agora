@@ -47,6 +47,7 @@
   "sign_in_not_found": "Aucune connexion n’est en cours. Recommencez.",
   "sign_in_not_waiting": "Aucun code n’est attendu pour l’instant. Patientez un peu, ou recommencez.",
   "sign_in_answer_invalid": "Collez le code de la page : une seule ligne, de {max} caractères au plus.",
+  "sign_in_code_incomplete": "Ce code est incomplet. Copiez-le en entier, avec le # au milieu.",
   "sign_in_asks_again": "L’outil attend autre chose. Lisez ce qu’il dit, puis répondez de nouveau.",
   "sign_in_refused": "La connexion n’a pas abouti. Recommencez : vous aurez une nouvelle adresse.",
   "sign_in_lost": "L’outil a accepté la connexion, mais dit encore que vous êtes déconnecté. Recommencez.",

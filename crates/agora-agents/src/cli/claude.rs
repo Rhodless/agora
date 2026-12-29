@@ -36,6 +36,7 @@ impl Tool for Claude {
         brings_code: true,
         only_choice: None,
         folder: ".claude",
+        notes: Some(".claude.json"),
         // It moves a new file into place, behind a lock, and notes the account in `.claude.json`.
         access: &Access { write: &[KEYCHAIN[0], KEYCHAIN[1], ".claude"], ..*Self::ACCESS },
     };
