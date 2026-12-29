@@ -37,15 +37,43 @@ async fn it_only_answers_its_own_machine_unless_told_otherwise() {
         let network = me.request(method.clone(), path).header(HOST, "192.168.1.7:3400");
         assert_eq!(refusal(network.send().await.unwrap()).await, (403, "unknown_host".into()), "{method} {path}");
     }
-    let open = Server::with(true).await;
+    let open = Server::with(true, &[]).await;
     let read = open.person().request(Method::GET, "/questions").header(HOST, "192.168.1.7:3400");
     assert_eq!(read.header("x-forwarded-for", "192.168.1.8").send().await.unwrap().status(), StatusCode::OK);
 }
 
 #[tokio::test]
+async fn behind_a_proxy_it_answers_to_its_public_name() {
+    let server = Server::with(false, &["agora.example.com"]).await;
+    let me = server.person();
+    let through = |method: &Method, path: &str, host: &str| {
+        let request = me.request(method.clone(), path).header(HOST, host);
+        request.header("x-forwarded-for", "203.0.113.9").header("x-forwarded-proto", "https")
+    };
+    let page = through(&Method::GET, "/questions", "agora.example.com").header(ORIGIN, "https://agora.example.com");
+    assert_eq!(page.header("sec-fetch-site", "same-origin").send().await.unwrap().status(), StatusCode::OK);
+    for (method, path) in ROUTES {
+        for host in ["evil.test", "agora.example.com.evil.test", "192.168.1.7:3400"] {
+            let refused = refusal(through(&method, path, host).send().await.unwrap()).await;
+            assert_eq!(refused, (403, "unknown_host".into()), "{method} {path} at {host}");
+        }
+    }
+    let live = through(&Method::GET, "/stream", "agora.example.com").send().await.unwrap();
+    assert_eq!(live.headers()["cache-control"], "no-store, no-transform", "no proxy holds the events back");
+    assert_eq!(live.headers()["x-accel-buffering"], "no");
+    // The links it gives open the app where the person reads it.
+    let new = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "ask", "arguments": { "question": "Which one?" } } });
+    let models = Models::new(silent).await;
+    me.hire(&models, ["Alpha", "Beta"]).await;
+    let said =
+        through(&Method::POST, "/mcp", "agora.example.com").json(&new).send().await.unwrap().text().await.unwrap();
+    assert!(said.contains("https://agora.example.com/q/1"), "{said}");
+}
+
+#[tokio::test]
 async fn a_page_the_person_visits_can_neither_read_nor_start_anything() {
-    for allow_open in [false, true] {
-        let server = Server::with(allow_open).await;
+    for (allow_open, names) in [(false, &[][..]), (true, &[]), (false, &["agora.example.com"])] {
+        let server = Server::with(allow_open, names).await;
         let me = server.person();
         for (method, path) in ROUTES {
             let body = json!({ "title": "Planted", "about": "Planted" });

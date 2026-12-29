@@ -47,13 +47,15 @@ struct Request {
 type RpcError = (i32, String);
 
 async fn serve(State(app): State<App>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
-    // Checked by `guard`: the address this tool uses also opens the app.
-    let host = headers.get(HOST).and_then(|host| host.to_str().ok()).unwrap_or("localhost").to_owned();
+    // Checked by `guard`: the address this tool uses also opens the app. A proxy that speaks https says so.
+    let host = headers.get(HOST).and_then(|host| host.to_str().ok()).unwrap_or("localhost");
+    let scheme = if headers.get("x-forwarded-proto").is_some_and(|proto| proto == "https") { "https" } else { "http" };
+    let address = format!("{scheme}://{host}");
     let (id, result) = match serde_json::from_value::<Request>(body) {
         // A notification expects no answer.
         Ok(Request { id: None, .. }) => return StatusCode::ACCEPTED.into_response(),
         Ok(Request { id: Some(id), jsonrpc, method, params }) if jsonrpc == "2.0" => {
-            (id, answer(Desk { app, host }, &method, params).await)
+            (id, answer(Desk { app, address }, &method, params).await)
         }
         _ => (Value::Null, Err((INVALID_REQUEST, "This is not a JSON-RPC 2.0 request.".to_owned()))),
     };
@@ -297,10 +299,10 @@ enum Ref {
     Text(String),
 }
 
-/// One call: the app, and the address its links start with.
+/// One call: the app, and what its links start with.
 struct Desk {
     app: App,
-    host: String,
+    address: String,
 }
 
 impl Desk {
@@ -456,7 +458,7 @@ impl Desk {
     }
 
     fn link(&self, number: i64) -> String {
-        format!("http://{}/q/{number}", self.host)
+        format!("{}/q/{number}", self.address)
     }
 }
 

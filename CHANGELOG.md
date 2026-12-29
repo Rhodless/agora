@@ -20,4 +20,5 @@ First public version.
 - One page to send to someone who does not have the app: `agora export 12`, or from the app.
 - An MCP server without a key, so that Claude Code and other tools of your machine can ask, wait for the answer and write your
   decision down.
+- `--host-name agora.example.com`, to reach Agora on a server through a proxy that checks who comes in.
 - One binary for macOS and Linux, and an installer that verifies what it downloads. English and French.

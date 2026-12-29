@@ -35,21 +35,22 @@ pub struct Server {
 impl Server {
     /// A new one, that only answers this machine.
     pub async fn new() -> Self {
-        Self::with(false).await
+        Self::with(false, &[]).await
     }
 
-    pub async fn with(allow_open: bool) -> Self {
-        Self::open(tempfile::tempdir().unwrap(), allow_open).await
+    pub async fn with(allow_open: bool, host_names: &[&str]) -> Self {
+        Self::open(tempfile::tempdir().unwrap(), allow_open, host_names).await
     }
 
-    async fn open(dir: TempDir, allow_open: bool) -> Self {
+    async fn open(dir: TempDir, allow_open: bool, host_names: &[&str]) -> Self {
         let store = Store::open(&dir.path().join("questions.db")).unwrap();
         let secrets = Secrets::load_or_create(&dir.path().join("secret.key")).unwrap();
         let engine = Engine::new(store.clone(), secrets, true);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
+        let host_names = host_names.iter().map(ToString::to_string).collect();
         let (shutdown, stopped) = oneshot::channel();
-        let task = tokio::spawn(serve(App { store, engine, allow_open }, listener, async {
+        let task = tokio::spawn(serve(App { store, engine, allow_open, host_names }, listener, async {
             let _ = stopped.await;
         }));
         Self { url, dir, shutdown, task }
@@ -59,7 +60,7 @@ impl Server {
     pub async fn restart(self) -> Self {
         let _ = self.shutdown.send(());
         within("the server stops", self.task).await.unwrap().unwrap();
-        Self::open(self.dir, false).await
+        Self::open(self.dir, false, &[]).await
     }
 
     /// Another server on the data as it is on disk right now: what a power cut would leave.
@@ -69,7 +70,7 @@ impl Server {
             let file = file.unwrap();
             std::fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
         }
-        Self::open(dir, false).await
+        Self::open(dir, false, &[]).await
     }
 
     pub fn data(&self) -> &Path {

@@ -30,7 +30,7 @@ the web app cannot drift from the server.
 
 ## A write
 
-1. `guard` checks that the request comes from this machine and from Agora's own pages.
+1. `guard` checks that the request comes from this machine, or through its public name, and from Agora's own pages.
 2. A handler in `routes/` calls one method of `Store`, which checks the rules and writes in a single transaction.
 3. Once the transaction is committed, and never before, the store broadcasts an `Event`.
 4. `GET /api/stream` pushes the event to every open tab as a server-sent event.
@@ -65,7 +65,8 @@ app and for the server when it answers a program. What went wrong inside goes to
 ## Choices worth knowing
 
 - **No account.** Plans belong to one person, and vendors do not let a team share them. Agora answers one machine, which
-  replaces sign-in, roles and keys for MCP.
+  replaces sign-in, roles and keys for MCP. On a server, a proxy in front does it (`--host-name`), with one that already
+  knows how to recognise people.
 - **The state of a question is computed**, from its debates and its decision. Nobody sets it, and it cannot be wrong.
 - **An option is a line of a result**, not an object that someone creates, edits or votes on.
 - **Search without an index.** It reads everything, in a tenth of a second for ten million characters. FTS5 would miss parts of

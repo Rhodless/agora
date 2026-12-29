@@ -1,4 +1,5 @@
 use std::pin::pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 use agora_agents::Engine;
@@ -40,6 +41,8 @@ pub struct App {
     pub engine: Engine,
     /// Answers other machines too: whoever reaches it can read everything and spend the plans of its owner.
     pub allow_open: bool,
+    /// Public names of the proxy in front, which decides who comes in: the server answers to them, and to other machines.
+    pub host_names: Arc<[String]>,
 }
 
 impl App {
@@ -195,7 +198,7 @@ mod tests {
             store.put_provider(row).await.unwrap();
             store.save_status(id, ProviderStatus::new(state, None)).await.unwrap();
         }
-        let app = App { store: store.clone(), engine, allow_open: false };
+        let app = App { store: store.clone(), engine, allow_open: false, host_names: Arc::default() };
         app.add_first_agents().await.unwrap();
         let agents = store.agents().await.unwrap();
         assert_eq!(agents.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>(), ["Claude", "Gemini"]);

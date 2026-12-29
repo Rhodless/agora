@@ -113,4 +113,7 @@ There is no password. Your questions are private because only your machine is an
 Every program and every account of your machine can reach Agora, as you do: it protects you from the outside, not from what
 already runs at home.
 
-`--allow-open` lifts the first point: see [Configuration](configuration.md#from-another-machine).
+`--allow-open` lifts the first point: see [Configuration](configuration.md#from-another-machine). So does
+[`--host-name`](configuration.md#behind-a-proxy), for a proxy that checks who comes in. The others hold: Agora answers to the
+names you gave and to no other, and a page of another site, a neighbour under the same domain included, still gets nothing. But
+Agora takes the word of whoever reaches its port: nothing but the proxy should.
