@@ -25,7 +25,8 @@ static HASHING: Semaphore = Semaphore::const_new(4);
 
 /// A link for someone to open. Only its digest is kept: this is the only time it can be read.
 pub async fn create_link(store: &Store, to: LinkTo) -> Result<NewLink> {
-    let expires_at = now() + if matches!(to, LinkTo::Password(_)) { DAY } else { 7 * DAY };
+    let expires_at =
+        now() + if matches!(to, LinkTo::Password(_) | LinkTo::PasswordFromTerminal(_)) { DAY } else { 7 * DAY };
     let token = secret();
     store.create_link(to, &digest(&token), expires_at).await?;
     Ok(NewLink { path: format!("/join/{token}"), expires_at })

@@ -130,7 +130,7 @@
   "accessText": "Everyone asks, decides and sees who did what. Admins also manage the people and the models.",
   "accessAdmins": "Everyone asks, decides and sees who did what. Only an admin can let someone in or remove them.",
   "invite": "Invite people",
-  "inviteText": "One link for everyone you invite. It works for 7 days, and it stops the one you made before.",
+  "inviteText": "One link for everyone you invite. It works for 7 days, and it stops the one you made before. It ends early when someone is removed, and when an admin changes their password or is no longer one.",
   "inviteCreate": "Create a link",
   "inviteDone": "Send this link to your team. Whoever opens it creates an account, until {date}. Copy it now: it is not shown again.",
   "seen": "Last seen: {when}",

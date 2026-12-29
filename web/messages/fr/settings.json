@@ -130,7 +130,7 @@
   "accessText": "Chacun pose des questions, décide et voit qui a fait quoi. Les administrateurs gèrent aussi les personnes et les modèles.",
   "accessAdmins": "Chacun pose des questions, décide et voit qui a fait quoi. Seul un administrateur peut faire entrer ou retirer quelqu’un.",
   "invite": "Inviter des personnes",
-  "inviteText": "Un seul lien pour toutes les personnes que vous invitez. Il fonctionne 7 jours, et il remplace le précédent.",
+  "inviteText": "Un seul lien pour toutes les personnes que vous invitez. Il fonctionne 7 jours, et il remplace le précédent. Il s’arrête plus tôt quand quelqu’un est retiré, et quand un administrateur change de mot de passe ou perd ses droits.",
   "inviteCreate": "Créer un lien",
   "inviteDone": "Envoyez ce lien à votre équipe. Quiconque l’ouvre crée son compte, jusqu’au {date}. Copiez-le maintenant : il ne sera plus affiché.",
   "seen": "Dernière visite : {when}",

@@ -14,6 +14,8 @@ pub enum LinkTo {
     Team,
     /// A new password for this person, once.
     Password(String),
+    /// The same, made from a terminal on the server, as `Admin` is. Whatever an admin made dies with their rights: this stays.
+    PasswordFromTerminal(String),
 }
 
 /// What tells who calls: the digest of a secret that only this person has.
@@ -109,6 +111,7 @@ impl Store {
                 LinkTo::Admin => (None, true),
                 LinkTo::Team => (None, false),
                 LinkTo::Password(id) => (Some(need(tx, &id)?.id), false),
+                LinkTo::PasswordFromTerminal(id) => (Some(need(tx, &id)?.id), true),
             };
             tx.execute("DELETE FROM links WHERE person_id IS ? AND admin = ?", params![person_id, admin])?;
             let sql = "INSERT INTO links (digest, person_id, admin, expires_at) VALUES (?, ?, ?, ?)";
@@ -167,18 +170,21 @@ impl Store {
     /// `last_admin` when nobody else is one.
     pub async fn set_admin(&self, id: &str, admin: bool) -> Result<Person> {
         self.change_person(id, move |tx, id| {
+            if !admin {
+                forget_links_of(tx, id)?;
+            }
             tx.execute("UPDATE people SET admin = ? WHERE id = ?", params![admin, id])?;
             keep_an_admin(tx)
         })
         .await
     }
 
-    /// Closes every way in at once. The link of the team goes too: this person may have kept it.
+    /// Closes every way in at once. The link of the team goes too: anyone may have kept it.
     pub async fn remove_person(&self, id: &str) -> Result<()> {
         let removed = self.change_person(id, |tx, id| {
             tx.execute("UPDATE people SET removed_at = ?, admin = 0, key = NULL WHERE id = ?", params![now(), id])?;
             tx.execute("DELETE FROM sessions WHERE person_id = ?", [id])?;
-            tx.execute("DELETE FROM links WHERE person_id = ? OR person_id IS NULL AND NOT admin", [id])?;
+            tx.execute("DELETE FROM links WHERE person_id = ? OR NOT admin", [id])?;
             keep_an_admin(tx)
         });
         removed.await.map(drop)
@@ -243,8 +249,16 @@ fn find_link(db: &Connection, digest: &str) -> Result<(Option<String>, bool)> {
     link.ok_or_else(|| Error::not_found("link_expired"))
 }
 
-/// Whoever stole an account loses everything at once: the sessions, the key, and a link that would set the password again.
+/// Every link that an admin made, once this one may no longer be trusted: they could have kept that of another admin, and
+/// come back as them. Nothing says who made which.
+fn forget_links_of(db: &Connection, id: &str) -> Result<()> {
+    db.execute("DELETE FROM links WHERE NOT admin AND EXISTS (SELECT 1 FROM people WHERE id = ? AND admin)", [id])?;
+    Ok(())
+}
+
+/// Whoever stole an account loses everything at once: the sessions, the key, and the links that would let them in again.
 fn change_password(db: &Connection, id: &str, password: &str, keep: Option<&str>) -> Result<()> {
+    forget_links_of(db, id)?;
     db.execute("UPDATE people SET password = ?, key = NULL WHERE id = ?", [password, id])?;
     db.execute("DELETE FROM links WHERE person_id = ?", [id])?;
     db.execute("DELETE FROM sessions WHERE person_id = ? AND digest IS NOT ?", params![id, keep])?;
@@ -390,6 +404,27 @@ pub(crate) mod tests {
         store.remove_person(&bob.id).await.unwrap();
         assert!(person(&store, "bob", LinkTo::Admin).await.admin);
         assert!(!store.has_key(&ada.id).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_link_made_from_a_terminal_outlives_the_admins_but_not_its_person() {
+        let (store, ada, bob) = team().await;
+        let from_terminal = async |id: &str, digest: &str| {
+            store.create_link(LinkTo::PasswordFromTerminal(id.into()), digest, LATER).await.unwrap();
+        };
+        store.set_admin(&bob.id, true).await.unwrap();
+        store.create_link(LinkTo::Admin, "admin", LATER).await.unwrap();
+        from_terminal(&ada.id, "hers").await;
+        from_terminal(&bob.id, "his").await;
+        store.set_admin(&bob.id, false).await.unwrap();
+        for link in ["admin", "hers", "his"] {
+            store.link(link).await.unwrap();
+        }
+        store.remove_person(&bob.id).await.unwrap();
+        assert_eq!(code(store.link("his").await), "link_expired");
+        store.link("admin").await.unwrap();
+        assert_eq!(store.use_link("hers", "", "", "hash").await.unwrap().id, ada.id);
+        assert_eq!(code(store.link("hers").await), "link_expired", "it works once");
     }
 
     #[tokio::test]

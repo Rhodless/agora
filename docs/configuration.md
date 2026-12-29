@@ -70,8 +70,9 @@ Agora sends no email: you pass the links on yourself, and it never checks that a
 and restore. Admins also manage the people, the models and the number of rounds, and erase a question for good. The language and what
 the models should know about you belong to each person: a debate gets what was written by whoever started it.
 
-Removing someone closes everything at once: their sessions, their key, and the link of the team, which they may have kept. What they
-did keeps their name. If they come back with the same address, through a new link, they find the same account, without the rights of an
+Removing someone closes everything at once: their sessions, their key, and every link that an admin made and nobody has used yet, that
+of the team included, since they may have kept one. Those links also end when someone is no longer an admin, or when an admin
+changes their password. A link made with `agora link` stays. What the person did keeps their name. If they come back with the same address, through a new link, they find the same account, without the rights of an
 admin.
 
 Questions from before the accounts stay, without a name.

@@ -137,7 +137,8 @@ nothing.
   up to 15 minutes. The count starts again with the server. An unknown address gets the same answer, in the same time. Behind a proxy
   that does not [say who calls](configuration.md#behind-a-proxy), only the 100 tries for an account count.
 - Signing out ends a session. A new password, from the settings or from a link, ends all the others of that person and their key for
-  tools: whoever stole an account loses all of it at once. A removal ends everything. The live events of the open tabs stop too.
+  tools, and that of an admin also ends the links that admins made: whoever stole an account loses all of it at once. A removal ends
+  everything. The live events of the open tabs stop too.
 - A key for tools opens the MCP server alone. It can neither change a password nor manage anything.
 
 What it does not do:

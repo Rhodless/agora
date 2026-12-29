@@ -8,7 +8,8 @@ CREATE TABLE sessions (
   digest TEXT PRIMARY KEY, person_id TEXT NOT NULL REFERENCES people(id), expires_at INTEGER NOT NULL
 ) STRICT;
 
--- person_id: whose password it changes. NULL: it creates an account, that of an admin or of anyone.
+-- person_id: whose password it changes. NULL: it creates an account. admin: made from a terminal on the server, not by an
+-- admin of the app. An account that it creates is that of an admin.
 CREATE TABLE links (
   digest TEXT PRIMARY KEY, person_id TEXT REFERENCES people(id), admin INTEGER NOT NULL, expires_at INTEGER NOT NULL
 ) STRICT;

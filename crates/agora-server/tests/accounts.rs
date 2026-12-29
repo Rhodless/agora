@@ -242,6 +242,47 @@ async fn one_link_brings_a_whole_team_until_there_is_a_new_one() {
     }
 }
 
+/// A server with two admins, Ada and Mal, and a member, Bob.
+async fn two_admins() -> (Server, common::Person, common::Person, common::Person) {
+    let server = team().await;
+    let (ada, mal, bob) = (server.person(), server.member("Mal").await, server.member("Bob").await);
+    let _: agora_types::Person = ada.patch(&format!("/people/{}", mal.me().await.id), json!({ "admin": true })).await;
+    (server, ada, mal, bob)
+}
+
+#[tokio::test]
+async fn an_admin_who_leaves_takes_no_link_along() {
+    for how in ["removed", "demoted", "a new password"] {
+        let (server, ada, mal, bob) = two_admins().await;
+        let (mal_id, bob_id) = (mal.me().await.id, bob.me().await.id);
+        let mut links = Vec::new();
+        for path in
+            [format!("/people/{}/link", ada.me().await.id), format!("/people/{bob_id}/link"), "/people/link".into()]
+        {
+            let link: NewLink = mal.post(&path, json!({})).await;
+            links.push(link.path.replace("/join/", "/links/"));
+        }
+        match how {
+            "removed" => ada.send(Method::DELETE, &format!("/people/{mal_id}")).await,
+            "demoted" => drop(ada.patch::<Value>(&format!("/people/{mal_id}"), json!({ "admin": false })).await),
+            // Someone else was in this account.
+            _ => {
+                let next = json!({ "password": { "current": PASSWORD, "next": "another long one" } });
+                drop(mal.patch::<Value>("/me", next).await);
+            }
+        }
+        for link in &links {
+            let used = server.visitor().refused(Method::POST, link, json!({ "password": "mallory was here" })).await;
+            assert_eq!(used, (404, "link_expired".into()), "{how}");
+        }
+        // Someone who manages nothing takes nobody's link away.
+        let team: NewLink = ada.post("/people/link", json!({})).await;
+        let next = json!({ "password": { "current": PASSWORD, "next": "another long one" } });
+        let _: Value = bob.patch("/me", next).await;
+        server.visitor().join(&team.path, "Eve").await;
+    }
+}
+
 #[tokio::test]
 async fn a_new_password_signs_the_other_devices_and_the_tools_out() {
     let server = team().await;

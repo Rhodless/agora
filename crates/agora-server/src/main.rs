@@ -214,7 +214,7 @@ async fn print_link(cli: &Cli, email: Option<&str>) -> anyhow::Result<()> {
                 );
             };
             let what = format!("It gives {} a new password. It works once, for 24 hours.", person.name);
-            (LinkTo::Password(person.id), what)
+            (LinkTo::PasswordFromTerminal(person.id), what)
         }
         None => (LinkTo::Admin, "It creates the account of an admin. It works once, for 7 days.".to_owned()),
     };
