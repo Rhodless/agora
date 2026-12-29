@@ -132,7 +132,7 @@
   "invite": "Inviter des personnes",
   "inviteText": "Un seul lien pour toutes les personnes que vous invitez. Il fonctionne 7 jours, et il remplace le précédent.",
   "inviteCreate": "Créer un lien",
-  "inviteDone": "Envoyez-le aux personnes que vous voulez ici. Quiconque l’ouvre crée son compte, jusqu’au {date}. Copiez-le maintenant : il ne sera plus affiché.",
+  "inviteDone": "Envoyez ce lien à votre équipe. Quiconque l’ouvre crée son compte, jusqu’au {date}. Copiez-le maintenant : il ne sera plus affiché.",
   "seen": "Dernière visite : {when}",
   "actions": "Actions pour {name}",
   "newPassword": "Lien pour un nouveau mot de passe",

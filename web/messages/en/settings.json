@@ -132,7 +132,7 @@
   "invite": "Invite people",
   "inviteText": "One link for everyone you invite. It works for 7 days, and it stops the one you made before.",
   "inviteCreate": "Create a link",
-  "inviteDone": "Send it to the people you want here. Whoever opens it creates an account, until {date}. Copy it now: it is not shown again.",
+  "inviteDone": "Send this link to your team. Whoever opens it creates an account, until {date}. Copy it now: it is not shown again.",
   "seen": "Last seen: {when}",
   "actions": "Actions for {name}",
   "newPassword": "Link for a new password",
