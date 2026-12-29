@@ -1,0 +1,30 @@
+# Agora on a server or in Docker: docs/self-hosting.md
+#
+#   docker compose up -d
+services:
+  agora:
+    image: ${AGORA_IMAGE:-ghcr.io/Rhodless/agora:latest}
+    restart: unless-stopped
+    environment:
+      # The name in the address people type: agora.example.com, behind a proxy that checks who comes in.
+      AGORA_HOST_NAMES: ${AGORA_HOST_NAMES:-localhost}
+    ports:
+      # This machine only: Agora has no password.
+      - 127.0.0.1:3400:3400
+    volumes:
+      # Your questions, and the key that seals your API keys.
+      - data:/data
+      # Who is signed in to the vendors' tools.
+      - home:/home/agora
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges=true
+      # Agora puts each tool in a sandbox of its own. Docker forbids that, unless it is told:
+      - seccomp=unconfined
+      - systempaths=unconfined
+      # Ubuntu 24.04 and later only allow it under a profile that says so: crun, which they ship.
+      - apparmor=${AGORA_APPARMOR:-unconfined}
+
+volumes:
+  data:
+  home:
