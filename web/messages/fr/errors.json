@@ -3,7 +3,7 @@
   "unreachable": "Agora ne répond pas. Vérifiez qu’il tourne toujours, ou rechargez la page.",
   "invalid_body": "Cette demande n’a pas pu être lue. Rechargez la page et réessayez.",
   "route_not_found": "Cette adresse n’existe pas.",
-  "unknown_host": "Agora ne répond pas à cette adresse. Derrière un proxy, lancez-le avec --host-name : il ne répond alors qu’à ce nom. Sinon, utilisez localhost sur l’ordinateur où il tourne ou, depuis un autre, lancez-le avec --allow-open et utilisez son adresse IP.",
+  "unknown_host": "Agora ne répond pas à cette adresse. Derrière un proxy, lancez-le avec --host-name : il ne répond alors qu’à ce nom. Sinon, utilisez localhost sur l’ordinateur où il tourne ou, depuis un autre, lancez-le avec --allow-open et utilisez son adresse IP.",
   "bad_origin": "Cette demande venait d’un autre site : elle a été refusée. Ouvrez Agora à sa propre adresse.",
   "open_refused": "Agora n’a pas de mot de passe : il ne répond qu’à l’ordinateur où il tourne. Pour l’ouvrir à votre réseau, lancez-le avec --allow-open. Derrière un proxy qui vérifie qui entre, lancez-le avec --host-name.",
   "question_not_found": "Cette question n’existe pas.",
