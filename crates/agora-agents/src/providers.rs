@@ -132,7 +132,7 @@ impl Engine {
         });
     }
 
-    async fn row(&self, id: &str) -> Result<ProviderRow> {
+    pub(crate) async fn row(&self, id: &str) -> Result<ProviderRow> {
         self.store.provider(id).await?.ok_or_else(|| Error::not_found("provider_not_found"))
     }
 

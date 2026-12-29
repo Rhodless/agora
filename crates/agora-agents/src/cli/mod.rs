@@ -6,12 +6,15 @@ mod failure;
 mod gemini;
 mod grok;
 mod locate;
+mod login;
 mod muse;
 mod process;
 mod sandbox;
 
+use std::fs::DirBuilder;
 use std::marker::PhantomData;
 use std::ops::ControlFlow;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -21,10 +24,14 @@ use async_trait::async_trait;
 use serde_json::Value;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
+use tokio::process::Command;
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use self::failure::explain;
 use self::locate::Installed;
+use self::login::Login;
+pub(crate) use self::login::{Show, starting};
 use self::process::{Exit, Job, Limits};
 pub use self::sandbox::sandbox_name;
 use self::sandbox::{Access, Cage, Tenant, Workdir};
@@ -110,6 +117,7 @@ trait Tool: Send + Sync + 'static {
     /// Environment variable that says where the program is.
     const VARIABLE: &'static str;
     const ACCESS: &'static Access;
+    const LOGIN: &'static Login;
     /// Longest silence before giving up. Only for tools that give news while they think.
     const IDLE: Option<Duration> = None;
 
@@ -164,6 +172,30 @@ impl<T: Tool> Backend for Cli<T> {
         let host = Host::find::<T>(self.data.clone()).map_err(AgentError::Failed)?;
         answer::<T>(&host, ask, sink, &cancel).await
     }
+
+    async fn sign_in(
+        &self,
+        answers: mpsc::UnboundedReceiver<String>,
+        show: &Show<'_>,
+        cancel: &CancellationToken,
+    ) -> Result<bool, AgentError> {
+        login::enter(&self.entrance()?, T::LOGIN, answers, show, cancel).await
+    }
+
+    async fn sign_out(&self) -> Result<(), AgentError> {
+        self.entrance()?.inquire(T::LOGIN.leave, &[], |_| ControlFlow::Continue(())).await.map(drop)
+    }
+}
+
+impl<T: Tool> Cli<T> {
+    /// Where the tool signs in and out.
+    fn entrance(&self) -> Result<Host, AgentError> {
+        let mut host = Host::find::<T>(self.data.clone()).map_err(AgentError::Failed)?;
+        host.access = T::LOGIN.access;
+        let folder = DirBuilder::new().recursive(true).mode(0o700).create(host.home.join(T::LOGIN.folder));
+        folder.map_err(|e| host.gave_up(&e.to_string(), None))?;
+        Ok(host)
+    }
 }
 
 /// A tool found on this machine, and the cage to run it in.
@@ -191,6 +223,13 @@ impl Host {
         Workdir::new(self.access.sessions.map(|sessions| self.home.join(sessions)).as_deref())
     }
 
+    /// The tool in its cage, without arguments yet.
+    fn command(&self, work: &Workdir, answering: bool) -> std::io::Result<Command> {
+        let data = self.data.as_deref();
+        let tenant = Tenant { tool: &self.tool, access: self.access, home: &self.home, data, answering };
+        self.cage.command(&tenant, work)
+    }
+
     async fn run<R: Send>(
         &self,
         work: Workdir,
@@ -200,9 +239,7 @@ impl Host {
         cancel: &CancellationToken,
         on_line: impl FnMut(&str) -> ControlFlow<R> + Send,
     ) -> Result<R, Exit> {
-        let data = self.data.as_deref();
-        let tenant = Tenant { tool: &self.tool, access: self.access, home: &self.home, data, answering };
-        let mut command = self.cage.command(&tenant, &work).map_err(|e| Exit::Ended(e.to_string()))?;
+        let mut command = self.command(&work, answering).map_err(|e| Exit::Ended(e.to_string()))?;
         command.args(call.args);
         // A question ends with its input; a conversation goes on as long as it is open.
         let keep_open = !answering && !call.input.is_empty();
@@ -432,6 +469,7 @@ mod tests {
         const NAME: &'static str = "replay";
         const VARIABLE: &'static str = "AGORA_REPLAY_BIN";
         const ACCESS: &'static Access = T::ACCESS;
+        const LOGIN: &'static Login = T::LOGIN;
 
         fn call(ask: &Ask, _prompt_file: &Path) -> Call {
             Call { input: ask.prompt.clone(), ..Call::default() }
@@ -445,7 +483,7 @@ mod tests {
     }
 
     /// A tool that runs `script`, outside of any cage.
-    fn host(dir: &Path, script: &str) -> Host {
+    pub(super) fn host(dir: &Path, script: &str) -> Host {
         let program = dir.join("tool");
         fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();

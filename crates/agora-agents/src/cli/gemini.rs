@@ -4,6 +4,7 @@ use agora_store::ProviderStatus;
 use agora_types::{Limit, Model, Note, ProviderState};
 use serde_json::{Value, json};
 
+use super::login::Login;
 use super::sandbox::{Access, KEYCHAIN};
 use super::{Call, Host, LEVELS, Speech, Step, Tool, both, date, option, owned, rank, text};
 use crate::backend::status_after;
@@ -18,7 +19,7 @@ impl Tool for Gemini {
     const NAME: &'static str = "agy";
     const VARIABLE: &'static str = "AGORA_GEMINI_BIN";
     const ACCESS: &'static Access = &Access {
-        read: &["Library/Application Support/Antigravity/credential-user-scope"],
+        read: &[SCOPE],
         // Nothing else of `~/.gemini`: its settings open the whole disk, and personal conversations are in there.
         write: &[KEYCHAIN[0], KEYCHAIN[1], TOKEN],
         settings: &[],
@@ -27,6 +28,21 @@ impl Tool for Gemini {
         sessions: None,
         programs: &["/usr/bin/security"],
         empty_home: Some(&["Library", TOKEN]),
+    };
+    const LOGIN: &'static Login = &Login {
+        enter: &["login", "--no-browser"],
+        leave: &["logout"],
+        site: "accounts.google.com",
+        brings_code: true,
+        // It asks which plan to use even when there is a single one.
+        only_choice: Some(("Enter plan number (1-1, or q to cancel):", "1")),
+        folder: ".gemini/antigravity-cli",
+        // In the real home: what it writes in an empty one goes away with it.
+        access: &Access {
+            write: &[KEYCHAIN[0], KEYCHAIN[1], SCOPE, ".gemini/antigravity-cli"],
+            empty_home: None,
+            ..*Self::ACCESS
+        },
     };
 
     fn call(ask: &Ask, _prompt_file: &Path) -> Call {
@@ -73,6 +89,9 @@ impl Tool for Gemini {
         Ok(read_status(models, &usage))
     }
 }
+
+/// Whose token it is, beside the keychain.
+const SCOPE: &str = "Library/Application Support/Antigravity/credential-user-scope";
 
 /// Where the tool keeps its token when the machine has no keychain.
 const TOKEN: &str = ".gemini/antigravity-cli/antigravity-oauth-token";

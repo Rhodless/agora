@@ -4,6 +4,8 @@ use async_trait::async_trait;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use crate::cli::Show;
+
 /// One question to a model.
 #[derive(Debug, Clone)]
 pub(crate) struct Ask {
@@ -73,6 +75,20 @@ pub(crate) trait Backend: Send + Sync {
         sink: TextSink,
         cancel: CancellationToken,
     ) -> Result<String, AgentError>;
+
+    /// Signs the person in to their plan, and returns once the tool is gone: true when it says that it went through.
+    async fn sign_in(
+        &self,
+        _answers: mpsc::UnboundedReceiver<String>,
+        _show: &Show<'_>,
+        _cancel: &CancellationToken,
+    ) -> Result<bool, AgentError> {
+        Err(AgentError::Failed(Note::new("provider_has_no_sign_in")))
+    }
+
+    async fn sign_out(&self) -> Result<(), AgentError> {
+        Err(AgentError::Failed(Note::new("provider_has_no_sign_in")))
+    }
 }
 
 #[cfg(test)]

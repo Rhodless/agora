@@ -5,6 +5,7 @@ use agora_store::ProviderStatus;
 use agora_types::{Limit, Model, Note, ProviderState};
 use serde_json::{Value, json};
 
+use super::login::Login;
 use super::sandbox::{Access, KEYCHAIN};
 use super::{Call, Host, Speech, Step, Tool, date, option, owned, text};
 use crate::backend::status_after;
@@ -27,6 +28,16 @@ impl Tool for Claude {
         sessions: None,
         programs: &["/usr/bin/security"],
         empty_home: None,
+    };
+    const LOGIN: &'static Login = &Login {
+        enter: &["auth", "login"],
+        leave: &["auth", "logout"],
+        site: "claude.ai",
+        brings_code: true,
+        only_choice: None,
+        folder: ".claude",
+        // It moves a new file into place, behind a lock, and notes the account in `.claude.json`.
+        access: &Access { write: &[KEYCHAIN[0], KEYCHAIN[1], ".claude"], ..*Self::ACCESS },
     };
 
     fn call(ask: &Ask, prompt_file: &Path) -> Call {

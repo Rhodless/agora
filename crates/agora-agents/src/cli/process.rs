@@ -1,14 +1,15 @@
 //! Runs a command line tool and reads it line by line. Whatever happens, its process group and its working directory are
 //! gone afterwards. On macOS, a process that left the group lives on, still in its cage: only Linux ties it to the tool.
 
+use std::io;
 use std::ops::ControlFlow;
-use std::process::Stdio;
+use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
 use nix::sys::signal::{Signal, killpg};
 use nix::unistd::Pid;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, Command};
+use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::time::{sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
@@ -59,19 +60,12 @@ pub(super) async fn run<T: Send>(
     cancel: &CancellationToken,
     on_line: impl FnMut(&str) -> ControlFlow<T> + Send,
 ) -> Result<T, Exit> {
-    let Job { mut command, work, input, keep_open } = job;
+    let Job { command, work, input, keep_open } = job;
     if cancel.is_cancelled() {
         return Err(Exit::Stopped);
     }
-    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0);
-    let child = command.spawn().map_err(|e| Exit::Ended(e.to_string()))?;
-    let mut group =
-        Group { id: child.id().and_then(|id| i32::try_from(id).ok()).map(Pid::from_raw), child, _work: work };
-    let (Some(mut stdin), Some(stdout), Some(mut stderr)) =
-        (group.child.stdin.take(), group.child.stdout.take(), group.child.stderr.take())
-    else {
-        unreachable!("the three streams are piped above");
-    };
+    let (group, (mut stdin, stdout, mut stderr)) =
+        Group::start(command, work).map_err(|e| Exit::Ended(e.to_string()))?;
     let mut stdout = BufReader::new(stdout);
     let mut trace = Vec::new();
 
@@ -139,7 +133,7 @@ async fn read<T>(
 }
 
 /// Keeps the end of a stream.
-async fn tail(from: &mut (impl AsyncRead + Unpin), trace: &mut Vec<u8>) {
+pub(super) async fn tail(from: &mut (impl AsyncRead + Unpin), trace: &mut Vec<u8>) {
     let mut chunk = [0; 4096];
     while let Ok(size @ 1..) = from.read(&mut chunk).await {
         trace.extend_from_slice(&chunk[..size]);
@@ -148,7 +142,7 @@ async fn tail(from: &mut (impl AsyncRead + Unpin), trace: &mut Vec<u8>) {
 }
 
 /// A tool and everything it started. Dropping it kills them all, then removes the working directory.
-struct Group {
+pub(super) struct Group {
     child: Child,
     /// `None` once the tool is reaped: its number may then belong to another program.
     id: Option<Pid>,
@@ -156,6 +150,34 @@ struct Group {
 }
 
 impl Group {
+    /// `work` is removed once the tool is gone.
+    pub fn start(mut command: Command, work: Workdir) -> io::Result<(Self, (ChildStdin, ChildStdout, ChildStderr))> {
+        command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0);
+        let mut child = command.spawn()?;
+        let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take())
+        else {
+            unreachable!("the three streams are piped above");
+        };
+        let id = child.id().and_then(|id| i32::try_from(id).ok()).map(Pid::from_raw);
+        Ok((Self { child, id, _work: work }, (stdin, stdout, stderr)))
+    }
+
+    /// Waits for the tool to end by itself, and kills what it left behind.
+    pub async fn over(&mut self) -> Option<ExitStatus> {
+        let status = self.child.wait().await.ok();
+        // Reaped this very moment: nobody else has its number yet.
+        self.signal(Signal::SIGKILL);
+        self.id = None;
+        status
+    }
+
+    /// Asks the tool to stop, then kills it.
+    pub async fn stop(mut self) {
+        self.signal(Signal::SIGTERM);
+        let _ = timeout(GRACE, self.over()).await;
+        self.end().await;
+    }
+
     fn signal(&self, signal: Signal) {
         if let Some(id) = self.id {
             let _ = killpg(id, signal); // Already gone is what we want.

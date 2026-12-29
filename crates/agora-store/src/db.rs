@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use agora_types::{Event, Millis, Turn};
+use agora_types::{Event, Millis, SignIn, Turn};
 use rand::RngExt;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use tokio::sync::broadcast;
@@ -93,6 +93,11 @@ impl Store {
             at,
             text: text.to_owned(),
         });
+    }
+
+    /// A sign-in moved on, or was given up. It is not stored: it dies with the server.
+    pub fn sign_in(&self, provider_id: &str, sign_in: Option<SignIn>) {
+        self.emit(Event::SignIn { provider_id: provider_id.to_owned(), sign_in });
     }
 
     fn emit(&self, event: Event) {

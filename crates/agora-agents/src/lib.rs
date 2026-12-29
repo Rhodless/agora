@@ -14,6 +14,7 @@ mod prompts;
 mod providers;
 mod result;
 mod secrets;
+mod sign_in;
 
 pub use cli::sandbox_name;
 pub use engine::Engine;

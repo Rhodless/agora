@@ -4,6 +4,7 @@ use agora_store::ProviderStatus;
 use agora_types::{Model, Note, ProviderState};
 use serde_json::Value;
 
+use super::login::Login;
 use super::sandbox::Access;
 use super::{Call, Host, Step, Tool, both, claude, option, owned, rank, text};
 use crate::backend::status_after;
@@ -27,6 +28,15 @@ impl Tool for Grok {
         sessions: Some(".grok/sessions"),
         programs: &[],
         empty_home: None,
+    };
+    const LOGIN: &'static Login = &Login {
+        enter: &["login", "--device-auth"],
+        leave: &["logout"],
+        site: "accounts.x.ai",
+        brings_code: false,
+        only_choice: None,
+        folder: ".grok",
+        access: Self::ACCESS,
     };
 
     fn call(ask: &Ask, prompt_file: &Path) -> Call {

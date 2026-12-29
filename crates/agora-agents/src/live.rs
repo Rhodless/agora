@@ -32,9 +32,9 @@ struct Signals {
     over: CancellationToken,
 }
 
-fn lock(live: &Mutex<Live>) -> MutexGuard<'_, Live> {
+pub(crate) fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
     // Every change is a single insert or remove: a panic elsewhere cannot leave it half done.
-    live.lock().unwrap_or_else(PoisonError::into_inner)
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Work under way until this is dropped.
