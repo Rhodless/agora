@@ -1,0 +1,46 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "root": ".." },
+  // types.gen.ts is written by the Rust tests.
+  "files": { "includes": ["**", "!src/lib/types.gen.ts", "!public", "!**/*.md"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 120 },
+  "javascript": { "formatter": { "quoteStyle": "single" } },
+  "css": { "formatter": { "quoteStyle": "single" }, "parser": { "tailwindDirectives": true } },
+  "linter": {
+    "domains": { "next": "recommended", "react": "recommended" },
+    "rules": {
+      "a11y": {
+        // `role="status"` and `role="alert"` say what they are. An `<output>` belongs to a form.
+        "useSemanticElements": "off"
+      },
+      "complexity": {
+        // Two short statements in a handler stay on one line.
+        "noCommaOperator": "off",
+        // Only for reduced motion, which has to win over everything.
+        "noImportantStyles": "off"
+      },
+      "correctness": {
+        "noUnusedFunctionParameters": "error",
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
+      },
+      "performance": {
+        // The app is exported as static files: next/image has nothing to resize.
+        "noImgElement": "off"
+      },
+      "style": {
+        // For refs, read in the handlers of the element they hold. Lists are checked by noUncheckedIndexedAccess.
+        "noNonNullAssertion": "off"
+      },
+      "suspicious": {
+        // Skeletons, and texts that never change order.
+        "noArrayIndexKey": "off",
+        // `void (x = y)` and `??=` are how we write short callbacks.
+        "noAssignInExpressions": "off",
+        // How TanStack Query types a mutation without variables.
+        "noConfusingVoidType": "off",
+        "useIterableCallbackReturn": { "level": "error", "options": { "checkForEach": false } }
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{"event":"init","init":{}}
+{"event":"step_update","step_update":{"step_index":0,"state":"DONE","step_type":"user_input"}}
+{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"Yes, SQLite "}}
+{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"is enough — à"}}
+{"event":"step_update","step_update":{"step_index":1,"state":"DONE","step_type":"agent_response","text_delta":" la carte.\n"}}
+{"event":"result","result":{"status":"SUCCESS","response":"Yes, SQLite is enough — à la carte.\n","num_turns":1}}
