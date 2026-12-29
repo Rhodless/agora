@@ -89,9 +89,10 @@ impl Engine {
         if agents.iter().any(|agent| agent.provider_id == plan.id) {
             return Ok(());
         }
-        // Claude Code and Codex are the tools: Claude and GPT are who speaks.
+        // Claude Code, Codex and Antigravity are the tools: Claude, GPT and Gemini are who speaks.
         let name = match plan.vendor {
             Vendor::Openai => "GPT",
+            Vendor::Google => "Gemini",
             _ => plan.label.split(' ').next().unwrap_or_default(),
         };
         let name = numbered(name, " ", |name| agents.iter().any(|agent| agent.name.eq_ignore_ascii_case(name)));
@@ -204,7 +205,7 @@ fn provider(row: ProviderRow) -> Provider {
         id: row.id,
         vendor: row.vendor,
         access: row.access,
-        label: row.label,
+        label: tool.map_or(row.label, |tool| tool.label.to_owned()),
         base_url: row.base_url,
         key_hint: row.key_hint,
         state: status.state,

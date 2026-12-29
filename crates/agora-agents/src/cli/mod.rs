@@ -68,7 +68,7 @@ pub(crate) const TOOLS: &[Listing] = &[
     Listing {
         vendor: Vendor::Google,
         id: "gemini-cli",
-        label: "Gemini CLI",
+        label: "Antigravity",
         install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
         login: "agy login",
     },

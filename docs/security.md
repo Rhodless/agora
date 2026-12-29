@@ -53,7 +53,7 @@ tool:
 Its own tools are taken away too, except for the search on the web. Muse keeps some that no option removes, to read files or
 start helpers: the sandbox is what closes your files to them. With [`--no-web`](models.md#web-search), it has none.
 
-When you sign in or out from the settings, the tool runs in the same sandbox, without any model. Claude Code and Gemini CLI
+When you sign in or out from the settings, the tool runs in the same sandbox, without any model. Claude Code and Antigravity
 then have their own folder as a whole, which they need to move the new sign-in into place, and Claude Code its `.claude.json`.
 Agora only shows an address of the vendor. It neither stores nor logs that address, the code you paste or what the tool says.
 
@@ -69,7 +69,7 @@ What the sandbox does not do, anywhere:
 
 On macOS:
 
-- Claude Code and Gemini CLI can read what other command line tools stored in your keychain, the token of GitHub's `gh`
+- Claude Code and Antigravity can read what other command line tools stored in your keychain, the token of GitHub's `gh`
   for instance: they go through a program of the system, `security`, which those tools use too.
 - A tool can read the arguments and the environment of your other programs. A key exported in a terminal is within reach.
 - A tool can tell whether a file exists, even where it cannot read it.

@@ -182,7 +182,7 @@ mod tests {
         for (id, vendor, label, state) in [
             ("claude-code", Vendor::Anthropic, "Claude Code", ProviderState::Ok),
             ("codex", Vendor::Openai, "Codex", ProviderState::Ok),
-            ("gemini-cli", Vendor::Google, "Gemini CLI", ProviderState::Limited),
+            ("gemini-cli", Vendor::Google, "Antigravity", ProviderState::Limited),
             ("grok", Vendor::Xai, "Grok", ProviderState::SignedOut),
         ] {
             let row = ProviderRow {
