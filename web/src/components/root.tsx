@@ -53,7 +53,7 @@ const browserLocale = () => (navigator.language.startsWith('fr') ? 'fr' : 'en');
 function App() {
   const path = usePath();
   useFocusKept();
-  const { data: settings, errorUpdateCount, refetch } = useSettings();
+  const { data: settings, error, errorUpdateCount, refetch } = useSettings();
   const { mutate } = usePatchSettings();
   // Nobody has chosen a language yet: it is the browser's, and the models and the exported file follow it.
   const unset = settings?.locale === null;
@@ -69,7 +69,7 @@ function App() {
           </Boundary>
         </Shell>
       ) : (
-        <Down retry={() => void refetch()} />
+        <Down text={isRefusal(error) ? error.message : undefined} retry={() => void refetch()} />
       )}
       <Toaster />
     </Words>
