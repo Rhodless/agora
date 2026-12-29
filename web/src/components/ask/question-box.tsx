@@ -117,7 +117,7 @@ export function QuestionBox({ first }: { first: boolean }) {
               className="flex min-h-8 min-w-0 flex-1 animate-fade items-center gap-2 pl-1.5 text-soft max-md:basis-full"
             >
               {looking && <CircleNotchIcon size={15} weight="bold" aria-hidden className="animate-spin text-icon" />}
-              {t(looking ? 'looking' : 'noModel')}
+              {t(looking ? 'looking' : unable.length ? 'noModel' : 'toBegin')}
             </p>
           )}
           {none ? (
