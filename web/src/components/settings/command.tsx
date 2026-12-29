@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react';
 import { Button, IconButton } from '@/components/ui/controls';
 import { toast } from '@/components/ui/toast';
 import { useRefreshProvider } from '@/lib/client/api';
+import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import type { Provider } from '@/lib/types';
 
-/** A line to paste in a terminal. */
-export function Command({ text }: { text: string }) {
+/** A line to paste in a terminal. `large`: a code, that some type by hand. */
+export function Command({ text, large }: { text: string; large?: boolean }) {
   const t = useT('common');
   const [copied, setCopied] = useState(false);
   const copy = () =>
@@ -16,8 +17,13 @@ export function Command({ text }: { text: string }) {
       () => toast(t('copyFailed')),
     );
   return (
-    <div className="flex items-start rounded-md border border-line bg-wash pl-3">
-      <code className="min-w-0 flex-1 py-1.5 font-mono text-[13px] leading-[20px] wrap-anywhere select-all">
+    <div className={cn('flex rounded-md border border-line bg-wash pl-3', large ? 'items-center pr-2' : 'items-start')}>
+      <code
+        className={cn(
+          'min-w-0 flex-1 py-1.5 font-mono text-[13px] leading-[20px] wrap-anywhere select-all',
+          large && 'py-2.5 text-[22px] leading-[28px] font-[600] tracking-[0.06em]',
+        )}
+      >
         {text}
       </code>
       <IconButton label={t(copied ? 'copied' : 'copy')} onClick={copy}>
@@ -28,14 +34,14 @@ export function Command({ text }: { text: string }) {
 }
 
 /**
- * For a plan or a key that does not answer: the command that repairs it if there is one, then another check. Goes in a
- * `flex-wrap`.
+ * For a plan or a key that does not answer: the command that installs its tool if it is missing, then another check. Goes
+ * in a `flex-wrap`.
  */
 export function Repair({ provider }: { provider: Provider }) {
   const t = useT('settings');
   const { mutate, isPending } = useRefreshProvider();
-  const { id, state, loginCommand, installCommand } = provider;
-  const command = state === 'signed_out' ? loginCommand : state === 'missing' ? installCommand : null;
+  const { id, state, installCommand } = provider;
+  const command = state === 'missing' && installCommand;
   // Whoever comes back from the terminal has nothing to press.
   useEffect(() => {
     const check = () => mutate(id);

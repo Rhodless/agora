@@ -22,6 +22,7 @@ import type {
   ApiError as Refusal,
   Settings,
   SettingsPatch,
+  SignIn,
 } from '../types';
 import { after } from './events';
 import { optimistic, reread } from './optimistic';
@@ -74,6 +75,7 @@ const keys = {
   deleted: ['deleted'],
   search: ['search'],
   question: (number: number) => ['question', number],
+  signIn: (providerId: string) => ['signIn', providerId],
 } as const;
 
 /* ---------- Reads ---------- */
@@ -258,6 +260,41 @@ export const useDeleteProvider = () =>
 export const useRefreshProvider = () =>
   useWrite((id: string) => api<Provider>(`/providers/${id}/refresh`, { method: 'POST' }), keys.providers, keys.agents);
 
+/** Starts to sign in to a plan, or comes back to what is under way. The window shows the refusal: no toast. */
+export function useStartSignIn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<SignIn>(`/providers/${id}/sign-in`, { method: 'POST' }),
+    // Drawn at once, then read again: the tool has moved on since.
+    onSuccess: (s, id) => (qc.setQueryData(keys.signIn(id), s), reread(qc, keys.signIn(id))),
+  });
+}
+/**
+ * Where it is. `undefined` until it starts here, `null` once it was given up elsewhere. A window that is closing (`open`)
+ * keeps what it shows.
+ */
+export const useSignIn = (id: string, open: boolean) =>
+  useQuery({
+    queryKey: keys.signIn(id),
+    queryFn: () =>
+      api<SignIn>(`/providers/${id}/sign-in`).catch((e) => {
+        if (isRefusal(e)) return null;
+        throw e;
+      }),
+    enabled: ({ state }) => open && state.data !== undefined,
+    gcTime: 0,
+  });
+/** What the tool asked for: most often, the code that the page of the company gave. */
+export const useAnswerSignIn = (id: string) =>
+  useMutation({
+    mutationFn: (text: string) => api<unknown>(`/providers/${id}/sign-in/answer`, { body: { text } }),
+  });
+/** Nobody waits for the answer: what is left alone ends by itself. */
+export const giveUpSignIn = (id: string) =>
+  void api<unknown>(`/providers/${id}/sign-in`, { method: 'DELETE' }).catch(() => {});
+export const useSignOut = () =>
+  useWrite((id: string) => api<unknown>(`/providers/${id}/sign-out`, { method: 'POST' }), keys.providers, keys.agents);
+
 export const useCreateAgent = () => useWrite((agent: NewAgent) => api<Agent>('/agents', { body: agent }), keys.agents);
 export const usePatchAgent = () =>
   useOptimistic(
@@ -290,6 +327,8 @@ export function receive(qc: QueryClient, e: Event) {
       return reread(qc, keys.agents);
     case 'providers':
       return reread(qc, keys.providers);
+    case 'sign_in':
+      return reread(qc, keys.signIn(e.providerId));
     case 'settings':
       return reread(qc, keys.settings);
     case 'resync':

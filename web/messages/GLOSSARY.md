@@ -19,6 +19,7 @@ One word for one thing, in the app, the export, the MCP server and the README. E
 | A state in the list | debating, to decide, decided | en débat, à décider, décidé |
 | Who debates | model, never "agent" | modèle, jamais « agent » |
 | How a model is reached | plan, API key | abonnement, clé d’API |
+| What a plan asks first | sign in, sign out | se connecter, se déconnecter |
 
 - Short sentences, everyday verbs. A button names its effect, and the message that follows uses the same verb.
 - French says "vous". It needs a no-break space inside « » and before `:`, `;`, `?` and `!`: `bun run i18n` says where one

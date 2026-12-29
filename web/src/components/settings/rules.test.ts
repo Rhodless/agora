@@ -63,10 +63,10 @@ test('another model thinks as much as the one before, if it can', () => {
 });
 
 test('a plan has the name people know', () => {
-  const named = (vendor: string, plan: string | null) => planName({ vendor, plan } as Provider, 'Meta');
+  const named = (vendor: string, plan: string | null) => planName({ vendor, plan } as Provider);
   assert.deepEqual(
     [named('anthropic', 'Claude Max'), named('openai', 'Plus'), named('openai', null), named('meta', null)],
-    ['Claude Max', 'ChatGPT Plus', 'ChatGPT', 'Meta'],
+    ['Claude Max', 'ChatGPT Plus', 'ChatGPT', 'Muse'],
   );
 });
 
