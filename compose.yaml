@@ -8,13 +8,13 @@ services:
     image: ${AGORA_IMAGE:-agora}
     restart: unless-stopped
     environment:
-      # The name in the address people type: agora.example.com, behind a proxy that checks who comes in.
+      # The name in the address people type: agora.example.com, behind a proxy that speaks https. They then sign in.
       AGORA_HOST_NAMES: ${AGORA_HOST_NAMES:-localhost}
     ports:
-      # This machine only: Agora has no password.
+      # This machine only, where the proxy is too. As `localhost`, nobody signs in.
       - 127.0.0.1:3400:3400
     volumes:
-      # Your questions, and the key that seals your API keys.
+      # Your questions, the accounts, and the key that seals your API keys.
       - data:/data
       # Who is signed in to the vendors' tools.
       - home:/home/agora

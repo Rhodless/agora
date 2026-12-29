@@ -128,11 +128,11 @@ votre réseau. [Détails et limites](docs/security.md)
 
 ## Ce qu’Agora ne fait pas
 
-Agora ne décide pas à votre place, et une réponse n’est pas juste parce qu’elle sort d’un débat. Il n’a ni comptes, ni équipe, ni
-votes : on s’en sert seul, ou à deux devant le même écran.
+Agora ne décide pas à votre place, et une réponse n’est pas juste parce qu’elle sort d’un débat. Personne ne vote, et aucune question
+n’est privée : ceux qui partagent un Agora y voient tout, avec le nom de qui a demandé et de qui a décidé.
 
-Il n’a pas non plus de mot de passe. Quiconque y accède lit vos questions et se sert de vos abonnements : il ne répond donc qu’à la
-machine où il tourne. Pour y accéder d’ailleurs, [placez devant lui un contrôle d’accès](docs/self-hosting.md#from-anywhere).
+Sur votre ordinateur, il n’y a pas de compte : Agora ne répond qu’à la machine où il tourne. Pour le partager ou y accéder d’ailleurs,
+[mettez-le sur un serveur](docs/self-hosting.md#from-anywhere). Chacun se connecte alors avec son compte.
 
 ## Documentation
 

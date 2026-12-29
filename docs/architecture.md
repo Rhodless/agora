@@ -30,8 +30,10 @@ the web app cannot drift from the server.
 
 ## A write
 
-1. `guard` checks that the request comes from this machine, or through its public name, and from Agora's own pages.
-2. A handler in `routes/` calls one method of `Store`, which checks the rules and writes in a single transaction.
+1. `guard` checks that the request comes from this machine, or through its public name, and from Agora's own pages. Where people sign
+   in, it finds who calls and refuses whoever may not: a route that its list does not name is for admins.
+2. A handler in `routes/` calls one method of `Store`, which checks the rules and writes in a single transaction. The id of the
+   person goes with it, `by`, from the route or the MCP call down to the row.
 3. Once the transaction is committed, and never before, the store broadcasts an `Event`.
 4. `GET /api/stream` pushes the event to every open tab as a server-sent event.
 
@@ -64,12 +66,14 @@ app and for the server when it answers a program. What went wrong inside goes to
 
 ## Choices worth knowing
 
-- **No account.** Plans belong to one person, and vendors do not let a team share them. Agora answers one machine, which
-  replaces sign-in, roles and keys for MCP. On a server, a proxy that already knows how to recognise people stands in front
-  (`--host-name`).
+- **Accounts only when others come in.** Alone on a computer, the machine is the account: a sign-in would protect nothing and annoy
+  every day. Once another machine is answered, everybody signs in. The address decides, not an option that someone could forget.
+- **Links instead of emails.** An invitation, a forgotten password and the first account are the same thing: a random address that opens
+  one door for a while. No mail server to set up, and a terminal on the server is always a way back in.
+- **Two kinds of people, no private question.** A team shares what it asks. Rights by question would be another product.
 - **The state of a question is computed**, from its debates and its decision. Nobody sets it, and it cannot be wrong.
 - **An option is a line of a result**, not an object that someone creates, edits or votes on.
-- **Search without an index.** It reads everything, which is fast enough for one person. An index would be one more thing to
+- **Search without an index.** It reads everything, which is fast enough for one person or a team. An index would be one more thing to
   keep right.
 - **Server-sent events, not WebSockets.** Traffic goes one way, and browsers reconnect by themselves.
 - **Vendor tools, not their private APIs.** A plan is used through the program its vendor ships, never by imitating it.

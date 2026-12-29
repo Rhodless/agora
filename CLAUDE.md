@@ -1,9 +1,9 @@
 # Agora
 
 You ask a hard question. AI models from rival companies answer without seeing each other, object to each other's answers and
-give up what does not hold. You read where they ended up, and you decide. It runs on your own machine, for one person, with
-the plans you already pay for or with API keys. One Rust binary serves the API, the live events, an MCP server and the web
-app.
+give up what does not hold. You read where they ended up, and you decide. It runs on your own machine for you alone, or on a
+server for a team, with the plans you already pay for or with API keys. One Rust binary serves the API, the live events, an
+MCP server and the web app.
 
 Three words, and no others: a **question**, its **debates**, your **decision**. An option is a line of a result, not an
 object. Agora stays small: what is not needed to ask, watch, read and decide does not go in.
@@ -35,7 +35,9 @@ explains why things are the way they are; this says where they are and what to r
 | `crates/agora-agents/src/sign_in.rs` | Signing in to a plan, step by step. `cli/login.rs` reads what the tool says |
 | `crates/agora-agents/src/cli/` | Plans: one file per vendor's tool, `sandbox.rs` around them, `process.rs` to run them |
 | `crates/agora-agents/src/api/` | API keys: one file per format |
-| `crates/agora-server/src/guard.rs` | Who may call: this machine or its public name, and Agora's own pages |
+| `crates/agora-store/src/people.rs` | Accounts, sessions, links and keys. `accounts.sql` for their tables |
+| `crates/agora-server/src/guard.rs` | Who may call: this machine or its public name, Agora's own pages and, where people sign in, who may do what |
+| `crates/agora-server/src/caller.rs` | The person behind a request. `password.rs` for what is secret, `throttle.rs` against guesses |
 | `crates/agora-server/src/routes/` | HTTP routes, one file per area |
 | `crates/agora-server/src/mcp.rs` | The MCP server and its tools |
 | `crates/agora-server/src/export.rs` | A question as one page, or as Markdown. MCP answers with it too |
@@ -56,8 +58,10 @@ explains why things are the way they are; this says where they are and what to r
 - Only the person decides, and nobody sets the state of a question: it is computed from its debates and its decision.
 - Deleting can be undone, until someone erases for good.
 - Models see what they are given: no files, no shell. Every vendor's tool runs through `cli/sandbox.rs`.
-- There is no account. The server only answers its own machine, unless `--allow-open` or, behind a proxy that checks who
-  comes in, `--host-name`.
+- The server only answers its own machine, and nobody signs in. With `--allow-open`, or a `--host-name` that is not this
+  machine, others are answered and everybody signs in. `App::has_accounts` is the only place that decides.
+- Signing in to Agora is about **people**, and signing in to a plan about **providers**: `sign_in.rs`, `SignIn` and `signed_out`
+  as a `ProviderState` are the second one.
 - Lists of models and thinking levels come from the tool or the API, never from our code.
 
 ## Rust
@@ -67,10 +71,11 @@ explains why things are the way they are; this says where they are and what to r
 - No `unwrap` or `expect` outside tests, except for an invariant that a comment names.
 - An error people can meet is a code (`Error::invalid("title_too_long").with("max", 200)`) with its sentence in
   `web/messages/en/errors.json`: what happened, then what to do. Technical detail goes to the log.
-- Every route is behind `guard`. A new way in goes through it too.
+- Every route is behind `guard`. A new way in goes through it too. A new route is for admins until `needs` names it.
+- What a person does carries their id, `by`, from the `Caller` of the route down to the store. `None` where nobody signs in.
 - Writes go through `Store`, in one transaction. Events are sent after the commit, never inside it.
 - Migrations are only ever appended to `MIGRATIONS` in `db.rs`. Never edit one that was released.
-- Never log a key, a question, an answer or a prompt.
+- Never log a key, a password, a link, a cookie, a question, an answer or a prompt.
 - Comments say why, in plain English. The code says what.
 - Tests sit next to the code, or in `tests/` for what crosses crates. `Store::memory()` rather than a mock.
 

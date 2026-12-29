@@ -4,13 +4,13 @@ What Agora sends, what it keeps, and what it protects you from. To report a prob
 
 ## What leaves your machine
 
-Agora has no account, no telemetry and no update check. When models debate a question, the vendor of each one receives:
+Agora has no telemetry and no update check, and its accounts, if there are any, stay on your server. When models debate a question, the vendor of each one receives:
 
 - the question, its context, your decision if there is one, and everything said in its earlier debates;
 - what the other models say, once the first answers are given;
-- what you wrote about yourself in the settings.
+- what you wrote about yourself in the settings, when you are the one who starts the debate.
 
-Nothing of your other questions is sent. OpenRouter passes what it receives on to whoever hosts the model. What a vendor
+Nothing of your other questions is sent, nor the names and addresses of the people who sign in. OpenRouter passes what it receives on to whoever hosts the model. What a vendor
 keeps, and whether it trains on it, depends on your contract with it. If a question must not leave the building, use a
 [server of your own](models.md#a-server-of-your-own) for every model.
 
@@ -80,7 +80,8 @@ On Linux:
 - The programs in `/usr` can run, inside the same sandbox.
 - Services listening on the machine can be reached, because the network is shared. Agora is one of them: a page that a model
   reads could talk it into opening `localhost`, and reading your questions there. Behind a public name, given with
-  [`--host-name`](configuration.md#behind-a-proxy), Agora gives nothing at `localhost`.
+  [`--host-name`](configuration.md#behind-a-proxy), Agora gives nothing at
+  `localhost`, and wherever people sign in, nothing without a session.
 - Codex, Grok and Muse replace their sign-in by moving a new file into their settings folder, which has to stay open for
   that. What it holds is hidden or read-only, and so are the settings Agora knows of that do not exist yet, for which you
   may find empty files. But a tool could add a file under another name, or replace one that is a link.
@@ -96,10 +97,12 @@ Everything is in [the data folder](configuration.md#the-data-folder), open to yo
 
 | | |
 | --- | --- |
-| Questions, debates, decisions | In clear, in SQLite. Encrypt the disk if the machine can be stolen |
+| Questions, debates, decisions, names and email addresses | In clear, in SQLite. Encrypt the disk if the machine can be stolen |
+| Passwords | Hashed with Argon2id |
+| Sessions, links, keys for tools | Only the SHA-256 digest of 256 random bits. Each can be read once, by whoever receives it |
 | API keys | Sealed with XChaCha20-Poly1305. The key is in `secret.key`, next to the database |
 
-Someone who gets the database alone reads your questions but not your API keys. Someone who gets the whole folder has both.
+Someone who gets the database alone reads your questions but not your API keys, and cannot sign in with what it holds. Someone who gets the whole folder has both.
 
 A key is never sent back to the browser: it only shows the last four characters. A key goes to one address only, the one it
 was given for.
@@ -108,7 +111,7 @@ A deleted question can be restored until you erase it for good.
 
 ## Who can reach Agora
 
-There is no password. Your questions are private because only your machine is answered:
+On your own computer there is no password. Your questions are private because only your machine is answered:
 
 - Agora listens on `127.0.0.1`, and refuses a request that a proxy or a tunnel passes on for someone else, when the proxy
   says so in `X-Forwarded-For`. nginx with a bare `proxy_pass` does not: do not put one in front.
@@ -120,7 +123,28 @@ There is no password. Your questions are private because only your machine is an
 Every program and every account of your machine can reach Agora, as you do: it protects you from the outside, not from what
 already runs at home.
 
-`--allow-open` lifts the first point: see [Configuration](configuration.md#from-another-machine). So does
-[`--host-name`](configuration.md#behind-a-proxy), for a proxy that checks who comes in. The others hold: Agora answers to the
-names you gave and to no other, not even `localhost`, and a page of another site, a neighbour under the same domain included, still gets nothing. But
-Agora takes the word of whoever reaches its port: nothing but the proxy should.
+## Where people sign in
+
+[`--allow-open`](configuration.md#from-another-machine) and [`--host-name`](configuration.md#behind-a-proxy) lift the first point: other
+machines are answered, and an [account](configuration.md#accounts) takes its place. The others hold: Agora answers to the names you gave
+and to no other, not even `localhost` behind a proxy, and a page of another site, a neighbour under the same domain included, still gets
+nothing.
+
+- Without a session, the API only says that people sign in here, whether somebody has an account yet, and what a link you hold
+  opens. The files of the web app are public, and hold nothing of yours. A session lasts 30 days, in a cookie that scripts cannot
+  read.
+- After 8 wrong passwords for an account from one address, 100 from everywhere, or 40 from one address for any account, the next ones wait
+  up to 15 minutes. The count starts again with the server. An unknown address gets the same answer, in the same time.
+- Signing out ends a session, a new password ends all the others of that person, and a removal ends everything, at once: the live
+  events of the open tabs stop too.
+- A key for tools opens the MCP server alone. It can neither change a password nor manage anything.
+
+What it does not do:
+
+- **It hides nothing from the people you let in.** Everyone reads every question, and sees the name and the address of the others.
+- An admin can give anyone a new password, and so act as them. Choose admins as you would for any server.
+- A link is worth what it opens to whoever finds it: the address holds it, so the log of a proxy may too. Send it to the right person,
+  and create a new one if in doubt.
+- Whoever has the data folder or a terminal on the server has everything: `agora link` is made for them.
+- With `--allow-open`, nothing is encrypted on the network.
+- There is no second factor, and no sign-in through Google or Microsoft. A proxy that checks who comes in adds one.

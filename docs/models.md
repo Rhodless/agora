@@ -53,7 +53,7 @@ that, and they change their minds. Here is what they wrote in December 2026:
 - **xAI** [opened its plans to one other app](https://grok.com/news/grok-opencode). Read its terms for the rest.
 
 If you have a doubt, or an account you cannot afford to lose, use an API key for that company. Either way, a plan is for its
-owner: do not share an Agora that runs on yours.
+owner: when [several people](configuration.md#accounts) use the same Agora, connect API keys rather than someone's plan.
 
 ## API keys
 

@@ -5,6 +5,24 @@ and versions follow [Semantic Versioning](https://semver.org/). Each release tak
 
 ## [Unreleased]
 
+### Added
+
+- Accounts, as soon as Agora answers other machines: everyone signs in with an email address and a password. Alone on your computer,
+  nothing changes and nobody signs in.
+- Who did what: who asked, ran a debate again, stopped it, decided and deleted, in the app, in the export and for the tools that
+  use MCP.
+- One link to invite a whole team, from the settings. Agora sends no email.
+- Admins, who manage the people, the models and the number of rounds, and erase a question for good. Everyone else does the rest.
+- `agora link`, for whoever has a terminal on the server: it creates an admin or, with an email address, gives someone a new password.
+- A key for each person, sent as `X-Agora-Key`, so that Claude Code and other tools act in their name where people sign in.
+
+### Changed
+
+- **With `--allow-open`, or a `--host-name` other than `localhost`, people now have to sign in.** After the update, open the link that
+  Agora prints when it starts (`docker compose logs agora`) to create the first account. Your questions are kept, without a name. The
+  tools you connected over MCP need a key.
+- The language and what the models should know about you belong to each person where people sign in. A new account starts with neither.
+
 ## [0.1.0] - 2026-12-29
 
 First public version.

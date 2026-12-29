@@ -11,9 +11,19 @@ While Agora runs:
 claude mcp add --scope user --transport http agora http://localhost:3400/api/mcp
 ```
 
-There is no key: Agora only answers the machine it runs on. [Behind a proxy](configuration.md#behind-a-proxy), use its public
-name, and add with `--header` what the proxy asks of a program: a service token for Cloudflare Access. Any other client that speaks MCP over HTTP works with the same
-address. Agora answers one JSON-RPC request per `POST`, with JSON; it opens no session and no stream.
+On your own computer there is no key: Agora only answers the machine it runs on. Where people [sign in](configuration.md#accounts),
+create yours in the settings and send it with each request:
+
+```sh
+claude mcp add --scope user --transport http agora https://agora.example.com/api/mcp --header "X-Agora-Key: agora_…"
+```
+
+What comes with your key is done in your name, with your rights. It only opens this MCP server, not the rest of the app. Agora
+shows it once and keeps only its digest. A new one replaces the one before. If a proxy asks something of a program too, a service token
+for Cloudflare Access for instance, add it with a second `--header`.
+
+Any other client that speaks MCP over HTTP works with the same address. Agora answers one JSON-RPC request per `POST`, with JSON; it
+opens no session and no stream.
 
 ## Then ask
 
@@ -30,7 +40,7 @@ address. Agora answers one JSON-RPC request per `POST`, with JSON; it opens no s
 | --- | --- |
 | `ask` | Creates a question, with its context, and starts its debate |
 | `wait_for_result` | Waits up to 50 seconds for the debate to end, then returns the question. Called again until it is over |
-| `read_question` | Returns a question in Markdown: decision, answer, what the debate changed, options, every round |
+| `read_question` | Returns a question in Markdown: decision, answer, what the debate changed, options, every round, and who did what |
 | `list_questions` | Lists the questions, searches them, or lists the deleted ones |
 | `run_again` | Starts another debate with a new fact or an objection. With one model named, it answers alone |
 | `decide` | Writes down what you decided: the number of an option, or your words |
