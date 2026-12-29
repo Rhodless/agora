@@ -21,6 +21,8 @@ claude mcp add --scope user --transport http agora https://agora.example.com/api
 What comes with your key is done in your name, with your rights. It only opens this MCP server, not the rest of the app. Agora
 shows it once and keeps only its digest. A new one replaces the one before, and a new password ends it.
 
+When `claude mcp list` fails to connect, the end of its line says why: a key that is missing or refused, for instance.
+
 If a proxy asks something of a program too, a service token for Cloudflare Access for instance, add it with a second `--header`.
 
 Any other client that speaks MCP over HTTP works with the same address. Agora answers one JSON-RPC request per `POST`, with JSON; it

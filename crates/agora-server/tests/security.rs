@@ -141,6 +141,22 @@ async fn a_key_is_not_saved_for_someone_who_cancelled_its_check() {
 }
 
 #[tokio::test]
+async fn a_program_that_looks_for_another_way_in_is_told_that_there_is_none() {
+    // Claude Code does when its key is refused. It took the page of the app for an answer, and could not read it.
+    for server in [Server::new().await, Server::with(false, &["agora.example.com"]).await] {
+        for path in ["oauth-protected-resource/api/mcp", "oauth-authorization-server", "openid-configuration"] {
+            let asked = server.visitor().http.get(format!("{}/.well-known/{path}", server.url)).send().await.unwrap();
+            assert_eq!(asked.status(), StatusCode::NOT_FOUND, "{path}");
+            assert!(asked.text().await.unwrap().is_empty(), "{path}");
+        }
+        // The last thing it tries, and the only answer it shows.
+        let asked = server.visitor().http.post(format!("{}/register", server.url)).send().await.unwrap();
+        assert_eq!(asked.status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert!(asked.text().await.unwrap().contains("send it as X-Agora-Key"));
+    }
+}
+
+#[tokio::test]
 async fn what_cannot_be_read_is_refused_politely() {
     let server = Server::new().await;
     let me = server.person();
