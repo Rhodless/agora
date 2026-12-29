@@ -8,7 +8,11 @@ two ways to reach them, and you can mix both.
 Your plan comes with a command line tool. Agora runs that tool on your machine, signed in as you, and answers count
 against your plan.
 
-| Vendor | Install | Sign in |
+Install the tool, then sign in from the settings of Agora: it opens the page of the vendor, and never sees your password.
+Claude and Gemini end with a code to paste back in Agora; OpenAI, Meta and xAI ask you for the code that Agora shows. It works
+the same when Agora runs on a server. You can also sign in from a terminal:
+
+| Vendor | Install | Sign in from a terminal |
 | --- | --- | --- |
 | Anthropic | `curl -fsSL https://claude.ai/install.sh \| bash` | `claude auth login` |
 | OpenAI | `curl -fsSL https://chatgpt.com/codex/install.sh \| sh` | `codex login` |
@@ -16,8 +20,14 @@ against your plan.
 | Meta | `curl -fsSL https://dev.meta.ai/install.sh \| bash` | `muse login` |
 | xAI | `curl -fsSL https://x.ai/cli/install.sh \| bash` | `grok login` |
 
+- Before the first time with OpenAI, allow device codes in the security settings of ChatGPT. In a workspace, its administrator
+  does.
+- You have 15 minutes to finish, 5 with Google. After a code that is refused, start again: the address changes too.
+- Signing in or out in Agora does the same for the tool everywhere on that machine.
+- Claude ends a sign-in after some time, even if you use it. The settings then offer to sign in again.
+
 The first time it starts, Agora looks for these tools and adds a model for each plan that answers. Later, add one in the
-settings, which also say what is not ready and the command that fixes it. `agora doctor` says the same in a terminal.
+settings, which also say what is not ready. `agora doctor` says the same in a terminal.
 
 Your plan is yours: this is meant for your own use, on your own machine. Read what your vendor says about it.
 

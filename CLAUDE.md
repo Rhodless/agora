@@ -32,6 +32,7 @@ explains why things are the way they are; this says where they are and what to r
 | `crates/agora-agents/src/engine.rs` | Who takes part in a debate, and how many run at once. `live.rs`: a model writes its turn under the eyes of the person |
 | `crates/agora-agents/src/debate.rs` | The rounds, then the result. `prompts.rs` holds every word sent to a model; `headers.rs` and `result.rs` read what comes back |
 | `crates/agora-agents/src/providers.rs` | The plans and keys that reach models, and whether they answer |
+| `crates/agora-agents/src/sign_in.rs` | Signing in to a plan, step by step. `cli/login.rs` reads what the tool says |
 | `crates/agora-agents/src/cli/` | Plans: one file per vendor's tool, `sandbox.rs` around them, `process.rs` to run them |
 | `crates/agora-agents/src/api/` | API keys: one file per format |
 | `crates/agora-server/src/guard.rs` | Who may call: this machine or its public name, and Agora's own pages |
