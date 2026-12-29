@@ -31,22 +31,12 @@
   --color-green: #347a55;
 
   /* Pairs for tags: background and ink. */
-  --color-tag-gray: #e3e2de;
-  --color-tag-gray-ink: #4d4b46;
-  --color-tag-brown: #f0e4dc;
-  --color-tag-brown-ink: #6a4732;
-  --color-tag-orange: #fae3d0;
-  --color-tag-orange-ink: #7d4413;
   --color-tag-yellow: #faedc6;
   --color-tag-yellow-ink: #6b4e12;
   --color-tag-green: #dcecdf;
   --color-tag-green-ink: #28553b;
   --color-tag-blue: #d8e8f4;
   --color-tag-blue-ink: #1f4a70;
-  --color-tag-purple: #eae0f2;
-  --color-tag-purple-ink: #533670;
-  --color-tag-pink: #f7e0ea;
-  --color-tag-pink-ink: #713350;
   --color-tag-red: #fde2de;
   --color-tag-red-ink: #7c2b26;
 
@@ -117,6 +107,19 @@
   }
 }
 
+/* The title of a page, and the one above each part of it. */
+@utility title {
+  font-size: 26px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+@utility heading {
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
 @layer base {
   html,
   body {
@@ -133,17 +136,13 @@
     font-synthesis-weight: none;
     overscroll-behavior: none;
   }
-  /* Japanese has no spaces: lines break between phrases, where the browser can tell, instead of leaving one
-     character alone. */
-  :lang(ja) {
-    word-break: auto-phrase;
-  }
   button,
   [role='button'],
   [role='menuitem'],
   [role='option'],
   summary,
-  label[for] {
+  select,
+  label:has(input[type='checkbox'], input[type='radio']) {
     cursor: pointer;
   }
   button:disabled {
@@ -161,54 +160,31 @@
     outline-style: auto;
   }
   /* Text fields draw their own frame. */
-  input:not([type='radio'], [type='checkbox']):focus-visible,
+  input:not([type='radio']):focus-visible,
   textarea:focus-visible,
   [contenteditable]:focus-visible {
     outline: none;
   }
-  /* The browser's own checkbox has a heavy tick. This one is drawn like the rest of the app: thin box, light round tick. */
-  input[type='checkbox'] {
-    display: grid;
-    flex: none;
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    appearance: none;
-    border-radius: 4px;
-    background: var(--color-paper);
-    box-shadow: inset 0 0 0 1.5px var(--color-icon);
-    transition:
-      background-color 120ms var(--ease-out),
-      box-shadow 120ms var(--ease-out);
-  }
-  input[type='checkbox']:checked {
-    background: var(--color-blue);
-    box-shadow: none;
-  }
-  input[type='checkbox']:enabled:not(:checked):hover {
-    background: var(--color-hover);
-  }
-  input[type='checkbox']::before {
-    content: '';
-    opacity: 0;
-    transform: scale(0.7);
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.4 8.4 2.4 2.4 4.9-5.4'/%3E%3C/svg%3E");
-    transition:
-      opacity 120ms var(--ease-out),
-      transform 120ms var(--ease-out);
-  }
-  input[type='checkbox']:checked::before {
-    opacity: 1;
-    transform: none;
-  }
-  /* The app says the title of a new page itself, once it is known (shell/stream.tsx). Next.js would say that of the
-     page before. */
-  body:has(#shell) next-route-announcer {
+  /* A new screen takes the focus (components/page.tsx): Next.js has nothing to announce. */
+  next-route-announcer {
     display: none;
   }
   * {
     scrollbar-width: thin;
     scrollbar-color: #d3d1cb transparent;
+  }
+}
+
+@layer base {
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  /* A part of the page that is given the focus: it is read out, but there is nothing to press. */
+  [tabindex='-1']:focus-visible {
+    outline: none;
   }
 }
 
@@ -220,7 +196,7 @@
     animation: var(--animate-shimmer);
   }
 
-  /* Rich text: page body, solutions, messages. */
+  /* Rich text: messages, and what is being written. */
   .prose {
     overflow-wrap: anywhere;
   }
@@ -271,9 +247,6 @@
   }
   .prose li {
     margin: 0.15em 0;
-  }
-  .prose .task-list-item {
-    list-style: none;
   }
   .prose li::marker {
     color: var(--color-faint);
@@ -350,10 +323,6 @@
     padding: 1px 4px;
     font-weight: 550;
     white-space: nowrap;
-  }
-  .mention-me {
-    background: var(--color-tag-yellow);
-    color: var(--color-tag-yellow-ink);
   }
 }
 

@@ -1,21 +1,11 @@
 'use client';
 
-import { ArrowClockwiseIcon, StopIcon } from '@phosphor-icons/react';
-import { createContext, type ReactNode, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useFormatter } from 'use-intl';
-import { Button } from '@/components/ui/controls';
-import { ActorAvatar, Skeleton } from '@/components/ui/display';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Avatar } from '@/components/ui/display';
 import { Tip } from '@/components/ui/overlay';
-import { useDirectory, useRetryMessage, useStopMessage } from '@/lib/client/api';
+import { useNames, useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
-import { EASE } from '@/lib/motion';
-import type { Actor } from '@/lib/types';
-
-/**
- * The conversation of an archived problem: it can be read, searched and copied. What would write in it is not offered.
- */
-export const ReadOnly = createContext(false);
 
 /** Three breathing dots, at the end of a waiting sentence. */
 export const Dots = () => (
@@ -29,28 +19,6 @@ export const Dots = () => (
     ))}
   </span>
 );
-
-export function Stop({ id }: { id: string }) {
-  const t = useT('chat');
-  const stop = useStopMessage();
-  return (
-    <Button size="sm" variant="ghost" loading={stop.isPending} onClick={() => stop.mutate(id)}>
-      <StopIcon size={14} weight="fill" className="text-soft" />
-      {t('stop')}
-    </Button>
-  );
-}
-
-export function Retry({ id, label }: { id: string; label: string }) {
-  const retry = useRetryMessage();
-  if (use(ReadOnly)) return null;
-  return (
-    <Button size="sm" loading={retry.isPending} onClick={() => retry.mutate(id)}>
-      <ArrowClockwiseIcon size={14} weight="bold" />
-      {label}
-    </Button>
-  );
-}
 
 /**
  * Time since `from`: "12 s", then "1 min 05 s".
@@ -75,22 +43,16 @@ export function Elapsed({ from: date, className }: { from: number; className?: s
   );
 }
 
-/** Up to six marks, then a count. Two agents can share a mark: their names are one hover away, and read aloud. */
-export function Avatars({ actors }: { actors: Actor[] }) {
-  const { name } = useDirectory();
-  const format = useFormatter();
-  if (!actors.length) return null;
-  const names = format.list(actors.map((a) => name(a.id)));
-  const few = actors.length > 6 ? actors.slice(0, 5) : actors;
+/** The marks of some models. Their names are one hover away, and read aloud. */
+export function Avatars({ ids }: { ids: string[] }) {
+  const who = useWho();
+  const names = useNames()(ids);
   return (
     <Tip side="top" label={names}>
       <span role="img" aria-label={names} className="inline-flex shrink-0 items-center gap-1">
-        {few.map((a) => (
-          <ActorAvatar key={a.id} kind={a.kind} id={a.id} size={20} />
+        {ids.map((id) => (
+          <Avatar key={id} of={who(id).vendor} size={20} />
         ))}
-        {few.length < actors.length && (
-          <span className="pl-0.5 text-[13px] text-soft tabular-nums">+{actors.length - few.length}</span>
-        )}
       </span>
     </Tip>
   );
@@ -138,7 +100,7 @@ export function useSmoothHeight<T extends HTMLElement>(state: unknown) {
     el.style.overflow = 'clip';
     const a = el.animate([{ height: `${from}px` }, { height: `${to}px` }], {
       duration: 240,
-      easing: `cubic-bezier(${EASE})`,
+      easing: 'cubic-bezier(0.22, 0.8, 0.24, 1)',
     });
     a.onfinish = () => void (el.style.overflow = '');
     anim.current = a;
@@ -151,22 +113,4 @@ export function useSmoothHeight<T extends HTMLElement>(state: unknown) {
     return () => ro.disconnect();
   }, []);
   return ref;
-}
-
-export function MessagesSkeleton({ rows = 5 }: { rows?: number }) {
-  const t = useT('chat');
-  return (
-    <div role="status" aria-label={t('loading')} className="flex animate-late flex-col gap-5 px-4 py-4">
-      {['w-4/5', 'w-3/5', 'w-11/12', 'w-2/5', 'w-3/4', 'w-1/2'].slice(0, rows).map((w, i) => (
-        <div key={w} className="flex gap-2.5">
-          <Skeleton className="size-9 shrink-0" />
-          <div className="min-w-0 flex-1 space-y-2 pt-0.5">
-            <Skeleton className="h-3.5 w-28" />
-            <Skeleton className={cn('h-3.5', w)} />
-            {i % 2 === 0 && <Skeleton className="h-3.5 w-1/2" />}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
 }

@@ -16,15 +16,12 @@
     "@phosphor-icons/react": "^2.1.10",
     "@tanstack/react-query": "^5.108.11",
     "@tiptap/extension-mention": "^3.35.3",
-    "@tiptap/extension-task-item": "^3.35.3",
-    "@tiptap/extension-task-list": "^3.35.3",
     "@tiptap/extensions": "^3.35.3",
     "@tiptap/pm": "^3.35.3",
     "@tiptap/react": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
     "@tiptap/suggestion": "^3.35.3",
     "clsx": "^2.1.1",
-    "mdast-util-from-markdown": "^2.1.0",
     "motion": "^15.0.3",
     "next": "16.3.2",
     "radix-ui": "^1.10.1",
@@ -39,11 +36,9 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/mdast": "^4.0.4",
     "@types/node": "^24",
     "@types/react": "^19.2.9",
     "@types/react-dom": "^19.2.3",
-    "micromark-util-types": "^2.0.3",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9"
   }

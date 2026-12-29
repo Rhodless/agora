@@ -6,25 +6,33 @@ mod failure;
 mod gemini;
 mod grok;
 mod locate;
+mod login;
 mod muse;
 mod process;
 mod sandbox;
 
+use std::fs::{DirBuilder, OpenOptions};
+use std::io::{ErrorKind, Write};
 use std::marker::PhantomData;
 use std::ops::ControlFlow;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use agora_store::ProviderStatus;
-use agora_types::{Millis, Model, Note, Vendor};
+use agora_types::{Millis, Note, Vendor};
 use async_trait::async_trait;
 use serde_json::Value;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
+use tokio::process::Command;
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use self::failure::explain;
 use self::locate::Installed;
+use self::login::Login;
+pub(crate) use self::login::{Show, starting};
 use self::process::{Exit, Job, Limits};
 pub use self::sandbox::sandbox_name;
 use self::sandbox::{Access, Cage, Tenant, Workdir};
@@ -36,9 +44,8 @@ pub(crate) struct Listing {
     /// Id of its provider.
     pub id: &'static str,
     pub label: &'static str,
-    /// Commands to paste in a terminal.
+    /// To paste in a terminal.
     pub install: &'static str,
-    pub login: &'static str,
 }
 
 /// Every tool Agora knows how to drive.
@@ -48,35 +55,30 @@ pub(crate) const TOOLS: &[Listing] = &[
         id: "claude-code",
         label: "Claude Code",
         install: "curl -fsSL https://claude.ai/install.sh | bash",
-        login: "claude auth login",
     },
     Listing {
         vendor: Vendor::Openai,
         id: "codex",
         label: "Codex",
         install: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
-        login: "codex login",
     },
     Listing {
         vendor: Vendor::Google,
         id: "gemini-cli",
-        label: "Gemini CLI",
+        label: "Antigravity",
         install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
-        login: "agy login",
     },
     Listing {
         vendor: Vendor::Meta,
         id: "muse",
         label: "Muse",
         install: "curl -fsSL https://dev.meta.ai/install.sh | bash",
-        login: "muse login",
     },
     Listing {
         vendor: Vendor::Xai,
         id: "grok",
         label: "Grok",
         install: "curl -fsSL https://x.ai/cli/install.sh | bash",
-        login: "grok login",
     },
 ];
 
@@ -110,6 +112,7 @@ trait Tool: Send + Sync + 'static {
     /// Environment variable that says where the program is.
     const VARIABLE: &'static str;
     const ACCESS: &'static Access;
+    const LOGIN: &'static Login;
     /// Longest silence before giving up. Only for tools that give news while they think.
     const IDLE: Option<Duration> = None;
 
@@ -119,6 +122,10 @@ trait Tool: Send + Sync + 'static {
     fn reader() -> impl FnMut(&Value) -> Step + Send;
     /// Model to ask for when nobody chose one. `None`: the tool picks the one its status announces.
     fn default_model(_host: &Host) -> impl Future<Output = Result<Option<String>, AgentError>> + Send {
+        async { Ok(None) }
+    }
+    /// What to write in [`Call::file`] when only the tool knows it.
+    fn file(_host: &Host) -> impl Future<Output = Result<Option<String>, AgentError>> + Send {
         async { Ok(None) }
     }
     /// Never spends tokens.
@@ -160,6 +167,40 @@ impl<T: Tool> Backend for Cli<T> {
         let host = Host::find::<T>(self.data.clone()).map_err(AgentError::Failed)?;
         answer::<T>(&host, ask, sink, &cancel).await
     }
+
+    async fn sign_in(
+        &self,
+        answers: mpsc::UnboundedReceiver<String>,
+        show: &Show<'_>,
+        cancel: &CancellationToken,
+    ) -> Result<bool, AgentError> {
+        login::enter(&self.entrance()?, T::LOGIN, answers, show, cancel).await
+    }
+
+    async fn sign_out(&self) -> Result<(), AgentError> {
+        self.entrance()?.inquire(T::LOGIN.leave, &[], |_| ControlFlow::Continue(())).await.map(drop)
+    }
+}
+
+impl<T: Tool> Cli<T> {
+    /// Where the tool signs in and out.
+    fn entrance(&self) -> Result<Host, AgentError> {
+        let mut host = Host::find::<T>(self.data.clone()).map_err(AgentError::Failed)?;
+        host.access = T::LOGIN.access;
+        let folder = DirBuilder::new().recursive(true).mode(0o700).create(host.home.join(T::LOGIN.folder));
+        let ready = folder.and_then(|()| T::LOGIN.notes.map_or(Ok(()), |notes| empty_notes(&host.home.join(notes))));
+        ready.map_err(|e| host.gave_up(&e.to_string(), None))?;
+        Ok(host)
+    }
+}
+
+/// Leaves alone those that are there.
+fn empty_notes(file: &Path) -> std::io::Result<()> {
+    match OpenOptions::new().write(true).create_new(true).mode(0o600).open(file) {
+        Ok(mut file) => file.write_all(b"{}"),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(e),
+    }
 }
 
 /// A tool found on this machine, and the cage to run it in.
@@ -187,6 +228,13 @@ impl Host {
         Workdir::new(self.access.sessions.map(|sessions| self.home.join(sessions)).as_deref())
     }
 
+    /// The tool in its cage, without arguments yet.
+    fn command(&self, work: &Workdir, answering: bool) -> std::io::Result<Command> {
+        let data = self.data.as_deref();
+        let tenant = Tenant { tool: &self.tool, access: self.access, home: &self.home, data, answering };
+        self.cage.command(&tenant, work)
+    }
+
     async fn run<R: Send>(
         &self,
         work: Workdir,
@@ -196,9 +244,7 @@ impl Host {
         cancel: &CancellationToken,
         on_line: impl FnMut(&str) -> ControlFlow<R> + Send,
     ) -> Result<R, Exit> {
-        let data = self.data.as_deref();
-        let tenant = Tenant { tool: &self.tool, access: self.access, home: &self.home, data, answering };
-        let mut command = self.cage.command(&tenant, &work).map_err(|e| Exit::Ended(e.to_string()))?;
+        let mut command = self.command(&work, answering).map_err(|e| Exit::Ended(e.to_string()))?;
         command.args(call.args);
         // A question ends with its input; a conversation goes on as long as it is open.
         let keep_open = !answering && !call.input.is_empty();
@@ -274,22 +320,29 @@ async fn answer<T: Tool>(
     // No program can be started with a null character in its arguments.
     let clean = |text: &str| text.replace('\0', "");
     let mut ask = Ask { system: clean(&ask.system), prompt: clean(&ask.prompt), ..ask.clone() };
-    if ask.model.is_none() {
-        ask.model = tokio::select! {
-            () = cancel.cancelled() => return Err(AgentError::Stopped),
-            model = T::default_model(host) => model?,
-        };
-    }
+    let ready = async {
+        if ask.model.is_none() {
+            ask.model = T::default_model(host).await?;
+        }
+        T::file(host).await
+    };
+    let file = tokio::select! {
+        () = cancel.cancelled() => return Err(AgentError::Stopped),
+        file = ready => file?,
+    };
     let failed = |e: std::io::Error| host.gave_up(&e.to_string(), None);
     let work = host.workdir().map_err(failed)?;
     let call = T::call(&ask, &work.prompt());
-    std::fs::write(work.prompt(), &call.file).map_err(failed)?;
+    std::fs::write(work.prompt(), file.as_ref().unwrap_or(&call.file)).map_err(failed)?;
     let limits = Limits { total: Duration::from_secs(ask.timeout_s.into()), idle: T::IDLE };
     let mut read = T::reader();
     let (mut text, mut incident) = (String::new(), String::new());
     let on_line = |line: &str| {
         let Ok(event) = serde_json::from_str(line) else { return ControlFlow::Continue(()) };
         let step = read(&event);
+        if step.tool && !ask.web {
+            return ControlFlow::Break(Err(Exit::UsedTool));
+        }
         if !step.text.is_empty() {
             text.push_str(&step.text);
             let _ = sink.send(step.text); // Nobody listens any more: the answer is still wanted.
@@ -314,6 +367,7 @@ async fn answer<T: Tool>(
         Err(Exit::Timeout) => Note::new("agent_timeout").with("seconds", ask.timeout_s),
         Err(Exit::Silent) => Note::new("agent_silent").with("seconds", T::IDLE.unwrap_or_default().as_secs()),
         Err(Exit::TooLong) => Note::new("agent_too_long"),
+        Err(Exit::UsedTool) => Note::new("agent_used_tool"),
         Err(Exit::Ended(trace)) => return Err(host.gave_up(&format!("{incident}\n{trace}"), ask.model.as_deref())),
     };
     Err(AgentError::Failed(note))
@@ -327,6 +381,8 @@ struct Step {
     end: Option<Result<(), String>>,
     /// Something went wrong, perhaps for a moment: only useful if the tool dies afterwards.
     incident: Option<String>,
+    /// The model used a tool: only a search on the web is one it may use.
+    tool: bool,
 }
 
 impl Step {
@@ -385,12 +441,8 @@ fn date(value: &Value) -> Option<Millis> {
     Some(date.unix_timestamp() * 1000)
 }
 
-/// The levels to offer for a model typed by hand: those of the model that has the most.
-fn all_efforts(models: &[Model]) -> Vec<String> {
-    models.iter().map(|model| &model.efforts).max_by_key(|efforts| efforts.len()).cloned().unwrap_or_default()
-}
-
-fn rank(effort: &str) -> usize {
+/// Sorts reasoning levels, weakest first.
+pub(crate) fn rank(effort: &str) -> usize {
     LEVELS.iter().position(|level| *level == effort).unwrap_or(LEVELS.len())
 }
 
@@ -411,6 +463,7 @@ mod tests {
             model: model.map(str::to_owned),
             effort: effort.map(str::to_owned),
             timeout_s: 20,
+            web: true,
         }
     }
 
@@ -421,6 +474,7 @@ mod tests {
         const NAME: &'static str = "replay";
         const VARIABLE: &'static str = "AGORA_REPLAY_BIN";
         const ACCESS: &'static Access = T::ACCESS;
+        const LOGIN: &'static Login = T::LOGIN;
 
         fn call(ask: &Ask, _prompt_file: &Path) -> Call {
             Call { input: ask.prompt.clone(), ..Call::default() }
@@ -434,7 +488,7 @@ mod tests {
     }
 
     /// A tool that runs `script`, outside of any cage.
-    fn host(dir: &Path, script: &str) -> Host {
+    pub(super) fn host(dir: &Path, script: &str) -> Host {
         let program = dir.join("tool");
         fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
@@ -471,6 +525,20 @@ mod tests {
             Err(AgentError::Failed(note)) => note.code,
             other => panic!("{other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn off_the_web_a_tool_ends_the_turn() {
+        async fn code<T: Tool>(output: &str) -> String {
+            let dir = tempfile::tempdir().unwrap();
+            let question = Ask { prompt: output.to_owned(), web: false, ..ask(Some("one"), None) };
+            let (host, never) = (host(dir.path(), "cat"), CancellationToken::new());
+            let said = answer::<Replay<T>>(&host, &question, mpsc::unbounded_channel().0, &never).await;
+            said.unwrap_err().to_string()
+        }
+        assert_eq!(code::<claude::Claude>(include_str!("fixtures/claude.jsonl")).await, "agent_used_tool");
+        assert_eq!(code::<codex::Codex>(include_str!("fixtures/codex.jsonl")).await, "agent_used_tool");
+        assert_eq!(code::<muse::Muse>(include_str!("fixtures/muse.jsonl")).await, "agent_used_tool");
     }
 
     #[test]
@@ -514,6 +582,24 @@ mod tests {
         let mute = host(dir.path(), "echo 'please log in' >&2");
         let error = mute.converse(&[], &requests, Value::is_u64, 2).await.unwrap_err();
         assert_eq!(error.to_string(), "agent_signed_out");
+    }
+
+    #[test]
+    fn a_model_searches_the_web_only_when_it_may() {
+        fn args<T: Tool>(web: bool) -> String {
+            T::call(&Ask { web, ..ask(None, None) }, Path::new("/x")).args.join(" ")
+        }
+        let calls = |web| {
+            [
+                (args::<claude::Claude>(web), "--tools WebSearch", "--tools  --strict"),
+                (args::<codex::Codex>(web), "web_search=\"live\"", "web_search=\"disabled\""),
+                (args::<muse::Muse>(web), "--json", "--preset empty"),
+                (args::<grok::Grok>(web), "--tools web_search", "--disable-web-search"),
+                (args::<gemini::Gemini>(web), "execute_url(*)", "read_url(*)"),
+            ]
+        };
+        assert!(calls(true).iter().all(|(args, with, without)| args.contains(with) && !args.contains(without)));
+        assert!(calls(false).iter().all(|(args, _, without)| args.contains(without)));
     }
 
     #[test]

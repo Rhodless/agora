@@ -10,10 +10,8 @@
     "domains": { "next": "recommended", "react": "recommended" },
     "rules": {
       "a11y": {
-        // Our roles are widgets HTML has no element for (option, grid, splitter with a value), or groups without a frame.
-        "useSemanticElements": "off",
-        // A field takes the focus when the person has just asked for it: search, new problem, link.
-        "noAutofocus": "off"
+        // `role="status"` and `role="alert"` say what they are. An `<output>` belongs to a form.
+        "useSemanticElements": "off"
       },
       "complexity": {
         // Two short statements in a handler stay on one line.
@@ -37,19 +35,12 @@
       "suspicious": {
         // Skeletons, and texts that never change order.
         "noArrayIndexKey": "off",
-        // `void (ref.current = x)` and `??=` are how we write short callbacks.
+        // `void (x = y)` and `??=` are how we write short callbacks.
         "noAssignInExpressions": "off",
         // How TanStack Query types a mutation without variables.
         "noConfusingVoidType": "off",
         "useIterableCallbackReturn": { "level": "error", "options": { "checkForEach": false } }
       }
     }
-  },
-  "overrides": [
-    {
-      // Lists driven from a text field: it keeps the focus and the keys, and names the active option.
-      "includes": ["**/mention-list.tsx", "**/models/select.tsx", "**/pickers.tsx", "**/palette.tsx"],
-      "linter": { "rules": { "a11y": { "useFocusableInteractive": "off", "useKeyWithClickEvents": "off" } } }
-    }
-  ]
+  }
 }

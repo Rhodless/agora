@@ -1,141 +1,97 @@
 'use client';
 
-import { CaretRightIcon, CheckCircleIcon, CheckIcon, MinusIcon, PlusIcon } from '@phosphor-icons/react';
-import { type ComponentProps, type ReactNode, use, useEffect, useRef, useState } from 'react';
-import { useLocale } from 'use-intl';
-import { Button, HIT } from '@/components/ui/controls';
-import { ActorAvatar, Pill } from '@/components/ui/display';
+import { CaretRightIcon, CheckCircleIcon, CheckIcon } from '@phosphor-icons/react';
+import { type ComponentProps, type FormEvent, type KeyboardEvent, type ReactNode, useState } from 'react';
+import { Markdown } from '@/components/markdown';
+import { Button, button, HIT, Textarea } from '@/components/ui/controls';
+import { Avatar, Pill } from '@/components/ui/display';
 import { Popover, Tip } from '@/components/ui/overlay';
-import { useAdoptProposal, useDirectory, useThread } from '@/lib/client/api';
+import { useAgents, useDecide, useGoAgain, useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
-import { TAG_CLASS, type TagColor, VOTE_COLOR } from '@/lib/colors';
-import { noteText, useT, useWords } from '@/lib/i18n';
-import type { AgentVote, Consensus, Debate, Message, Outcome, Proposal as ProposalData } from '@/lib/types';
-import { Avatars, Dots, Elapsed, Notice, ReadOnly, Retry, Stop, useSmoothHeight } from './bits';
-import { Markdown } from './markdown';
-import { nbsp } from './serialize';
-
-const OUTCOME_COLOR: Record<Outcome, TagColor> = { agreement: 'green', compromise: 'yellow', disagreement: 'red' };
-
-const asActors = (ids: string[]) => ids.map((id) => ({ kind: 'agent' as const, id }));
+import { AGREEMENT_COLOR, STAND_COLOR, TAG_CLASS } from '@/lib/colors';
+import { isRunning } from '@/lib/debate';
+import { noteText, useT } from '@/lib/i18n';
+import { Link } from '@/lib/router';
+import { useKept } from '@/lib/storage';
+import {
+  type Debate,
+  type DebateResult,
+  type DecisionInput,
+  MAX_TEXT,
+  type Opt,
+  type Question,
+  type StandOf,
+} from '@/lib/types';
+import { Avatars, Dots, Elapsed, Notice, useSmoothHeight } from './bits';
 
 /**
- * The debate seen from the conversation: its progress while it lasts, then the consensus and its solutions.
- * The exchanges themselves stay in the thread.
+ * The debate seen from the conversation: its progress while it lasts, then their answer and what the person can choose.
+ * What the models said to each other is beside it.
  */
 export function DebateCard({
-  m,
-  inThread,
-  newer,
-  onThread,
+  question,
+  debate: d,
+  last,
+  opened,
+  onOpen,
 }: {
-  m: Message;
-  inThread: boolean;
-  newer?: string;
-  onThread: (id: string | null) => void;
+  question: Question;
+  debate: Debate;
+  /** It can be started again, or decided without a result. */
+  last: boolean;
+  opened: boolean;
+  onOpen: () => void;
 }) {
   const t = useT('chat');
-  const d = m.debate;
-  const box = useSmoothHeight<HTMLDivElement>(d?.status);
-  const before = useRef(d?.status);
-  useEffect(() => {
-    // The consensus arrives: the list keeps the top of the card on screen instead of running to its last line.
-    if (d?.status === 'done' && before.current && before.current !== 'done')
-      box.current?.dispatchEvent(new CustomEvent('agora:arrived', { bubbles: true }));
-    before.current = d?.status;
-  }, [d?.status, box]);
-
-  if (!d) return <Notice tone="error">{t('debateMissing')}</Notice>;
-
-  const open = inThread ? undefined : () => onThread(m.id);
-  const count = m.thread?.count ?? 0;
-  const live = d.status === 'running' || d.status === 'synthesizing';
-  // While it lasts, the count would include the answers not written yet.
-  const exchanges = open && (
-    <Button size="sm" onClick={open}>
-      {live ? t('followDebate') : t('readExchanges', { count })}
+  const box = useSmoothHeight<HTMLDivElement>(d.status);
+  const live = isRunning(d);
+  const locked = question.deletedAt !== null;
+  const { mutate: choose } = useDecide(question);
+  const exchanges = !opened && (
+    <Button size="sm" onClick={onOpen}>
+      {live ? t('followDebate') : t('readExchanges', { count: d.turns.length })}
     </Button>
   );
-  // At the top of its own thread, the consensus was just read in the conversation: the exchanges come first.
-  const brief = inThread && !m.threadId;
-
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: a shortcut for the mouse, the card has its own button.
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the same.
     <div
       ref={box}
-      onClick={
-        open &&
-        ((e) => {
-          const el = e.target as Element;
-          // Buttons keep their effect, a text selection stays one, and a click in a popover (a portal) is not a click
-          // on the card.
-          if (!e.currentTarget.contains(el) || el.closest('button, a') || window.getSelection()?.toString()) return;
-          open();
-        })
-      }
-      className={cn(
-        'mt-1 mb-1 max-w-[720px] rounded-lg bg-paper shadow-[inset_0_0_0_1px_var(--color-line-strong)]',
-        open && 'cursor-pointer',
-      )}
+      className="mt-1 mb-1 max-w-[720px] rounded-lg bg-paper shadow-[inset_0_0_0_1px_var(--color-line-strong)]"
     >
       <div key={live ? 'live' : d.status} className="animate-fade p-4 @max-[360px]:p-3">
-        {live && (
+        {live ? (
           <>
-            <Progress m={m} d={d} />
+            <Progress d={d} />
             <LeftOut d={d} />
-            {/* Alone, a button without a frame lines up by its icon. */}
-            <div className={cn('mt-3 flex flex-wrap gap-2', !exchanges && '-ml-2.5')}>
-              {exchanges}
-              <Stop id={m.id} />
-            </div>
+            {exchanges && <div className="mt-3">{exchanges}</div>}
           </>
-        )}
-        {d.status === 'done' && d.consensus && (
+        ) : d.result ? (
           <>
-            <Result d={d} consensus={d.consensus} brief={brief} />
-            {!brief && <LeftOut d={d} />}
+            <Result
+              question={question}
+              d={d}
+              result={d.result}
+              choose={locked ? undefined : (decision) => choose(decision)}
+            />
+            <LeftOut d={d} />
             {exchanges && <div className="mt-4">{exchanges}</div>}
           </>
-        )}
-        {(d.status === 'error' || d.status === 'stopped' || (d.status === 'done' && !d.consensus)) && (
+        ) : (
           <>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-              <Avatars actors={asActors(d.agentIds)} />
-              <span className="text-[15px] font-semibold">
-                {d.status === 'stopped' ? t('debateStopped') : t('debateFailed')}
-              </span>
+              <Avatars ids={d.agentIds} />
+              <span className="font-semibold">{d.status === 'stopped' ? t('debateStopped') : t('debateFailed')}</span>
             </div>
-            <div className="mt-2">
-              <Notice tone={d.status === 'stopped' ? 'quiet' : 'error'}>
-                {d.error
-                  ? noteText(d.error)
-                  : d.status === 'stopped'
-                    ? t('stoppedAt', { round: d.round, rounds: d.rounds })
-                    : t('noConsensus')}
-              </Notice>
-            </div>
+            <Notice tone={d.status === 'stopped' ? 'quiet' : 'error'}>
+              {d.error ? noteText(d.error) : t('stoppedAt', { round: d.round, rounds: d.rounds })}
+            </Notice>
             <LeftOut d={d} />
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="mt-3 flex flex-wrap gap-2">
               {exchanges}
-              {newer ? (
-                <span className="flex flex-wrap gap-x-1.5 text-sm text-soft">
-                  {t('ranAgain')}
-                  {/* In a thread, the new card is right below. */}
-                  {!m.threadId && (
-                    <button
-                      type="button"
-                      onClick={() => onThread(newer)}
-                      className={cn('rounded-sm font-[550] text-blue-ink hover:underline', HIT)}
-                    >
-                      {t('seeNewDebate')}
-                    </button>
-                  )}
-                </span>
-              ) : (
-                <Retry id={m.id} label={t('runAgain')} />
-              )}
+              {last && !locked && <RunAgain question={question} debate={d} />}
             </div>
+            {last && !locked && d.turns.some((x) => x.text) && (
+              <OwnWords question={question} title={t('decideAlone')} onDecide={(decision) => choose(decision)} />
+            )}
           </>
         )}
       </div>
@@ -143,85 +99,77 @@ export function DebateCard({
   );
 }
 
-/** Agents that `@Agents` left out, and why: one quiet line, whatever their number. */
+function RunAgain({ question, debate }: { question: Question; debate: Debate }) {
+  const t = useT('chat');
+  const again = useGoAgain(question);
+  const { data: agents = [] } = useAgents();
+  // The same models, but for those that were removed since.
+  const same = agents.filter((a) => debate.agentIds.includes(a.id) && !a.deleted);
+  if (debate.error?.code === 'debate_silent' && !same.some((a) => a.available))
+    return (
+      <Link href="/settings" className={button('secondary', undefined, 'sm')}>
+        {t('seeSettings')}
+      </Link>
+    );
+  return (
+    <Button
+      size="sm"
+      loading={again.isPending}
+      onClick={() => again.mutate({ text: debate.text, ...(same.length && { agentIds: same.map((a) => a.id) }) })}
+    >
+      {t('runAgain')}
+    </Button>
+  );
+}
+
+/** Models that could not come, and why. */
 function LeftOut({ d }: { d: Debate }) {
   const t = useT('chat');
-  const { name } = useDirectory();
-  const [open, setOpen] = useState(false);
-  const box = useSmoothHeight<HTMLDivElement>(open);
+  const who = useWho();
   if (!d.skipped.length) return null;
-  const lines = d.skipped.map((s) => (
-    <p key={s.agentId}>{t('leftOut', { name: name(s.agentId), reason: noteText(s.reason) })}</p>
-  ));
-  if (lines.length === 1) return <div className="mt-3 text-[13px] text-soft">{lines}</div>;
   return (
-    <div ref={box} className="mt-2 text-[13px] text-soft">
-      <Toggle open={open} onClick={() => setOpen(!open)}>
-        {t('leftOutCount', { count: lines.length })}
-      </Toggle>
-      {open && <div className="animate-fade space-y-1 pt-0.5">{lines}</div>}
+    <div className="mt-3 space-y-1 text-[13px] text-soft">
+      {d.skipped.map((s) => (
+        <p key={s.agentId}>{t('leftOut', { name: who(s.agentId).name, reason: noteText(s.reason) })}</p>
+      ))}
     </div>
   );
 }
 
 /* ---------- While it lasts ---------- */
 
-function Progress({ m, d }: { m: Message; d: Debate }) {
+function Progress({ d }: { d: Debate }) {
   const t = useT('chat');
-  const { name } = useDirectory();
-  // Reading the thread during the debate puts it in the cache: the stream then adds each position to it.
-  const { data } = useThread(m.threadId ?? m.id);
-  const positions = data?.replies.filter((r) => r.kind === 'position' && r.createdAt >= m.createdAt) ?? [];
-  const synthesis = d.status === 'synthesizing';
-
+  const who = useWho();
+  const synthesis = d.status === 'concluding';
   const agents = d.agentIds.map((id) => {
-    const said = positions.filter((p) => p.authorId === id);
-    const now = said.findLast((p) => p.round === d.round);
-    const busy = now?.status === 'pending' || now?.status === 'streaming';
-    // An agent that fails leaves the debate: it does not come back in the next rounds.
-    return {
-      id,
-      busy,
-      over: !busy && (!!now || said.at(-1)?.status === 'error'),
-      ok: now?.status === 'done',
-      phrase: phrase(id, now, said.at(-1)),
-    };
+    const said = d.turns.filter((x) => x.agentId === id);
+    const now = said.find((x) => x.round === d.round);
+    const { name } = who(id);
+    const busy = now?.status === 'pending' || now?.status === 'writing';
+    const phrase = !now
+      ? t(said.at(-1)?.status === 'error' ? 'agent.silent' : 'agent.waiting', { name })
+      : now.status === 'error'
+        ? t('agent.silent', { name })
+        : now.status === 'done'
+          ? t('agent.answered', { name })
+          : now.against
+            ? t('agent.answering', { name, other: who(now.against.agentId).name })
+            : now.claim || now.text
+              ? t('agent.writing', { name })
+              : t(d.round > 1 ? 'agent.reading' : 'agent.thinking', { name });
+    // A model that fails leaves the debate: it does not come back in the next rounds.
+    return { id, busy, phrase, ok: now?.status === 'done', over: !busy && (!!now || said.at(-1)?.status === 'error') };
   });
-
-  /**
-   * What an agent is doing, in one sentence. "Is answering Claude" is only written when its text really names Claude.
-   */
-  function phrase(id: string, now: Message | undefined, last: Message | undefined) {
-    const who = { name: name(id) };
-    if (!now) return last?.status === 'error' ? t('agent.silent', who) : t('agent.waiting', who);
-    if (now.status === 'pending') return d.round > 1 ? t('agent.reading', who) : t('agent.thinking', who);
-    if (now.status === 'error') return t('agent.silent', who);
-    if (now.status === 'stopped') return t('agent.stopped', who);
-    if (now.status === 'done') return t('agent.answered', who);
-    const other =
-      d.round > 1 &&
-      firstNamed(
-        now.text,
-        id,
-        d.agentIds.map((o) => ({ id: o, name: name(o) })),
-      );
-    return other ? t('agent.answering', { ...who, other: name(other) }) : t('agent.writing', who);
-  }
-
   const share = agents.filter((a) => a.over).length / Math.max(1, agents.length);
-
   return (
     <>
-      {/* Narrow card: the sentence takes its own line instead of being cut between the marks and the time. */}
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-        <Avatars actors={asActors(d.agentIds)} />
-        <p
-          role="status"
-          className="order-last basis-full text-[15px] leading-5 font-semibold @min-[520px]:order-none @min-[520px]:min-w-0 @min-[520px]:flex-1"
-        >
+        <Avatars ids={d.agentIds} />
+        <p role="status" className="min-w-0 flex-1 leading-5 font-semibold">
           {synthesis ? (
             <>
-              {d.synthesizer ? t('agentWritesConsensus', { name: name(d.synthesizer) }) : t('writingConsensus')}
+              {t('concluding')}
               <Dots />
             </>
           ) : (
@@ -253,9 +201,7 @@ function Progress({ m, d }: { m: Message; d: Debate }) {
                   <span className={cn('size-1.5 rounded-full', a.busy ? 'animate-pulse bg-blue' : 'bg-line-strong')} />
                 )}
               </span>
-              <span title={a.phrase} className={cn('truncate', a.busy ? 'text-ink' : 'text-soft')}>
-                {a.phrase}
-              </span>
+              <span className={cn('truncate', a.busy ? 'text-ink' : 'text-soft')}>{a.phrase}</span>
             </li>
           ))}
         </ul>
@@ -264,183 +210,89 @@ function Progress({ m, d }: { m: Message; d: Debate }) {
   );
 }
 
-/**
- * The first other agent a text names, by mention or by name. Longest names are tried first: "Claude Opus" is not
- * "Claude".
- * Only Latin letters and digits bound a name: Japanese writes the next word right after it.
- */
-function firstNamed(text: string, self: string, agents: { id: string; name: string }[]): string | undefined {
-  const names = agents.filter((a) => a.name).sort((a, b) => b.name.length - a.name.length);
-  const any = names.map((a) => a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-  for (const [found, id] of text.matchAll(
-    new RegExp(`<@([\\w-]+)>|(?<![\\p{Script=Latin}\\p{N}])(?:${any})(?![\\p{Script=Latin}\\p{N}])`, 'gu'),
-  )) {
-    const agent = agents.find((a) => (id ? a.id === id : a.name === found));
-    if (agent && agent.id !== self) return agent.id;
-  }
-}
+/* ---------- Their answer ---------- */
 
-/* ---------- Consensus ---------- */
-
-/** `brief`: the answer alone, the rest on demand. */
-function Result({ d, consensus: c, brief }: { d: Debate; consensus: Consensus; brief: boolean }) {
+function Result({
+  question,
+  d,
+  result,
+  choose,
+}: {
+  question: Question;
+  d: Debate;
+  result: DebateResult;
+  /** Left out: it can only be read. */
+  choose?: (decision: DecisionInput) => void;
+}) {
   const t = useT('chat');
-  const locale = useLocale();
-  const [open, setOpen] = useState(false);
-  const box = useSmoothHeight<HTMLDivElement>(open);
-  // Finished, with an error: no agent could write the consensus. The text is then the last position of each one, and
-  // there is no outcome.
-  const failure = d.error && noteText(d.error);
-  const details = (
-    <>
-      {c.text && <Markdown text={c.text} className="mt-2 text-[15px] leading-[23px]" />}
-      {c.disagreements.length > 0 && <Disagreements items={c.disagreements} />}
-      {c.proposals.length > 0 && (
-        <section className="mt-4">
-          <h4 className="text-[13px] font-semibold text-soft">{t('proposals', { count: c.proposals.length })}</h4>
-          <ul className="mt-2 divide-y divide-line border-t border-line">
-            {c.proposals.map((s, i) => (
-              <Proposal key={i} s={s} index={i} debate={d} />
-            ))}
-          </ul>
-        </section>
-      )}
-    </>
-  );
+  const { decisionFrom } = question;
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-        {!failure && (
-          <Pill dot color={OUTCOME_COLOR[c.outcome]} className="mr-auto">
-            {t(`outcome.${c.outcome}`)}
-          </Pill>
-        )}
-        <Avatars actors={asActors(d.agentIds)} />
+        <Pill dot color={AGREEMENT_COLOR[result.agreement]} className="mr-auto">
+          {t(`agreement.${result.agreement}`)}
+        </Pill>
+        <Avatars ids={d.agentIds} />
       </div>
-      <h3 className="mt-2.5 text-[17px] leading-snug font-semibold tracking-[-0.01em] [overflow-wrap:anywhere] text-pretty">
-        {nbsp(failure || c.headline, locale)}
+      <h3 className="mt-2.5 text-[17px] leading-snug font-semibold tracking-[-0.01em] text-pretty wrap-anywhere">
+        {result.answer}
       </h3>
-      {brief ? (
-        <div ref={box} className="mt-1.5 -mb-1.5">
-          <Toggle open={open} onClick={() => setOpen(!open)}>
-            {open ? t('showLess') : t('showDetails')}
-          </Toggle>
-          {open && (
-            <div className="animate-fade">
-              {details}
-              <LeftOut d={d} />
-            </div>
-          )}
-        </div>
-      ) : (
-        details
-      )}
+      <Markdown text={result.why} className="mt-1.5 leading-[23px]" />
+
+      <section className="mt-4">
+        <h4 className="text-[13px] font-semibold text-soft">{t('choose')}</h4>
+        <ul className="mt-2 divide-y divide-line border-y border-line">
+          {result.options.map((option, i) => (
+            <Option
+              key={option.title}
+              option={option}
+              chosen={decisionFrom?.debateId === d.id && decisionFrom.option === i}
+              onChoose={choose && (() => choose({ text: '', choice: { debateId: d.id, option: i } }))}
+            />
+          ))}
+        </ul>
+        {choose && <OwnWords question={question} title={t('own')} onDecide={choose} />}
+      </section>
+
+      <div className="mt-3 space-y-0.5">
+        {result.check.length > 0 && (
+          <More title={t('before', { count: result.check.length })}>
+            <ul>
+              {result.check.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </More>
+        )}
+        <GaveUp d={d} />
+        <Disagreements result={result} />
+      </div>
     </>
   );
 }
 
-const FEW = 3;
-
-function Disagreements({ items }: { items: string[] }) {
+/** What one can do: what it is, who is for it, and the button that decides. */
+function Option({ option, chosen, onChoose }: { option: Opt; chosen: boolean; onChoose?: () => void }) {
   const t = useT('chat');
-  const [all, setAll] = useState(false);
-  const box = useSmoothHeight<HTMLElement>(all);
   return (
-    <section ref={box} className="mt-4">
-      <h4 className="text-[13px] font-semibold text-soft">{t('disagreements')}</h4>
-      <ul className="mt-1 list-disc space-y-1 pl-5 text-[15px] leading-[22px] marker:text-faint">
-        {(all ? items : items.slice(0, FEW)).map((item, i) => (
-          <li key={i} className={cn(i >= FEW && 'animate-fade')}>
-            <Markdown text={item} />
-          </li>
-        ))}
-      </ul>
-      {items.length > FEW && (
-        <Toggle open={all} onClick={() => setAll(!all)}>
-          {all ? t('showLess') : t('allDisagreements', { count: items.length })}
-        </Toggle>
-      )}
-    </section>
-  );
-}
-
-const Toggle = ({ open, onClick, children }: { open: boolean; onClick: () => void; children: ReactNode }) => (
-  <button
-    type="button"
-    aria-expanded={open}
-    onClick={onClick}
-    className="-ml-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[13px] font-[550] text-soft transition-colors duration-100 hover:bg-hover hover:text-ink pointer-coarse:h-10"
-  >
-    <CaretRightIcon size={12} weight="bold" className={cn('transition-transform duration-150', open && 'rotate-90')} />
-    {children}
-  </button>
-);
-
-/** A solution reads at a glance: its title and who supports it. The rest opens on demand. */
-function Proposal({ s, index, debate }: { s: ProposalData; index: number; debate: Debate }) {
-  const t = useT('chat');
-  const { agent } = useDirectory();
-  const [open, setOpen] = useState(false);
-  const box = useSmoothHeight<HTMLDivElement>(open);
-  const adopt = useAdoptProposal();
-  const readOnly = use(ReadOnly);
-  // Marks say who votes only when each voter has its own. A custom server has none: names are then written, on every
-  // vote.
-  const vendors = s.votes.map((v) => agent(v.agentId)?.vendor);
-  const named = vendors.includes('custom') || new Set(vendors).size < vendors.length;
-
-  return (
-    <li className="py-3.5 last:pb-0">
-      <p className="text-[15px] font-semibold [overflow-wrap:anywhere]">{s.title}</p>
-      {(s.summary || s.compromise.trim() || s.pros.length + s.cons.length > 0) && (
-        <div ref={box} className="mt-0.5">
-          <Toggle open={open} onClick={() => setOpen(!open)}>
-            {open ? t('showLess') : t('showDetails')}
-          </Toggle>
-          {open && (
-            <div className="animate-fade space-y-2 pt-1 pb-1 text-sm">
-              {s.summary && <Markdown text={s.summary} />}
-              {s.compromise.trim() && (
-                <div className="flex gap-2">
-                  <span className="shrink-0 font-semibold">{t('compromise')}</span>
-                  <Markdown text={s.compromise} className="min-w-0 flex-1 text-soft" />
-                </div>
-              )}
-              <div className="grid gap-x-6 gap-y-2 @min-[520px]:grid-cols-2">
-                <ProposalPoints pro label={t('pros')} items={s.pros} />
-                <ProposalPoints label={t('cons')} items={s.cons} />
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
+    <li className="py-3.5">
+      <p className="font-semibold wrap-anywhere">{option.title}</p>
+      <Markdown text={option.detail} className="mt-0.5 text-sm text-soft" />
       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
-        {s.votes.length > 0 && (
-          <div className="flex min-w-0 flex-1 basis-72 flex-wrap gap-1.5 pointer-coarse:gap-2">
-            {s.votes.map((v) => (
-              <Position key={v.agentId} vote={v} named={named} />
-            ))}
-          </div>
-        )}
-        {/* Only the server knows whether the solution is still on the page: once deleted, it can be added again. */}
-        {s.adoptedId ? (
-          <span
-            role="status"
-            className="inline-flex h-7 animate-fade items-center gap-1.5 text-[13px] font-[550] text-tag-green-ink"
-          >
+        <div className="flex min-w-0 flex-1 basis-72 flex-wrap gap-1.5">
+          {option.stands.map((s) => (
+            <Position key={s.agentId} stand={s} />
+          ))}
+        </div>
+        {chosen ? (
+          <span className="inline-flex h-7 items-center gap-1.5 text-[13px] font-[550] text-tag-green-ink">
             <CheckCircleIcon size={16} weight="fill" className="text-green" />
-            {t('addedToPage')}
+            {t('chosen')}
           </span>
         ) : (
-          !readOnly && (
-            <Button
-              size="sm"
-              loading={adopt.isPending}
-              onClick={() => adopt.mutate({ debateId: debate.id, problemId: debate.problemId, index })}
-            >
-              <PlusIcon size={14} weight="bold" />
-              {t('addToPage')}
+          onChoose && (
+            <Button size="sm" onClick={onChoose}>
+              {t('chooseThis')}
             </Button>
           )
         )}
@@ -449,68 +301,150 @@ function Proposal({ s, index, debate }: { s: ProposalData; index: number; debate
   );
 }
 
-const ProposalPoints = ({ pro, label, items }: { pro?: boolean; label: string; items: string[] }) => {
-  const Glyph = pro ? PlusIcon : MinusIcon;
-  if (!items.length) return null;
-  return (
-    <ul aria-label={label} className="space-y-1">
-      {items.map((item, i) => (
-        <li key={i} className="flex gap-2">
-          <Glyph size={12} weight="bold" className={cn('mt-[5px] shrink-0', pro ? 'text-green' : 'text-red')} />
-          <Markdown text={item} className="min-w-0 flex-1" />
-        </li>
-      ))}
-    </ul>
-  );
-};
-
-/** An agent's vote. The comment shows on hover, and opens on click or touch. */
-function Position({ vote, named }: { vote: AgentVote; named: boolean }) {
+/** Where a model stands. Its reason shows on hover, and opens on click or touch. */
+function Position({ stand: { agentId, stand, reason } }: { stand: StandOf }) {
   const t = useT('chat');
-  const labels = useWords();
-  const { name } = useDirectory();
-  const who = name(vote.agentId);
-  const label = labels.vote(vote.value);
+  const { name, vendor } = useWho()(agentId);
+  const look = cn(
+    HIT,
+    'inline-flex h-6 max-w-full shrink-0 items-center gap-1.5 rounded-md pr-2 pl-[3px] text-[13px] font-[550] whitespace-nowrap',
+    TAG_CLASS[STAND_COLOR[stand]],
+  );
   const inside = (
     <>
-      <ActorAvatar kind="agent" id={vote.agentId} size={18} />
-      {named && <span className="max-w-40 min-w-0 truncate font-[450]">{who}</span>}
-      {label}
+      <Avatar of={vendor} size={18} />
+      <span className="sr-only">{name}</span>
+      {t(`stand.${stand}`)}
     </>
   );
-  const look = cn(
-    'inline-flex h-6 max-w-full shrink-0 items-center gap-1.5 rounded-md pr-2 pl-[3px] text-[13px] font-[550] whitespace-nowrap pointer-coarse:h-8',
-    TAG_CLASS[VOTE_COLOR[vote.value]],
-  );
-  const comment = vote.comment.trim();
-  if (!comment)
-    return (
-      <span role="img" className={look} aria-label={t('agentVote', { name: who, vote: label })}>
-        {inside}
-      </span>
-    );
+  if (!reason) return <span className={look}>{inside}</span>;
   return (
     <Popover
       side="top"
       className="max-w-80 px-3 py-2 text-sm"
       trigger={
-        <CommentButton
-          tip={comment}
-          aria-label={t('agentVoteComment', { name: who, vote: label, comment })}
-          className={cn(look, HIT)}
-        >
+        <ReasonButton tip={reason} className={look}>
           {inside}
-        </CommentButton>
+        </ReasonButton>
       }
     >
-      <p className="font-semibold">{who}</p>
-      <p className="mt-0.5 text-soft">{comment}</p>
+      <p className="font-semibold">{name}</p>
+      <p className="mt-0.5 text-soft">{reason}</p>
     </Popover>
   );
 }
 
-const CommentButton = ({ tip, ...p }: ComponentProps<'button'> & { tip: string }) => (
+const ReasonButton = ({ tip, ...p }: ComponentProps<'button'> & { tip: string }) => (
   <Tip side="top" label={tip}>
     <button type="button" {...p} />
   </Tip>
 );
+
+/** A decision that is none of the options. The text stays if the server refuses it. */
+function OwnWords({
+  question,
+  title,
+  onDecide,
+}: {
+  question: Question;
+  title: string;
+  onDecide: (decision: DecisionInput) => void;
+}) {
+  const t = useT('chat');
+  const [text, setText] = useKept(`decision:${question.number}`, '');
+  const send = (e: FormEvent) => {
+    e.preventDefault();
+    if (text.trim()) onDecide({ text }), setText('');
+  };
+  const keys = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    e.currentTarget.form?.requestSubmit();
+  };
+  return (
+    <form onSubmit={send} className="mt-3 flex items-end gap-2">
+      <Textarea
+        aria-label={title}
+        placeholder={title}
+        rows={1}
+        maxLength={MAX_TEXT}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={keys}
+      />
+      <Button type="submit" disabled={!text.trim()}>
+        {t('decide')}
+      </Button>
+    </form>
+  );
+}
+
+/* ---------- The rest, on demand ---------- */
+
+function More({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useSmoothHeight<HTMLDivElement>(open);
+  return (
+    <div ref={box}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="-ml-1.5 inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-left text-[13px] font-[550] text-soft transition-colors duration-100 hover:bg-hover hover:text-ink pointer-coarse:min-h-10"
+      >
+        <CaretRightIcon
+          size={12}
+          weight="bold"
+          className={cn('shrink-0 transition-transform duration-150', open && 'rotate-90')}
+        />
+        {title}
+      </button>
+      {open && <div className="prose animate-fade pt-0.5 pb-2 pl-2.5 text-sm">{children}</div>}
+    </div>
+  );
+}
+
+/** What a single model would never have given: what each one gave up, why, and who had objected. */
+function GaveUp({ d }: { d: Debate }) {
+  const t = useT('chat');
+  const common = useT('common');
+  const who = useWho();
+  const moved = d.turns.filter((x) => x.kind === 'last_word' && x.dropped.length);
+  if (!moved.length) return null;
+  return (
+    <More title={t('gaveUp', { count: moved.reduce((n, x) => n + x.dropped.length, 0) })}>
+      <ul>
+        {moved.flatMap((x) =>
+          x.dropped.map((i) => (
+            <li key={x.id + i.what}>
+              <strong>{who(x.agentId).name}</strong> <s className="text-soft">{i.what}</s> {i.because}{' '}
+              {i.movedBy && common('movedBy', { name: who(i.movedBy).name })}
+            </li>
+          )),
+        )}
+      </ul>
+    </More>
+  );
+}
+
+function Disagreements({ result }: { result: DebateResult }) {
+  const t = useT('chat');
+  const who = useWho();
+  if (!result.disagreements.length) return null;
+  return (
+    <More title={t('disagree', { count: result.disagreements.length })}>
+      {result.disagreements.map((x) => (
+        <div key={x.about}>
+          <p className="font-semibold">{x.about}</p>
+          <ul>
+            {x.sides.map((side) => (
+              <li key={side.view}>
+                <strong>{side.agentIds.map((id) => who(id).name).join(', ')}</strong> {side.view}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </More>
+  );
+}

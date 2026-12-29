@@ -2,14 +2,17 @@
 
 import { Popover } from 'radix-ui';
 import { type ReactNode, type Ref, useEffect, useEffectEvent, useId, useImperativeHandle, useState } from 'react';
-import { modelOf } from '@/components/models/util';
+import { modelOf } from '@/components/settings/rules';
 import { useActiveOption } from '@/components/ui/active-option';
-import { ActorAvatar } from '@/components/ui/display';
-import { useDirectory, useProviders } from '@/lib/client/api';
+import { Avatar } from '@/components/ui/display';
+import { useAgents, useProviders } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { fold } from '@/lib/fold';
-import { noteText, useT, useWords } from '@/lib/i18n';
-import { type ActorKind, type Agent, ALL_AGENTS } from '@/lib/types';
+import { noteText, useT } from '@/lib/i18n';
+import type { Agent, Vendor } from '@/lib/types';
+
+/** Stands for all the models. No model has this id. */
+export const ALL = 'agents';
 
 export interface MentionListHandle {
   /** Handles a key while the list is shown. False: the key goes back to the text field. */
@@ -20,7 +23,7 @@ export interface MentionListHandle {
 
 interface Item {
   id: string;
-  kind: ActorKind;
+  of: 'all' | Vendor;
   label: string;
   detail: string;
   /** Other words that find it, from their start. */
@@ -47,60 +50,31 @@ export function MentionList({
   ref: Ref<MentionListHandle>;
 }) {
   const id = useId();
-  const t = useT('composer');
-  const common = useT('common');
-  const settings = useT('settings');
-  const { effort } = useWords();
-  const { users, agents } = useDirectory();
+  const t = useT('chat');
+  const { data: agents = [] } = useAgents();
   const { data: providers } = useProviders();
   const [at, setAt] = useState({ query: '', index: 0 });
 
-  /** Model and reasoning an agent answers with, the provider's defaults included. */
+  /** The model it answers with, the usual one of its provider included. */
   const setup = (a: Agent) => {
     const provider = providers?.find((p) => p.id === a.providerId);
-    const known = modelOf(provider, a.model);
-    const model = known?.name ?? a.model ?? provider?.defaultModel ?? common('default');
-    const level = a.effort ?? known?.defaultEffort;
-    return level ? t('modelEffort', { model, effort: effort(level) }) : model;
+    return (provider && modelOf(provider, a.model)?.name) ?? a.model ?? '';
   };
-
-  const on = agents.filter((a) => a.enabled);
+  const on = agents.filter((a) => a.enabled && !a.deleted);
   const ready = on.filter((a) => a.available);
   const row = (a: Agent): Item => ({
     id: a.id,
-    kind: 'agent',
+    of: a.vendor,
     label: a.name,
     detail: a.unavailable && !a.available ? noteText(a.unavailable) : setup(a),
     off: !a.available,
   });
   const all: Item[] = [
-    ...(on.length > 1
-      ? [
-          {
-            id: ALL_AGENTS,
-            kind: 'agent' as const,
-            label: common('agents'),
-            // The label is a name, the same in most languages. People also type the word of their own.
-            also: [ALL_AGENTS, fold(settings('nav.agents'))],
-            off: !ready.length,
-            detail:
-              ready.length > 1 && ready.length < on.length
-                ? t('someAgents', { count: ready.length, total: on.length })
-                : t('allAgents', { count: ready.length }),
-          },
-        ]
+    ...(ready.length > 1
+      ? [{ id: ALL, of: 'all' as const, label: t('all'), also: ['all', 'tous'], detail: t('allDetail') }]
       : []),
     ...ready.map(row),
     ...on.filter((a) => !a.available).map(row),
-    ...users
-      .filter((u) => u.status === 'active')
-      .map((u) => ({
-        id: u.id,
-        kind: 'user' as const,
-        label: u.name,
-        detail: u.email ?? '',
-        also: u.email ? [fold(u.email)] : [],
-      })),
   ];
   const find = (text: string) => {
     const q = fold(text);
@@ -110,7 +84,7 @@ export function MentionList({
     // As in Slack, "@claude" followed by a space counts as a choice: left as text, it would call nobody.
     const typed =
       !items.length && /\S\s$/.test(q)
-        ? all.find((i) => fold(i.label) === q.trim() || (i.id === ALL_AGENTS && i.also?.includes(q.trim())))
+        ? all.find((i) => fold(i.label) === q.trim() || (i.id === ALL && i.also?.includes(q.trim())))
         : undefined;
     return { items, typed };
   };
@@ -165,6 +139,8 @@ export function MentionList({
           className="z-50 max-h-[min(320px,var(--radix-popover-content-available-height))] w-(--radix-popover-trigger-width) max-w-[440px] min-w-60 origin-(--radix-popover-content-transform-origin) overflow-y-auto rounded-lg bg-paper p-1 shadow-pop outline-none data-[state=open]:animate-pop"
         >
           {items.map((item, i) => (
+            // biome-ignore lint/a11y/useFocusableInteractive: the focus stays in the text field, which hears the keys.
+            // biome-ignore lint/a11y/useKeyWithClickEvents: the same.
             <div
               key={item.id}
               id={`${id}-${i}`}
@@ -174,7 +150,7 @@ export function MentionList({
               onClick={() => onPick(item)}
               className="flex min-h-8 items-center gap-2 rounded-md px-2 py-1 text-sm select-none aria-selected:bg-hover pointer-coarse:min-h-10"
             >
-              <ActorAvatar kind={item.kind} id={item.id} size={20} className={cn(item.off && 'grayscale')} />
+              <Avatar of={item.of} size={20} className={cn(item.off && 'grayscale')} />
               <span className={cn('max-w-[60%] shrink-0 truncate font-[550]', item.off && 'text-soft')}>
                 {item.label}
               </span>
@@ -182,7 +158,7 @@ export function MentionList({
               <span
                 className={cn(
                   'min-w-0 text-[13px] leading-[18px] text-soft',
-                  item.off || item.id === ALL_AGENTS ? 'line-clamp-2' : 'truncate',
+                  item.off || item.id === ALL ? 'line-clamp-2' : 'truncate',
                 )}
               >
                 {item.detail}

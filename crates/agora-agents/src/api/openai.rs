@@ -6,9 +6,7 @@ use serde_json::{Value, json};
 use super::{
     Question, chats, failed,
     http::{Endpoint, status_of},
-    levels,
     stream::{self, Answer},
-    strings,
 };
 use crate::{AgentError, TextSink};
 
@@ -19,13 +17,12 @@ pub(super) async fn models(api: &Endpoint) -> Result<Vec<Model>, AgentError> {
 
 fn model(m: &Value) -> Option<Model> {
     let id = m["id"].as_str().filter(|id| answers(id))?;
-    let (efforts, default) = levels::openai(id);
     Some(Model {
         id: id.to_owned(),
         name: id.to_owned(),
         description: String::new(),
-        efforts: strings(efforts),
-        default_effort: default.map(str::to_owned),
+        efforts: Vec::new(),
+        default_effort: None,
         legacy: m["shutdown_date"].is_string() || dated(id),
     })
 }
@@ -60,10 +57,16 @@ fn body(q: &Question<'_>) -> Value {
     if let Some(effort) = q.effort {
         body["reasoning"] = json!({ "effort": effort });
     }
-    if levels::gpt_version(q.model) >= Some((5, 0)) {
+    if q.web && can_search(q.model) {
         body["tools"] = json!([{ "type": "web_search" }]);
     }
     body
+}
+
+/// `gpt-5` and later. The API refuses the tool for the others.
+fn can_search(id: &str) -> bool {
+    let version = id.strip_prefix("gpt-").and_then(|rest| rest.split(['.', '-']).next());
+    version.and_then(|major| major.parse::<u32>().ok()) >= Some(5)
 }
 
 /// `aside`: the model is saying what it is about to do, which is not the answer.
@@ -127,6 +130,7 @@ mod tests {
         ] {
             assert!(!answers(id), "{id}");
         }
+        assert!(can_search("gpt-6.2-sol") && can_search("gpt-5") && !can_search("gpt-4.1") && !can_search("o3"));
         assert!(dated("gpt-5.4-2026-03-05") && !dated("gpt-5.4-mini") && !dated("gpt-6-luna"));
     }
 }

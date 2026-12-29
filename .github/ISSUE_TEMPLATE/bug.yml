@@ -1,5 +1,5 @@
 name: Something does not work
-description: A bug in the app, the server, an agent or the installer
+description: A bug in the app, a debate or the installer
 labels: [bug]
 body:
   - type: markdown
@@ -10,27 +10,27 @@ body:
     id: what
     attributes:
       label: What happened, and what did you expect?
-      placeholder: The steps, starting from a new problem if you can.
+      placeholder: The steps, starting from a new question if you can.
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Version
-      description: What `agora --version` prints, or the tag of the image.
+      description: What `agora --version` prints.
     validations:
       required: true
   - type: input
     id: system
     attributes:
       label: System
-      placeholder: macOS 26 on Apple silicon, Debian 13, Docker…
+      placeholder: macOS 26 on Apple silicon, Debian 13, WSL…
     validations:
       required: true
   - type: input
     id: provider
     attributes:
-      label: Provider and model, if an agent is involved
+      label: Model, if one is involved
       placeholder: Claude Code subscription, Mistral key, Ollama…
   - type: textarea
     id: logs

@@ -17,14 +17,15 @@ Fixes go in the latest version. Older ones are not maintained.
 Anything that breaks a promise of the [security page](docs/security.md). For example:
 
 - a command line tool that gets out of its sandbox, or reads a conversation or a file it should not see;
-- a way to read or change a workspace without being signed in, or to become an admin;
-- a site that acts on Agora through the browser of someone signed in;
-- an API key, a password or a session that leaks, in a log for instance;
+- another machine that reads or changes something in Agora, without `--allow-open`;
+- a site that reads Agora or acts on it through your browser;
+- an API key that leaks, in a log for instance;
 - text written by a person or a model that runs as code in the web app.
 
 ## What does not
 
 - A model that is talked into a wrong answer, or into searching the web for something: the limits are described in
-  [What agents can do](docs/security.md#what-agents-can-do). A model that is talked into leaving its sandbox does count.
-- What an admin, or someone with access to the data folder, can do by design.
-- An instance opened to the network with `--allow-open`, or run with `AGORA_UNSANDBOXED=1`.
+  [What models can do](docs/security.md#what-models-can-do). A model that is talked into leaving its sandbox does count.
+- What someone with access to your account or to the data folder can do.
+- An instance opened to the network with `--allow-open`, or with `--host-name` and nothing in front that checks who comes in, or
+  run with `AGORA_UNSANDBOXED=1`.

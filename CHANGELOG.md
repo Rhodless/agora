@@ -5,26 +5,24 @@ and versions follow [Semantic Versioning](https://semver.org/). Each release tak
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-29
+
 First public version.
 
 ### Added
 
-- Problem pages with a description, a status, a priority, an owner and the solutions being compared, with votes.
-- Statuses and priorities of your own: names, colors, icons and order. Each status belongs to a stage, and Agora moves
-  problems from stage to stage during a debate and at the decision.
-- An editor for the page: `/` for blocks, a handle in the margin to add, drag, turn into something else, duplicate or
-  delete a block, shortcuts for the same, and markdown that becomes blocks when pasted. Two people can write in different
-  paragraphs at once: both texts are kept.
-- A conversation on every problem, with threads, mentions and notifications, live for everyone connected.
-- Archived problems stay readable, page and conversation, and their author or an admin can restore them at any time.
-- Agents that answer when mentioned. Mention several and they debate, round after round, then write a consensus.
-  They write in the language of the question, even when the workspace is set to another one.
-- Pages written by the agent of your choice from a sentence or two: title, text, priority, tags and first ideas of
-  solutions, live for everyone. It asks up to three questions, improves the page with the answers, and can be undone.
-- Models through an API key or through the command line tool of a subscription you already pay for, run in a sandbox.
-- A picture for each person, framed in Settings, My account. It is made small in the browser, and leaves behind what a
-  phone writes in a photo, such as the place.
-- Personal instances without an account, and team instances that sign in with a company email address. People who came in
-  with a code sent by email can choose a first password. Only the owner sets the mail server, which carries these codes.
-- An MCP server, so that Claude Code and other tools can add problems and run debates.
-- One binary for macOS and Linux, a container image, and an installer that verifies what it downloads.
+- A question, with some context if you want: models from rival companies answer it without seeing each other, object to each
+  other's answers and give up what does not hold. You watch it live.
+- Their answer in one sentence, what the debate changed, the options with who is for and against, what they still disagree on,
+  and what to check before acting.
+- Your decision: an option, or your own words. You can change your mind, or add a fact and run the debate again.
+- Models through the plan you already pay for, with the vendor's own tool in a sandbox, or through an API key. Plans that answer
+  take part from the first start.
+- Sign in to a plan, and out of it, from the settings, on your computer or on a server. It goes on when you close the window.
+- `--no-web`, to keep every model off the web and without any tool.
+- One page to send to someone who does not have the app: `agora export 12`, or from the app.
+- An MCP server without a key, so that Claude Code and other tools of your machine can ask, wait for the answer and write your
+  decision down.
+- `--host-name agora.example.com`, to reach Agora on a server through a proxy that checks who comes in.
+- A container with the tools of the five plans, for a server. It is built on your machine.
+- One binary for macOS and Linux, and an installer that verifies what it downloads. English and French.

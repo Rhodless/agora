@@ -4,8 +4,9 @@ use agora_store::ProviderStatus;
 use agora_types::{Model, Note, ProviderState};
 use serde_json::Value;
 
+use super::login::Login;
 use super::sandbox::Access;
-use super::{Call, Host, Step, Tool, all_efforts, both, claude, option, owned, rank, text};
+use super::{Call, Host, Step, Tool, both, claude, option, owned, rank, text};
 use crate::backend::status_after;
 use crate::{AgentError, Ask};
 
@@ -18,6 +19,7 @@ impl Tool for Grok {
         read: &[".grok/config.toml", ".grok/models_cache.json", ".grok/agent_id"],
         write: &[".grok/auth"],
         settings: &[],
+        cache: None,
         folder: Some((
             ".grok",
             &["config.toml", "managed_config.toml", "AGENTS.md", "bin/", "downloads/", "hooks/", "plugins/", "skills/"],
@@ -26,6 +28,16 @@ impl Tool for Grok {
         sessions: Some(".grok/sessions"),
         programs: &[],
         empty_home: None,
+    };
+    const LOGIN: &'static Login = &Login {
+        enter: &["login", "--device-auth"],
+        leave: &["logout"],
+        site: "accounts.x.ai",
+        brings_code: false,
+        only_choice: None,
+        folder: ".grok",
+        notes: None,
+        access: Self::ACCESS,
     };
 
     fn call(ask: &Ask, prompt_file: &Path) -> Call {
@@ -41,6 +53,7 @@ impl Tool for Grok {
                 "--deny",
                 "MCPTool",
             ]),
+            owned(if ask.web { &[] } else { &["--disable-web-search"] }),
             option("--model", ask.model.as_deref()),
             option("--reasoning-effort", ask.effort.as_deref()),
             // The instructions go with the question: every account of the machine can read the arguments of a program.
@@ -55,7 +68,11 @@ impl Tool for Grok {
     }
 
     async fn status(host: &Host) -> Result<ProviderStatus, AgentError> {
-        let (list, errors) = host.output(&["models"]).await?;
+        let (mut list, mut errors) = host.output(&["models"]).await?;
+        if list.contains(SIGNED_OUT) {
+            // It also says so when its token has expired, while it renews it.
+            (list, errors) = host.output(&["models"]).await?;
+        }
         // Only there once signed in. The list itself gives nothing but names.
         let details = std::fs::read(host.home.join(".grok/models_cache.json")).unwrap_or_default();
         let status = read_status(&list, &serde_json::from_slice(&details).unwrap_or_default());
@@ -66,22 +83,19 @@ impl Tool for Grok {
     }
 }
 
+const SIGNED_OUT: &str = "not authenticated";
+
 /// Lines such as `* grok-4.6 (default)` and `- grok-4.5`, after a sentence about the account.
 fn read_status(list: &str, details: &Value) -> ProviderStatus {
     let entries = || list.lines().filter_map(|line| line.trim().strip_prefix(['*', '-'])).map(str::trim);
     let id = |entry: &str| entry.split(' ').next().unwrap_or_default().to_owned();
     let models: Vec<Model> = entries().map(|entry| read_model(id(entry), details)).collect();
-    let state = if list.contains("not authenticated") {
+    let state = if list.contains(SIGNED_OUT) {
         status_after(Note::new("agent_signed_out"))
     } else {
         ProviderStatus::new(ProviderState::Ok, None)
     };
-    ProviderStatus {
-        efforts: all_efforts(&models),
-        models,
-        default_model: entries().find(|entry| entry.ends_with("(default)")).map(id),
-        ..state
-    }
+    ProviderStatus { models, default_model: entries().find(|entry| entry.ends_with("(default)")).map(id), ..state }
 }
 
 fn read_model(id: String, details: &Value) -> Model {
@@ -126,6 +140,5 @@ mod tests {
         assert_eq!(status.state, ProviderState::Ok);
         let models: Vec<_> = status.models.iter().map(|m| (m.name.as_str(), m.default_effort.as_deref())).collect();
         assert_eq!(models, [("Grok 4.6", Some("high")), ("grok-4.5", None)]);
-        assert_eq!(status.efforts, ["low", "medium", "high", "xhigh"]);
     }
 }

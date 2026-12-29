@@ -4,6 +4,7 @@ use agora_store::ProviderStatus;
 use agora_types::{Model, ProviderState};
 use serde_json::Value;
 
+use super::login::Login;
 use super::sandbox::{Access, KEYCHAIN};
 use super::{Call, Host, LEVELS, Speech, Step, Tool, both, option, owned, text};
 use crate::{AgentError, Ask};
@@ -34,6 +35,7 @@ impl Tool for Muse {
         ],
         write: &[KEYCHAIN[0], KEYCHAIN[1], ".config/muse/auth", ".config/muse/.auth"],
         settings: &[],
+        cache: None,
         // It takes an empty settings file for a broken one, so none is put there.
         folder: Some((".config/muse", &[])),
         sessions: None,
@@ -41,11 +43,22 @@ impl Tool for Muse {
         programs: &["/bin/bash", "/usr/bin/env", "/usr/bin/readlink"],
         empty_home: None,
     };
+    const LOGIN: &'static Login = &Login {
+        enter: &["login"],
+        leave: &["logout"],
+        site: "auth.meta.com",
+        brings_code: false,
+        only_choice: None,
+        folder: ".config/muse",
+        notes: None,
+        access: Self::ACCESS,
+    };
 
     fn call(ask: &Ask, prompt_file: &Path) -> Call {
         let args = [
             owned(&ALONE),
-            owned(&["--json"]),
+            // The empty preset leaves no tool at all. With the web, the cage keeps the others away from files.
+            owned(if ask.web { &["--json"] } else { &["--json", "--preset", "empty"] }),
             option("--model", ask.model.as_deref()),
             option("--reasoning-effort", ask.effort.as_deref()),
             owned(&["--prompt-file", &prompt_file.to_string_lossy()]),
@@ -60,7 +73,7 @@ impl Tool for Muse {
             match event["payload_type"].as_str() {
                 Some("tool.result") => {
                     speech.pause();
-                    Step::default()
+                    Step { tool: true, ..Step::default() }
                 }
                 Some("run.output.delta") => speech.say(&text(&payload["text"])),
                 Some("run.terminal.completed") => speech.end(&text(&payload["text"])),
@@ -85,7 +98,6 @@ impl Tool for Muse {
         Ok(ProviderStatus {
             default_model: ids.first().cloned(),
             models: ids.into_iter().map(|id| read_model(id, &efforts)).collect(),
-            efforts,
             ..ProviderStatus::new(ProviderState::Ok, None)
         })
     }

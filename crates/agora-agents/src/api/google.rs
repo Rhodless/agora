@@ -6,9 +6,7 @@ use serde_json::{Value, json};
 use super::{
     Question, chats, failed,
     http::{Endpoint, status_of},
-    levels,
     stream::{self, Answer},
-    strings,
 };
 use crate::{AgentError, TextSink};
 
@@ -25,13 +23,12 @@ fn model(m: &Value) -> Option<Model> {
     if !generates || !chats(id) {
         return None;
     }
-    let (efforts, default) = if m["thinking"] == true { levels::google(id) } else { (&[][..], None) };
     Some(Model {
         id: id.to_owned(),
         name: m["displayName"].as_str().unwrap_or(id).to_owned(),
         description: m["description"].as_str().unwrap_or_default().to_owned(),
-        efforts: strings(efforts),
-        default_effort: default.map(str::to_owned),
+        efforts: Vec::new(),
+        default_effort: None,
         legacy: ["gemini-1", "gemini-2"].iter().any(|old| id.starts_with(old)),
     })
 }
@@ -52,7 +49,7 @@ fn body(q: &Question<'_>) -> Value {
         body["generationConfig"] = json!({ "thinkingConfig": { "thinkingLevel": effort.to_uppercase() } });
     }
     // The open models served by the same API cannot search.
-    if q.model.starts_with("gemini-") {
+    if q.web && q.model.starts_with("gemini-") {
         body["tools"] = json!([{ "googleSearch": {} }]);
     }
     body

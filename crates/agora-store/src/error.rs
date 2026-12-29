@@ -4,11 +4,9 @@ use agora_types::Note;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorKind {
     Invalid,
-    Unauthorized,
     Forbidden,
     NotFound,
     Conflict,
-    TooLarge,
     TooMany,
     Internal,
 }

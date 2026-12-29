@@ -1,69 +1,30 @@
 import type { Locale } from '@/lib/types';
-import type auth from './en/auth.json';
-import type chat from './en/chat.json';
-import type common from './en/common.json';
-import type composer from './en/composer.json';
-import type emojis from './en/emojis.json';
-import type errors from './en/errors.json';
-import type models from './en/models.json';
-import type problem from './en/problem.json';
-import type problems from './en/problems.json';
-import type settings from './en/settings.json';
-import type setup from './en/setup.json';
-import type shell from './en/shell.json';
+import enAsk from './en/ask.json';
+import enChat from './en/chat.json';
+import enCommon from './en/common.json';
+import enErrors from './en/errors.json';
+import enSettings from './en/settings.json';
+import frAsk from './fr/ask.json';
+import frChat from './fr/chat.json';
+import frCommon from './fr/common.json';
+import frErrors from './fr/errors.json';
+import frSettings from './fr/settings.json';
 
-/** English is the source: its files give the keys, the others are checked against them (`bun run i18n`). */
-export interface Messages {
-  common: typeof common;
-  shell: typeof shell;
-  problems: typeof problems;
-  problem: typeof problem;
-  chat: typeof chat;
-  composer: typeof composer;
-  emojis: typeof emojis;
-  settings: typeof settings;
-  models: typeof models;
-  auth: typeof auth;
-  setup: typeof setup;
-  errors: typeof errors;
-}
-
-const NAMESPACES = [
-  'common',
-  'shell',
-  'problems',
-  'problem',
-  'chat',
-  'composer',
-  'emojis',
-  'settings',
-  'models',
-  'auth',
-  'setup',
-  'errors',
-] as const;
-
-type Tree = { [key: string]: string | Tree };
-/** A key missing from a translation falls back to English. */
-const over = (base: Tree, top: Tree): Tree =>
-  Object.fromEntries(
-    Object.entries(base).map(([k, v]) => {
-      const t = top[k];
-      return [k, typeof v === 'object' ? over(v, typeof t === 'object' ? t : {}) : typeof t === 'string' ? t : v];
-    }),
-  );
-
-/** A file missing from a translation counts as empty; when none comes, the server is not answering. */
-const read = async (locale: Locale): Promise<Tree> => {
-  const files = await Promise.allSettled(
-    NAMESPACES.map(async (n) => [n, (await import(`./${locale}/${n}.json`)).default as Tree] as const),
-  );
-  const found = files.flatMap((f) => (f.status === 'fulfilled' ? [f.value] : []));
-  if (!found.length) throw new Error(`No messages for ${locale}`);
-  return Object.fromEntries(found);
+const en = {
+  common: enCommon,
+  ask: enAsk,
+  chat: enChat,
+  settings: enSettings,
+  errors: enErrors,
+};
+const fr = {
+  common: frCommon,
+  ask: frAsk,
+  chat: frChat,
+  settings: frSettings,
+  errors: frErrors,
 };
 
-export async function loadMessages(locale: Locale): Promise<Messages> {
-  const [en, own] = await Promise.all([read('en'), locale === 'en' ? {} : read(locale).catch(() => ({}))]);
-  return over(en, own) as unknown as Messages;
-}
+/** English is the source: its files give the keys, the others are checked against them (`bun run i18n`). */
+export type Messages = typeof en;
+export const MESSAGES: Record<Locale, Messages> = { en, fr };

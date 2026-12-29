@@ -26,7 +26,7 @@ just dev
 The web app is on `http://localhost:3401` and reloads as you type. It passes API calls to the server on port 3402, which
 restarts when the Rust code changes.
 
-That server keeps its data in `data/dev`, apart from your own workspace. Delete the folder to start afresh.
+That server keeps its data in `data/dev`, apart from your own questions. Delete the folder to start afresh.
 
 | Command | |
 | --- | --- |
@@ -49,10 +49,19 @@ and its rules, for people and for coding agents alike.
 Logic comes with a test that fails without it. Tests use the real store, in memory, and a real server on a free port. We
 do not mock our own code. Models are the exception: tests play their part, and no test needs a key or spends a token.
 
+## Words and languages
+
+The interface is written in English first, in `web/messages/en`, and what the server says to people in `errors.json`, by
+code. French is checked against it. Short sentences, everyday words, the polite form. An error says what happened, then what
+to do.
+
+Another language is welcome: add it to `Locale` in `crates/agora-types/src/lib.rs`, run `just types`, follow the two
+compilers, then copy `web/messages/en` and translate the values. Models answer in the language of the question already.
+
 ## Pull requests
 
 - One subject each. A small one is read today, a large one next week.
-- The title follows [Conventional Commits](https://www.conventionalcommits.org): `fix: keep the thread open after a retry`.
+- The title follows [Conventional Commits](https://www.conventionalcommits.org): `fix: keep the text of a stopped debate`.
 - Say what changes for people, and how you checked it. For the interface, add a screenshot, at 390 px wide too.
 - If people will notice, add a line to `CHANGELOG.md`.
 - `just lint` and `just test` pass.

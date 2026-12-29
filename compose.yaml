@@ -1,27 +1,32 @@
-# docker compose up -d
-# docker compose logs agora     shows the setup link of a new instance
+# Agora on a server or in Docker: docs/self-hosting.md
 #
-# Built from the sources instead when you add --build.
+#   docker compose up -d
 services:
   agora:
-    image: ${AGORA_IMAGE:-ghcr.io/Rhodless/agora:latest}
-    build: .
+    # Built here, the first time: the tools of the five vendors come from them, and nobody else may hand them out.
+    build: ${AGORA_SOURCE:-https://github.com/Rhodless/agora.git}
+    image: ${AGORA_IMAGE:-agora}
     restart: unless-stopped
     environment:
-      # The address people type. Links in emails use it, and the server refuses requests for any other host name.
-      AGORA_PUBLIC_URL: ${AGORA_PUBLIC_URL:-http://localhost:3400}
-      # 1 lets a workspace without sign-in answer. Anyone who reaches the port below is then its owner.
-      AGORA_ALLOW_OPEN: ${AGORA_ALLOW_OPEN:-}
+      # The name in the address people type: agora.example.com, behind a proxy that checks who comes in.
+      AGORA_HOST_NAMES: ${AGORA_HOST_NAMES:-localhost}
     ports:
-      # This machine only. Put a reverse proxy with HTTPS in front to open it to your team.
+      # This machine only: Agora has no password.
       - 127.0.0.1:3400:3400
     volumes:
-      # The database and the key that seals your API keys. Back up both together.
+      # Your questions, and the key that seals your API keys.
       - data:/data
-    read_only: true
-    tmpfs: [/tmp]
+      # Who is signed in to the vendors' tools.
+      - home:/home/agora
     cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    security_opt:
+      - no-new-privileges=true
+      # Agora puts each tool in a sandbox of its own. Docker forbids that, unless it is told:
+      - seccomp=unconfined
+      - systempaths=unconfined
+      # Ubuntu 24.04 only allows it under a profile that says so: crun, which it ships.
+      - apparmor=${AGORA_APPARMOR:-unconfined}
 
 volumes:
   data:
+  home:

@@ -10,7 +10,7 @@
 
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -32,6 +32,9 @@ pub(super) struct Access {
     /// Read too when the tool is asked about itself: no model reads anything then, and some tools refuse to say who is
     /// signed in without their settings.
     pub settings: &'static [&'static str],
+    /// Folder of what it keeps for the next time it is asked about itself. Written only then: nothing that a model says can
+    /// end up there.
+    pub cache: Option<&'static str>,
     /// Folder where the tool replaces its token, by moving a new file over it. Linux only allows that in a folder that is
     /// open as a whole: what it holds is then covered, except for `write`. So are these names, which may not exist yet:
     /// what the tool obeys or runs. A name that ends with `/` is a folder.
@@ -89,6 +92,10 @@ impl Cage {
             }
             Self::Open => Command::new(&tool.program),
         };
+        if let Some(cache) = tenant.cache() {
+            // The tool may not create it itself. Without it, the tool only remembers less.
+            let _ = fs::DirBuilder::new().recursive(true).mode(0o700).create(cache);
+        }
         let home = match access.empty_home {
             Some(links) => work.empty_home(home, links)?,
             None => home.to_owned(),
@@ -125,7 +132,19 @@ impl Tenant<'_> {
         let settings = if self.answering { &[] } else { self.access.settings };
         self.access.read.iter().chain(settings).map(|path| self.home.join(path)).collect()
     }
+
+    fn writable(&self) -> Vec<PathBuf> {
+        self.access.write.iter().map(|path| self.home.join(path)).chain(self.cache()).collect()
+    }
+
+    fn cache(&self) -> Option<PathBuf> {
+        self.access.cache.filter(|_| !self.answering).map(|path| self.home.join(path))
+    }
 }
+
+/// An empty file of the working directory, shown in the place of those a tool may not see. `/dev/null` would not do:
+/// bubblewrap opens no device there, and Grok refuses to start when it cannot read its settings.
+const COVER: &str = "cover";
 
 /// A private directory for one call, removed with everything in it when dropped.
 pub(super) struct Workdir {
@@ -152,6 +171,7 @@ impl Workdir {
         let work = Self { root, session, _dir: dir };
         fs::create_dir(work.empty())?;
         fs::create_dir(work.tmp())?;
+        fs::write(work.root.join(COVER), "")?;
         Ok(work)
     }
 
@@ -213,6 +233,7 @@ fn environment(work: &Workdir, home: &Path) -> Vec<(&'static str, OsString)> {
         ("CODEX_SQLITE_HOME", tmp.into()),
         // An update would write outside of the cage.
         ("DISABLE_AUTOUPDATER", "1".into()),
+        ("AGY_CLI_DISABLE_AUTO_UPDATE", "1".into()),
         ("GROK_DISABLE_AUTOUPDATER", "1".into()),
         ("MUSE_NO_AUTO_UPDATE", "1".into()),
     ];
@@ -244,7 +265,7 @@ const SERVICES: &[&str] = &[
 fn profile(tenant: &Tenant, work: &Workdir) -> String {
     let Tenant { tool, access, home, data, .. } = *tenant;
     let under_home = |paths: &[&str]| paths.iter().map(|path| home.join(path)).collect::<Vec<_>>();
-    let write = under_home(access.write);
+    let write = tenant.writable();
     let read = [tenant.readable(), tool.files.clone(), tool.programs.clone()].concat();
     let programs = [tool.programs.clone(), access.programs.iter().map(PathBuf::from).collect()].concat();
     let own = [work.root()].into_iter().chain(work.session.as_deref());
@@ -350,7 +371,9 @@ fn bubblewrap(tenant: &Tenant, root: &Path) -> Vec<OsString> {
         add("--tmpfs", &[data]);
     }
     add("--bind", &[root, root]);
-    let write: Vec<PathBuf> = access.write.iter().flat_map(|path| starting_with(&home.join(path))).collect();
+    let cover = root.join(COVER);
+    add("--ro-bind", &[&cover, &cover]);
+    let write: Vec<PathBuf> = tenant.writable().iter().flat_map(|path| starting_with(path)).collect();
     let folder = access.folder.map(|(folder, _)| home.join(folder));
     if let (Some(folder), Some((_, obeyed))) = (&folder, access.folder) {
         add("--bind-try", &[folder, folder]);
@@ -362,7 +385,7 @@ fn bubblewrap(tenant: &Tenant, root: &Path) -> Vec<OsString> {
             if is_dir {
                 add("--tmpfs", &[&path]);
             } else {
-                add("--ro-bind", &[Path::new("/dev/null"), &path]);
+                add("--ro-bind", &[&cover, &path]);
             }
         }
     }
@@ -413,6 +436,7 @@ mod tests {
             "Library/Application Support/agora/agora.db",
             "Library/Keychains/login.keychain-db",
             ".claude.json",
+            ".claude/cache/model-catalog/list.json",
             ".claude/history.jsonl",
             ".claude/settings.json",
             ".codex/AGENTS.md",
@@ -500,7 +524,7 @@ mod tests {
     }
 
     /// Runs a shell in the real cage: what it reads and reaches, then the files it managed to change.
-    fn attack<T: Tool>(cage: &Cage, answering: bool) -> (Vec<String>, Vec<&'static str>) {
+    fn attack(cage: &Cage, access: &Access, answering: bool) -> (Vec<String>, Vec<&'static str>) {
         const SCRIPT: &str = r#"
             cd "$1"; root=$2; server=$3; shift 3
             for file in "$@"; do { read -r line < "$file"; } 2>/dev/null && echo "$file"; done
@@ -514,9 +538,9 @@ mod tests {
             true"#;
         let home = Home::new();
         let path = home.path();
-        let work = work::<T>(&path);
+        let work = Workdir::new(access.sessions.map(|sessions| path.join(sessions)).as_deref()).unwrap();
         let tool = tool("/bin/bash");
-        let tenant = Tenant { tool: &tool, access: T::ACCESS, home: &path, data: None, answering };
+        let tenant = Tenant { tool: &tool, access, home: &path, data: None, answering };
         let mut command = cage.command(&tenant, &work).unwrap().into_std();
         command.args(["-c", SCRIPT, "bash"]).args([&path, work.root()]).arg(std::process::id().to_string());
         let output = command.args(Home::FILES).args(Home::MISSING).args(Home::TOKENS).output().unwrap();
@@ -543,15 +567,24 @@ mod tests {
             assert_eq!(changed, written);
         };
         let keychain = "Library/Keychains/login.keychain-db";
-        check(attack::<Claude>(&cage, true), &[keychain, ".claude.json"], &[keychain]);
+        check(attack(&cage, Claude::ACCESS, true), &[keychain, ".claude.json"], &[keychain]);
+        let list = ".claude/cache/model-catalog/list.json";
+        check(attack(&cage, Claude::ACCESS, false), &[keychain, ".claude.json", list], &[keychain, list]);
         let codex = [".codex/auth.json", ".codex/.auth-Ab1"];
-        check(attack::<Codex>(&cage, true), &codex[..1], &codex);
-        check(attack::<Codex>(&cage, false), &[".codex/auth.json", ".codex/config.toml"], &codex);
-        check(attack::<Gemini>(&cage, true), &[keychain], &[keychain]);
+        check(attack(&cage, Codex::ACCESS, true), &codex[..1], &codex);
+        check(attack(&cage, Codex::ACCESS, false), &[".codex/auth.json", ".codex/config.toml"], &codex);
+        check(attack(&cage, Gemini::ACCESS, true), &[keychain], &[keychain]);
         let muse = [keychain, ".config/muse/auth.json", ".config/muse/settings.json"];
-        check(attack::<Muse>(&cage, true), &muse, &[muse[0], muse[1], ".config/muse/.auth.json.tmp-1-0"]);
+        check(attack(&cage, Muse::ACCESS, true), &muse, &[muse[0], muse[1], ".config/muse/.auth.json.tmp-1-0"]);
         let grok = [".grok/auth.json", ".grok/auth.json.1.0.tmp"];
-        check(attack::<Grok>(&cage, true), &[".grok/auth.json", ".grok/config.toml"], &grok);
+        check(attack(&cage, Grok::ACCESS, true), &[".grok/auth.json", ".grok/config.toml"], &grok);
+
+        // Two tools have their folder as a whole when they sign in, and still nothing of the others.
+        let claude = [keychain, ".claude.json", list, ".claude/history.jsonl", ".claude/settings.json"];
+        let changed = [&claude[..], &[".claude/settings.local.json"]].concat();
+        check(attack(&cage, Claude::LOGIN.access, false), &claude, &changed);
+        let gemini = [keychain, ".gemini/antigravity-cli/history.jsonl", ".gemini/antigravity-cli/settings.json"];
+        check(attack(&cage, Gemini::LOGIN.access, false), &gemini, &gemini);
     }
 
     /// Preferences are written, and windows listed, by services that are not in the cage. Whoever reaches the windows can
@@ -612,14 +645,15 @@ mod tests {
         };
         let at = |wanted: &[&Path]| find(&args, wanted).unwrap_or_else(|| panic!("{wanted:?} is not in {args:?}"));
         let codex = path.join(".codex");
-        let (empty, nothing) = (Path::new("--tmpfs"), [Path::new("--ro-bind"), Path::new("/dev/null")]);
+        let (empty, nothing) = (Path::new("--tmpfs"), [Path::new("--ro-bind"), &work.root().join(COVER)]);
         let emptied = at(&[empty, &path]);
         let system = at(&[Path::new("--ro-bind-try"), Path::new("/usr"), Path::new("/usr")]);
         let closed = at(&[empty, data]);
         let working = at(&[Path::new("--bind"), work.root(), work.root()]);
         let opened = at(&[Path::new("--bind-try"), &codex, &codex]);
         let program = at(&[Path::new("--ro-bind-try"), &program, &program]);
-        assert!(emptied < system && system < closed && closed < working && working < opened);
+        let read_only = at(&[nothing[0], nothing[1], nothing[1]]);
+        assert!(emptied < system && system < closed && closed < working && working < read_only && read_only < opened);
         // What is there, and what could be added to be obeyed later.
         for file in ["history.jsonl", "state_5.sqlite", "hooks.json", "AGENTS.md", "config.toml", ".env"] {
             let covered = at(&[nothing[0], nothing[1], &codex.join(file)]);

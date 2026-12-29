@@ -1,16 +1,13 @@
 import { useEffect } from 'react';
 
-/** Keeps the active row of a list in view, by its id. */
-export const useShown = (option: string) =>
-  // `void`: recent Chromium returns a promise from scrollIntoView, which React would take for a cleanup function.
-  useEffect(() => void document.getElementById(option)?.scrollIntoView({ block: 'nearest' }), [option]);
-
 /**
- * The same for a list opened from a text that keeps the focus: screen readers are told, on `dom`, which row is active.
+ * For a list opened from a text that keeps the focus: the active row stays in view, and screen readers are told, on
+ * `dom`, which one it is.
  */
 export function useActiveOption(dom: HTMLElement | undefined, list: string, option: string | null) {
   useEffect(() => {
     if (!dom || !option) return;
+    document.getElementById(option)?.scrollIntoView({ block: 'nearest' });
     dom.setAttribute('aria-controls', list);
     dom.setAttribute('aria-activedescendant', option);
     return () => {
@@ -18,5 +15,4 @@ export function useActiveOption(dom: HTMLElement | undefined, list: string, opti
       dom.removeAttribute('aria-activedescendant');
     };
   }, [dom, list, option]);
-  useShown(option ?? '');
 }

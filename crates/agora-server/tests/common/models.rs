@@ -11,11 +11,10 @@ use axum::{Json, Router};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
-use tokio::sync::Notify;
 
 use super::text_of;
 
-/// What an agent asked.
+/// What a model was asked.
 #[derive(Clone, Debug)]
 pub struct Call {
     pub model: String,
@@ -24,30 +23,42 @@ pub struct Call {
 }
 
 impl Call {
-    /// The synthesizer is the only one asked for JSON.
-    pub fn asks_for_consensus(&self) -> bool {
-        self.system.contains("\"outcome\"") || self.prompt.contains("\"outcome\"")
+    /// Whoever writes the result is the only one asked for JSON.
+    pub fn asks_for_result(&self) -> bool {
+        self.prompt.contains("\"agreement\"")
     }
 }
 
-pub fn opinion(model: &str) -> String {
-    format!("The opinion of {model}: one file is enough.")
+/// Models that play a whole debate: Alpha gives up its first answer because of what Beta said, and all end up together.
+pub fn debating(call: &Call) -> Answer {
+    let (model, rival) = (call.model.as_str(), if call.model == "beta" { "Alpha" } else { "Beta" });
+    let of = |name: &str| format!("One file is enough for {}.", name.to_lowercase());
+    Answer::Say(if call.asks_for_result() {
+        let stand = |name: &str| json!({ "name": name, "stand": "for", "reason": "Nothing to run" });
+        let names = ["Alpha", "Beta", "Gamma"].into_iter().filter(|name| call.prompt.contains(&format!("\"{name}\"")));
+        json!({
+            "answer": "Keep SQLite.", "why": "It is **one file**.", "agreement": "agree",
+            "options": [{ "title": "Keep SQLite", "detail": "One file.", "stands": names.map(stand).collect::<Vec<_>>() }],
+            "disagreements": [], "check": ["Measure the writes"],
+        })
+        .to_string()
+    } else if call.prompt.contains("AGAINST: <") {
+        format!("AGAINST: {rival} | \"{}\" | Two servers cannot share it.\n\nWhat {model} attacks.", of(rival))
+    } else if call.prompt.contains("DROPPED: <") {
+        let dropped = if model == "alpha" { "DROPPED: Postgres | It needs a server | Beta\n" } else { "" };
+        format!("CLAIM: Keep SQLite.\n{dropped}\nWhat {model} keeps.")
+    } else {
+        format!("CLAIM: {} it is.\n\n{}", if model == "alpha" { "Postgres" } else { "SQLite" }, of(model))
+    })
 }
 
-/// What the synthesizer writes when everyone approves.
-pub fn consensus(names: &[&str]) -> String {
-    let votes: Vec<_> = names.iter().map(|name| json!({ "agent": name, "value": "approve", "comment": "" })).collect();
-    json!({
-        "outcome": "agreement", "headline": "Keep SQLite.", "text": "Everyone agrees.", "disagreements": [],
-        "proposals": [{ "title": "Keep SQLite", "summary": "One file.", "pros": ["Nothing to run"], "cons": [], "compromise": "", "votes": votes }],
-    })
-    .to_string()
+/// Begins, and never ends.
+pub fn silent(_: &Call) -> Answer {
+    Answer::Hang("CLAIM: Wait.\n\nLet me think")
 }
 
 pub enum Answer {
     Say(String),
-    /// Says it once the test allows it.
-    When(Arc<Notify>, String),
     /// Writes this, then thinks forever.
     Hang(&'static str),
     /// HTTP status of a failure.
@@ -94,7 +105,7 @@ impl Models {
         self.inner.calls.lock().unwrap().clone()
     }
 
-    /// Answers still being written: a stopped agent must hang up.
+    /// Answers still being written: a stopped debate must hang up.
     pub fn open(&self) -> usize {
         self.inner.open.load(Ordering::SeqCst)
     }
@@ -131,10 +142,6 @@ async fn chat(State(inner): State<Arc<Inner>>, Json(body): Json<Value>) -> Respo
             return (StatusCode::from_u16(status).unwrap(), Json(error)).into_response();
         }
         Answer::Say(text) => whole(&text).boxed(),
-        Answer::When(go, text) => {
-            let words = whole(&text);
-            stream::once(async move { go.notified().await }).flat_map(move |()| words.clone()).boxed()
-        }
         Answer::Hang(text) => stream::iter(chunks(text)).chain(stream::pending()).boxed(),
     };
     let body = body.map(Ok::<_, Infallible>);

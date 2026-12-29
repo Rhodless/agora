@@ -38,7 +38,7 @@ jobs:
       - run: bun run type-check
       - run: bun run i18n
       - run: bun run test
-      # In web/out, so that the notices are in every binary, at /third-party.txt, and in the container image.
+      # In web/out, so that the notices are in every binary, at /third-party.txt.
       - run: bun scripts/third-party.mjs > out/third-party.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

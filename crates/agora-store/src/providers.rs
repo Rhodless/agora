@@ -1,16 +1,10 @@
-use std::ops::RangeInclusive;
-
 use agora_types::*;
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 
-use crate::people::clean_name;
-use crate::settings::forget_synthesizer;
-use crate::text::limited;
+use crate::text::clean_name;
 use crate::{Error, Result, Store, new_id, now, row};
 
-const MAX_INSTRUCTIONS: usize = 4000;
 const MAX_MODEL: usize = 200;
-const TIMEOUT_S: RangeInclusive<u32> = 30..=1800;
 
 /// What a provider said last time it was asked. The only source of truth for "is it up?".
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -21,7 +15,6 @@ pub struct ProviderStatus {
     pub limits: Vec<Limit>,
     pub models: Vec<Model>,
     pub default_model: Option<String>,
-    pub efforts: Vec<String>,
     pub checked_at: Millis,
 }
 
@@ -35,7 +28,6 @@ impl ProviderStatus {
             limits: Vec::new(),
             models: Vec::new(),
             default_model: None,
-            efforts: Vec::new(),
             checked_at: now(),
         }
     }
@@ -90,13 +82,13 @@ impl Store {
                     now()
                 ],
             )?;
-            events.push(Event::Agents);
+            events.extend([Event::Providers, Event::Agents]);
             Ok(())
         })
         .await
     }
 
-    /// Keeps the last known models when the new status has none. Emits `agents` when something people see changed.
+    /// Keeps the last known models when the new status has none. Announced when something people see changed.
     pub async fn save_status(&self, id: &str, mut status: ProviderStatus) -> Result<()> {
         let id = id.to_owned();
         self.write(move |tx, events| {
@@ -104,11 +96,10 @@ impl Store {
             if let Some(old) = old.as_ref().filter(|_| status.models.is_empty()) {
                 status.models.clone_from(&old.models);
                 status.default_model.clone_from(&old.default_model);
-                status.efforts.clone_from(&old.efforts);
             }
             tx.execute("UPDATE providers SET status = ?1 WHERE id = ?2", (row::to_json(&status), id))?;
             if old.is_none_or(|old| old != ProviderStatus { checked_at: old.checked_at, ..status }) {
-                events.push(Event::Agents);
+                events.extend([Event::Providers, Event::Agents]);
             }
             Ok(())
         })
@@ -119,25 +110,23 @@ impl Store {
     pub async fn delete_provider(&self, id: &str) -> Result<()> {
         let id = id.to_owned();
         self.write(move |tx, events| {
-            let user =
-                "SELECT name FROM agents WHERE provider_id = ?1 AND deleted_at IS NULL ORDER BY position LIMIT 1";
+            let user = "SELECT name FROM agents WHERE provider_id = ?1 AND deleted_at IS NULL ORDER BY rowid LIMIT 1";
             if let Some(agent) = tx.query_row(user, [&id], |r| r.get::<_, String>(0)).optional()? {
                 return Err(Error::conflict("provider_in_use").with("agent", agent));
             }
             if tx.execute("DELETE FROM providers WHERE id = ?1", [id])? == 0 {
                 return Err(Error::not_found("provider_not_found"));
             }
-            events.push(Event::Agents);
+            events.extend([Event::Providers, Event::Agents]);
             Ok(())
         })
         .await
     }
 
-    /// Every agent in order, deleted ones last. Availability comes from the provider's last status.
+    /// Every agent, the oldest first, deleted ones last. Availability comes from the provider's last status.
     pub async fn agents(&self) -> Result<Vec<Agent>> {
         self.read(|tx| {
-            let mut query =
-                tx.prepare_cached(&format!("{SELECT_AGENT} ORDER BY a.deleted_at IS NOT NULL, a.position, a.rowid"))?;
+            let mut query = tx.prepare_cached(&format!("{SELECT_AGENT} ORDER BY a.deleted_at IS NOT NULL, a.rowid"))?;
             let agents = query.query_map([], read_agent)?.collect::<rusqlite::Result<_>>()?;
             Ok(agents)
         })
@@ -153,11 +142,9 @@ impl Store {
                 let model = clean_model(agent.model)?;
                 let effort = agent.effort.filter(|e| !e.is_empty());
                 check_effort(&provider, model.as_deref(), effort.as_deref())?;
-                let instructions = clean_instructions(&agent.instructions)?;
                 tx.execute(
-                    "INSERT INTO agents (id, name, provider_id, vendor, model, effort, instructions, position, created_at)
-                     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, coalesce(max(position) + 1, 0), ?8 FROM agents WHERE deleted_at IS NULL",
-                    params![id, name, provider.id, provider.vendor.as_str(), model, effort, instructions, now()],
+                    "INSERT INTO agents (id, name, provider_id, vendor, model, effort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    params![id, name, provider.id, provider.vendor.as_str(), model, effort, now()],
                 )?;
                 events.push(Event::Agents);
                 live_agent(tx, &id)
@@ -165,8 +152,7 @@ impl Store {
             .await
     }
 
-    /// Changing the model resets an effort the new model does not accept. Changing the provider resets the model too,
-    /// unless the patch names one. `position` moves the agent and shifts the others.
+    /// Changing the model resets an effort the new model does not accept.
     pub async fn patch_agent(&self, id: &str, patch: AgentPatch) -> Result<Agent> {
         let id = id.to_owned();
         self.write(move |tx, events| {
@@ -178,16 +164,13 @@ impl Store {
         .await
     }
 
-    /// Old messages keep their author: the agent is hidden, not erased.
+    /// The debates it took part in keep its name: the agent is hidden, not erased.
     pub async fn delete_agent(&self, id: &str) -> Result<()> {
         let id = id.to_owned();
         self.write(move |tx, events| {
             live_agent(tx, &id)?;
             tx.execute("UPDATE agents SET deleted_at = ?1 WHERE id = ?2", (now(), &id))?;
             events.push(Event::Agents);
-            if forget_synthesizer(tx, &id)? {
-                events.push(Event::Settings);
-            }
             Ok(())
         })
         .await
@@ -233,10 +216,7 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
         vendor: row::text(row, "vendor")?,
         model,
         effort: row.get("effort")?,
-        instructions: row.get("instructions")?,
-        timeout_s: row.get("timeout_s")?,
         enabled,
-        position: row.get("position")?,
         available: unavailable.is_none(),
         unavailable,
         deleted,
@@ -263,73 +243,37 @@ fn need_provider(tx: &Transaction<'_>, id: &str) -> Result<ProviderRow> {
 }
 
 /// `agent_not_found` when the agent does not exist or was deleted.
-pub(crate) fn live_agent(tx: &Transaction<'_>, id: &str) -> Result<Agent> {
+fn live_agent(tx: &Transaction<'_>, id: &str) -> Result<Agent> {
     let query = format!("{SELECT_AGENT} WHERE a.id = ?1 AND a.deleted_at IS NULL");
     tx.query_row(&query, [id], read_agent).optional()?.ok_or_else(|| Error::not_found("agent_not_found"))
 }
 
 fn write_agent(tx: &Transaction<'_>, before: Agent, patch: AgentPatch) -> Result<()> {
-    let id = &before.id;
-    let name = patch.name.map_or(Ok(before.name), |name| free_name(tx, &name, id))?;
-    let instructions = patch.instructions.map_or(Ok(before.instructions), |text| clean_instructions(&text))?;
-    let timeout_s = patch.timeout_s.unwrap_or(before.timeout_s);
-    if !TIMEOUT_S.contains(&timeout_s) {
-        let refused = Error::invalid("timeout_out_of_range");
-        return Err(refused.with("min", TIMEOUT_S.start()).with("max", TIMEOUT_S.end()));
-    }
-    let provider = need_provider(tx, patch.provider_id.as_deref().unwrap_or(&before.provider_id))?;
-    let same_provider = provider.id == before.provider_id;
-    let model = match patch.model {
-        Some(model) => clean_model(model)?,
-        None => before.model.clone().filter(|_| same_provider),
-    };
+    let name = patch.name.map_or(Ok(before.name), |name| free_name(tx, &name, &before.id))?;
+    let provider = need_provider(tx, &before.provider_id)?;
+    let model = patch.model.map_or(Ok(before.model.clone()), clean_model)?;
     let effort = match patch.effort {
         Some(effort) => {
             let effort = effort.filter(|e| !e.is_empty());
             check_effort(&provider, model.as_deref(), effort.as_deref())?;
             effort
         }
-        None if same_provider && model == before.model => before.effort,
+        None if model == before.model => before.effort,
         None => before.effort.filter(|e| check_effort(&provider, model.as_deref(), Some(e)).is_ok()),
     };
     tx.execute(
-        "UPDATE agents SET name = ?1, provider_id = ?2, vendor = ?3, model = ?4, effort = ?5, instructions = ?6, timeout_s = ?7,
-           enabled = ?8 WHERE id = ?9",
-        params![
-            name,
-            provider.id,
-            provider.vendor.as_str(),
-            model,
-            effort,
-            instructions,
-            timeout_s,
-            patch.enabled.unwrap_or(before.enabled),
-            id,
-        ],
+        "UPDATE agents SET name = ?, model = ?, effort = ?, enabled = ? WHERE id = ?",
+        params![name, model, effort, patch.enabled.unwrap_or(before.enabled), before.id],
     )?;
-    match patch.position {
-        Some(position) => move_agent(tx, id, position),
-        None => Ok(()),
-    }
-}
-
-fn move_agent(tx: &Transaction<'_>, id: &str, position: u32) -> Result<()> {
-    let mut query =
-        tx.prepare("SELECT id FROM agents WHERE deleted_at IS NULL AND id <> ?1 ORDER BY position, rowid")?;
-    let mut ids: Vec<String> = query.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-    ids.insert(ids.len().min(position as usize), id.to_owned());
-    for (position, id) in (0_u32..).zip(&ids) {
-        tx.execute("UPDATE agents SET position = ?1 WHERE id = ?2", (position, id))?;
-    }
     Ok(())
 }
 
-/// Agents call each other by name in a debate, and `@Agents` calls them all: two may not share a name.
+/// Agents call each other by name in a debate: two may not share one.
 fn free_name(tx: &Transaction<'_>, raw: &str, id: &str) -> Result<String> {
     let name = clean_name(raw)?;
     let taken =
         "SELECT EXISTS (SELECT 1 FROM agents WHERE name = ?1 COLLATE NOCASE AND id <> ?2 AND deleted_at IS NULL)";
-    if name.eq_ignore_ascii_case(ALL_AGENTS) || tx.query_row(taken, (&name, id), |r| r.get(0))? {
+    if tx.query_row(taken, (&name, id), |r| r.get(0))? {
         return Err(Error::conflict("agent_name_taken").with("name", name));
     }
     Ok(name)
@@ -345,24 +289,18 @@ fn clean_model(raw: Option<String>) -> Result<Option<String>> {
     Ok(Some(model))
 }
 
-/// A model the provider does not list, typed by hand, may use any level the provider knows.
+/// Only a level that the provider lists for this model, or for its default one when none is chosen.
 fn check_effort(provider: &ProviderRow, model: Option<&str>, effort: Option<&str>) -> Result<()> {
     let Some(effort) = effort else { return Ok(()) };
-    let status = provider.status.as_ref();
-    let known = status.and_then(|s| {
+    let known = provider.status.as_ref().and_then(|s| {
         let id = model.or(s.default_model.as_deref())?;
         s.models.iter().find(|m| m.id == id)
     });
-    let efforts = known.map(|m| &m.efforts).or(status.map(|s| &s.efforts));
-    if efforts.is_some_and(|all| all.iter().any(|e| e == effort)) {
+    if known.is_some_and(|m| m.efforts.iter().any(|e| e == effort)) {
         return Ok(());
     }
     let name = known.map(|m| m.name.as_str()).or(model).unwrap_or(&provider.label);
     Err(Error::invalid("effort_unsupported").with("model", name).with("effort", effort))
-}
-
-fn clean_instructions(text: &str) -> Result<String> {
-    limited(text, MAX_INSTRUCTIONS, "instructions_too_long")
 }
 
 #[cfg(test)]
@@ -388,7 +326,6 @@ mod tests {
             limits: vec![],
             models: vec![model("big", &["low", "max"]), model("small", &["low"])],
             default_model: Some("small".into()),
-            efforts: vec!["low".into(), "high".into()],
             checked_at: 1,
         }
     }
@@ -407,13 +344,7 @@ mod tests {
     }
 
     fn agent(name: &str) -> NewAgent {
-        NewAgent {
-            name: name.into(),
-            provider_id: "p".into(),
-            model: Some("big".into()),
-            effort: Some("max".into()),
-            instructions: String::new(),
-        }
+        NewAgent { name: name.into(), provider_id: "p".into(), model: Some("big".into()), effort: Some("max".into()) }
     }
 
     async fn store() -> Store {
@@ -435,14 +366,9 @@ mod tests {
         assert!(events.try_recv().is_err(), "only the date changed");
         assert_eq!(store.provider("p").await.unwrap().unwrap().status.unwrap().checked_at, 2);
 
-        let down = ProviderStatus {
-            models: vec![],
-            default_model: None,
-            efforts: vec![],
-            ..status(ProviderState::Unreachable)
-        };
+        let down = ProviderStatus { models: vec![], default_model: None, ..status(ProviderState::Unreachable) };
         store.save_status("p", down).await.unwrap();
-        assert_eq!(events.try_recv().unwrap(), Event::Agents);
+        assert_eq!([events.try_recv().unwrap(), events.try_recv().unwrap()], [Event::Providers, Event::Agents]);
         let kept = store.provider("p").await.unwrap().unwrap().status.unwrap();
         assert_eq!(kept, status(ProviderState::Unreachable));
 
@@ -468,21 +394,19 @@ mod tests {
         assert_eq!(reason().await.as_deref(), Some("out_of_quota"));
         store.save_status("p", status(ProviderState::Missing)).await.unwrap();
         assert_eq!(reason().await.as_deref(), Some("provider_unavailable"));
+        store.patch_agent(&id, AgentPatch { enabled: Some(false), ..Default::default() }).await.unwrap();
+        assert_eq!(reason().await.as_deref(), Some("agent_disabled"));
+
         // A server that never listed any model: the agent has to name one.
         store.put_provider(row("bare", Vendor::Custom)).await.unwrap();
         store.save_status("bare", ProviderStatus::new(ProviderState::Ok, None)).await.unwrap();
-        let bare = |model: Option<&str>| AgentPatch {
-            provider_id: Some("bare".into()),
-            model: Some(model.map(str::to_owned)),
-            effort: Some(None),
-            ..Default::default()
-        };
-        store.patch_agent(&id, bare(None)).await.unwrap();
+        let bare = NewAgent { name: "Local".into(), provider_id: "bare".into(), model: None, effort: None };
+        let id = store.create_agent(bare).await.unwrap().id;
+        let reason = async || store.agents().await.unwrap().pop().unwrap().unavailable.map(|n| n.code);
         assert_eq!(reason().await.as_deref(), Some("agent_no_model"));
-        store.patch_agent(&id, bare(Some("typed-by-hand"))).await.unwrap();
+        let named = AgentPatch { model: Some(Some("typed-by-hand".into())), ..Default::default() };
+        store.patch_agent(&id, named).await.unwrap();
         assert_eq!(reason().await, None);
-        store.patch_agent(&id, AgentPatch { enabled: Some(false), ..Default::default() }).await.unwrap();
-        assert_eq!(reason().await.as_deref(), Some("agent_disabled"));
     }
 
     #[tokio::test]
@@ -503,57 +427,36 @@ mod tests {
         assert_eq!(patch(None, Some("low")).await.unwrap(), got("small", "low"));
         assert_eq!(patch(Some("big"), None).await.unwrap(), got("big", "low"));
         assert_eq!(code(patch(Some("small"), Some("max")).await), "effort_unsupported");
-        // Not listed: the provider's own levels count. No model: those of the default one.
-        assert_eq!(patch(Some("org/new:1"), Some("high")).await.unwrap(), got("org/new:1", "high"));
-        assert_eq!(patch(Some("default"), None).await.unwrap(), got("", ""));
+        // Typed by hand: nobody knows its levels. No model: those of the default one.
+        assert_eq!(patch(Some("org/new:1"), None).await.unwrap(), got("org/new:1", ""));
+        assert_eq!(code(patch(None, Some("low")).await), "effort_unsupported");
+        assert_eq!(patch(Some("default"), Some("low")).await.unwrap(), got("", "low"));
         assert_eq!(code(patch(Some("--help"), None).await), "model_invalid");
         assert_eq!(code(patch(Some("a b"), None).await), "model_invalid");
     }
 
     #[tokio::test]
-    async fn changing_the_provider_changes_the_vendor_and_drops_the_model() {
-        let store = store().await;
-        store.put_provider(row("q", Vendor::Anthropic)).await.unwrap();
-        let id = store.create_agent(agent("Codex")).await.unwrap().id;
-        let to = |provider: &str| AgentPatch { provider_id: Some(provider.into()), ..Default::default() };
-        let moved = store.patch_agent(&id, to("q")).await.unwrap();
-        assert_eq!((moved.vendor, moved.model, moved.effort), (Vendor::Anthropic, None, None));
-        assert!(!moved.available, "never asked");
-        assert_eq!(code(store.patch_agent(&id, to("ghost")).await), "provider_not_found");
-        assert_eq!(code(store.delete_provider("q").await), "provider_in_use");
-        store.delete_provider("p").await.unwrap();
-        store.delete_agent(&id).await.unwrap();
-        store.delete_provider("q").await.unwrap();
-        assert_eq!(store.agents().await.unwrap()[0].vendor, Vendor::Anthropic);
-    }
-
-    #[tokio::test]
-    async fn agents_move_and_leave_without_disturbing_the_others() {
+    async fn agents_leave_without_disturbing_the_others() {
         let store = store().await;
         let mut ids = vec![];
         for name in ["A", "B", "C"] {
             ids.push(store.create_agent(agent(name)).await.unwrap().id);
         }
         let order = async || store.agents().await.unwrap().iter().map(|a| a.name.clone()).collect::<String>();
-        let to = |position| AgentPatch { position: Some(position), ..Default::default() };
-        store.patch_agent(&ids[2], to(0)).await.unwrap();
-        assert_eq!(order().await, "CAB");
-        store.patch_agent(&ids[2], to(99)).await.unwrap();
-        assert_eq!(order().await, "ABC");
-
-        store
-            .patch_settings(SettingsPatch { synthesizer: Some(Some(ids[0].clone())), ..Default::default() })
-            .await
-            .unwrap();
         store.delete_agent(&ids[0]).await.unwrap();
         assert_eq!(order().await, "BCA");
         assert!(store.agents().await.unwrap()[2].deleted);
-        assert_eq!(store.config().await.unwrap().settings.synthesizer, None);
-        assert_eq!(store.names().await.unwrap()[&ids[0]], "A");
-        assert_eq!(code(store.patch_agent(&ids[0], to(0)).await), "agent_not_found");
+        assert_eq!(code(store.patch_agent(&ids[0], AgentPatch::default()).await), "agent_not_found");
         assert_eq!(code(store.delete_agent(&ids[0]).await), "agent_not_found");
         store.create_agent(agent("A")).await.unwrap();
         assert_eq!(order().await, "BCAA");
+
+        assert_eq!(code(store.delete_provider("p").await), "provider_in_use");
+        for agent in store.agents().await.unwrap().iter().filter(|agent| !agent.deleted) {
+            store.delete_agent(&agent.id).await.unwrap();
+        }
+        store.delete_provider("p").await.unwrap();
+        assert_eq!(store.agents().await.unwrap()[0].vendor, Vendor::Openai, "still known in its debates");
     }
 
     #[tokio::test]
@@ -561,14 +464,8 @@ mod tests {
         let store = store().await;
         let id = store.create_agent(agent("Codex")).await.unwrap().id;
         assert_eq!(code(store.create_agent(agent("codex")).await), "agent_name_taken");
-        assert_eq!(code(store.create_agent(agent("Agents")).await), "agent_name_taken");
+        assert_eq!(code(store.create_agent(agent(" ")).await), "name_required");
         let renamed = AgentPatch { name: Some("CODEX".into()), ..Default::default() };
         assert_eq!(store.patch_agent(&id, renamed).await.unwrap().name, "CODEX");
-        for (timeout, ok) in [(29, false), (30, true), (1800, true), (1801, false)] {
-            let patch = AgentPatch { timeout_s: Some(timeout), ..Default::default() };
-            assert_eq!(store.patch_agent(&id, patch).await.is_ok(), ok, "{timeout}");
-        }
-        let long = AgentPatch { instructions: Some("é".repeat(4001)), ..Default::default() };
-        assert_eq!(code(store.patch_agent(&id, long).await), "instructions_too_long");
     }
 }

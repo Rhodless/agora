@@ -1,33 +1,25 @@
-import type { SolutionStatus, VoteValue } from './types';
+import type { DebateResult, QuestionState, Stand } from './types';
 
-export const TAG_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
-export type TagColor = (typeof TAG_COLORS)[number];
+type TagColor = 'yellow' | 'green' | 'blue' | 'red';
 
 // Classes written in full: Tailwind cannot see names built at run time.
 export const TAG_CLASS: Record<TagColor, string> = {
-  gray: 'bg-tag-gray text-tag-gray-ink',
-  brown: 'bg-tag-brown text-tag-brown-ink',
-  orange: 'bg-tag-orange text-tag-orange-ink',
   yellow: 'bg-tag-yellow text-tag-yellow-ink',
   green: 'bg-tag-green text-tag-green-ink',
   blue: 'bg-tag-blue text-tag-blue-ink',
-  purple: 'bg-tag-purple text-tag-purple-ink',
-  pink: 'bg-tag-pink text-tag-pink-ink',
   red: 'bg-tag-red text-tag-red-ink',
 };
 
-// Statuses and priorities have the colour the workspace gave them: see labels.tsx. The words of these: useWords.
-export const SOLUTION_COLOR: Record<SolutionStatus, TagColor> = {
-  proposed: 'gray',
-  compromise: 'yellow',
-  chosen: 'green',
-  rejected: 'red',
-};
-export const VOTE_COLOR: Record<VoteValue, TagColor> = { approve: 'green', reserve: 'yellow', reject: 'red' };
-
-/** Stable color of a free tag, derived from its text. */
-export function tagColor(tag: string): TagColor {
-  let h = 0;
-  for (const c of tag) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return TAG_COLORS[h % TAG_COLORS.length]!;
-}
+export const STATE_COLOR = { debating: 'blue', your_turn: 'yellow', decided: 'green' } as const satisfies Record<
+  QuestionState,
+  TagColor
+>;
+export const STAND_COLOR = { for: 'green', unsure: 'yellow', against: 'red' } as const satisfies Record<
+  Stand,
+  TagColor
+>;
+export const AGREEMENT_COLOR = { agree: 'green', partly: 'yellow', split: 'red' } as const satisfies Record<
+  DebateResult['agreement'],
+  TagColor
+>;
+export type { TagColor };

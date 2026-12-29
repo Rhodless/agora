@@ -6,10 +6,9 @@ use serde_json::{Value, json};
 use super::{
     Question, failed,
     http::{Endpoint, status_of},
-    levels,
     stream::{self, Answer},
 };
-use crate::{AgentError, TextSink};
+use crate::{AgentError, TextSink, cli};
 
 /// Also keeps the turn short enough for the API not to pause it and wait to be asked to go on.
 const MAX_SEARCHES: u8 = 5;
@@ -30,17 +29,15 @@ fn model(m: &Value, lines: &mut Vec<String>) -> Option<Model> {
         lines.push(line.to_owned());
         seen
     });
-    let effort = &m["capabilities"]["effort"];
-    let efforts: Vec<String> = levels::known(agora_types::Vendor::Anthropic)
-        .iter()
-        .filter(|&&level| effort[level]["supported"] == true)
-        .map(|&level| level.to_owned())
-        .collect();
+    let levels = m["capabilities"]["effort"].as_object().into_iter().flatten();
+    let mut efforts: Vec<String> =
+        levels.filter(|(_, can)| can["supported"] == true).map(|(level, _)| level.clone()).collect();
+    efforts.sort_by_key(|level| cli::rank(level));
     Some(Model {
         id: id.to_owned(),
         name: m["display_name"].as_str().unwrap_or(id).to_owned(),
         description: String::new(),
-        default_effort: (!efforts.is_empty()).then(|| levels::anthropic_default(id).to_owned()),
+        default_effort: None,
         efforts,
         legacy: older || m["lifecycle"] == "deprecated",
     })
@@ -68,7 +65,7 @@ fn body(q: &Question<'_>, model: &Value) -> Value {
     if let Some(effort) = q.effort {
         body["output_config"] = json!({ "effort": effort });
     }
-    if can["server_tools"]["web_search"]["supported"] == true {
+    if q.web && can["server_tools"]["web_search"]["supported"] == true {
         // The basic version: the only one every model accepts.
         body["tools"] = json!([{ "type": "web_search_20250305", "name": "web_search", "max_uses": MAX_SEARCHES }]);
     }

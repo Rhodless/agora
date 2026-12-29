@@ -1,210 +1,167 @@
-//! What is running right now, and how an agent writes into a message under everyone's eyes.
+//! What is running right now, and how a model writes its turn under the eyes of the person.
 
 use std::collections::HashMap;
 use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use agora_store::{Error, ErrorKind, MessageChange, ProviderRow, Result};
-use agora_types::{Agent, Event, Message, MessageStatus, Note, ProviderState};
+use agora_store::{Error, ProviderRow, Result, TurnChange};
+use agora_types::{Agent, Note, ProviderState, Turn, TurnStatus};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
 
 use crate::backend::state_after;
-use crate::draft::PageSheet;
+use crate::debate::LAST_ONE;
 use crate::engine::public;
+use crate::headers::{Floor, Spoken};
 use crate::{AgentError, Ask, Engine, Target, TextSink};
 
-/// Agents working at once, for the whole instance.
-const MAX_AGENTS: usize = 24;
-/// Answers, debates and pages one person may have under way.
-const MAX_REQUESTS: usize = 3;
 /// Time between two pieces of text on screen: about thirty a second.
 const FRAME: Duration = Duration::from_millis(33);
 /// Time a piece of text may stay unsaved.
 const SAVE: Duration = Duration::from_millis(500);
 
+/// Debates under way, by id, and providers being asked for their status, by id.
 #[derive(Default)]
-pub(crate) struct Live {
-    /// Answers and debates under way, by message id, pages being written, by problem id, and providers being asked for
-    /// their status, by provider id.
-    runs: HashMap<String, CancellationToken>,
-    /// Who asked, and how many agents are at work for them.
-    requests: Vec<(String, usize)>,
+pub(crate) struct Live(HashMap<String, Signals>);
+
+#[derive(Clone)]
+struct Signals {
+    stop: CancellationToken,
+    over: CancellationToken,
 }
 
-fn lock(live: &Mutex<Live>) -> MutexGuard<'_, Live> {
+pub(crate) fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
     // Every change is a single insert or remove: a panic elsewhere cannot leave it half done.
-    live.lock().unwrap_or_else(PoisonError::into_inner)
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Work under way, which `stop` can cancel until this is dropped.
+/// Work under way until this is dropped.
 pub(crate) struct Run {
     live: Arc<Mutex<Live>>,
     id: String,
-    pub token: CancellationToken,
+    signals: Signals,
+}
+
+impl Run {
+    /// Cancelled when the work has to stop.
+    pub fn token(&self) -> &CancellationToken {
+        &self.signals.stop
+    }
 }
 
 impl Drop for Run {
     fn drop(&mut self) {
-        lock(&self.live).runs.remove(&self.id);
-    }
-}
-
-/// Room taken by a request until this is dropped.
-pub(crate) struct Seat {
-    live: Arc<Mutex<Live>>,
-    request: (String, usize),
-}
-
-impl Drop for Seat {
-    fn drop(&mut self) {
-        let requests = &mut lock(&self.live).requests;
-        if let Some(i) = requests.iter().position(|r| *r == self.request) {
-            requests.swap_remove(i);
-        }
-    }
-}
-
-/// What an agent is writing on.
-pub(crate) enum Sheet<'a> {
-    /// `sent`: how much of the text is on screen.
-    Message {
-        message: &'a Message,
-        sent: usize,
-    },
-    Page(PageSheet<'a>),
-}
-
-impl Sheet<'_> {
-    /// `text` is everything written so far.
-    async fn show(&mut self, engine: &Engine, text: &str, save: bool) {
-        let (message, sent) = match self {
-            Self::Message { message, sent } => (message, sent),
-            Self::Page(page) => return page.show(engine, text, save).await,
-        };
-        if save {
-            let status = Some(MessageStatus::Streaming);
-            engine.write(&message.id, MessageChange { text: Some(text.to_owned()), status, error: None }).await;
-        } else {
-            engine.store.emit(Event::Delta {
-                id: message.id.clone(),
-                problem_id: message.problem_id.clone(),
-                thread_id: message.thread_id.clone(),
-                text: text[*sent..].to_owned(),
-            });
-        }
-        *sent = text.len();
+        lock(&self.live).0.remove(&self.id);
+        self.signals.over.cancel();
     }
 }
 
 impl Engine {
-    /// Registers the work on a message or a provider. It also stops with `parent`.
-    pub(crate) fn run(&self, id: &str, parent: &CancellationToken) -> Result<Run> {
+    /// Registers the work on a debate or a provider. Fails when there is some already.
+    pub(crate) fn run(&self, id: &str) -> Result<Run> {
         let mut live = lock(&self.live);
-        if live.runs.contains_key(id) {
-            return Err(Error::conflict("answer_running"));
+        if live.0.contains_key(id) {
+            return Err(Error::conflict("debate_running"));
         }
-        let token = parent.child_token();
-        live.runs.insert(id.to_owned(), token.clone());
-        Ok(Run { live: Arc::clone(&self.live), id: id.to_owned(), token })
+        let signals = Signals { stop: self.closing.child_token(), over: CancellationToken::new() };
+        live.0.insert(id.to_owned(), signals.clone());
+        Ok(Run { live: Arc::clone(&self.live), id: id.to_owned(), signals })
     }
 
-    /// Stops an answer, or a whole debate when the message is its card. Does nothing when it is already over.
-    pub fn stop(&self, id: &str) {
-        if let Some(token) = lock(&self.live).runs.get(id) {
-            token.cancel();
+    /// Returns once the work is over.
+    pub(crate) async fn cancel(&self, id: &str) {
+        let signals = lock(&self.live).0.get(id).cloned();
+        if let Some(Signals { stop, over }) = signals {
+            stop.cancel();
+            over.cancelled().await;
         }
     }
 
-    pub(crate) fn seat(&self, user_id: &str, agents: usize) -> Result<Seat> {
-        let mut live = lock(&self.live);
-        if live.requests.iter().filter(|(id, _)| id == user_id).count() >= MAX_REQUESTS {
-            return Err(Error::new(ErrorKind::TooMany, "too_many_requests").with("max", MAX_REQUESTS));
-        }
-        if live.requests.iter().map(|(_, n)| n).sum::<usize>() + agents > MAX_AGENTS {
-            return Err(Error::new(ErrorKind::TooMany, "agents_busy"));
-        }
-        let request = (user_id.to_owned(), agents);
-        live.requests.push(request.clone());
-        Ok(Seat { live: Arc::clone(&self.live), request })
-    }
-
-    /// Has an agent write into an existing message. The message tells how it ended when this returns.
+    /// Has an agent write its turn, and returns the turn as it is once complete.
     ///
-    /// Clients add up the pieces they receive. Each save broadcasts the whole text, which holds exactly the pieces
-    /// sent so far, so a client that connected midway catches up at the next one.
+    /// Clients add up the pieces they receive. Each save sends the whole turn, with exactly the text shown so far, so
+    /// one that connected midway catches up at the next save.
+    ///
+    /// `stop` ends the debate, and `late` only this turn: the others have waited long enough.
     pub(crate) async fn speak(
         &self,
-        message: &Message,
+        turn: Turn,
         agent: &Agent,
         ask: &Ask,
-        run: &Run,
-    ) -> Result<String, AgentError> {
-        let (text, result) = self.listen(agent, ask, run, Sheet::Message { message, sent: 0 }).await;
-        let (status, error) = match &result {
-            Ok(_) => (MessageStatus::Done, None),
-            Err(AgentError::Stopped) => (MessageStatus::Stopped, None),
-            Err(AgentError::Failed(note)) => (MessageStatus::Error, Some(note.clone())),
-        };
-        self.write(&message.id, MessageChange { text: Some(text), status: Some(status), error: Some(error) }).await;
-        result
-    }
-
-    /// Asks an agent and copies its answer on `sheet` as it comes: thirty times a second to put it on screen, and twice
-    /// a second to save it. Returns the whole answer, or what there is of it, and how it ended.
-    pub(crate) async fn listen(
-        &self,
-        agent: &Agent,
-        ask: &Ask,
-        run: &Run,
-        mut sheet: Sheet<'_>,
-    ) -> (String, Result<String, AgentError>) {
+        floor: &Floor<'_>,
+        stop: &CancellationToken,
+        late: &CancellationToken,
+    ) -> Result<Turn, AgentError> {
         let (sink, mut pieces) = mpsc::unbounded_channel();
-        let mut answer = pin!(self.ask(agent, ask, sink, run.token.clone()));
-        let mut text = String::new();
-        let mut shown = 0;
+        let mut answer = pin!(self.put(agent, ask, sink, late.clone()));
+        let (mut raw, mut unread) = (String::new(), false);
+        let mut shown = Spoken::default();
         let mut frame_at = Instant::now();
         let mut save_at = None;
         let result = loop {
             tokio::select! {
                 result = &mut answer => break result,
-                Some(piece) = pieces.recv() => text.push_str(&piece),
-                () = sleep_until(frame_at), if text.len() > shown => {
-                    sheet.show(self, &text, false).await;
-                    shown = text.len();
+                Some(piece) = pieces.recv() => {
+                    raw.push_str(&piece);
+                    unread = true;
+                }
+                () = sleep_until(frame_at), if unread => {
+                    let spoken = floor.read(&raw, false);
+                    match spoken.after(&shown) {
+                        Some("") => {}
+                        Some(more) => {
+                            self.store.delta(&turn, shown.text.encode_utf16().count(), more);
+                            save_at.get_or_insert(Instant::now() + SAVE);
+                        }
+                        None => {
+                            self.save(&turn.id, &spoken, TurnStatus::Writing, None).await;
+                            save_at = None;
+                        }
+                    }
+                    (shown, unread) = (spoken, false);
                     frame_at = Instant::now() + FRAME;
-                    save_at.get_or_insert(Instant::now() + SAVE);
                 }
                 () = sleep_until(save_at.unwrap_or(frame_at)), if save_at.is_some() => {
                     save_at = None;
-                    sheet.show(self, &text, true).await;
-                    shown = text.len();
+                    self.save(&turn.id, &shown, TurnStatus::Writing, None).await;
                 }
             }
         };
-        match &result {
-            Ok(whole) => text.clone_from(whole),
-            Err(_) => {
-                while let Ok(piece) = pieces.try_recv() {
-                    text.push_str(&piece);
-                }
-            }
+        while let Ok(piece) = pieces.try_recv() {
+            raw.push_str(&piece);
         }
-        (text, result.map_err(|e| self.cut(e)))
+        let result = match result {
+            Err(AgentError::Stopped) if !stop.is_cancelled() => {
+                Err(AgentError::Failed(Note::new("agent_left_behind").with("seconds", LAST_ONE.as_secs())))
+            }
+            result => result,
+        };
+        // Of an answer that was cut, not the header it was writing.
+        let spoken = floor.read(result.as_ref().unwrap_or(&raw), result.is_ok());
+        let (status, error) = match &result {
+            Ok(_) => (TurnStatus::Done, None),
+            Err(AgentError::Stopped) => (TurnStatus::Stopped, None),
+            Err(AgentError::Failed(note)) => (TurnStatus::Error, Some(note.clone())),
+        };
+        self.save(&turn.id, &spoken, status, error).await;
+        result?;
+        let Spoken { claim, against, dropped, text } = spoken;
+        Ok(Turn { claim, against, dropped, text, status, ..turn })
     }
 
-    /// Nobody asked to stop when it is the server that does: people read why, and can ask again.
-    pub(crate) fn cut(&self, e: AgentError) -> AgentError {
-        match e {
-            AgentError::Stopped if self.closing.is_cancelled() => AgentError::Failed(Note::new("server_restarted")),
-            e => e,
+    async fn save(&self, id: &str, spoken: &Spoken, status: TurnStatus, error: Option<Note>) {
+        let Spoken { claim, against, dropped, text } = spoken.clone();
+        let change =
+            TurnChange { status: Some(status), claim, against, dropped: Some(dropped), text: Some(text), error };
+        if let Err(e) = self.store.change_turn(id, change).await {
+            tracing::error!(error = ?e, id, "cannot save a turn");
         }
     }
 
     /// Puts one question to an agent's provider.
-    pub(crate) async fn ask(
+    pub(crate) async fn put(
         &self,
         agent: &Agent,
         ask: &Ask,

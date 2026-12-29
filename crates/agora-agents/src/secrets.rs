@@ -9,7 +9,7 @@ use chacha20poly1305::{
 const PREFIX: &str = "v1:";
 const NONCE: usize = 24;
 
-/// Seals API keys and the mail password, so that a copy of the database gives nothing away.
+/// Seals API keys, so that a copy of the database gives nothing away.
 #[derive(Clone)]
 pub struct Secrets(XChaCha20Poly1305);
 

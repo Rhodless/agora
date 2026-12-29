@@ -1,5 +1,8 @@
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
 use agora_store::{Error, ErrorKind};
-use agora_types::ApiError;
+use agora_types::{ApiError, Note};
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -24,11 +27,9 @@ impl IntoResponse for Failure {
         let Self(Error { kind, note, cause }) = self;
         let status = match kind {
             ErrorKind::Invalid => StatusCode::BAD_REQUEST,
-            ErrorKind::Unauthorized => StatusCode::UNAUTHORIZED,
             ErrorKind::Forbidden => StatusCode::FORBIDDEN,
             ErrorKind::NotFound => StatusCode::NOT_FOUND,
             ErrorKind::Conflict => StatusCode::CONFLICT,
-            ErrorKind::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             ErrorKind::TooMany => StatusCode::TOO_MANY_REQUESTS,
             ErrorKind::Internal => {
                 tracing::error!(cause, "request failed");
@@ -41,8 +42,8 @@ impl IntoResponse for Failure {
 }
 
 /// English sentence for a code, from the same catalog the web app translates.
-pub fn english(note: &agora_types::Note) -> String {
-    static CATALOG: std::sync::LazyLock<std::collections::HashMap<String, String>> = std::sync::LazyLock::new(|| {
+pub fn english(note: &Note) -> String {
+    static CATALOG: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
         serde_json::from_str(include_str!("../../../web/messages/en/errors.json"))
             .expect("errors.json maps codes to sentences")
     });
@@ -56,10 +57,10 @@ mod tests {
 
     #[tokio::test]
     async fn the_cause_of_a_failure_stays_here() {
-        let response = Failure(Error::internal("no such table: users")).into_response();
+        let response = Failure(Error::internal("no such table: questions")).into_response();
         assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
         let body = axum::body::to_bytes(response.into_body(), 1000).await.unwrap();
         let said: ApiError = serde_json::from_slice(&body).unwrap();
-        assert_eq!(said.error, agora_types::Note::new("internal"));
+        assert_eq!(said.error, Note::new("internal"));
     }
 }

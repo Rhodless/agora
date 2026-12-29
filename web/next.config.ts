@@ -16,7 +16,6 @@ const config: NextConfig = {
         }),
       }
     : { output: 'export' as const }),
-  images: { unoptimized: true },
   devIndicators: false,
   // `next dev` would write its own AGENTS.md and CLAUDE.md here; ours are at the root.
   agentRules: false,

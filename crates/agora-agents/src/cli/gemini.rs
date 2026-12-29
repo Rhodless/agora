@@ -4,8 +4,9 @@ use agora_store::ProviderStatus;
 use agora_types::{Limit, Model, Note, ProviderState};
 use serde_json::{Value, json};
 
+use super::login::Login;
 use super::sandbox::{Access, KEYCHAIN};
-use super::{Call, Host, LEVELS, Speech, Step, Tool, all_efforts, both, date, option, owned, rank, text};
+use super::{Call, Host, LEVELS, Speech, Step, Tool, both, date, option, owned, rank, text};
 use crate::backend::status_after;
 use crate::{AgentError, Ask};
 
@@ -18,20 +19,37 @@ impl Tool for Gemini {
     const NAME: &'static str = "agy";
     const VARIABLE: &'static str = "AGORA_GEMINI_BIN";
     const ACCESS: &'static Access = &Access {
-        read: &["Library/Application Support/Antigravity/credential-user-scope"],
+        read: &[SCOPE],
         // Nothing else of `~/.gemini`: its settings open the whole disk, and personal conversations are in there.
         write: &[KEYCHAIN[0], KEYCHAIN[1], TOKEN],
         settings: &[],
+        cache: None,
         folder: None,
         sessions: None,
         programs: &["/usr/bin/security"],
-        empty_home: Some(&["Library", TOKEN]),
+        empty_home: Some(&["Library", TOKEN, UNIFIED[0], UNIFIED[1]]),
+    };
+    const LOGIN: &'static Login = &Login {
+        enter: &["login", "--no-browser"],
+        leave: &["logout"],
+        site: "accounts.google.com",
+        brings_code: true,
+        // It asks which plan to use even when there is a single one.
+        only_choice: Some(("Enter plan number (1-1, or q to cancel):", "1")),
+        folder: ".gemini/antigravity-cli",
+        notes: None,
+        // In the real home: what it writes in an empty one goes away with it.
+        access: &Access {
+            write: &[KEYCHAIN[0], KEYCHAIN[1], SCOPE, ".gemini/antigravity-cli"],
+            empty_home: None,
+            ..*Self::ACCESS
+        },
     };
 
     fn call(ask: &Ask, _prompt_file: &Path) -> Call {
         let args = [
             owned(&["--output-format", "stream-json", "--no-server", "--sandbox", "--mode", "plan"]),
-            owned(&["--disable-slash-commands", "--settings", &settings()]),
+            owned(&["--disable-slash-commands", "--settings", &settings(ask.web)]),
             model(ask),
         ];
         Call { args: args.concat(), input: both(ask), ..Call::default() }
@@ -73,12 +91,25 @@ impl Tool for Gemini {
     }
 }
 
+/// Whose token it is, beside the keychain.
+const SCOPE: &str = "Library/Application Support/Antigravity/credential-user-scope";
+
 /// Where the tool keeps its token when the machine has no keychain.
 const TOKEN: &str = ".gemini/antigravity-cli/antigravity-oauth-token";
+/// Where a sign-in puts it now. The second file is empty, and yet the tool is signed out without it.
+const UNIFIED: [&str; 2] = [
+    ".gemini/antigravity-cli/antigravity-oauth-token-unified",
+    ".gemini/antigravity-cli/antigravity-oauth-token-unified-session",
+];
 
 /// Web search is all that is left. It must run without asking, since nobody is there to approve. For this call only.
-fn settings() -> String {
-    let deny = ["read_file(*)", "write_file(*)", "command(*)", "unsandboxed(*)", "execute_url(*)", "mcp(*)"];
+///
+/// Without the web, no page can be opened, but nothing in this tool turns its search off: only the prompt does.
+fn settings(web: bool) -> String {
+    let mut deny = vec!["read_file(*)", "write_file(*)", "command(*)", "unsandboxed(*)", "execute_url(*)", "mcp(*)"];
+    if !web {
+        deny.push("read_url(*)");
+    }
     json!({
         "toolPermission": "always-proceed",
         "allowNonWorkspaceAccess": false,
@@ -146,13 +177,7 @@ fn read_status(models: Vec<Model>, usage: &Value) -> ProviderStatus {
     } else {
         ProviderStatus::new(ProviderState::Ok, None)
     };
-    ProviderStatus {
-        limits,
-        efforts: all_efforts(&models),
-        default_model: models.first().map(|model| model.id.clone()),
-        models,
-        ..state
-    }
+    ProviderStatus { limits, default_model: models.first().map(|model| model.id.clone()), models, ..state }
 }
 
 fn read_limit(bucket: &Value) -> Option<Limit> {
@@ -195,7 +220,7 @@ mod tests {
 
     #[test]
     fn only_the_web_is_allowed() {
-        let settings: Value = serde_json::from_str(&settings()).unwrap();
+        let settings: Value = serde_json::from_str(&settings(true)).unwrap();
         let denied = settings["permissions"]["deny"].as_array().unwrap();
         for tool in ["read_file(*)", "write_file(*)", "command(*)", "mcp(*)"] {
             assert!(denied.contains(&tool.into()), "{tool}");

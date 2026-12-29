@@ -8,7 +8,7 @@ import {
   ListBulletsIcon,
   ListNumbersIcon,
   PaperPlaneRightIcon,
-  SmileyStickerIcon,
+  StopIcon,
   TextBIcon,
   TextItalicIcon,
 } from '@phosphor-icons/react';
@@ -20,52 +20,43 @@ import type { EditorView } from '@tiptap/pm/view';
 import { type Editor, EditorContent, type JSONContent, useEditor, useEditorState } from '@tiptap/react';
 import { StarterKit } from '@tiptap/starter-kit';
 import { exitSuggestion } from '@tiptap/suggestion';
-import { AnimatePresence, motion } from 'motion/react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { useFormatter } from 'use-intl';
-import { sendTyping } from '@/components/shell/stream';
 import { Button, IconButton, Input } from '@/components/ui/controls';
 import { Popover } from '@/components/ui/overlay';
-import { useAgents, useDirectory, useEditMessage, useMe, useSendMessage, useSettings } from '@/lib/client/api';
-import type { debateReaders } from '@/lib/client/messages';
+import { useAgents, useGoAgain, useNames, useSettings, useStopDebate } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
+import { isRunning } from '@/lib/debate';
 import { toHref } from '@/lib/href';
-import { noteText, useT } from '@/lib/i18n';
-import { mentionedAgents, mentionIds } from '@/lib/mentions';
-import { EASE } from '@/lib/motion';
-import { isComposing, MOD } from '@/lib/platform';
-import { Link } from '@/lib/router';
-import { session } from '@/lib/storage';
-import { type Agent, ALL_AGENTS, type Message } from '@/lib/types';
-import { EmojiPicker } from './emoji-picker';
-import { MentionList, type MentionListHandle } from './mention-list';
-import { fromMarkdown, toMarkdown } from './serialize';
+import { useT } from '@/lib/i18n';
+import { useKept } from '@/lib/storage';
+import type { Question } from '@/lib/types';
+import { ALL, MentionList, type MentionListHandle } from './mention-list';
+import { toMarkdown } from './serialize';
 
-interface ComposerProps {
-  problemId: string;
-  threadId: string | null;
-  placeholder: string;
-  /** In the thread of a debate: who will read a message that calls no agent. */
-  readers?: ReturnType<typeof debateReaders>;
-  autoFocus?: boolean;
-  onSent?: () => void;
-  /**
-   * Escape in the field, with the mention list closed. ProseMirror keeps this key for itself: the page does not see it.
-   */
-  onEscape?: () => void;
-  edit?: { message: Message; onDone: () => void };
+/** A model that is mentioned is written `<@id>`, and all of them `<@agents>`. */
+const MENTION = /<@([\w-]+)>/g;
+const mentioned = (text: string) => [...new Set([...text.matchAll(MENTION)].map((m) => m[1]!))];
+
+/** The end of the conversation: a fact or an objection, for all of them or for the ones it mentions. */
+export function Composer({ question }: { question: Question }) {
+  const t = useT('chat');
+  const stop = useStopDebate();
+  const last = question.debates.at(-1);
+  if (question.deletedAt !== null) return null;
+  if (!last || !isRunning(last)) return <Field key={question.id} question={question} />;
+  return (
+    <div className="mb-[26px] flex min-h-[78px] items-center gap-3 rounded-lg border border-line-strong bg-side px-4 py-2.5">
+      <p className="min-w-0 flex-1 text-pretty text-soft">{t('leave')}</p>
+      <Button loading={stop.isPending} onClick={() => stop.mutate(last)}>
+        <StopIcon size={14} weight="fill" className="text-soft" />
+        {t('stop')}
+      </Button>
+    </div>
+  );
 }
 
-/** One field per place: going to another problem or thread mounts the component again and finds its draft. */
-export const Composer = (p: ComposerProps) => (
-  <ComposerField key={p.edit?.message.id ?? `${p.problemId}:${p.threadId}`} {...p} />
-);
-
-/* ---------- Draft ---------- */
-
-const draftKey = (problemId: string, threadId: string | null) => `draft:${problemId}:${threadId ?? ''}`;
-const readDraft = (key: string) => session.read<JSONContent | null>(key, null);
-const writeDraft = (key: string, doc: JSONContent) => session.write(key, toMarkdown(doc) ? doc : null);
+/** Written before a letter in a shortcut hint. */
+const MOD = typeof navigator === 'undefined' || /Mac|iP(hone|ad|od)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
 /* ---------- Text field ---------- */
 
@@ -77,7 +68,7 @@ const MENTION_KEY = new PluginKey('mention');
  */
 const GLUED = /(?![\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}])[\p{L}\p{N}_.+-]$/u;
 
-/** Pastes plain text, one line per paragraph. A copy from one of Agora's fields keeps its mentions. */
+/** Pastes plain text, one line per paragraph. A copy from this field keeps its mentions. */
 function pastePlain(view: EditorView, e: ClipboardEvent) {
   const text = e.clipboardData?.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n+$/, '');
   const { selection, schema, storedMarks, tr } = view.state;
@@ -97,24 +88,12 @@ function pastePlain(view: EditorView, e: ClipboardEvent) {
   return true;
 }
 
-function ComposerField({
-  problemId,
-  threadId,
-  placeholder,
-  readers,
-  autoFocus,
-  onSent,
-  onEscape,
-  edit,
-}: ComposerProps) {
-  const t = useT('composer');
-  const common = useT('common');
-  const { name } = useDirectory();
-  const { data: me } = useMe();
-  const send = useSendMessage(problemId, threadId);
-  const save = useEditMessage();
-  const draft = draftKey(problemId, threadId);
-  const [content] = useState(() => (edit ? fromMarkdown(edit.message.text, name) : readDraft(draft)));
+function Field({ question }: { question: Question }) {
+  const t = useT('chat');
+  const placeholder = t('write');
+  const again = useGoAgain(question);
+  const [draft, setDraft] = useKept<JSONContent | null>(`again:${question.number}`, null);
+  const [content] = useState(draft);
 
   const [mention, setMention] = useState<{
     query: string;
@@ -125,10 +104,7 @@ function ComposerField({
   // Extensions are created once: they read the values of the last render here.
   const live = useRef({
     placeholder,
-    me: me?.id,
     submit: () => {},
-    cancel: edit?.onDone ?? onEscape,
-    mentioning: false,
   });
 
   const [extensions] = useState(() => [
@@ -149,7 +125,7 @@ function ComposerField({
       deleteTriggerWithBackspace: true,
       renderHTML: ({ options, node }) => [
         'span',
-        { ...options.HTMLAttributes, class: cn('mention', node.attrs.id === live.current.me && 'mention-me') },
+        { ...options.HTMLAttributes, class: 'mention' },
         `@${node.attrs.label ?? node.attrs.id}`,
       ],
       suggestion: {
@@ -194,44 +170,27 @@ function ComposerField({
     content,
     immediatelyRender: false,
     enablePasteRules: false,
-    autofocus: autoFocus ? 'end' : false,
-    onUpdate: ({ editor: e }) => {
-      if (edit) return;
-      writeDraft(draft, e.getJSON());
-      if (!e.isEmpty) sendTyping(problemId, threadId);
-    },
+    onUpdate: ({ editor: e }) => setDraft(e.isEmpty ? null : e.getJSON()),
     onBlur: () => setMention(null),
   });
   const instance = useRef(editor);
 
   const submit = () => {
-    if (!editor) return;
-    const doc = editor.getJSON();
-    const text = toMarkdown(doc);
+    if (!editor || again.isPending) return;
+    const whole = toMarkdown(editor.getJSON());
+    const ids = mentioned(whole);
+    const text = whole.replace(MENTION, '').trim();
     if (!text) return void editor.commands.focus();
-    if (edit) {
-      if (save.isPending) return;
-      if (text === edit.message.text) return edit.onDone();
-      return save.mutate({ id: edit.message.id, text }, { onSuccess: edit.onDone });
-    }
-    // Cleared before the call: a second press on Enter has nothing left to send.
-    editor.commands.clearContent(true);
-    send.mutateAsync({ text }).catch(() => {
-      // The text comes back, before anything typed since, even after moving to another page.
-      const now = editor.isDestroyed ? readDraft(draft) : editor.getJSON();
-      const back = {
-        type: 'doc',
-        content: [...(doc.content ?? []), ...(now && toMarkdown(now) ? (now.content ?? []) : [])],
-      };
-      if (editor.isDestroyed) writeDraft(draft, back);
-      else editor.commands.setContent(back, { emitUpdate: true });
-    });
-    onSent?.();
+    // Refused, the text stays: a toast has said why.
+    again.mutate(
+      { text, ...(ids.length > 0 && !ids.includes(ALL) && { agentIds: ids }) },
+      { onSuccess: () => setDraft(null) },
+    );
   };
 
   useEffect(() => {
     const renamed = live.current.placeholder !== placeholder;
-    live.current = { placeholder, me: me?.id, submit, cancel: edit?.onDone ?? onEscape, mentioning: !!mention };
+    live.current = { placeholder, submit };
     instance.current = editor;
     // The language changed: the field only draws its words again when told to.
     if (renamed) editor?.setOptions();
@@ -240,10 +199,9 @@ function ComposerField({
   function onKey(e: KeyboardEvent): boolean {
     const ed = instance.current;
     // A composition (dead key, Asian keyboard) confirms its text with Enter: this is not a send.
-    if (!ed || isComposing(e)) return false;
+    if (!ed || e.isComposing || e.keyCode === 229) return false;
     const mod = e.metaKey || e.ctrlKey;
     if (!mod && !e.shiftKey && list.current?.onKey(e.key)) return true;
-    if (e.key === 'Escape' && live.current.cancel && !live.current.mentioning) return (live.current.cancel(), true);
     if (e.key !== 'Enter') return false;
     if (mod) return (live.current.submit(), true);
     // "```" then Enter opens a code block.
@@ -372,143 +330,52 @@ function ComposerField({
             >
               <CodeBlockIcon size={16} weight="fill" />
             </IconButton>
-            <EmojiPicker onPick={insert}>
-              <IconButton label={t('emoji')} side="top">
-                <SmileyStickerIcon size={16} weight="fill" />
-              </IconButton>
-            </EmojiPicker>
             <IconButton label={t('mention')} side="top" onClick={openMentions}>
               <AtIcon size={16} weight="bold" />
             </IconButton>
-            {!edit && (
-              <IconButton
-                label={t(filled ? 'send' : 'sendEmpty')}
-                keys={filled ? t('enterKey') : undefined}
-                side="top"
-                aria-disabled={!filled}
-                onClick={submit}
-                className={cn(
-                  'ml-auto shrink-0!',
-                  filled
-                    ? 'bg-blue text-white hover:bg-blue-hover hover:text-white active:bg-blue-hover'
-                    : 'text-faint',
-                )}
-              >
-                <PaperPlaneRightIcon size={16} weight="fill" />
-              </IconButton>
-            )}
+            <IconButton
+              label={t(filled ? 'send' : 'sendEmpty')}
+              keys={filled ? t('enterKey') : undefined}
+              side="top"
+              aria-disabled={!filled}
+              onClick={submit}
+              className={cn(
+                'ml-auto shrink-0!',
+                filled ? 'bg-blue text-white hover:bg-blue-hover hover:text-white active:bg-blue-hover' : 'text-faint',
+              )}
+            >
+              <PaperPlaneRightIcon size={16} weight="fill" />
+            </IconButton>
           </div>
         </div>
       </MentionList>
-      {edit ? (
-        <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2">
-          {editor && !filled && <span className="mr-auto text-[13px] text-soft">{t('emptyEdit')}</span>}
-          <Button size="sm" onClick={edit.onDone}>
-            {common('cancel')}
-          </Button>
-          <Button size="sm" variant="primary" loading={save.isPending} disabled={!filled} onClick={submit}>
-            {common('save')}
-          </Button>
-        </div>
-      ) : (
-        <Hint mentions={state?.mentions ?? ''} inThread={!!threadId} readers={filled ? readers : undefined} />
-      )}
+      <Hint ids={mentioned(state?.mentions ?? '')} on={filled} />
     </div>
   );
 }
 
 /* ---------- Line under the field ---------- */
 
-/**
- * Says what sending will start when the draft mentions agents, and who would not take part. In a debate, says who reads
- * a message that mentions none.
- */
-function Hint({
-  mentions,
-  inThread,
-  readers,
-}: {
-  mentions: string;
-  inThread: boolean;
-  readers: ComposerProps['readers'];
-}) {
-  const t = useT('composer');
-  const format = useFormatter();
-  const { isSuccess } = useAgents();
-  const { agents } = useDirectory();
+/** What sending will start: a debate, or the answer of one model. It keeps its place, so that nothing moves. */
+function Hint({ ids, on }: { ids: string[]; on: boolean }) {
+  const t = useT('chat');
+  const names = useNames();
+  const { data } = useAgents();
   const { data: settings } = useSettings();
-  const names = (list: Agent[]) =>
-    format.list(
-      list.map((a) => a.name),
-      { type: 'conjunction' },
-    );
-
-  const ids = mentionIds(mentions);
-  const all = ids.includes(ALL_AGENTS);
-  const called = mentionedAgents(mentions, agents);
-  const nobody = all && !called.length;
-  // Called by name, they are asked even when their provider does not answer.
-  const unavailable = called.filter((a) => !a.available);
-  const leftOut = all && !nobody ? agents.filter((a) => a.enabled && !called.includes(a)) : [];
-  const off = agents.filter((a) => !a.enabled && ids.includes(a.id));
-
-  const lines = !isSuccess
-    ? []
-    : [
-        nobody &&
-          t.rich('hint.nobody', {
-            link: (text) => (
-              <Link href="/settings/models" className="text-blue-ink underline underline-offset-2">
-                {text}
-              </Link>
-            ),
-          }),
-        called.length === 1 && !unavailable.length && t('hint.answer', { name: names(called) }),
-        called.length > 1 &&
-          t(inThread ? 'hint.debateInThread' : 'hint.debateHere', {
-            rounds: settings?.debateRounds ?? 0,
-            names: names(called),
-          }),
-        missing('unavailable', unavailable),
-        missing('leftOut', leftOut),
-        off.length > 0 && t('hint.off', { count: off.length, names: names(off) }),
-      ].filter(Boolean);
-  if (!lines.length && readers) lines.push(t(`hint.read.${readers}`));
-
-  /** Alone, an agent comes with its reason. The mention list gives the others. */
-  function missing(key: 'unavailable' | 'leftOut', list: Agent[]) {
-    const why = list.length === 1 && list[0]?.unavailable;
-    if (why) return t(`hint.${key}`, { name: names(list), reason: noteText(why) });
-    return list.length > 0 && t(`hint.${key}Many`, { count: list.length, names: names(list) });
-  }
-
+  const able = data?.filter((a) => a.available).map((a) => a.id) ?? [];
+  const called = ids.length && !ids.includes(ALL) ? ids : able;
   return (
-    <div aria-live="polite">
-      <AnimatePresence initial={false}>
-        {lines.length > 0 && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.18, ease: EASE }}
-            className="overflow-hidden"
-          >
-            <div className="px-1 pt-1.5 text-[13px] leading-[18px] text-soft">
-              {lines.map((line, i) => (
-                <p key={i}>{line}</p>
-              ))}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    <p aria-live="polite" className="h-[26px] truncate px-1 pt-1.5 text-[13px] leading-[18px] text-soft">
+      {on && called.length === 1 && t('hintOne', { name: names(called) })}
+      {on && called.length > 1 && t('hintDebate', { names: names(called), rounds: settings?.rounds ?? 3 })}
+    </p>
   );
 }
 
 /* ---------- Link ---------- */
 
 function LinkButton({ editor, active }: { editor: Editor | null; active: boolean }) {
-  const t = useT('composer');
+  const t = useT('chat');
   const [open, setOpen] = useState(false);
   const [href, setHref] = useState('');
   const [error, setError] = useState(false);

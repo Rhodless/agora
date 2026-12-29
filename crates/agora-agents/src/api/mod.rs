@@ -4,7 +4,6 @@ mod anthropic;
 mod chat;
 mod google;
 mod http;
-mod levels;
 mod openai;
 mod stream;
 
@@ -60,6 +59,8 @@ struct Question<'a> {
     effort: Option<&'a str>,
     system: &'a str,
     prompt: &'a str,
+    /// It may search.
+    web: bool,
 }
 
 struct Api(Vendor);
@@ -72,12 +73,7 @@ impl Backend for Api {
             Ok(models) => (ProviderStatus::new(ProviderState::Ok, None), models),
             Err(error) => (error.into(), Vec::new()),
         };
-        ProviderStatus {
-            default_model: self.default_model(&models),
-            models,
-            efforts: strings(levels::known(self.0)),
-            ..status
-        }
+        ProviderStatus { default_model: self.default_model(&models), models, ..status }
     }
 
     async fn ask(
@@ -115,8 +111,13 @@ impl Api {
             Some(model) => model.clone(),
             None => self.default_model(&self.models(target).await?).ok_or_else(|| failed("agent_no_model"))?,
         };
-        let question =
-            Question { model: &model, effort: ask.effort.as_deref(), system: &ask.system, prompt: &ask.prompt };
+        let question = Question {
+            model: &model,
+            effort: ask.effort.as_deref(),
+            system: &ask.system,
+            prompt: &ask.prompt,
+            web: ask.web,
+        };
         let api = Endpoint::new(self.0, target)?;
         match self.0 {
             Vendor::Anthropic => anthropic::ask(&api, &question, sink).await,
@@ -139,10 +140,6 @@ impl Api {
 
 fn failed(code: &str) -> AgentError {
     AgentError::Failed(Note::new(code))
-}
-
-fn strings(list: &[&str]) -> Vec<String> {
-    list.iter().map(|&s| s.to_owned()).collect()
 }
 
 /// Lists that mix every kind of model give nothing but names to tell them apart.
