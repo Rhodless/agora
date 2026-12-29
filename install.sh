@@ -45,6 +45,8 @@ main() {
     echo "Downloading $from/$archive"
     for file in "$archive" SHA256SUMS; do
         curl -fsSL --proto '=https' --retry 3 -o "$tmp/$file" "$from/$file" || fail "could not download $from/$file"
+        # Some versions of curl say that all went well after a 404 that they tried again.
+        [ -s "$tmp/$file" ] || fail "could not download $from/$file"
     done
     expected=$(awk -v name="$archive" '$2 == name { print $1 }' "$tmp/SHA256SUMS")
     [ -n "$expected" ] || fail "SHA256SUMS does not list $archive"
