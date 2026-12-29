@@ -49,8 +49,6 @@ It is open to your account alone, and holds:
 
 To back up, stop Agora and copy the folder. While it runs, `sqlite3 questions.db ".backup copy.db"` makes a sound copy.
 
-A folder used by a version before this one also holds `agora.db`. Agora neither reads it nor changes it.
-
 ## From another machine
 
 Agora has no password. It only answers the machine it runs on, and refuses what a proxy or a tunnel passes on.

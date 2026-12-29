@@ -65,11 +65,11 @@ app and for the server when it answers a program. What went wrong inside goes to
 ## Choices worth knowing
 
 - **No account.** Plans belong to one person, and vendors do not let a team share them. Agora answers one machine, which
-  replaces sign-in, roles and keys for MCP. On a server, a proxy in front does it (`--host-name`), with one that already
-  knows how to recognise people.
+  replaces sign-in, roles and keys for MCP. On a server, a proxy that already knows how to recognise people stands in front
+  (`--host-name`).
 - **The state of a question is computed**, from its debates and its decision. Nobody sets it, and it cannot be wrong.
 - **An option is a line of a result**, not an object that someone creates, edits or votes on.
-- **Search without an index.** It reads everything, in a tenth of a second for ten million characters. FTS5 would miss parts of
-  words.
+- **Search without an index.** It reads everything, which is fast enough for one person. An index would be one more thing to
+  keep right.
 - **Server-sent events, not WebSockets.** Traffic goes one way, and browsers reconnect by themselves.
 - **Vendor tools, not their private APIs.** A plan is used through the program its vendor ships, never by imitating it.
