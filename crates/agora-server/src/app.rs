@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use agora_agents::Engine;
 use agora_store::{Error, Result, Store};
-use agora_types::{NewAgent, ProviderState};
+use agora_types::{NewAgent, ProviderState, Vendor};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::{DefaultBodyLimit, MatchedPath, Request, State};
@@ -60,9 +60,19 @@ impl App {
         }
         for provider in self.engine.providers().await? {
             if matches!(provider.state, ProviderState::Ok | ProviderState::Limited) {
-                // "Claude Code" is the tool, Claude is who speaks.
-                let name = provider.label.split(' ').next().unwrap_or_default().to_owned();
-                self.store.create_agent(NewAgent { name, provider_id: provider.id, model: None, effort: None }).await?;
+                // Claude Code and Codex are the tools: Claude and GPT are who speaks.
+                let name = match provider.vendor {
+                    Vendor::Openai => "GPT",
+                    _ => provider.label.split(' ').next().unwrap_or_default(),
+                };
+                self.store
+                    .create_agent(NewAgent {
+                        name: name.to_owned(),
+                        provider_id: provider.id,
+                        model: None,
+                        effort: None,
+                    })
+                    .await?;
             }
         }
         Ok(())
@@ -172,7 +182,7 @@ async fn stopped(mut stopping: watch::Receiver<bool>) {
 mod tests {
     use agora_agents::Secrets;
     use agora_store::{ProviderRow, ProviderStatus};
-    use agora_types::{Access, Vendor};
+    use agora_types::Access;
 
     use super::*;
 
@@ -180,14 +190,15 @@ mod tests {
     async fn the_plans_that_answer_take_part_the_first_time_only() {
         let store = Store::memory().unwrap();
         let engine = Engine::new(store.clone(), Secrets::ephemeral(), true);
-        for (id, label, state) in [
-            ("claude-code", "Claude Code", ProviderState::Ok),
-            ("gemini-cli", "Gemini CLI", ProviderState::Limited),
-            ("grok", "Grok", ProviderState::SignedOut),
+        for (id, vendor, label, state) in [
+            ("claude-code", Vendor::Anthropic, "Claude Code", ProviderState::Ok),
+            ("codex", Vendor::Openai, "Codex", ProviderState::Ok),
+            ("gemini-cli", Vendor::Google, "Gemini CLI", ProviderState::Limited),
+            ("grok", Vendor::Xai, "Grok", ProviderState::SignedOut),
         ] {
             let row = ProviderRow {
                 id: id.into(),
-                vendor: Vendor::Anthropic,
+                vendor,
                 access: Access::Subscription,
                 label: label.into(),
                 base_url: None,
@@ -201,7 +212,7 @@ mod tests {
         let app = App { store: store.clone(), engine, allow_open: false, host_names: Arc::default() };
         app.add_first_agents().await.unwrap();
         let agents = store.agents().await.unwrap();
-        assert_eq!(agents.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>(), ["Claude", "Gemini"]);
+        assert_eq!(agents.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>(), ["Claude", "GPT", "Gemini"]);
 
         for agent in &agents {
             store.delete_agent(&agent.id).await.unwrap();
