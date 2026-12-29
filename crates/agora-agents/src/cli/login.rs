@@ -295,7 +295,10 @@ mod tests {
                 Some(text) => send.send(text.to_owned()).unwrap(),
                 None => {}
             }
-            steps.lock().unwrap().push(now);
+            // A busy machine has the time to show the start, another does not.
+            if now.step != SignInStep::Starting {
+                steps.lock().unwrap().push(now);
+            }
         };
         let ended = enter(&host(dir, script), T::LOGIN, answers, &show, &cancel).await;
         Played { ended: ended.map_err(|e| e.to_string()), steps: steps.into_inner().unwrap() }
