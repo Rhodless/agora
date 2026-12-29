@@ -124,7 +124,8 @@ function Key() {
   const create = useNewKey();
   const forget = useDeleteKey();
   const [asking, setAsking] = useState(false);
-  const key = create.data?.key;
+  // A new password ends the key, here or on another device: what is still on screen would open nothing.
+  const key = hasKey ? create.data?.key : undefined;
   return (
     <Section title={t('connect')} text={t(key ? 'keyOnce' : hasKey ? 'keyThere' : 'keyNone')}>
       {key && (

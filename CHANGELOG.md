@@ -15,6 +15,7 @@ and versions follow [Semantic Versioning](https://semver.org/). Each release tak
 - Admins, who manage the people, the models and the number of rounds, and erase a question for good. Everyone else does the rest.
 - `agora link`, for whoever has a terminal on the server: it creates an admin or, with an email address, gives someone a new password.
 - A key for each person, sent as `X-Agora-Key`, so that Claude Code and other tools act in their name where people sign in.
+  A new password ends it.
 
 ### Changed
 

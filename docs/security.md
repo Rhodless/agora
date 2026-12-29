@@ -135,8 +135,8 @@ nothing.
   read.
 - After 8 wrong passwords for an account from one address, 100 from everywhere, or 40 from one address for any account, the next ones wait
   up to 15 minutes. The count starts again with the server. An unknown address gets the same answer, in the same time.
-- Signing out ends a session, a new password ends all the others of that person, and a removal ends everything, at once: the live
-  events of the open tabs stop too.
+- Signing out ends a session. A new password, from the settings or from a link, ends all the others of that person and their key for
+  tools: whoever stole an account loses all of it at once. A removal ends everything. The live events of the open tabs stop too.
 - A key for tools opens the MCP server alone. It can neither change a password nor manage anything.
 
 What it does not do:

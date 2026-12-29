@@ -124,8 +124,8 @@ impl Store {
         self.read(move |tx| find_link(tx, &digest)?.0.map(|id| need(tx, &id)).transpose()).await
     }
 
-    /// Creates an account, or changes a password and ends the sessions opened with the one before: then the name and the
-    /// email are not read.
+    /// Creates an account, or changes a password and closes what the one before opened: then the name and the email are not
+    /// read.
     pub async fn use_link(&self, digest: &str, name: &str, email: &str, password: &str) -> Result<Person> {
         let (digest, password) = (digest.to_owned(), password.to_owned());
         let (name, email) = (name.to_owned(), email.to_owned());
@@ -147,7 +147,7 @@ impl Store {
         .await
     }
 
-    /// `None` leaves a field as it is. A new password ends every session but `keep`.
+    /// `None` leaves a field as it is. A new password ends the key, and every session but `keep`.
     pub async fn change_me(
         &self,
         id: &str,
@@ -243,9 +243,9 @@ fn find_link(db: &Connection, digest: &str) -> Result<(Option<String>, bool)> {
     link.ok_or_else(|| Error::not_found("link_expired"))
 }
 
-/// A link is another way to set the password: it dies with the one before.
+/// Whoever stole an account loses everything at once: the sessions, the key, and a link that would set the password again.
 fn change_password(db: &Connection, id: &str, password: &str, keep: Option<&str>) -> Result<()> {
-    db.execute("UPDATE people SET password = ? WHERE id = ?", [password, id])?;
+    db.execute("UPDATE people SET password = ?, key = NULL WHERE id = ?", [password, id])?;
     db.execute("DELETE FROM links WHERE person_id = ?", [id])?;
     db.execute("DELETE FROM sessions WHERE person_id = ? AND digest IS NOT ?", params![id, keep])?;
     Ok(())
@@ -333,16 +333,22 @@ pub(crate) mod tests {
         }
         store.create_link(LinkTo::Password(bob.id.clone()), "link", LATER).await.unwrap();
         assert_eq!(store.link("link").await.unwrap().unwrap().id, bob.id);
+        store.set_key(&bob.id, Some("first")).await.unwrap();
+        store.change_me(&bob.id, Some("bob"), None, None).await.unwrap();
+        assert!(store.has_key(&bob.id).await.unwrap(), "a new name changes nothing else");
         store.change_me(&bob.id, None, Some("second"), Some("laptop")).await.unwrap();
         assert!(store.holder(&session("phone")).await.unwrap().is_none());
         assert_eq!(store.holder(&session("laptop")).await.unwrap().unwrap().id, bob.id);
         assert_eq!(code(store.link("link").await), "link_expired");
+        assert!(store.holder(&Pass::Key("first".into())).await.unwrap().is_none());
 
+        store.set_key(&bob.id, Some("second")).await.unwrap();
         store.create_link(LinkTo::Password(bob.id.clone()), "link", LATER).await.unwrap();
         let same = store.use_link("link", "Mallory", "mallory@example.com", "third").await.unwrap();
         assert_eq!((same.id, same.name, same.admin), (bob.id, "bob".into(), false));
         assert_eq!(store.credentials("bob@example.com").await.unwrap().unwrap().1, "third");
         assert!(store.holder(&session("laptop")).await.unwrap().is_none());
+        assert!(store.holder(&Pass::Key("second".into())).await.unwrap().is_none());
         assert_eq!(code(store.use_link("link", "", "", "again").await), "link_expired");
     }
 

@@ -60,7 +60,8 @@ Alone on your computer, nobody signs in. As soon as Agora answers other machines
 - **The team.** An admin creates a link in the settings and sends it to everyone. Whoever opens it within 7 days gives a name, an
   address and a password, and is in. A new link kills the one before.
 - **A forgotten password.** An admin creates a link for that person, from the list of people. It works once, for 24 hours. Without an
-  admin at hand, whoever has a terminal on the server runs `agora link ada@example.com`.
+  admin at hand, whoever has a terminal on the server runs `agora link ada@example.com`. A new password closes the other sessions of
+  that person and ends their [key for tools](mcp.md#connect), wherever it was changed.
 - **Nobody can come in any more.** `agora link` prints a link that creates another admin. It works once, for 7 days.
 
 Agora sends no email: you pass the links on yourself, and it never checks that an address belongs to whoever gives it.

@@ -232,10 +232,17 @@ async fn one_link_brings_a_whole_team_until_there_is_a_new_one() {
 }
 
 #[tokio::test]
-async fn a_new_password_signs_the_other_devices_out() {
+async fn a_new_password_signs_the_other_devices_and_the_tools_out() {
     let server = team().await;
     let laptop = server.member("Bob").await;
     let phone = server.visitor().sign_in("Bob", PASSWORD).await;
+    let ping = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" });
+    let tool = async |key: &NewKey| {
+        let request = server.visitor().request(Method::POST, "/mcp").header("x-agora-key", &key.key).json(&ping);
+        request.send().await.unwrap().status().as_u16()
+    };
+    let first: NewKey = laptop.post("/me/key", json!({})).await;
+    assert_eq!(tool(&first).await, 200);
     let change =
         |current: &str| json!({ "name": "Bobby", "password": { "current": current, "next": "another long one" } });
     assert_eq!(laptop.refused(Method::PATCH, "/me", change("not it")).await, (400, "wrong_password".into()));
@@ -243,6 +250,8 @@ async fn a_new_password_signs_the_other_devices_out() {
     let changed: agora_types::Person = laptop.patch("/me", change(PASSWORD)).await;
     assert_eq!((changed.name.as_str(), laptop.me().await.name.as_str()), ("Bobby", "Bobby"));
     assert_eq!(phone.refused(Method::GET, "/questions", ()).await.0, 401);
+    assert_eq!((tool(&first).await, laptop.get::<Me>("/me").await.has_key), (401, false));
+    let second: NewKey = laptop.post("/me/key", json!({})).await;
 
     // Forgotten: an admin gives a link, which works once.
     let link: NewLink = server.person().post(&format!("/people/{}/link", changed.id), json!({})).await;
@@ -254,6 +263,7 @@ async fn a_new_password_signs_the_other_devices_out() {
     let tablet = visitor.with_cookie(third.await.unwrap()).await;
     assert_eq!(tablet.me().await.id, changed.id);
     assert_eq!(laptop.refused(Method::GET, "/questions", ()).await.0, 401);
+    assert_eq!((tool(&second).await, tablet.get::<Me>("/me").await.has_key), (401, false));
     assert_eq!(visitor.refused(Method::POST, &link, json!({ "password": PASSWORD })).await.1, "link_expired");
     let second = json!({ "email": "bob@example.com", "password": "another long one" });
     assert_eq!(visitor.refused(Method::POST, "/sign-in", second).await.0, 401);
