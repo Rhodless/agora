@@ -1,37 +1,97 @@
-//! Who may call. There is no account: the data is private because only this machine is answered, or whoever a proxy lets
-//! through, and because the pages of other sites, which the same browser runs too, can neither read nor start anything.
+//! Who may call. On one's own computer there is no account: the data is private because only this machine is answered. As
+//! soon as others are, people sign in. Everywhere, the pages of other sites, which the same browser runs too, can neither
+//! read nor start anything.
 
 use std::net::IpAddr;
 use std::panic::resume_unwind;
 
-use agora_store::{Error, Result};
-use axum::extract::{Request, State};
+use agora_store::{Error, ErrorKind, Result};
+use axum::extract::{MatchedPath, Request, State};
 use axum::http::header::{HOST, ORIGIN};
 use axum::http::uri::Authority;
-use axum::http::{HeaderMap, Uri};
+use axum::http::{HeaderMap, Method, Uri};
 use axum::middleware::Next;
 use axum::response::Response;
 use tokio::task::JoinHandle;
 use tracing::Instrument;
 
 use crate::App;
+use crate::caller::{Caller, FORWARDED_FOR};
 use crate::error::Failure;
 
-/// The addresses a request went through. Each proxy adds the one it was called from.
-const FORWARDED_FOR: &str = "x-forwarded-for";
 /// The host in the address bar, when a proxy such as the one of `next dev` rewrites `Host`. A page of another site cannot
 /// set it without our consent.
 const FORWARDED_HOST: &str = "x-forwarded-host";
 
 /// Stands in front of every route.
-pub async fn guard(State(app): State<App>, req: Request, next: Next) -> Result<Response, Failure> {
+pub async fn guard(State(app): State<App>, mut req: Request, next: Next) -> Result<Response, Failure> {
     check(req.headers(), req.uri().path(), app.allow_open, &app.host_names)?;
+    let route = req.extensions().get::<MatchedPath>().map(MatchedPath::as_str);
+    let caller = admit(&app, req.method(), req.uri().path(), route, req.headers()).await?;
+    req.extensions_mut().insert(caller);
     // A key can take 20 seconds to check: whoever cancels meanwhile must not find it saved.
     if req.uri().path().starts_with("/api/providers") {
         return Ok(next.run(req).await);
     }
     // A client that leaves must not cut the others between two writes: the work goes on without it.
     Ok(finished(tokio::spawn(next.run(req).instrument(tracing::Span::current()))).await)
+}
+
+/// What a route asks of its caller, where people sign in.
+#[derive(Debug, PartialEq)]
+enum Needs {
+    Nothing,
+    Session,
+    Admin,
+}
+
+/// A route that nobody listed here is for admins: one added later is closed until someone decides otherwise. `None` is for
+/// what is no route: a file of the web app, which holds nothing, or a wrong address of the API.
+fn needs(method: &Method, path: &str, route: Option<&str>) -> Needs {
+    let Some(route) = route else {
+        return if path.starts_with("/api") { Needs::Session } else { Needs::Nothing };
+    };
+    match route.strip_prefix("/api").unwrap_or_default() {
+        "/me" if method.is_safe() => Needs::Nothing,
+        "/sign-in" | "/sign-out" | "/links/{token}" => Needs::Nothing,
+        "/me" | "/me/key" | "/settings" | "/stream" | MCP => Needs::Session,
+        "/people" | "/agents" | "/providers" if method.is_safe() => Needs::Session,
+        "/questions" | "/questions/{id}" | "/questions/{id}/restore" | "/questions/{id}/debates" => Needs::Session,
+        "/questions/{id}/decision" | "/questions/{id}/export" | "/debates/{id}/stop" => Needs::Session,
+        _ => Needs::Admin,
+    }
+}
+
+const MCP: &str = "/mcp";
+
+/// Whether a route is only about people who sign in.
+fn is_about_people(method: &Method, route: &str) -> bool {
+    let route = route.strip_prefix("/api").unwrap_or_default();
+    route == "/me" && !method.is_safe()
+        || matches!(route, "/me/key" | "/sign-in" | "/sign-out" | "/links/{token}")
+        || route.starts_with("/people")
+}
+
+/// Finds who calls, and refuses whoever may not. The only place that does, but for the number of rounds.
+async fn admit(app: &App, method: &Method, path: &str, route: Option<&str>, headers: &HeaderMap) -> Result<Caller> {
+    if !app.has_accounts() {
+        let off = route.is_some_and(|route| is_about_people(method, route));
+        return if off { Err(Error::conflict("accounts_off")) } else { Ok(Caller::default()) };
+    }
+    let needs = needs(method, path, route);
+    if needs == Needs::Nothing && route.is_none() {
+        return Ok(Caller::default());
+    }
+    let is_mcp = route.is_some_and(|route| route.ends_with(MCP));
+    let caller = Caller::find(app, headers, is_mcp).await?;
+    match (&caller.person, needs) {
+        (None, Needs::Session | Needs::Admin) => {
+            let code = if is_mcp { "key_refused" } else { "signed_out" };
+            Err(Error::new(ErrorKind::Unauthorized, code))
+        }
+        (Some(person), Needs::Admin) if !person.admin => Err(Error::forbidden("admins_only")),
+        _ => Ok(caller),
+    }
 }
 
 fn check(headers: &HeaderMap, path: &str, allow_open: bool, names: &[String]) -> Result<()> {
@@ -72,7 +132,7 @@ fn is_ours(host: &str, names: &[String]) -> bool {
 }
 
 /// Whether this names the machine itself. No site can take an IP address for its name.
-fn is_here(host: &str, allow_open: bool) -> bool {
+pub fn is_here(host: &str, allow_open: bool) -> bool {
     let Ok(host) = host.parse::<Authority>() else { return false };
     let name = host.host().trim_matches(['[', ']']);
     name.eq_ignore_ascii_case("localhost")
@@ -87,7 +147,7 @@ fn authority(url: &str) -> Option<String> {
 }
 
 /// What a task gives, when nobody aborts it. Dropping this future leaves the task running.
-async fn finished<T>(task: JoinHandle<T>) -> T {
+pub async fn finished<T>(task: JoinHandle<T>) -> T {
     match task.await {
         Ok(out) => out,
         Err(e) => match e.try_into_panic() {

@@ -9,7 +9,8 @@ const MAX_CONTEXT: usize = 24_000;
 /// What a person adds to a debate, or decides in their own words.
 pub(crate) const MAX_TEXT: usize = 8000;
 
-/// Every function takes the id of a question or its number, as its address does.
+/// Every function takes the id of a question or its number, as its address does. `by`: the person who does it, or nobody
+/// where nobody signs in.
 impl Store {
     /// The last changed first, or the deleted ones, the last deleted first. With `words`, those that hold every one of them,
     /// ignoring case and accents: in the title first, then in the context, what was added, the turns, the results or the
@@ -47,13 +48,14 @@ impl Store {
         self.read(move |tx| load(tx, &id)).await
     }
 
-    pub async fn create_question(&self, title: &str, context: &str) -> Result<Question> {
+    pub async fn create_question(&self, title: &str, context: &str, by: Option<&str>) -> Result<Question> {
         let (title, context) = (clean_title(title)?, clean_context(context)?);
+        let by = by.map(str::to_owned);
         self.write(move |tx, events| {
             let id = new_id();
             tx.execute(
-                "INSERT INTO questions (id, title, context, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)",
-                params![id, title, context, now()],
+                "INSERT INTO questions (id, title, context, asked_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+                params![id, title, context, by, now()],
             )?;
             announce(tx, events, &id)?;
             load(tx, &id)
@@ -62,11 +64,12 @@ impl Store {
     }
 
     /// Leaves the list. Nothing is erased, and no other debate can start. One that runs goes on.
-    pub async fn delete_question(&self, id: &str) -> Result<Question> {
-        let id = id.to_owned();
+    pub async fn delete_question(&self, id: &str, by: Option<&str>) -> Result<Question> {
+        let (id, by) = (id.to_owned(), by.map(str::to_owned));
         self.write(move |tx, events| {
             let (id, _) = find(tx, &id)?;
-            tx.execute("UPDATE questions SET deleted_at = coalesce(deleted_at, ?) WHERE id = ?", params![now(), id])?;
+            let sql = "UPDATE questions SET deleted_at = ?, deleted_by = ? WHERE id = ? AND deleted_at IS NULL";
+            tx.execute(sql, params![now(), by, id])?;
             announce(tx, events, &id)?;
             load(tx, &id)
         })
@@ -77,7 +80,7 @@ impl Store {
         let id = id.to_owned();
         self.write(move |tx, events| {
             let (id, _) = find(tx, &id)?;
-            tx.execute("UPDATE questions SET deleted_at = NULL WHERE id = ?", [&id])?;
+            tx.execute("UPDATE questions SET deleted_at = NULL, deleted_by = NULL WHERE id = ?", [&id])?;
             announce(tx, events, &id)?;
             load(tx, &id)
         })
@@ -100,14 +103,15 @@ impl Store {
     }
 
     /// Replaces the decision before, if any. An option chosen without a word is a decision in the words of the option.
-    pub async fn decide(&self, id: &str, input: DecisionInput) -> Result<Question> {
+    pub async fn decide(&self, id: &str, input: DecisionInput, by: Option<&str>) -> Result<Question> {
+        let by = by.map(str::to_owned);
         self.change(id, move |tx, id| {
             let option = input.choice.as_ref().map(|choice| title_of(tx, id, choice)).transpose()?;
             let text = Some(input.text.trim().to_owned()).filter(|text| !text.is_empty()).or(option);
             let text = limited(&text.ok_or_else(|| Error::invalid("decision_required"))?, MAX_TEXT, "text_too_long")?;
             tx.execute(
-                "UPDATE questions SET decision = ?, decision_from = ?, decided_at = ? WHERE id = ?",
-                params![text, input.choice.as_ref().map(row::to_json), now(), id],
+                "UPDATE questions SET decision = ?, decision_from = ?, decided_at = ?, decided_by = ? WHERE id = ?",
+                params![text, input.choice.as_ref().map(row::to_json), now(), by, id],
             )?;
             Ok(())
         })
@@ -116,7 +120,8 @@ impl Store {
 
     pub async fn undecide(&self, id: &str) -> Result<Question> {
         self.change(id, |tx, id| {
-            let sql = "UPDATE questions SET decision = NULL, decision_from = NULL, decided_at = NULL WHERE id = ?";
+            let sql = "UPDATE questions SET decision = NULL, decision_from = NULL, decided_at = NULL, decided_by = NULL
+                       WHERE id = ?";
             tx.execute(sql, [id])?;
             Ok(())
         })
@@ -173,9 +178,11 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<QuestionSummary> {
         state,
         answer: row.get("answer")?,
         decision,
+        asked_by: row.get("asked_by")?,
         created_at: row.get("created_at")?,
         updated_at: row.get("updated_at")?,
         deleted_at: row.get("deleted_at")?,
+        deleted_by: row.get("deleted_by")?,
     })
 }
 
@@ -187,6 +194,7 @@ fn load(db: &Connection, id: &str) -> Result<Question> {
             context: row.get("context")?,
             decision_from: row::json(row, "decision_from")?,
             decided_at: row.get("decided_at")?,
+            decided_by: row.get("decided_by")?,
             debates: Vec::new(),
         })
     })?;
@@ -263,7 +271,7 @@ mod tests {
     #[tokio::test]
     async fn the_state_follows_the_debate_and_the_decision() {
         let store = Store::memory().unwrap();
-        let id = store.create_question("Raise the price?", "").await.unwrap().summary.id;
+        let id = store.create_question("Raise the price?", "", None).await.unwrap().summary.id;
         // The list, the question and the event all say the same.
         let mut events = store.events();
         let mut shown = async || {
@@ -279,7 +287,7 @@ mod tests {
         end(&store, &first, agreed("Yes, in March")).await;
         let answer = Some("Yes, in March".to_owned());
         assert_eq!(shown().await, (QuestionState::YourTurn, answer.clone()));
-        store.decide(&id, chosen(&first, 0, "")).await.unwrap();
+        store.decide(&id, chosen(&first, 0, ""), None).await.unwrap();
         assert_eq!(shown().await, (QuestionState::Decided, answer.clone()));
 
         // Going again keeps the decision, and the last answer until there is another one.
@@ -296,34 +304,34 @@ mod tests {
     #[tokio::test]
     async fn a_decision_is_an_option_or_words_and_can_change() {
         let store = Store::memory().unwrap();
-        let id = store.create_question("Raise the price?", "").await.unwrap().summary.id;
+        let id = store.create_question("Raise the price?", "", None).await.unwrap().summary.id;
         let debate = ask(&store, &id).await;
-        assert_eq!(code(store.decide(&id, chosen(&debate, 0, "")).await), "option_not_found", "no result yet");
+        assert_eq!(code(store.decide(&id, chosen(&debate, 0, ""), None).await), "option_not_found", "no result yet");
         end(&store, &debate, agreed("Yes")).await;
 
-        let decided = store.decide(&id, chosen(&debate, 1, " ")).await.unwrap();
+        let decided = store.decide(&id, chosen(&debate, 1, " "), None).await.unwrap();
         assert_eq!(decided.summary.decision.as_deref(), Some("Wait a year"));
         assert_eq!(decided.decision_from, Some(Choice { debate_id: debate.id.clone(), option: 1 }));
         assert!(decided.decided_at.is_some());
         let words = |text: &str| DecisionInput { text: text.into(), choice: None };
-        let decided = store.decide(&id, words(" Only for new clients ")).await.unwrap();
+        let decided = store.decide(&id, words(" Only for new clients "), None).await.unwrap();
         assert_eq!((decided.summary.decision.as_deref(), decided.decision_from), (Some("Only for new clients"), None));
 
         let reopened = store.undecide(&id).await.unwrap();
         assert_eq!((reopened.summary.decision, reopened.decision_from, reopened.decided_at), (None, None, None));
 
-        let other = store.create_question("Another one", "").await.unwrap().summary.id;
-        assert_eq!(code(store.decide(&other, chosen(&debate, 0, "")).await), "option_not_found");
-        assert_eq!(code(store.decide(&id, chosen(&debate, 2, "")).await), "option_not_found");
-        assert_eq!(code(store.decide(&id, words(" ")).await), "decision_required");
-        assert_eq!(code(store.decide(&id, words(&"é".repeat(8001))).await), "text_too_long");
+        let other = store.create_question("Another one", "", None).await.unwrap().summary.id;
+        assert_eq!(code(store.decide(&other, chosen(&debate, 0, ""), None).await), "option_not_found");
+        assert_eq!(code(store.decide(&id, chosen(&debate, 2, ""), None).await), "option_not_found");
+        assert_eq!(code(store.decide(&id, words(" "), None).await), "decision_required");
+        assert_eq!(code(store.decide(&id, words(&"é".repeat(8001)), None).await), "text_too_long");
         assert_eq!(store.question(&id).await.unwrap().summary.decision, None);
     }
 
     #[tokio::test]
     async fn a_deleted_question_comes_back_whole_until_it_is_erased() {
         let store = Store::memory().unwrap();
-        let first = store.create_question("Raise the price?", "We sell to schools").await.unwrap();
+        let first = store.create_question("Raise the price?", "We sell to schools", None).await.unwrap();
         let id = first.summary.id.clone();
         assert_eq!(code(store.forget_question(&id).await), "question_not_deleted");
         let debate = ask(&store, &id).await;
@@ -331,14 +339,14 @@ mod tests {
         end(&store, &debate, agreed("Yes")).await;
         let before = store.question(&id).await.unwrap();
 
-        store.delete_question(&id).await.unwrap();
+        store.delete_question(&id, None).await.unwrap();
         assert!(store.questions("", false).await.unwrap().is_empty());
         assert!(store.questions("price", false).await.unwrap().is_empty());
         assert_eq!(store.questions("june", true).await.unwrap().len(), 1, "a deleted one can be searched too");
         assert!(store.questions("absent", true).await.unwrap().is_empty());
         let deleted = store.questions("", true).await.unwrap();
         assert!(deleted[0].deleted_at.is_some());
-        store.delete_question(&id).await.unwrap();
+        store.delete_question(&id, None).await.unwrap();
         assert_eq!(store.questions("", true).await.unwrap(), deleted, "deleting twice changes nothing");
         assert_eq!(store.question(&id).await.unwrap().debates, before.debates, "it can still be read");
         assert_eq!(code(store.undecide(&id).await), "question_deleted");
@@ -346,29 +354,29 @@ mod tests {
         assert_eq!(store.restore_question(&id).await.unwrap(), before);
         assert!(store.questions("", true).await.unwrap().is_empty());
 
-        store.delete_question(&id).await.unwrap();
+        store.delete_question(&id, None).await.unwrap();
         let mut events = store.events();
         store.forget_question(&id).await.unwrap();
         assert_eq!(drain(&mut events), [Event::Gone { id: id.clone() }]);
         assert_eq!(code(store.question(&id).await), "question_not_found");
         assert_eq!(code(store.change_debate(&debate.id, DebateChange::default()).await), "debate_not_found");
         assert_eq!(code(store.restore_question(&id).await), "question_not_found");
-        let next = store.create_question("Another one", "").await.unwrap().summary;
+        let next = store.create_question("Another one", "", None).await.unwrap().summary;
         assert_eq!(next.number, first.summary.number + 1, "an address is never used twice");
     }
 
     #[tokio::test]
     async fn search_reads_everything_and_shows_titles_first() {
         let store = Store::memory().unwrap();
-        let by_text = store.create_question("Hébergement", "Budget: **100 €**, l’été").await.unwrap().summary.id;
-        store.create_question("Un prix plus élevé ?", "").await.unwrap();
+        let by_text = store.create_question("Hébergement", "Budget: **100 €**, l’été", None).await.unwrap().summary.id;
+        store.create_question("Un prix plus élevé ?", "", None).await.unwrap();
         let debate = ask(&store, &by_text).await;
         let turn = say(&store, &debate, "claude", 1, "Le prix des serveurs").await;
         let against = Against { agent_id: "codex".into(), quote: None, why: "Trop cher en août".into() };
         let claim = TurnChange { claim: Some("Louer".into()), against: Some(against), ..Default::default() };
         store.change_turn(&turn.id, claim).await.unwrap();
         end(&store, &debate, agreed("Garder un kumquat")).await;
-        store.decide(&by_text, DecisionInput { text: "Chez Mirabelle".into(), choice: None }).await.unwrap();
+        store.decide(&by_text, DecisionInput { text: "Chez Mirabelle".into(), choice: None }, None).await.unwrap();
 
         let found = async |words: &str| titles(store.questions(words, false).await.unwrap());
         assert_eq!(found("PRIX").await, ["Un prix plus élevé ?", "Hébergement"]);
@@ -386,22 +394,22 @@ mod tests {
     #[tokio::test]
     async fn a_question_is_checked_and_found_by_its_number() {
         let store = Store::memory().unwrap();
-        let made = store.create_question(" Raise\n the  price? ", " As **is** ").await.unwrap();
+        let made = store.create_question(" Raise\n the  price? ", " As **is** ", None).await.unwrap();
         assert_eq!((made.summary.title.as_str(), made.context.as_str()), ("Raise the price?", "As **is**"));
         assert_eq!(store.question("1").await.unwrap(), made);
         for unknown in ["2", "ghost", ""] {
             assert_eq!(code(store.question(unknown).await), "question_not_found", "{unknown}");
         }
 
-        store.create_question("Another one", "").await.unwrap();
+        store.create_question("Another one", "", None).await.unwrap();
         // Dates have a precision of a millisecond.
         store.write(|tx, _| Ok(tx.execute("UPDATE questions SET updated_at = 1", [])?)).await.unwrap();
         store.undecide("1").await.unwrap();
         assert_eq!(titles(store.questions("", false).await.unwrap()), ["Raise the price?", "Another one"]);
 
-        assert_eq!(code(store.create_question(" \n", "").await), "title_required");
-        assert_eq!(code(store.create_question(&"é".repeat(301), "").await), "title_too_long");
-        assert_eq!(code(store.create_question("x", &"é".repeat(24_001)).await), "context_too_long");
-        store.create_question(&"é".repeat(300), &"é".repeat(24_000)).await.unwrap();
+        assert_eq!(code(store.create_question(" \n", "", None).await), "title_required");
+        assert_eq!(code(store.create_question(&"é".repeat(301), "", None).await), "title_too_long");
+        assert_eq!(code(store.create_question("x", &"é".repeat(24_001), None).await), "context_too_long");
+        store.create_question(&"é".repeat(300), &"é".repeat(24_000), None).await.unwrap();
     }
 }

@@ -39,8 +39,8 @@ th, td { padding: 4px 10px; border: 1px solid #e4e2dd; text-align: left }
 ";
 
 /// One file that opens anywhere.
-pub fn html(question: &Question, agents: &[Agent], locale: Locale) -> String {
-    let source = markdown(question, agents, locale);
+pub fn html(question: &Question, agents: &[Agent], people: &[Person], locale: Locale) -> String {
+    let source = markdown(question, agents, people, locale);
     let mut body = String::new();
     push_html(&mut body, Parser::new_ext(&source, OPTIONS).filter_map(tame));
     let mut title = String::new();
@@ -68,8 +68,9 @@ fn tame(event: Event<'_>) -> Option<Event<'_>> {
     }
 }
 
-pub fn markdown(question: &Question, agents: &[Agent], locale: Locale) -> String {
-    let names = agents.iter().map(|agent| (agent.id.as_str(), line(&agent.name))).collect();
+pub fn markdown(question: &Question, agents: &[Agent], people: &[Person], locale: Locale) -> String {
+    let agents = agents.iter().map(|agent| (agent.id.as_str(), line(&agent.name)));
+    let names = agents.chain(people.iter().map(|person| (person.id.as_str(), line(&person.name)))).collect();
     let mut page = Page { out: String::new(), names, locale };
     page.question(question);
     page.out
@@ -77,7 +78,7 @@ pub fn markdown(question: &Question, agents: &[Agent], locale: Locale) -> String
 
 struct Page<'a> {
     out: String,
-    /// By id, ready to be written.
+    /// Of the models and the people, by id, ready to be written.
     names: HashMap<&'a str, String>,
     locale: Locale,
 }
@@ -87,7 +88,12 @@ impl Page<'_> {
         let summary = &question.summary;
         self.block(&format!("# {}", line(&summary.title)));
         let asked = self.t("asked on", "posée le");
-        self.block(&format!("Question {}, {asked} {}.", summary.number, day(summary.created_at)));
+        let by = self.by(&summary.asked_by);
+        self.block(&format!("Question {}, {asked} {}{by}.", summary.number, day(summary.created_at)));
+        if let (Some(at), Some(_)) = (summary.deleted_at, &summary.deleted_by) {
+            let deleted = self.t("Deleted on", "Supprimée le");
+            self.block(&format!("{deleted} {}{}.", day(at), self.by(&summary.deleted_by)));
+        }
         self.block(self.t(
             "It was put to AI models in Agora. They answer without seeing each other, object to each other's answers, then give up \
              what does not hold. They can all be wrong: check before you act.",
@@ -98,7 +104,8 @@ impl Page<'_> {
             self.block(self.t("## The decision", "## La décision"));
             self.quote("", decision);
             if let Some(at) = question.decided_at {
-                self.block(&format!("{} {}.", self.t("Decided on", "Prise le"), day(at)));
+                let by = self.by(&question.decided_by);
+                self.block(&format!("{} {}{by}.", self.t("Decided on", "Prise le"), day(at)));
             }
         }
         let last = question.debates.iter().rposition(|debate| debate.result.is_some());
@@ -115,6 +122,11 @@ impl Page<'_> {
                 (all, Locale::En) => format!("## Debate {} of {all}", at + 1),
                 (all, Locale::Fr) => format!("## Débat {} sur {all}", at + 1),
             });
+            // Who started the first one is who asked: it is already said.
+            if at > 0 && debate.asked_by.is_some() {
+                let by = self.by(&debate.asked_by);
+                self.block(&format!("{}{by}.", self.t("Started", "Lancé")));
+            }
             self.debate(debate, last != Some(at));
         }
     }
@@ -203,7 +215,13 @@ impl Page<'_> {
                 "The debate was going on when this file was written.",
                 "Le débat était en cours quand ce fichier a été écrit.",
             )),
-            DebateStatus::Stopped => self.block(&self.say("/stoppedAt", &[("round", &at), ("rounds", &all)])),
+            DebateStatus::Stopped => {
+                self.block(&self.say("/stoppedAt", &[("round", &at), ("rounds", &all)]));
+                if debate.stopped_by.is_some() {
+                    let by = self.by(&debate.stopped_by);
+                    self.block(&format!("{}{by}.", self.t("Stopped", "Arrêté")));
+                }
+            }
             DebateStatus::Error => self.block(&format!("{}.", self.say("/debateFailed", &[]))),
         }
     }
@@ -282,6 +300,12 @@ impl Page<'_> {
 
     fn name(&self, id: &str) -> String {
         self.names.get(id).cloned().unwrap_or_else(|| self.t("A removed model", "Un modèle supprimé").to_owned())
+    }
+
+    /// " by Ada", or nothing where nobody signs in.
+    fn by(&self, person: &Option<String>) -> String {
+        let name = person.as_ref().and_then(|id| self.names.get(id.as_str()));
+        name.map(|name| format!(" {} {name}", self.t("by", "par"))).unwrap_or_default()
     }
 
     fn block(&mut self, text: &str) {
@@ -412,7 +436,7 @@ mod tests {
     #[test]
     fn nothing_that_was_written_becomes_markup() {
         let (question, agents) = full("Fine");
-        let plain = html(&question, &agents, Locale::En);
+        let plain = html(&question, &agents, &[], Locale::En);
         let expected = tags(&plain);
         for hostile in [
             "<script>alert(1)</script>",
@@ -427,13 +451,13 @@ mod tests {
         ] {
             let (question, agents) = full(hostile);
             for locale in [Locale::En, Locale::Fr] {
-                let page = html(&question, &agents, locale);
+                let page = html(&question, &agents, &[], locale);
                 let found = tags(&page);
                 let known = |tag: &&str| expected.contains(tag) || ["pre", "/pre", "code", "/code", "br"].contains(tag);
                 assert!(found.iter().all(known), "{hostile}: {found:?}\n{page}");
                 assert_eq!(page.matches("<h1").count(), 1, "{hostile}");
                 assert_eq!(page.matches("</main>").count(), 1, "{hostile}");
-                let source = markdown(&question, &agents, locale);
+                let source = markdown(&question, &agents, &[], locale);
                 let is_html = |event: &Event<'_>| matches!(event, Event::Html(_) | Event::InlineHtml(_));
                 assert!(!Parser::new_ext(&source, OPTIONS).any(|event| is_html(&event)), "{hostile}:\n{source}");
             }
@@ -460,7 +484,7 @@ mod tests {
             let (mut question, agents) = full("Fine");
             question.context = hostile.into();
             question.debates[0].turns[0].text = hostile.into();
-            let page = html(&question, &agents, Locale::En);
+            let page = html(&question, &agents, &[], Locale::En);
             let quotes = page.split("<blockquote>").skip(1).filter_map(|rest| rest.split_once("</blockquote>"));
             let after: Vec<_> = quotes.map(|(_, after)| after.to_owned()).collect();
             assert!(
@@ -471,7 +495,7 @@ mod tests {
             assert!(!page.contains("<img") && !page.contains("href=\"javascript"), "{hostile}\n{page}");
         }
         let (question, agents) = full("[here](https://example.com/a)");
-        let page = html(&question, &agents, Locale::En);
+        let page = html(&question, &agents, &[], Locale::En);
         assert!(page.contains("<a href=\"https://example.com/a\">here</a>"), "a source can be opened:\n{page}");
         let head = page.split_once("<main>").unwrap().0;
         assert!(head.contains(CONTENT_POLICY) && !head.contains("src=") && !head.contains("href="));
@@ -481,7 +505,7 @@ mod tests {
     #[test]
     fn someone_who_never_saw_the_app_finds_the_decision_first() {
         let (question, agents) = full("Raise it. Now");
-        let page = markdown(&question, &agents, Locale::Fr);
+        let page = markdown(&question, &agents, &[], Locale::Fr);
         let order = ["# Raise", "## La décision", "## Leur réponse", "### Ce que le débat a changé", "### Options"];
         let after = [
             "### Ils restent en désaccord sur un point",
@@ -538,12 +562,12 @@ mod tests {
             let debate = &mut question.debates[0];
             debate.status = DebateStatus::Stopped;
             (debate.turns[1].status, debate.turns[2].status) = (TurnStatus::Error, TurnStatus::Stopped);
-            let mut page = markdown(&question, &agents, locale);
+            let mut page = markdown(&question, &agents, &[], locale);
             for words in expected {
                 assert!(page.contains(words), "{words} in:\n{page}");
             }
             question.debates[0].status = DebateStatus::Error;
-            page += &markdown(&question, &agents, locale);
+            page += &markdown(&question, &agents, &[], locale);
             // A key that is gone from the app would show as it is.
             assert!(!page.contains("\n/") && !page.contains(" /") && !page.contains(['{', '}']), "{page}");
         }

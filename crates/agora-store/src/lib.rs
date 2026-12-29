@@ -6,6 +6,7 @@
 mod db;
 mod debates;
 mod error;
+mod people;
 mod providers;
 mod questions;
 mod row;
@@ -15,4 +16,5 @@ pub mod text;
 pub use db::{Store, new_id, now};
 pub use debates::{DebateChange, NewDebate, NewTurn, TurnChange};
 pub use error::{Error, ErrorKind, Result};
+pub use people::{LinkTo, Pass};
 pub use providers::{ProviderRow, ProviderStatus};

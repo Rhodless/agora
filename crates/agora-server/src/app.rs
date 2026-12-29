@@ -1,3 +1,4 @@
+use std::net::SocketAddr;
 use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -5,7 +6,6 @@ use std::time::Duration;
 use agora_agents::Engine;
 use agora_store::{Error, Result, Store};
 use agora_types::ProviderState;
-use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::{DefaultBodyLimit, MatchedPath, Request, State};
 use axum::http::HeaderValue;
@@ -14,13 +14,15 @@ use axum::http::header::{
 };
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Router};
 use futures_util::StreamExt;
 use tokio::sync::watch;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::error::Failure;
-use crate::guard::guard;
+use crate::guard::{guard, is_here};
+use crate::throttle::Throttle;
 use crate::{mcp, routes, web};
 
 /// Everything comes from this server. Next inlines the data of its pages in scripts, hence `unsafe-inline`; no
@@ -39,13 +41,18 @@ const LAST_REQUESTS: Duration = Duration::from_secs(5);
 pub struct App {
     pub store: Store,
     pub engine: Engine,
-    /// Answers other machines too: whoever reaches it can read everything and spend the plans of its owner.
+    /// Answers other machines too, by the address of this one.
     pub allow_open: bool,
-    /// Public names of the proxy in front, which decides who comes in: the server answers to them, and to other machines.
+    /// Public names of the proxy in front: the server answers to them, and to other machines.
     pub host_names: Arc<[String]>,
 }
 
 impl App {
+    /// Whether people sign in: as soon as another machine can be answered. The name of this very machine opens it to nobody.
+    pub fn has_accounts(&self) -> bool {
+        self.allow_open || self.host_names.iter().any(|name| !is_here(name, false))
+    }
+
     /// Looks for the plans signed in on this machine. The first time, each one that answers takes part, so that whoever
     /// just installed Agora can ask at once.
     pub async fn prepare(&self) -> Result<()> {
@@ -67,9 +74,9 @@ impl App {
     }
 
     /// Takes a question out of the list, then stops its debate: none can start in between. It can be restored.
-    pub async fn delete(&self, id: &str) -> Result<()> {
-        match self.store.delete_question(id).await?.running() {
-            Some(debate) => self.engine.stop(&debate.id).await,
+    pub async fn delete(&self, id: &str, by: Option<&str>) -> Result<()> {
+        match self.store.delete_question(id, by).await?.running() {
+            Some(debate) => self.engine.stop(&debate.id, by).await,
             None => Ok(()),
         }
     }
@@ -77,6 +84,7 @@ impl App {
 
 fn router(app: App) -> Router {
     let api = Router::new()
+        .merge(routes::people::routes())
         .merge(routes::questions::routes())
         .merge(routes::models::routes())
         .merge(routes::providers::routes())
@@ -91,6 +99,7 @@ fn router(app: App) -> Router {
     Router::new()
         .nest("/api", api)
         .fallback(web::serve)
+        .layer(Extension(Throttle::default()))
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .layer(header(CONTENT_SECURITY_POLICY, CONTENT_POLICY))
         .layer(header(X_CONTENT_TYPE_OPTIONS, "nosniff"))
@@ -103,7 +112,7 @@ fn header(name: HeaderName, value: &'static str) -> SetResponseHeaderLayer<Heade
     SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value))
 }
 
-/// Names the route, never the address: a search carries what someone looks for.
+/// Names the route, never the address: a search carries what someone looks for, and a link its secret.
 fn span(req: &Request) -> tracing::Span {
     let route = req.extensions().get::<MatchedPath>().map_or("web app", MatchedPath::as_str);
     tracing::debug_span!("request", method = %req.method(), route)
@@ -133,7 +142,9 @@ pub async fn serve(
     app.store.interrupted().await?;
     let engine = app.engine.clone();
     let (stop, stopping) = watch::channel(false);
-    let service = router(app).layer(middleware::from_fn_with_state(stopping.clone(), end_streams));
+    let service = router(app)
+        .layer(middleware::from_fn_with_state(stopping.clone(), end_streams))
+        .into_make_service_with_connect_info::<SocketAddr>();
     let server = axum::serve(listener, service).with_graceful_shutdown(async move {
         shutdown.await;
         let _ = stop.send(true); // Received below for as long as the server runs.

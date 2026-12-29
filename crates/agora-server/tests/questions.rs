@@ -183,14 +183,14 @@ async fn nothing_is_debated_on_a_question_deleted_at_the_same_moment() {
     let provider_id = engine.add_provider(plan).await.unwrap().id;
     let alpha = NewAgent { name: "Alpha".into(), provider_id, model: Some("alpha".into()), effort: None };
     store.create_agent(alpha).await.unwrap();
-    let id = store.create_question("Which database?", "").await.unwrap().summary.id;
+    let id = store.create_question("Which database?", "", None).await.unwrap().summary.id;
 
     let app = App { store: store.clone(), engine: engine.clone(), allow_open: false, host_names: Default::default() };
-    let mut deleting = pin!(app.delete(&id));
+    let mut deleting = pin!(app.delete(&id, None));
     // Begun, then left there while the other request gets through. It may even be over.
     let deleted = deleting.as_mut().now_or_never();
     sleep(Duration::from_millis(50)).await;
-    let _ = engine.ask(&id, "", None).await;
+    let _ = engine.ask(&id, "", None, None).await;
     match deleted {
         Some(deleted) => deleted.unwrap(),
         None => deleting.await.unwrap(),
@@ -299,7 +299,7 @@ async fn a_tab_that_reconnects_is_told_to_read_again() {
 #[tokio::test]
 async fn an_export_nobody_reads_to_the_end_is_not_a_crash() {
     let dir = tempfile::tempdir().unwrap();
-    Store::open(&dir.path().join("questions.db")).unwrap().create_question("Which database?", "").await.unwrap();
+    Store::open(&dir.path().join("questions.db")).unwrap().create_question("Which database?", "", None).await.unwrap();
     let mut agora = Command::new(env!("CARGO_BIN_EXE_agora"));
     let agora = agora.args(["export", "1", "--data-dir"]).arg(dir.path()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut running = agora.spawn().unwrap();

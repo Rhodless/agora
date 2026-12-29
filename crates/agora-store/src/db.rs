@@ -10,7 +10,7 @@ use tokio::sync::broadcast;
 use crate::{Error, Result};
 
 /// Changes to the schema, in order. `PRAGMA user_version` remembers how many ran: only ever append.
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("accounts.sql")];
 
 /// Handle on the database. Cheap to clone.
 #[derive(Clone)]
@@ -170,7 +170,7 @@ mod tests {
 
         let path = dir.path().join("questions.db");
         let store = Store::open(&path).unwrap();
-        store.create_question("Which price?", "").await.unwrap();
+        store.create_question("Which price?", "", None).await.unwrap();
         assert_eq!(store.folder(), dir.path().canonicalize().ok());
         drop(store);
         assert_eq!(Store::open(&path).unwrap().questions("", false).await.unwrap().len(), 1, "it is all kept");
@@ -208,10 +208,10 @@ mod tests {
         let mut events = store.events();
         {
             let patch = SettingsPatch { rounds: Some(5), ..Default::default() };
-            let mut gone = pin!(store.change_settings(patch));
+            let mut gone = pin!(store.change_settings(None, patch));
             let _ = gone.as_mut().poll(&mut Context::from_waker(Waker::noop()));
         }
-        while store.settings().await.unwrap().rounds != 5 {}
+        while store.settings(None).await.unwrap().rounds != 5 {}
         assert_eq!(events.try_recv().unwrap(), Event::Settings);
     }
 
@@ -222,7 +222,7 @@ mod tests {
         let handle = runtime.handle().clone();
         drop(runtime);
         let _inside = handle.enter();
-        let mut query = pin!(store.settings());
+        let mut query = pin!(store.settings(None));
         assert!(query.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
     }
 }

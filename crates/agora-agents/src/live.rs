@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::pin::pin;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use agora_store::{Error, ProviderRow, Result, TurnChange};
@@ -29,6 +29,8 @@ pub(crate) struct Live(HashMap<String, Signals>);
 #[derive(Clone)]
 struct Signals {
     stop: CancellationToken,
+    /// The first person who asked to stop.
+    by: Arc<OnceLock<String>>,
     over: CancellationToken,
 }
 
@@ -49,6 +51,10 @@ impl Run {
     pub fn token(&self) -> &CancellationToken {
         &self.signals.stop
     }
+
+    pub fn stopped_by(&self) -> Option<String> {
+        self.signals.by.get().cloned()
+    }
 }
 
 impl Drop for Run {
@@ -65,15 +71,18 @@ impl Engine {
         if live.0.contains_key(id) {
             return Err(Error::conflict("debate_running"));
         }
-        let signals = Signals { stop: self.closing.child_token(), over: CancellationToken::new() };
+        let signals = Signals { stop: self.closing.child_token(), by: Arc::default(), over: CancellationToken::new() };
         live.0.insert(id.to_owned(), signals.clone());
         Ok(Run { live: Arc::clone(&self.live), id: id.to_owned(), signals })
     }
 
     /// Returns once the work is over.
-    pub(crate) async fn cancel(&self, id: &str) {
+    pub(crate) async fn cancel(&self, id: &str, by: Option<&str>) {
         let signals = lock(&self.live).0.get(id).cloned();
-        if let Some(Signals { stop, over }) = signals {
+        if let Some(Signals { stop, by: first, over }) = signals {
+            if let Some(by) = by {
+                let _ = first.set(by.to_owned()); // Somebody else may have been faster.
+            }
             stop.cancel();
             over.cancelled().await;
         }

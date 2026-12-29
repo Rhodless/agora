@@ -1,5 +1,5 @@
-//! MCP server: lets Claude Code and other tools of this machine ask a question, follow its debate and write the decision
-//! down. JSON-RPC over HTTP, without sessions or keys: `guard` already turned everyone else away.
+//! MCP server: lets Claude Code and other tools ask a question, follow its debate and write the decision down, in the name
+//! of the person whose key they send. JSON-RPC over HTTP, without sessions: `guard` already turned everyone else away.
 
 use std::time::Duration;
 
@@ -10,12 +10,13 @@ use axum::http::header::HOST;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::time::{Instant, sleep};
 
 use crate::App;
+use crate::caller::{Caller, is_https};
 use crate::error::english;
 use crate::export::{day, markdown};
 
@@ -46,16 +47,21 @@ struct Request {
 /// A JSON-RPC failure: its code and what happened.
 type RpcError = (i32, String);
 
-async fn serve(State(app): State<App>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
-    // Checked by `guard`: the address this tool uses also opens the app. A proxy that speaks https says so.
+async fn serve(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    // Checked by `guard`: the address this tool uses also opens the app.
     let host = headers.get(HOST).and_then(|host| host.to_str().ok()).unwrap_or("localhost");
-    let scheme = if headers.get("x-forwarded-proto").is_some_and(|proto| proto == "https") { "https" } else { "http" };
+    let scheme = if is_https(&headers) { "https" } else { "http" };
     let address = format!("{scheme}://{host}");
     let (id, result) = match serde_json::from_value::<Request>(body) {
         // A notification expects no answer.
         Ok(Request { id: None, .. }) => return StatusCode::ACCEPTED.into_response(),
         Ok(Request { id: Some(id), jsonrpc, method, params }) if jsonrpc == "2.0" => {
-            (id, answer(Desk { app, address }, &method, params).await)
+            (id, answer(Desk { app, address, caller }, &method, params).await)
         }
         _ => (Value::Null, Err((INVALID_REQUEST, "This is not a JSON-RPC 2.0 request.".to_owned()))),
     };
@@ -299,10 +305,11 @@ enum Ref {
     Text(String),
 }
 
-/// One call: the app, and what its links start with.
+/// One call: the app, what its links start with, and in whose name it is.
 struct Desk {
     app: App,
     address: String,
+    caller: Caller,
 }
 
 impl Desk {
@@ -328,12 +335,12 @@ impl Desk {
     }
 
     async fn call(&self, name: &str, args: Value) -> Result<String, Refusal> {
-        let store = &self.app.store;
+        let (store, by) = (&self.app.store, self.caller.id());
         Ok(match name {
             "ask" => {
                 let Ask { question, context, wait } = serde_json::from_value(args)?;
                 let new = NewQuestion { title: question, context, agent_ids: None };
-                self.started(self.app.engine.open(new).await?.summary.number, wait).await?
+                self.started(self.app.engine.open(new, by).await?.summary.number, wait).await?
             }
             "run_again" => {
                 let Again { question, text, models, wait } = serde_json::from_value(args)?;
@@ -342,40 +349,40 @@ impl Desk {
                     Some(names) => Some(self.agent_ids(&names).await?),
                     None => None,
                 };
-                self.app.engine.ask(&question.id, &text, agent_ids).await?;
+                self.app.engine.ask(&question.id, &text, agent_ids, by).await?;
                 self.started(question.number, wait).await?
             }
             "wait_for_result" => self.wait(self.one(args).await?.summary.number).await?,
             "read_question" => self.show(&self.one(args).await?).await?,
             "list_questions" => {
                 let List { search, deleted } = serde_json::from_value(args)?;
-                let found = store.questions(&search, deleted).await?;
-                Value::from_iter(found.iter().map(|question| self.summary(question))).to_string()
+                let (found, people) = (store.questions(&search, deleted).await?, store.people().await?);
+                Value::from_iter(found.iter().map(|question| self.summary(question, &people))).to_string()
             }
             "decide" => {
                 let Decide { question, option, text } = serde_json::from_value(args)?;
                 let question = self.question(&question).await?;
                 let choice = option.map(|number| choice(&question, number)).transpose()?;
-                let decided = store.decide(&question.summary.id, DecisionInput { text, choice }).await?;
-                self.summary(&decided.summary).to_string()
+                let decided = store.decide(&question.summary.id, DecisionInput { text, choice }, by).await?;
+                self.summary(&decided.summary, &store.people().await?).to_string()
             }
             "stop_debate" => {
                 let question = self.one(args).await?;
                 let Some(debate) = question.running() else {
                     return Ok("No debate is running on this question.".to_owned());
                 };
-                self.app.engine.stop(&debate.id).await?;
+                self.app.engine.stop(&debate.id, by).await?;
                 "Debate stopped.".to_owned()
             }
             "delete_question" => {
                 let number = self.one(args).await?.summary.number;
-                self.app.delete(&number.to_string()).await?;
+                self.app.delete(&number.to_string(), by).await?;
                 format!("Question {number} is deleted. restore_question brings it back.")
             }
             "restore_question" => {
                 let question = self.one(args).await?;
                 let restored = store.restore_question(&question.summary.id).await?;
-                self.summary(&restored.summary).to_string()
+                self.summary(&restored.summary, &store.people().await?).to_string()
             }
             _ => return Err(Refusal::UnknownTool),
         })
@@ -430,14 +437,17 @@ impl Desk {
                 ));
             }
             sleep(POLL).await;
+            if !self.caller.is_here(&self.app).await {
+                return Err(Error::new(ErrorKind::Unauthorized, "key_refused"));
+            }
         }
     }
 
     /// The whole question, then why models failed in the last debate: the page itself does not go into that.
     async fn show(&self, question: &Question) -> Result<String, Error> {
-        let agents = self.app.store.agents().await?;
-        let mut shown =
-            format!("Link: {}\n\n{}", self.link(question.summary.number), markdown(question, &agents, Locale::En));
+        let (agents, people) = (self.app.store.agents().await?, self.app.store.people().await?);
+        let page = markdown(question, &agents, &people, Locale::En);
+        let mut shown = format!("Link: {}\n\n{page}", self.link(question.summary.number));
         let Some(debate) = question.debates.last() else { return Ok(shown) };
         let name = |id: &str| agents.iter().find(|agent| agent.id == id).map_or("A model", |agent| agent.name.as_str());
         let skipped = debate.skipped.iter().map(|skipped| (name(&skipped.agent_id), &skipped.reason));
@@ -449,17 +459,23 @@ impl Desk {
         Ok(shown)
     }
 
-    fn summary(&self, question: &QuestionSummary) -> Value {
+    fn summary(&self, question: &QuestionSummary, people: &[Person]) -> Value {
         let state = match question.state {
             QuestionState::Debating => "debating",
             QuestionState::YourTurn => "to decide",
             QuestionState::Decided => "decided",
         };
-        json!({
+        let mut summary = json!({
             "number": question.number, "question": question.title, "state": state, "answer": question.answer,
             "decision": question.decision, "updated": day(question.updated_at), "deleted": question.deleted_at.map(day),
             "link": self.link(question.number),
-        })
+        });
+        for (did, id) in [("askedBy", &question.asked_by), ("deletedBy", &question.deleted_by)] {
+            if let Some(person) = people.iter().find(|person| Some(&person.id) == id.as_ref()) {
+                summary[did] = person.name.as_str().into();
+            }
+        }
+        summary
     }
 
     fn link(&self, number: i64) -> String {

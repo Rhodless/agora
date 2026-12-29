@@ -14,13 +14,30 @@ pub(crate) fn limited(text: &str, max: usize, code: &str) -> Result<String> {
     Ok(text.to_owned())
 }
 
-/// The name of an agent or a provider.
+/// The name of a person, an agent or a provider.
 pub(crate) fn clean_name(raw: &str) -> Result<String> {
     let name = raw.trim();
     if name.is_empty() {
         return Err(Error::invalid("name_required"));
     }
     limited(name, MAX_NAME, "name_too_long")
+}
+
+/// Lower case, and plausible. Nothing is ever sent there: it only tells people apart.
+pub fn clean_email(raw: &str) -> Result<String> {
+    let email = raw.trim().to_ascii_lowercase();
+    let is_local = |name: &str| {
+        name.len() <= 64
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b".!#$%&'*+/=?^_`{|}~-".contains(&b))
+            && !name.split('.').any(str::is_empty)
+    };
+    let is_label =
+        |label: &str| (1..=63).contains(&label.len()) && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    let is_host = |host: &str| host.len() <= 253 && host.contains('.') && host.split('.').all(is_label);
+    match email.split_once('@') {
+        Some((name, host)) if is_local(name) && is_host(host) => Ok(email),
+        _ => Err(Error::invalid("email_invalid")),
+    }
 }
 
 /// Lower case, no accents, ligatures split, straight apostrophes: how search compares.
@@ -49,6 +66,17 @@ fn fold_part(c: char, out: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn addresses_are_lower_cased_and_sane() {
+        assert_eq!(clean_email("  Ada.L+x@Example.COM ").unwrap(), "ada.l+x@example.com");
+        for bad in ["", "ada", "@example.com", "a@example", "a@b@example.com", "a b@example.com", "a..b@example.com"] {
+            assert_eq!(clean_email(bad).unwrap_err().note.code, "email_invalid", "{bad}");
+        }
+        for bad in ["<a>@example.com", "é@example.com", "a@example..com", "a@example.com/"] {
+            assert_eq!(clean_email(bad).unwrap_err().note.code, "email_invalid", "{bad}");
+        }
+    }
 
     #[test]
     fn fold_ignores_case_accents_and_typography() {
