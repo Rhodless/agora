@@ -10,21 +10,14 @@ curl -fsSLO https://github.com/Rhodless/agora/raw/main/compose.yaml
 docker compose up -d
 ```
 
-Open `http://localhost:3400`. The image holds the tools of the five plans, which you sign in to from the settings of the app.
-From a terminal, it is one of these, after `docker compose exec agora`:
+Open `http://localhost:3400`, then [sign in to your plans](models.md#the-plans-you-already-pay-for) from the settings: the image
+holds the five vendors' tools. `docker compose exec agora agora doctor` says what is ready.
 
-```sh
-claude auth login
-codex login --device-auth
-agy login --no-browser
-muse login
-grok login --device-auth
-```
+**On Ubuntu 24.04 or later**, first write `AGORA_APPARMOR=crun` in a file named `.env` next to `compose.yaml`. Without it, Agora says
+that the computer has no sandbox.
 
-`docker compose exec agora agora doctor` says what is ready. If it finds no sandbox and the server runs Ubuntu 24.04 or later, write
-`AGORA_APPARMOR=crun` in a file named `.env` next to `compose.yaml`, then run `docker compose up -d` again.
-
-To build the image yourself: `docker build --tag agora .`, then `AGORA_IMAGE=agora` in `.env`.
+The published image is for x86-64. For ARM, or for an image of your own, run `docker build --tag agora .` in the sources and write
+`AGORA_IMAGE=agora` in `.env`.
 
 ## From anywhere
 
@@ -38,7 +31,7 @@ AGORA_HOST_NAMES=agora.example.com
 ## What `compose.yaml` allows
 
 Each tool runs in a [sandbox](security.md#the-sandbox) inside the container, which keeps it away from your questions and from the
-sign-ins of the others. Docker forbids a container to make one, so `compose.yaml` lifts its filters on system calls, on
+sign-ins of the others. Docker does not let a container make one, so `compose.yaml` lifts its filters on system calls, on
 `/proc` and of AppArmor. In exchange, nothing in the container is root, can become it, or holds any capability.
 
 Kubernetes wants the same, said its own way:
