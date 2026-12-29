@@ -68,7 +68,6 @@
     "checking": "Checking",
     "done": "Your {plan} plan is connected.",
     "models": "Its models: {models}.",
-    "failed": "The sign-in did not go through.",
     "stopped": "This sign-in was stopped.",
     "again": "Start again",
     "said": "What the tool says"

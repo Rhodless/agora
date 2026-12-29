@@ -22,13 +22,13 @@ import { Link } from '@/lib/router';
 import type { Agent, Provider } from '@/lib/types';
 import { AddModel, KeyForm, Sources } from './add';
 import { Repair } from './command';
-import { modelGroups, modelOf, newAgent, planName, tightest, windowOf, withModel } from './rules';
+import { modelGroups, modelOf, newAgent, planName, tightest, windowOf, withModel, works } from './rules';
 import { SignInWindow, SignOut } from './sign-in';
 import { useTrouble } from './trouble';
 
 /**
- * Who debates: each model, on or off, and what keeps it from answering. Then the plans that only need to sign in: on a
- * first start, there is nothing else.
+ * Who debates: each model, on or off, and what keeps it from answering. Then the plans that nobody uses yet: on a first
+ * start, there is nothing else.
  */
 export function Models() {
   const t = useT('settings');
@@ -46,8 +46,10 @@ export function Models() {
   const looking = isLooking(everyone, providers);
   const first = !looking && !agents.length;
   const plans = providers.filter((p) => p.access === 'subscription');
-  const left = plans.filter((p) => p.state === 'signed_out' && !agents.some((a) => a.providerId === p.id));
+  const unused = (p: Provider) => !agents.some((a) => a.providerId === p.id);
+  const left = plans.filter((p) => (p.state === 'signed_out' || works(p)) && unused(p));
   const account = providers.find((p) => p.id === signingIn.id);
+  const add = (p: Provider) => create.mutate(newAgent(p, agents));
   const signIn = ({ id }: Provider) => (setAdding(false), setSigningIn({ id, open: true }));
   return (
     <section tabIndex={-1} aria-labelledby="models">
@@ -83,7 +85,7 @@ export function Models() {
           providers={first ? plans : left}
           agents={agents}
           adding={create.isPending ? create.variables.providerId : null}
-          onAdd={(p) => create.mutate(newAgent(p, agents))}
+          onAdd={add}
           onSignIn={signIn}
         />
       )}
@@ -105,6 +107,8 @@ export function Models() {
           provider={account}
           open={signingIn.open}
           onClose={() => setSigningIn({ ...signingIn, open: false })}
+          // Whoever signs in to a plan wants it to take part.
+          onDone={() => works(account) && unused(account) && add(account)}
         />
       )}
     </section>

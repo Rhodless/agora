@@ -68,7 +68,6 @@
     "checking": "Vérification",
     "done": "Votre abonnement {plan} est connecté.",
     "models": "Ses modèles : {models}.",
-    "failed": "La connexion n’a pas abouti.",
     "stopped": "Cette connexion a été arrêtée.",
     "again": "Recommencer",
     "said": "Ce que dit l’outil"
