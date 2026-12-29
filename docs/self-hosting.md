@@ -16,8 +16,8 @@ holds the five vendors' tools. `docker compose exec agora agora doctor` says wha
 If it says that there is no sandbox, the server is likely on Ubuntu 24.04: write `AGORA_APPARMOR=crun` in a file named `.env` next to
 `compose.yaml`, then run `docker compose up -d` again.
 
-The published image is for x86-64. For ARM, recent Macs included, or for an image of your own, run `docker build --tag agora .` in
-the sources and write `AGORA_IMAGE=agora` in `.env`.
+The first start builds the image on your machine, for x86-64 or ARM, and takes several minutes. No image is published: it holds the
+vendors' own programs, which each of them hands out itself.
 
 ## From anywhere
 
@@ -71,4 +71,4 @@ tools read the web, then try them over IPv6: every pod has such an address, and 
 | `/data` | [Your questions](configuration.md#the-data-folder), and the key that seals your API keys. Back it up |
 | `/home/agora` | Who is signed in to each tool. Lose it and you sign in again |
 
-`docker compose pull && docker compose up -d` updates Agora and the tools together: they do not update themselves.
+`docker compose build --pull --no-cache && docker compose up -d` updates Agora and the tools together: they do not update themselves.

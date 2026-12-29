@@ -8,7 +8,7 @@
 
 <p align="center">An open source app that runs on your own machine, with the AI plans you already pay for or with API keys.</p>
 
-<p align="center"><a href="#run-it">Run it</a> or <a href="README.fr.md">lire en français</a></p>
+<p align="center"><a href="#run-it">Run it</a>, <a href="https://rhodless.github.io/agora-site/">watch a debate on the site</a> or <a href="README.fr.md">lire en français</a></p>
 
 ## "Should I quit my job?"
 
@@ -81,8 +81,7 @@ curl -fsSL https://github.com/Rhodless/agora/raw/main/install.sh | sh
 [The script](install.sh) downloads one program, checks its sum and puts it in `~/.local/bin`. Your questions stay in
 [one folder](docs/configuration.md#the-data-folder). To remove Agora, delete both.
 
-Or in a container, then open `http://localhost:3400`. On ARM, recent Macs included,
-[build the image](docs/self-hosting.md#with-docker) first:
+Or [in a container](docs/self-hosting.md#with-docker), built on your machine the first time, then open `http://localhost:3400`:
 
 ```sh
 curl -fsSLO https://github.com/Rhodless/agora/raw/main/compose.yaml

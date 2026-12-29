@@ -3,7 +3,9 @@
 #   docker compose up -d
 services:
   agora:
-    image: ${AGORA_IMAGE:-ghcr.io/Rhodless/agora:latest}
+    # Built here, the first time: the tools of the five vendors come from them, and nobody else may hand them out.
+    build: ${AGORA_SOURCE:-https://github.com/Rhodless/agora.git}
+    image: ${AGORA_IMAGE:-agora}
     restart: unless-stopped
     environment:
       # The name in the address people type: agora.example.com, behind a proxy that checks who comes in.

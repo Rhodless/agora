@@ -8,7 +8,7 @@
 
 <p align="center">Une application open source qui tourne sur votre machine, avec les abonnements IA que vous payez déjà ou des clés d’API.</p>
 
-<p align="center"><a href="#lancer-agora">Lancer Agora</a> ou <a href="README.md">read in English</a></p>
+<p align="center"><a href="#lancer-agora">Lancer Agora</a>, <a href="https://rhodless.github.io/agora-site/fr.html">voir un débat sur le site</a> ou <a href="README.md">read in English</a></p>
 
 ## Vous ne vous entendez plus avec votre associé ?
 
@@ -85,8 +85,8 @@ curl -fsSL https://github.com/Rhodless/agora/raw/main/install.sh | sh
 [Le script](install.sh) télécharge un seul programme, vérifie son empreinte et le place dans `~/.local/bin`. Vos questions
 restent dans [un dossier](docs/configuration.md#the-data-folder). Pour désinstaller Agora, supprimez les deux.
 
-Ou dans un conteneur, puis ouvrez `http://localhost:3400`. Sur ARM, donc sur les Mac récents,
-[construisez d’abord l’image](docs/self-hosting.md#with-docker) :
+Ou [dans un conteneur](docs/self-hosting.md#with-docker), construit chez vous la première fois, puis ouvrez
+`http://localhost:3400` :
 
 ```sh
 curl -fsSLO https://github.com/Rhodless/agora/raw/main/compose.yaml
