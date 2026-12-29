@@ -44,7 +44,7 @@ ADD --chmod=755 --checksum=sha256:2c57d898e74b9fb4628ed68cae197c8d7bf791414f3b3e
 
 FROM tools-$TARGETARCH AS tools
 
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.0-slim AS web-build
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-slim AS web-build
 WORKDIR /src/web
 COPY web/package.json web/bun.lock ./
 RUN bun install --frozen-lockfile
