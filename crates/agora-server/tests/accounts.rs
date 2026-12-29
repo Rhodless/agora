@@ -2,16 +2,18 @@
 
 mod common;
 
+use std::cell::Cell;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use agora_types::*;
 use common::*;
 use futures_util::StreamExt;
-use reqwest::Method;
 use reqwest::header::{HOST, HeaderMap, SET_COOKIE};
+use reqwest::{Method, RequestBuilder, Response};
 use serde_json::{Value, json};
 
 const NAME: &str = "agora.example.com";
@@ -185,6 +187,47 @@ async fn guessing_a_password_is_cut_short() {
     }
 }
 
+/// Does it again and again, six at a time, while something else happens. Everything that went through.
+async fn meanwhile<T>(send: impl Fn() -> RequestBuilder, happens: impl Future<Output = T>) -> (Vec<Response>, T) {
+    let over = Cell::new(false);
+    let again = async || {
+        let mut got = Vec::new();
+        while !over.get() {
+            got.push(send().send().await.unwrap());
+        }
+        got
+    };
+    let six = futures_util::future::join_all((0..6).map(|_| again()));
+    let happens = async {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        let out = happens.await;
+        over.set(true);
+        out
+    };
+    let (got, out) = tokio::join!(six, happens);
+    (got.into_iter().flatten().filter(|answer| answer.status().is_success()).collect(), out)
+}
+
+#[tokio::test]
+async fn a_sign_in_under_way_does_not_outlive_the_password() {
+    let server = team().await;
+    let (bob, visitor) = (server.member("Bob").await, server.visitor());
+    let mut current = PASSWORD.to_owned();
+    for round in 0..5 {
+        let old = json!({ "email": "bob@example.com", "password": current });
+        let next = format!("a brand new one {round}");
+        let change = json!({ "password": { "current": current, "next": next } });
+        let thief = || visitor.request(Method::POST, "/sign-in").json(&old);
+        let (opened, _) = meanwhile(thief, bob.patch::<agora_types::Person>("/me", change)).await;
+        assert!(!opened.is_empty());
+        for answer in opened {
+            let session = visitor.with_cookie(answer).await;
+            assert_eq!(session.get::<Me>("/me").await.person, None, "round {round}");
+        }
+        current = next;
+    }
+}
+
 #[tokio::test]
 async fn a_stranger_who_keeps_guessing_does_not_keep_the_owner_out() {
     let server = team().await;
@@ -346,7 +389,7 @@ async fn a_request_that_waits_for_a_removal_does_not_outlive_it() {
     let promote = begin(&mal, Method::PATCH, &format!("/people/{bob_id}"), json!({ "admin": true }));
     let ask = begin(&mal, Method::POST, "/questions", json!({ "title": "Still here?" }));
     let demoted = begin(&bob, Method::POST, "/questions", json!({ "title": "Bob is still here" }));
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
     ada.send(Method::DELETE, &format!("/people/{}", mal.me().await.id)).await;
     for (go, answer) in [promote, ask] {
         go.send(()).unwrap();
@@ -560,7 +603,7 @@ async fn a_tool_acts_in_the_name_of_whose_key_it_has() {
     say(&second, call("restore_question", json!({ "question": 1 }))).await;
     say(&second, call("run_again", json!({ "question": 1 }))).await;
     let waiting = tokio::spawn(send(&second, call("wait_for_result", json!({ "question": 1 }))));
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
     server.person().send(Method::DELETE, &format!("/people/{bob_id}")).await;
     let answer: Value = within("the end of the wait", waiting).await.unwrap().unwrap().json().await.unwrap();
     // Refused at the door when the machine is so slow that they are gone before it got there.

@@ -58,16 +58,16 @@ async fn change_me(
         Some(PasswordChange { current, next }) => {
             let attempt = throttle.password(&me.id, address.as_deref())?;
             let stored = app.store.credentials(&me.email).await?.map(|(_, stored)| stored);
-            if !verify(current, stored).await {
-                return Err(Error::invalid("wrong_password").into());
-            }
+            let right = verify(current, stored.clone()).await;
+            let stored = stored.filter(|_| right).ok_or_else(|| Error::invalid("wrong_password"))?;
             attempt.forget();
-            Some(hash(next).await?)
+            Some((stored, hash(next).await?))
         }
         None => None,
     };
-    let me = app.store.change_me(&me.id, name.as_deref(), password.as_deref(), caller.session()).await?;
-    Ok((AppendHeaders(password.map(|stored| known(&headers, &stored))), Json(me)))
+    let hashes = password.as_ref().map(|(stored, next)| (stored.as_str(), next.as_str()));
+    let me = app.store.change_me(&me.id, name.as_deref(), hashes, caller.session()).await?;
+    Ok((AppendHeaders(password.map(|(_, next)| known(&headers, &next))), Json(me)))
 }
 
 async fn create_key(State(app): State<App>, Extension(caller): Extension<Caller>) -> Reply<NewKey> {

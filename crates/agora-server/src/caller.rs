@@ -79,7 +79,7 @@ impl Caller {
         stored: &str,
     ) -> Result<AppendHeaders<[Cookie; 2]>> {
         let token = secret();
-        app.store.open_session(&person.id, &digest(&token), now() + SESSION_SECONDS * 1000).await?;
+        app.store.open_session(&person.id, stored, &digest(&token), now() + SESSION_SECONDS * 1000).await?;
         self.close(app).await?;
         Ok(AppendHeaders([cookie(headers, SESSION_COOKIE, &token, SESSION_SECONDS), known(headers, stored)]))
     }

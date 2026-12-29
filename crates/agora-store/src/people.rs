@@ -77,14 +77,15 @@ impl Store {
         .await
     }
 
-    /// Refused to someone removed while their password was being checked.
-    pub async fn open_session(&self, person_id: &str, digest: &str, expires_at: Millis) -> Result<()> {
-        let (id, digest) = (person_id.to_owned(), digest.to_owned());
+    /// `stored`: the hash of the password that was just checked, or chosen. Refused when it is no longer the one, or when the
+    /// person was removed: checking takes long enough for that.
+    pub async fn open_session(&self, person_id: &str, stored: &str, digest: &str, expires_at: Millis) -> Result<()> {
+        let (id, stored, digest) = (person_id.to_owned(), stored.to_owned(), digest.to_owned());
         self.write(move |tx, _| {
             tx.execute("DELETE FROM sessions WHERE expires_at <= ?", [now()])?;
             let sql = "INSERT INTO sessions (digest, person_id, expires_at)
-                       SELECT ?, id, ? FROM people WHERE id = ? AND removed_at IS NULL";
-            match tx.execute(sql, params![digest, expires_at, id])? {
+                       SELECT ?, id, ? FROM people WHERE id = ? AND password = ? AND removed_at IS NULL";
+            match tx.execute(sql, params![digest, expires_at, id, stored])? {
                 0 => Err(Error::new(ErrorKind::Unauthorized, "wrong_credentials")),
                 _ => Ok(()),
             }
@@ -150,19 +151,25 @@ impl Store {
         .await
     }
 
-    /// `None` leaves a field as it is. A new password ends the key, and every session but `keep`.
+    /// `None` leaves a field as it is. `password`: the hash of the one that was just checked, then that of the new one, which
+    /// ends the key and every session but `keep`. `wrong_password` when somebody else changed it meanwhile.
     pub async fn change_me(
         &self,
         id: &str,
         name: Option<&str>,
-        password: Option<&str>,
+        password: Option<(&str, &str)>,
         keep: Option<&str>,
     ) -> Result<Person> {
         let name = name.map(clean_name).transpose()?;
-        let (password, keep) = (password.map(str::to_owned), keep.map(str::to_owned));
+        let password = password.map(|(stored, next)| (stored.to_owned(), next.to_owned()));
+        let keep = keep.map(str::to_owned);
         self.change_person(id, move |tx, id| {
             tx.execute("UPDATE people SET name = coalesce(?, name) WHERE id = ?", params![name, id])?;
-            password.map_or(Ok(()), |password| change_password(tx, id, &password, keep.as_deref()))
+            let Some((stored, next)) = password else { return Ok(()) };
+            if !tx.prepare_cached("SELECT 1 FROM people WHERE id = ? AND password = ?")?.exists([id, &stored])? {
+                return Err(Error::invalid("wrong_password"));
+            }
+            change_password(tx, id, &next, keep.as_deref())
         })
         .await
     }
@@ -345,14 +352,20 @@ pub(crate) mod tests {
     async fn a_new_password_closes_what_the_one_before_opened() {
         let (store, _, bob) = team().await;
         for digest in ["laptop", "phone"] {
-            store.open_session(&bob.id, digest, LATER).await.unwrap();
+            store.open_session(&bob.id, "hash", digest, LATER).await.unwrap();
         }
         store.create_link(LinkTo::Password(bob.id.clone()), "link", LATER).await.unwrap();
         assert_eq!(store.link("link").await.unwrap().unwrap().id, bob.id);
         store.set_key(&bob.id, Some("first")).await.unwrap();
         store.change_me(&bob.id, Some("bob"), None, None).await.unwrap();
         assert!(store.has_key(&bob.id).await.unwrap(), "a new name changes nothing else");
-        store.change_me(&bob.id, None, Some("second"), Some("laptop")).await.unwrap();
+        store.change_me(&bob.id, None, Some(("hash", "second")), Some("laptop")).await.unwrap();
+        // Two that were under way: a sign-in with the password before, and someone else who changes it too.
+        assert_eq!(code(store.open_session(&bob.id, "hash", "late", LATER).await), "wrong_credentials");
+        assert!(store.holder(&session("late")).await.unwrap().is_none());
+        let stolen = store.change_me(&bob.id, Some("Mallory"), Some(("hash", "stolen")), None).await;
+        assert_eq!(code(stolen), "wrong_password");
+        assert_eq!(store.credentials("bob@example.com").await.unwrap().unwrap().1, "second");
         assert!(store.holder(&session("phone")).await.unwrap().is_none());
         assert_eq!(store.holder(&session("laptop")).await.unwrap().unwrap().id, bob.id);
         assert_eq!(code(store.link("link").await), "link_expired");
@@ -372,7 +385,7 @@ pub(crate) mod tests {
     async fn removing_someone_closes_every_way_in_and_keeps_their_name() {
         let (store, ada, bob) = team().await;
         store.set_admin(&bob.id, true).await.unwrap();
-        store.open_session(&bob.id, "session", LATER).await.unwrap();
+        store.open_session(&bob.id, "hash", "session", LATER).await.unwrap();
         store.set_key(&bob.id, Some("key")).await.unwrap();
         store.create_link(LinkTo::Password(bob.id.clone()), "password", LATER).await.unwrap();
         let key = Pass::Key("key".into());
@@ -387,7 +400,7 @@ pub(crate) mod tests {
         for link in ["password", "bob"] {
             assert_eq!(code(store.link(link).await), "link_expired", "{link}");
         }
-        assert_eq!(code(store.open_session(&bob.id, "late", LATER).await), "wrong_credentials");
+        assert_eq!(code(store.open_session(&bob.id, "hash", "late", LATER).await), "wrong_credentials");
         assert_eq!(code(store.create_link(LinkTo::Password(bob.id.clone()), "x", LATER).await), "person_not_found");
         for refused in [store.set_admin(&bob.id, true).await.map(drop), store.remove_person(&bob.id).await] {
             assert_eq!(code(refused), "person_not_found");
@@ -443,9 +456,9 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_session_ends_and_a_key_replaces_the_one_before() {
         let (store, ada, _) = team().await;
-        store.open_session(&ada.id, "old", now() - 1).await.unwrap();
+        store.open_session(&ada.id, "hash", "old", now() - 1).await.unwrap();
         assert!(store.holder(&session("old")).await.unwrap().is_none());
-        store.open_session(&ada.id, "here", LATER).await.unwrap();
+        store.open_session(&ada.id, "hash", "here", LATER).await.unwrap();
         let seen = store.holder(&session("here")).await.unwrap().unwrap().seen_at;
         assert!(seen.is_some());
         assert_eq!(store.holder(&session("here")).await.unwrap().unwrap().seen_at, seen, "written once a minute");
