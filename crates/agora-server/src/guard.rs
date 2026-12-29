@@ -7,7 +7,7 @@ use std::panic::resume_unwind;
 use std::time::Duration;
 
 use agora_store::{Error, ErrorKind, Result};
-use axum::body::{Body, Bytes, to_bytes};
+use axum::body::{Body, Bytes};
 use axum::extract::{MatchedPath, Request, State};
 use axum::http::header::{HOST, ORIGIN};
 use axum::http::request::Parts;
@@ -15,6 +15,7 @@ use axum::http::uri::Authority;
 use axum::http::{HeaderMap, Method, Uri};
 use axum::middleware::Next;
 use axum::response::Response;
+use futures_util::StreamExt;
 use tokio::task::JoinHandle;
 use tracing::Instrument;
 
@@ -26,10 +27,13 @@ use crate::error::Failure;
 /// set it without our consent.
 const FORWARDED_HOST: &str = "x-forwarded-host";
 
-/// Largest body read. Far above any limit of ours, so that whoever pastes a whole book is told which one it breaks.
-const MAX_BODY: usize = 16_000_000;
+/// Largest body kept. Our longest text takes a third of it, with every character escaped: whoever pastes a novel is told which
+/// limit it breaks.
+const MAX_BODY: usize = 1_000_000;
 /// The same for someone who has not signed in where people do: an address, a name and a password.
 const MAX_STRANGER_BODY: usize = 16_000;
+/// Where reading a body stops, kept or not.
+const MAX_READ: usize = 16_000_000;
 /// Time to send a body. Longer than the longest context takes on a slow phone.
 const BODY_TIME: Duration = Duration::from_secs(60);
 
@@ -57,14 +61,23 @@ pub async fn guard(State(app): State<App>, req: Request, next: Next) -> Result<R
     Ok(finished(tokio::spawn(handled.instrument(tracing::Span::current()))).await)
 }
 
+/// The bytes of a body. The excess is read without being kept: hanging up in the middle would lose the answer that says why.
 async fn whole(body: Body, max: usize) -> Result<Bytes> {
-    let refused = |kind, reason| Error::new(kind, "invalid_body").with("reason", reason);
-    match tokio::time::timeout(BODY_TIME, to_bytes(body, max)).await {
-        Ok(Ok(body)) => Ok(body),
-        // Or its sender hung up, and reads no answer.
-        Ok(Err(_)) => Err(refused(ErrorKind::TooLarge, "too large")),
-        Err(_) => Err(refused(ErrorKind::Invalid, "too slow")),
-    }
+    let read = async {
+        let (mut chunks, mut kept, mut size) = (body.into_data_stream(), Vec::new(), 0);
+        while let Some(chunk) = chunks.next().await {
+            let chunk = chunk.map_err(|_| Error::invalid("invalid_body").with("reason", "cut"))?;
+            size += chunk.len();
+            match size {
+                _ if size <= max => kept.extend_from_slice(&chunk),
+                _ if size <= MAX_READ => kept = Vec::new(),
+                _ => break,
+            }
+        }
+        if size > max { Err(Error::new(ErrorKind::TooLarge, "body_too_large")) } else { Ok(kept.into()) }
+    };
+    let late = |_| Error::invalid("invalid_body").with("reason", "too slow");
+    tokio::time::timeout(BODY_TIME, read).await.map_err(late)?
 }
 
 /// What a route asks of its caller, where people sign in.
@@ -193,7 +206,7 @@ pub async fn finished<T>(task: JoinHandle<T>) -> T {
 #[cfg(test)]
 mod tests {
     use axum::http::{HeaderName, HeaderValue};
-    use futures_util::{StreamExt, stream};
+    use futures_util::stream;
 
     use super::*;
 
@@ -204,6 +217,8 @@ mod tests {
         let gave_up = tokio::time::timeout(2 * BODY_TIME, whole(endless, 10)).await.expect("an end").unwrap_err();
         assert_eq!((gave_up.kind, gave_up.note.params["reason"].as_str()), (ErrorKind::Invalid, "too slow"));
         assert_eq!(whole(Body::from("12345"), 4).await.unwrap_err().kind, ErrorKind::TooLarge);
+        let flood = Body::from_stream(stream::repeat_with(|| Ok::<_, std::io::Error>(vec![b' '; 100_000])));
+        assert_eq!(whole(flood, 4).await.unwrap_err().kind, ErrorKind::TooLarge, "it does not wait for the end");
         assert_eq!(whole(Body::from("12345"), 5).await.unwrap(), "12345");
     }
 

@@ -2,6 +2,7 @@
   "internal": "Une erreur est survenue dans Agora. Réessayez.",
   "unreachable": "Agora ne répond pas. Vérifiez qu’il tourne toujours, ou rechargez la page.",
   "invalid_body": "Cette demande n’a pas pu être lue. Rechargez la page et réessayez.",
+  "body_too_large": "C’est beaucoup trop long pour être envoyé. Raccourcissez votre texte et réessayez.",
   "route_not_found": "Cette adresse n’existe pas.",
   "unknown_host": "Agora ne répond pas à cette adresse. Derrière un proxy, lancez-le avec --host-name : il ne répond alors qu’à ce nom. Sinon, utilisez localhost sur l’ordinateur où il tourne ou, depuis un autre, lancez-le avec --allow-open et utilisez son adresse IP.",
   "bad_origin": "Cette demande venait d’un autre site : elle a été refusée. Ouvrez Agora à sa propre adresse.",

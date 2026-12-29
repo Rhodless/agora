@@ -2,6 +2,7 @@
   "internal": "Something went wrong in Agora. Try again.",
   "unreachable": "Agora is not answering. Check that it is still running, or reload the page.",
   "invalid_body": "This request could not be read. Reload the page and try again.",
+  "body_too_large": "This is far too long to send. Shorten it and try again.",
   "route_not_found": "This address does not exist.",
   "unknown_host": "Agora does not answer at this address. Behind a proxy, start it with --host-name: it then answers at that name only. Otherwise, use localhost on the computer it runs on or, from another one, start it with --allow-open and use its IP address.",
   "bad_origin": "This request came from another site, so it was refused. Open Agora at its own address.",

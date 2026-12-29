@@ -170,14 +170,19 @@ async fn what_cannot_be_read_is_refused_politely() {
     // The longest context goes through, even written with escapes: it is only refused because no model is there.
     let longest = format!("{{\"title\":\"Long\",\"context\":\"{}\"}}", "\\ud83e\\udd14".repeat(24_000));
     assert_eq!(send(longest).await, (409, "no_agent_available".into()));
-    let about = json!({ "about": "a".repeat(10_000_000) });
-    assert_eq!(me.refused(Method::PATCH, "/settings", about).await, (400, "about_too_long".into()));
+    let about = |length: usize| json!({ "about": "a".repeat(length) });
+    assert_eq!(me.refused(Method::PATCH, "/settings", about(900_000)).await, (400, "about_too_long".into()));
+    // Beyond that, nothing is kept, and whoever sent it still reads why.
+    for length in [1_000_000, 3_000_000, 10_000_000] {
+        for _ in 0..3 {
+            assert_eq!(me.refused(Method::PATCH, "/settings", about(length)).await, (413, "body_too_large".into()));
+        }
+    }
     let plain = me.request(Method::POST, "/questions").body("{\"title\":\"Forged by a form\"}").send().await.unwrap();
     assert_eq!(refusal(plain).await, (415, "invalid_body".into()));
-    assert_eq!(send(" ".repeat(16_000_001)).await, (413, "invalid_body".into()));
     let team = Server::with(false, &["agora.example.com"]).await;
     let long = json!({ "email": "a".repeat(20_000), "password": "" });
-    assert_eq!(team.visitor().refused(Method::POST, "/sign-in", long).await, (413, "invalid_body".into()));
+    assert_eq!(team.visitor().refused(Method::POST, "/sign-in", long).await, (413, "body_too_large".into()));
     // One shape for every refusal, the ones of the framework included.
     assert_eq!(me.refused(Method::PUT, "/questions", json!({})).await, (405, "invalid_body".into()));
     assert_eq!(me.refused(Method::GET, "/questions?deleted=maybe", json!({})).await, (400, "invalid_body".into()));
