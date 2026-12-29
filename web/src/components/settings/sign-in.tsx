@@ -1,11 +1,11 @@
-import { ArrowSquareOutIcon, CaretRightIcon, CircleNotchIcon } from '@phosphor-icons/react';
+import { ArrowSquareOutIcon, CaretRightIcon, CircleNotchIcon, SignOutIcon } from '@phosphor-icons/react';
 import { type ComponentProps, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button, button, Field, Input } from '@/components/ui/controls';
 import { Mark } from '@/components/ui/display';
 import { ConfirmDialog, Dialog } from '@/components/ui/overlay';
-import { useAnswerSignIn, useSignIn, useSignOut, useStartSignIn } from '@/lib/client/api';
+import { useAnswerSignIn, useForgetKey, useSignIn, useSignOut, useStartSignIn } from '@/lib/client/api';
 import { noteText, useT } from '@/lib/i18n';
-import type { Provider, SignIn } from '@/lib/types';
+import type { Agent, Provider, SignIn } from '@/lib/types';
 import { Command } from './command';
 import { planName, works } from './rules';
 import { useTrouble } from './trouble';
@@ -219,28 +219,30 @@ function Waiting({
   );
 }
 
-/** At the end of the line that says a plan is ready. */
-export function SignOut({ provider: { id, label } }: { provider: Provider }) {
+/** Leaves a plan, or forgets a key with its models: the line of a plan stays, to sign in again. */
+export function Disconnect({ provider: p, agents }: { provider: Provider; agents: Agent[] }) {
   const t = useT('settings');
   const signOut = useSignOut();
+  const forget = useForgetKey();
   const [asking, setAsking] = useState(false);
+  const plan = p.access === 'subscription';
+  const done = { onSettled: () => setAsking(false) };
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setAsking(true)}
-        className="rounded text-faint underline-offset-3 hover:text-ink hover:underline"
-      >
+      <Button size="sm" variant="quiet" onClick={() => setAsking(true)}>
+        <SignOutIcon size={14} weight="bold" />
         {t('signOut')}
-      </button>
+      </Button>
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={t('signOutTitle', { tool: label })}
-        text={t('signOutText', { tool: label })}
+        title={t('signOutTitle', { tool: p.label })}
+        text={
+          plan ? t('signOutText', { tool: p.label }) : t('forgetText', { key: p.label, own: p.baseUrl ? 'yes' : 'no' })
+        }
         action={t('signOut')}
-        loading={signOut.isPending}
-        onConfirm={() => signOut.mutate(id, { onSettled: () => setAsking(false) })}
+        loading={signOut.isPending || forget.isPending}
+        onConfirm={() => (plan ? signOut.mutate(p.id, done) : forget.mutate({ id: p.id, agents }, done))}
       />
     </>
   );

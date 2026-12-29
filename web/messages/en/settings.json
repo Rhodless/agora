@@ -54,6 +54,9 @@
   "howToInstall": "How to install it",
   "signIn": "Sign in",
   "signOut": "Sign out",
+  "reload": "Reload the models",
+  "reloaded": "{count, plural, =0 {The list is empty} =1 {The list is up to date: one model} other {The list is up to date: # models}}{fresh, plural, =0 {.} =1 {, one of them new.} other {, # of them new.}}",
+  "forgetText": "Its models no longer take part, and the debates they were in keep their names. {own, select, yes {Agora forgets the address of this server.} other {Agora forgets your key, which works until you delete it at {key}.}}",
   "signOutTitle": "Sign out of {tool}?",
   "signOutText": "Its models cannot answer until you sign in again. {tool} will be signed out everywhere on the machine that runs Agora.",
   "signing": {

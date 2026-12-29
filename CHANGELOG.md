@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/). Each release tak
 
 ## [Unreleased]
 
+### Added
+
+- Two buttons on each model in the settings: reload the list of models, and sign out. Signing out of an API key forgets it, with
+  its models.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

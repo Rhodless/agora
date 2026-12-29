@@ -1,4 +1,4 @@
-import { CheckIcon, CopyIcon } from '@phosphor-icons/react';
+import { ArrowsClockwiseIcon, CheckIcon, CopyIcon } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { Button, IconButton } from '@/components/ui/controls';
 import { toast } from '@/components/ui/toast';
@@ -30,6 +30,23 @@ export function Command({ text, large }: { text: string; large?: boolean }) {
         {copied ? <CheckIcon size={16} weight="bold" className="text-green" /> : <CopyIcon size={16} weight="fill" />}
       </IconButton>
     </div>
+  );
+}
+
+/** Asks the tool or the company for its models again, and says what came. */
+export function Reload({ provider: { id, models } }: { provider: Provider }) {
+  const t = useT('settings');
+  const { mutate, isPending } = useRefreshProvider();
+  const said = (now: Provider) => {
+    const fresh = now.models.filter((m) => !models.some((old) => old.id === m.id)).length;
+    // Otherwise its line says what is wrong.
+    if (now.state === 'ok' || now.state === 'limited') toast(t('reloaded', { count: now.models.length, fresh }));
+  };
+  return (
+    <Button size="sm" variant="quiet" loading={isPending} onClick={() => mutate(id, { onSuccess: said })}>
+      <ArrowsClockwiseIcon size={14} weight="bold" />
+      {t('reload')}
+    </Button>
   );
 }
 

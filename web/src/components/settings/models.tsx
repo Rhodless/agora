@@ -21,9 +21,9 @@ import { useT } from '@/lib/i18n';
 import { Link } from '@/lib/router';
 import type { Agent, Provider } from '@/lib/types';
 import { AddModel, KeyForm, Sources } from './add';
-import { Repair } from './command';
+import { Reload, Repair } from './command';
 import { modelGroups, modelName, modelOf, newAgent, planName, tightest, windowOf, withModel, works } from './rules';
-import { SignInWindow, SignOut } from './sign-in';
+import { Disconnect, SignInWindow } from './sign-in';
 import { useTrouble } from './trouble';
 
 /**
@@ -188,6 +188,7 @@ function ModelRow({
   const [choosing, setChoosing] = useState(false);
   // A key that no model uses any more is not kept.
   const lastOfKey = provider.access === 'api_key' && agents.filter((a) => a.providerId === provider.id).length === 1;
+  const connected = provider.access === 'api_key' || works(provider) || provider.state === 'unreachable';
   const pick = (model: string | null) => patch.mutate({ id: agent.id, ...withModel(agent, provider, model, agents) });
 
   return (
@@ -220,6 +221,13 @@ function ModelRow({
             <State agent={agent} provider={provider} onChoose={() => setChoosing(true)} onSignIn={onSignIn} />
           ) : (
             <p className="text-soft">{t('state.off')}</p>
+          )}
+          {connected && (
+            <div className="mt-1 -ml-2.5 flex flex-wrap">
+              {/* What does not answer has its own button to look again. */}
+              {(provider.state === 'ok' || !agent.enabled) && <Reload provider={provider} />}
+              <Disconnect provider={provider} agents={agents} />
+            </div>
           )}
         </div>
       </div>
@@ -375,8 +383,7 @@ function State({
             ? t('state.key', { key: baseUrl ?? label, own: baseUrl ? 'yes' : 'no' })
             : t('state.plan', { plan: planName(provider) })}{' '}
           {limit && t('used', { used: limit.usedPercent / 100, ...windowOf(limit.windowMinutes) })}
-        </span>{' '}
-        {access === 'subscription' && <SignOut provider={provider} />}
+        </span>
       </p>
     );
   }
@@ -399,7 +406,6 @@ function State({
   return (
     <Problem text={`${trouble(provider)} ${missing ? t('terminal') : ''}`} long={missing}>
       <Repair provider={provider} />
-      {state === 'limited' && access === 'subscription' && <SignOut provider={provider} />}
     </Problem>
   );
 }
