@@ -30,9 +30,6 @@ use crate::{mcp, routes, web};
 const CONTENT_POLICY: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; \
      img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
-/// Largest body read. Far above any limit of ours, so that whoever pastes a whole book is told which one it breaks.
-const MAX_BODY: usize = 16_000_000;
-
 /// How long requests in flight may take to end once the debates are stopped.
 const LAST_REQUESTS: Duration = Duration::from_secs(5);
 
@@ -92,7 +89,7 @@ fn router(app: App) -> Router {
         .merge(routes::stream::routes())
         .merge(mcp::routes())
         .fallback(async || Failure(Error::not_found("route_not_found")))
-        .layer(DefaultBodyLimit::max(MAX_BODY))
+        .layer(DefaultBodyLimit::disable()) // `guard` has one, and has already read the body.
         .layer(middleware::map_response(in_json))
         .layer(SetResponseHeaderLayer::if_not_present(CACHE_CONTROL, HeaderValue::from_static("no-store")));
     // Layers added last run first.

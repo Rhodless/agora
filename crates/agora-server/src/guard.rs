@@ -4,10 +4,13 @@
 
 use std::net::IpAddr;
 use std::panic::resume_unwind;
+use std::time::Duration;
 
 use agora_store::{Error, ErrorKind, Result};
+use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::{MatchedPath, Request, State};
 use axum::http::header::{HOST, ORIGIN};
+use axum::http::request::Parts;
 use axum::http::uri::Authority;
 use axum::http::{HeaderMap, Method, Uri};
 use axum::middleware::Next;
@@ -23,18 +26,45 @@ use crate::error::Failure;
 /// set it without our consent.
 const FORWARDED_HOST: &str = "x-forwarded-host";
 
+/// Largest body read. Far above any limit of ours, so that whoever pastes a whole book is told which one it breaks.
+const MAX_BODY: usize = 16_000_000;
+/// The same for someone who has not signed in where people do: an address, a name and a password.
+const MAX_STRANGER_BODY: usize = 16_000;
+/// Time to send a body. Longer than the longest context takes on a slow phone.
+const BODY_TIME: Duration = Duration::from_secs(60);
+
 /// Stands in front of every route.
-pub async fn guard(State(app): State<App>, mut req: Request, next: Next) -> Result<Response, Failure> {
-    check(req.headers(), req.uri().path(), app.allow_open, &app.host_names)?;
-    let route = req.extensions().get::<MatchedPath>().map(MatchedPath::as_str);
-    let caller = admit(&app, req.method(), req.uri().path(), route, req.headers()).await?;
-    req.extensions_mut().insert(caller);
+pub async fn guard(State(app): State<App>, req: Request, next: Next) -> Result<Response, Failure> {
+    let (mut parts, mut body) = req.into_parts();
+    check(&parts.headers, parts.uri.path(), app.allow_open, &app.host_names)?;
+    let mut caller = admit(&app, &parts).await?;
+    if !parts.method.is_safe() {
+        let is_stranger = app.has_accounts() && caller.person.is_none();
+        body = whole(body, if is_stranger { MAX_STRANGER_BODY } else { MAX_BODY }).await?.into();
+        // It may have taken its time on purpose: whoever lost their rights meanwhile does nothing more.
+        if !is_stranger {
+            caller = admit(&app, &parts).await?;
+        }
+    }
+    parts.extensions.insert(caller);
     // A key can take 20 seconds to check: whoever cancels meanwhile must not find it saved.
-    if req.uri().path().starts_with("/api/providers") {
-        return Ok(next.run(req).await);
+    let checks_a_key = parts.uri.path().starts_with("/api/providers");
+    let handled = next.run(Request::from_parts(parts, body));
+    if checks_a_key {
+        return Ok(handled.await);
     }
     // A client that leaves must not cut the others between two writes: the work goes on without it.
-    Ok(finished(tokio::spawn(next.run(req).instrument(tracing::Span::current()))).await)
+    Ok(finished(tokio::spawn(handled.instrument(tracing::Span::current()))).await)
+}
+
+async fn whole(body: Body, max: usize) -> Result<Bytes> {
+    let refused = |kind, reason| Error::new(kind, "invalid_body").with("reason", reason);
+    match tokio::time::timeout(BODY_TIME, to_bytes(body, max)).await {
+        Ok(Ok(body)) => Ok(body),
+        // Or its sender hung up, and reads no answer.
+        Ok(Err(_)) => Err(refused(ErrorKind::TooLarge, "too large")),
+        Err(_) => Err(refused(ErrorKind::Invalid, "too slow")),
+    }
 }
 
 /// What a route asks of its caller, where people sign in.
@@ -73,17 +103,18 @@ fn is_about_people(method: &Method, route: &str) -> bool {
 }
 
 /// Finds who calls, and refuses whoever may not. The only place that does, but for the number of rounds.
-async fn admit(app: &App, method: &Method, path: &str, route: Option<&str>, headers: &HeaderMap) -> Result<Caller> {
+async fn admit(app: &App, parts: &Parts) -> Result<Caller> {
+    let (method, route) = (&parts.method, parts.extensions.get::<MatchedPath>().map(MatchedPath::as_str));
     if !app.has_accounts() {
         let off = route.is_some_and(|route| is_about_people(method, route));
         return if off { Err(Error::conflict("accounts_off")) } else { Ok(Caller::default()) };
     }
-    let needs = needs(method, path, route);
+    let needs = needs(method, parts.uri.path(), route);
     if needs == Needs::Nothing && route.is_none() {
         return Ok(Caller::default());
     }
     let is_mcp = route.is_some_and(|route| route.ends_with(MCP));
-    let caller = Caller::find(app, headers, is_mcp).await?;
+    let caller = Caller::find(app, &parts.headers, is_mcp).await?;
     match (&caller.person, needs) {
         (None, Needs::Session | Needs::Admin) => {
             let code = if is_mcp { "key_refused" } else { "signed_out" };
@@ -161,8 +192,19 @@ pub async fn finished<T>(task: JoinHandle<T>) -> T {
 #[cfg(test)]
 mod tests {
     use axum::http::{HeaderName, HeaderValue};
+    use futures_util::{StreamExt, stream};
 
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_body_that_never_ends_or_is_too_long_is_given_up() {
+        let first = stream::iter([Ok::<_, std::io::Error>("{")]);
+        let endless = Body::from_stream(first.chain(stream::pending()));
+        let gave_up = tokio::time::timeout(2 * BODY_TIME, whole(endless, 10)).await.expect("an end").unwrap_err();
+        assert_eq!((gave_up.kind, gave_up.note.params["reason"].as_str()), (ErrorKind::Invalid, "too slow"));
+        assert_eq!(whole(Body::from("12345"), 4).await.unwrap_err().kind, ErrorKind::TooLarge);
+        assert_eq!(whole(Body::from("12345"), 5).await.unwrap(), "12345");
+    }
 
     type Headers<const N: usize> = [(&'static str, &'static str); N];
 

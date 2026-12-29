@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 
 use agora_types::*;
 use common::*;
+use futures_util::StreamExt;
 use reqwest::Method;
 use reqwest::header::{HOST, HeaderMap, SET_COOKIE};
 use serde_json::{Value, json};
@@ -281,6 +282,43 @@ async fn an_admin_who_leaves_takes_no_link_along() {
         let _: Value = bob.patch("/me", next).await;
         server.visitor().join(&team.path, "Eve").await;
     }
+}
+
+#[tokio::test]
+async fn a_request_that_waits_for_a_removal_does_not_outlive_it() {
+    let (_server, ada, mal, bob) = two_admins().await;
+    let bob_id = bob.me().await.id;
+    let models = Models::new(silent).await;
+    ada.hire(&models, ["Alpha", "Beta"]).await;
+    // The head arrives, and the body once the person is gone.
+    let begin = |person: &common::Person, method: Method, path: &str, body: Value| {
+        let (go, gone) = tokio::sync::oneshot::channel::<()>();
+        let body = body.to_string();
+        let (first, rest) = body.split_at(1);
+        let chunks = [first.to_owned(), rest.to_owned()].map(Ok::<_, std::io::Error>);
+        let [first, rest] = chunks;
+        let rest = async move {
+            let _ = gone.await;
+            rest
+        };
+        let body = futures_util::stream::iter([first]).chain(futures_util::stream::once(rest));
+        let request = person.request(method, path).header("content-type", "application/json");
+        (go, tokio::spawn(request.body(reqwest::Body::wrap_stream(body)).send()))
+    };
+    let promote = begin(&mal, Method::PATCH, &format!("/people/{bob_id}"), json!({ "admin": true }));
+    let ask = begin(&mal, Method::POST, "/questions", json!({ "title": "Still here?" }));
+    let demoted = begin(&bob, Method::POST, "/questions", json!({ "title": "Bob is still here" }));
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    ada.send(Method::DELETE, &format!("/people/{}", mal.me().await.id)).await;
+    for (go, answer) in [promote, ask] {
+        go.send(()).unwrap();
+        let refused = refusal(within("an answer", answer).await.unwrap().unwrap()).await;
+        assert_eq!(refused, (401, "signed_out".into()));
+    }
+    demoted.0.send(()).unwrap();
+    assert_eq!(within("an answer", demoted.1).await.unwrap().unwrap().status(), 200, "a slow one is served");
+    assert!(!bob.me().await.admin);
+    assert_eq!(ada.questions("").await.len(), 1);
 }
 
 #[tokio::test]

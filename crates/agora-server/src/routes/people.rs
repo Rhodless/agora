@@ -2,7 +2,7 @@
 
 use agora_store::{Error, ErrorKind, LinkTo, text::clean_email};
 use agora_types::*;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderName, StatusCode};
 use axum::routing::{get, patch, post};
 use axum::{Extension, Json, Router};
@@ -12,9 +12,6 @@ use crate::caller::{Address, Caller};
 use crate::error::{DONE, Done, Failure, Reply};
 use crate::password::{create_link, digest, hash, secret, verify};
 use crate::throttle::Throttle;
-
-/// Largest body read from someone who has not signed in.
-const MAX_BODY: usize = 16_000;
 
 /// What comes with the cookie of a session.
 type SignedIn = Result<([(HeaderName, String); 1], Json<Person>), Failure>;
@@ -30,7 +27,6 @@ pub fn routes() -> Router<App> {
         .route("/people/link", post(invite))
         .route("/people/{id}", patch(change).delete(remove))
         .route("/people/{id}/link", post(renew_password))
-        .layer(DefaultBodyLimit::max(MAX_BODY))
 }
 
 /// The person behind a request that `guard` let through because there is one.

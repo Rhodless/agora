@@ -172,6 +172,10 @@ async fn what_cannot_be_read_is_refused_politely() {
     assert_eq!(me.refused(Method::PATCH, "/settings", about).await, (400, "about_too_long".into()));
     let plain = me.request(Method::POST, "/questions").body("{\"title\":\"Forged by a form\"}").send().await.unwrap();
     assert_eq!(refusal(plain).await, (415, "invalid_body".into()));
+    assert_eq!(send(" ".repeat(16_000_001)).await, (413, "invalid_body".into()));
+    let team = Server::with(false, &["agora.example.com"]).await;
+    let long = json!({ "email": "a".repeat(20_000), "password": "" });
+    assert_eq!(team.visitor().refused(Method::POST, "/sign-in", long).await, (413, "invalid_body".into()));
     // One shape for every refusal, the ones of the framework included.
     assert_eq!(me.refused(Method::PUT, "/questions", json!({})).await, (405, "invalid_body".into()));
     assert_eq!(me.refused(Method::GET, "/questions?deleted=maybe", json!({})).await, (400, "invalid_body".into()));
