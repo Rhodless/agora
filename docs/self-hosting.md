@@ -13,8 +13,8 @@ docker compose up -d
 Open `http://localhost:3400`, then [sign in to your plans](models.md#the-plans-you-already-pay-for) from the settings: the image
 holds the five vendors' tools. `docker compose exec agora agora doctor` says what is ready.
 
-**On Ubuntu 24.04 or later**, first write `AGORA_APPARMOR=crun` in a file named `.env` next to `compose.yaml`. Without it, Agora says
-that the computer has no sandbox.
+If it says that there is no sandbox, the server is likely on Ubuntu 24.04: write `AGORA_APPARMOR=crun` in a file named `.env` next to
+`compose.yaml`, then run `docker compose up -d` again.
 
 The published image is for x86-64. For ARM, or for an image of your own, run `docker build --tag agora .` in the sources and write
 `AGORA_IMAGE=agora` in `.env`.
@@ -43,7 +43,7 @@ spec:
     runAsNonRoot: true
     fsGroup: 10001
     seccompProfile: { type: Unconfined }
-    # Unconfined, unless the nodes run Ubuntu 24.04 or later.
+    # On Ubuntu 24.04. Elsewhere: { type: Unconfined }
     appArmorProfile: { type: Localhost, localhostProfile: crun }
   containers:
     - name: agora

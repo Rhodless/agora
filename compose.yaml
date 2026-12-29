@@ -22,7 +22,7 @@ services:
       # Agora puts each tool in a sandbox of its own. Docker forbids that, unless it is told:
       - seccomp=unconfined
       - systempaths=unconfined
-      # Ubuntu 24.04 and later only allow it under a profile that says so: crun, which they ship.
+      # Ubuntu 24.04 only allows it under a profile that says so: crun, which it ships.
       - apparmor=${AGORA_APPARMOR:-unconfined}
 
 volumes:
