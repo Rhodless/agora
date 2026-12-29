@@ -1,6 +1,6 @@
 {
   "internal": "Une erreur est survenue dans Agora. Réessayez.",
-  "unreachable": "Agora ne répond pas. Vérifiez qu’il tourne toujours sur votre ordinateur.",
+  "unreachable": "Agora ne répond pas. Vérifiez qu’il tourne toujours, ou rechargez la page.",
   "invalid_body": "Cette demande n’a pas pu être lue. Rechargez la page et réessayez.",
   "route_not_found": "Cette adresse n’existe pas.",
   "unknown_host": "Agora ne répond pas à cette adresse. Sur l’ordinateur où il tourne, utilisez localhost. Depuis un autre, lancez-le avec --allow-open et utilisez son adresse IP. Derrière un proxy, lancez-le avec --host-name et ce nom.",
