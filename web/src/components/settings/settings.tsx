@@ -51,12 +51,9 @@ export function Settings({ part }: { part: Part }) {
               <>
                 <Language />
                 <About />
-                {/* Behind a public name, a proxy asks who comes in: a command alone would not get through. */}
-                {/^(localhost|[\d.]+)$/.test(location.hostname) && (
-                  <Section title={t('connect')} text={t('connectText')}>
-                    <Command text={`claude mcp add --scope user --transport http agora ${location.origin}/api/mcp`} />
-                  </Section>
-                )}
+                <Section title={t('connect')} text={t('connectText')}>
+                  <Command text={`claude mcp add --scope user --transport http agora ${location.origin}/api/mcp`} />
+                </Section>
               </>
             )}
           </div>
