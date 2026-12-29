@@ -68,18 +68,30 @@ impl Engine {
         }
     }
 
+    /// This engine, writing in another store: that of the person who adds a key, who may lose their rights while it is checked.
+    pub fn writing_in(&self, store: Store) -> Self {
+        Self { store, ..self.clone() }
+    }
+
     /// Creates a question and starts its debate, or creates nothing when no debate can start.
-    pub async fn open(&self, new: NewQuestion) -> Result<Question> {
+    /// `by`: the person who asks, here and below. `None` where nobody signs in.
+    pub async fn open(&self, new: NewQuestion, by: Option<&str>) -> Result<Question> {
         let panel = self.panel(new.agent_ids).await?;
-        let id = self.store.create_question(&new.title, &new.context).await?.summary.id;
-        self.start(panel, &id, "").await?;
+        let id = self.store.create_question(&new.title, &new.context, by).await?.summary.id;
+        self.start(panel, &id, "", by).await?;
         self.store.question(&id).await
     }
 
     /// Starts a debate on a question, with what the person adds to it, and returns at once. One agent answers alone.
     /// `None` asks every agent that can answer.
-    pub async fn ask(&self, question_id: &str, text: &str, agent_ids: Option<Vec<String>>) -> Result<Debate> {
-        self.start(self.panel(agent_ids).await?, question_id, text).await
+    pub async fn ask(
+        &self,
+        question_id: &str,
+        text: &str,
+        agent_ids: Option<Vec<String>>,
+        by: Option<&str>,
+    ) -> Result<Debate> {
+        self.start(self.panel(agent_ids).await?, question_id, text, by).await
     }
 
     async fn panel(&self, agent_ids: Option<Vec<String>>) -> Result<Panel> {
@@ -90,11 +102,11 @@ impl Engine {
         Ok(Panel { agents, team, skipped, seat })
     }
 
-    async fn start(&self, panel: Panel, question_id: &str, text: &str) -> Result<Debate> {
+    async fn start(&self, panel: Panel, question_id: &str, text: &str, by: Option<&str>) -> Result<Debate> {
         let Panel { agents, team, skipped, seat } = panel;
         // Read before the debate exists: it holds the earlier ones, and not this one.
         let question = self.store.question(question_id).await?;
-        let settings = self.store.settings().await?;
+        let settings = self.store.settings(by).await?;
         let id = new_id();
         // Before it exists: whoever hears of a debate can stop it.
         let run = self.run(&id)?;
@@ -102,6 +114,7 @@ impl Engine {
             id,
             question_id: question.summary.id.clone(),
             text: text.to_owned(),
+            asked_by: by.map(str::to_owned),
             agent_ids: team.iter().map(|agent| agent.id.clone()).collect(),
             skipped,
             rounds: if team.len() == 1 { 1 } else { settings.rounds },
@@ -117,10 +130,11 @@ impl Engine {
     }
 
     /// Stops a debate, and returns once it has ended with what was written so far. Does nothing when it is over.
-    pub async fn stop(&self, debate_id: &str) -> Result<()> {
-        self.cancel(debate_id).await;
+    pub async fn stop(&self, debate_id: &str, by: Option<&str>) -> Result<()> {
+        self.cancel(debate_id, by).await;
         // Ignored when it has ended, as it should have by now. Nothing can leave a question in debate for ever.
-        let stopped = DebateChange { status: Some(DebateStatus::Stopped), ..Default::default() };
+        let (status, stopped_by) = (Some(DebateStatus::Stopped), by.map(str::to_owned));
+        let stopped = DebateChange { status, stopped_by, ..Default::default() };
         self.store.change_debate(debate_id, stopped).await
     }
 

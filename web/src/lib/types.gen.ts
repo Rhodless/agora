@@ -58,11 +58,21 @@ export type Choice = { debateId: string,
  */
 option: number, };
 
+export type Credentials = { email: string, password: string, };
+
 export type Debate = { id: string, questionId: string, 
 /**
  * What the person added. Empty for the first debate.
  */
-text: string, agentIds: Array<string>, 
+text: string, 
+/**
+ * Who started it.
+ */
+askedBy: string | null, 
+/**
+ * Who stopped it before its end.
+ */
+stoppedBy: string | null, agentIds: Array<string>, 
 /**
  * Agents left out because they could not answer.
  */
@@ -127,7 +137,7 @@ export type Event = { "type": "question", question: QuestionSummary, } | { "type
 /**
  * Length of the text before it, in UTF-16 units: what `length` says in a browser.
  */
-at: number, text: string, } | { "type": "agents" } | { "type": "providers" } | { "type": "sign_in", providerId: string, } | { "type": "settings" } | { "type": "resync" };
+at: number, text: string, } | { "type": "agents" } | { "type": "providers" } | { "type": "sign_in", providerId: string, } | { "type": "settings" } | { "type": "people" } | { "type": "resync" };
 
 /**
  * Starts again with what was said so far. A single agent answers alone, without a result.
@@ -144,7 +154,44 @@ export type Limit = {
  */
 windowMinutes: number | null, usedPercent: number, resetsAt: number | null, };
 
+/**
+ * What a link opens, shown before anything is typed.
+ */
+export type LinkInfo = { 
+/**
+ * Whose password it changes. `null`: it creates an account.
+ */
+person: Person | null, };
+
+/**
+ * Creates an account, or changes a password: then `name` and `email` are left out.
+ */
+export type LinkUse = { name?: string, email?: string, password: string, };
+
 export type Locale = "en" | "fr";
+
+/**
+ * `GET /api/me`, the first thing the web app reads. Anyone may ask.
+ */
+export type Me = { 
+/**
+ * People sign in here. `false` on one's own computer.
+ */
+accounts: boolean, 
+/**
+ * Accounts, but nobody has one yet: the server prints the link that creates the first.
+ */
+empty: boolean, 
+/**
+ * Who is signed in.
+ */
+person: Person | null, 
+/**
+ * This person has a key for Claude Code and other tools.
+ */
+hasKey: boolean, };
+
+export type MePatch = { name?: string, password?: PasswordChange, };
 
 export type Model = { id: string, name: string, 
 /**
@@ -166,6 +213,20 @@ legacy: boolean, };
 export type Move = "first" | "attack" | "last_word" | "answer";
 
 export type NewAgent = { name: string, providerId: string, model: string | null, effort: string | null, };
+
+/**
+ * For Claude Code and other tools, sent as `X-Agora-Key`. Only readable here.
+ */
+export type NewKey = { key: string, };
+
+/**
+ * A link to send to someone. It is only readable here: the server keeps its digest.
+ */
+export type NewLink = { 
+/**
+ * `/join/…`, to put after the address of the server.
+ */
+path: string, expiresAt: number, };
 
 export type NewProvider = { vendor: Vendor, key: string | null, baseUrl: string | null, };
 
@@ -196,6 +257,27 @@ export type Note = { code: string, params: { [key in string]: string }, };
  * Something the person could do.
  */
 export type Opt = { title: string, detail: string, stands: Array<StandOf>, };
+
+export type PasswordChange = { current: string, next: string, };
+
+/**
+ * Someone with an account. Only a server that other machines reach has any: alone on a computer, nobody signs in.
+ */
+export type Person = { id: string, name: string, email: string, 
+/**
+ * Manages the people and the models.
+ */
+admin: boolean, createdAt: number, 
+/**
+ * Last seen, to the minute.
+ */
+seenAt: number | null, 
+/**
+ * Can no longer come in. Still listed, so that what this person did keeps a name.
+ */
+removed: boolean, };
+
+export type PersonPatch = { admin: boolean, };
 
 /**
  * A way to reach models: a signed-in command line tool, or an API key.
@@ -246,7 +328,7 @@ context: string,
 /**
  * The option the decision was taken from. `null`: the person's own words.
  */
-decisionFrom: Choice | null, decidedAt: number | null, 
+decisionFrom: Choice | null, decidedAt: number | null, decidedBy: string | null, 
 /**
  * Oldest first.
  */
@@ -258,11 +340,15 @@ number: number, title: string, state: QuestionState,
 /**
  * Where the last debate with a result ended up, in one sentence. Without any, what a model asked alone said last.
  */
-answer: string | null, decision: string | null, createdAt: number, updatedAt: number, 
+answer: string | null, decision: string | null, 
+/**
+ * Id of the person who asked. `null` where nobody signs in, here and below.
+ */
+askedBy: string | null, createdAt: number, updatedAt: number, 
 /**
  * Out of the list, and read-only until it is restored.
  */
-deletedAt: number | null, };
+deletedAt: number | null, deletedBy: string | null, };
 
 /**
  * Computed from the debates and the decision: nobody sets it, and it is never stored.
@@ -277,12 +363,19 @@ number: number, title: string, state: QuestionState,
 /**
  * Where the last debate with a result ended up, in one sentence. Without any, what a model asked alone said last.
  */
-answer: string | null, decision: string | null, createdAt: number, updatedAt: number, 
+answer: string | null, decision: string | null, 
+/**
+ * Id of the person who asked. `null` where nobody signs in, here and below.
+ */
+askedBy: string | null, createdAt: number, updatedAt: number, 
 /**
  * Out of the list, and read-only until it is restored.
  */
-deletedAt: number | null, };
+deletedAt: number | null, deletedBy: string | null, };
 
+/**
+ * `locale` and `about` belong to whoever is signed in. `rounds` is the same for everyone.
+ */
 export type Settings = { 
 /**
  * `null` until somebody chooses one: the web app then saves the browser's.

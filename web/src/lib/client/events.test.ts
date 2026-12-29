@@ -19,17 +19,19 @@ const debate = (id: string, turns: Turn[] = []): Debate => ({
     round: 1,
     status: 'running',
   },
+  ...{ askedBy: null, stoppedBy: null },
   ...{ turns, result: null, error: null, createdAt: 1, endedAt: null },
 });
 const summary: QuestionSummary = {
   ...{ id: 'q', number: 12, title: 'Raise the price?', state: 'debating', answer: null, decision: null },
-  ...{ createdAt: 1, updatedAt: 5, deletedAt: null },
+  ...{ askedBy: null, createdAt: 1, updatedAt: 5, deletedAt: null, deletedBy: null },
 };
 const open = (...debates: Debate[]): Question => ({
   ...summary,
   context: '',
   decisionFrom: null,
   decidedAt: null,
+  decidedBy: null,
   debates,
 });
 const delta = (at: number, text: string): Event => ({

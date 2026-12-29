@@ -10,7 +10,8 @@ use std::process::{Command, Stdio};
 use agora_agents::sandbox_name;
 use agora_types::*;
 use common::{Models, Person, debating, eventually, within};
-use reqwest::{Client, Method};
+use reqwest::Method;
+use reqwest::header::HeaderMap;
 use serde_json::json;
 use tokio::process::Child;
 
@@ -62,7 +63,7 @@ impl Agora {
         }
         let log = fs::File::create(home.path().join("log")).unwrap();
         let program = command.stdout(Stdio::null()).stderr(log).kill_on_drop(true).spawn().unwrap();
-        let person = Person { http: Client::new(), url: format!("http://127.0.0.1:{port}") };
+        let person = Person::new(&format!("http://127.0.0.1:{port}"), HeaderMap::new());
         eventually("the server answers", async || person.http.get(&person.url).send().await.ok()).await;
         let agora = Self { home, program, person };
         eventually("the tools were asked", async || {

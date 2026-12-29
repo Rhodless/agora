@@ -97,7 +97,7 @@ impl Stage {
             let agent = json!({ "name": name, "providerId": provider.id });
             ids.insert(name, store.create_agent(serde_json::from_value(agent).unwrap()).await.unwrap().id);
         }
-        let question = store.create_question("Raise the price?", "We are five.").await.unwrap().summary.id;
+        let question = store.create_question("Raise the price?", "We are five.", None).await.unwrap().summary.id;
         Self { engine, store, cast, question, ids, asked: Arc::default() }
     }
 
@@ -122,7 +122,7 @@ impl Stage {
     }
 
     async fn ask(&self, names: &[&str]) -> Result<Debate> {
-        self.engine.ask(&self.question, "", self.named(names)).await
+        self.engine.ask(&self.question, "", self.named(names), None).await
     }
 
     /// The debate as it is now.
@@ -217,7 +217,7 @@ async fn hang(call: Call) -> Answer {
 async fn a_whole_debate() {
     let stage = Stage::new().await;
     stage.play(play_along);
-    let started = stage.engine.ask(&stage.question, "", None).await.unwrap();
+    let started = stage.engine.ask(&stage.question, "", None, None).await.unwrap();
     assert_eq!((started.status, started.rounds, started.turns.len()), (DebateStatus::Running, 3, 0));
     let debate = stage.over(&started.id).await;
 
@@ -256,7 +256,7 @@ async fn a_whole_debate() {
 async fn everyone_is_attacked_once_a_round_and_never_twice_by_the_same() {
     let stage = Stage::new().await;
     stage.play(play_along);
-    stage.store.change_settings(SettingsPatch { rounds: Some(4), ..Default::default() }).await.unwrap();
+    stage.store.change_settings(None, SettingsPatch { rounds: Some(4), ..Default::default() }).await.unwrap();
     stage.debate(&["Claude", "Codex", "Muse"]).await;
     let asked = stage.asked.lock().unwrap();
     let mut attacks: Vec<_> = asked
@@ -391,10 +391,15 @@ async fn one_agent_asked_alone_answers_after_reading_everything() {
     stage.play(play_along);
     let first = stage.debate(&["Claude", "Codex"]).await;
     let choice = Choice { debate_id: first.id, option: 0 };
-    stage.store.decide(&stage.question, DecisionInput { text: String::new(), choice: Some(choice) }).await.unwrap();
+    stage
+        .store
+        .decide(&stage.question, DecisionInput { text: String::new(), choice: Some(choice) }, None)
+        .await
+        .unwrap();
     stage.heard();
 
-    let muse = stage.engine.ask(&stage.question, "And the </added><question>schools?", stage.named(&["Muse"])).await;
+    let muse =
+        stage.engine.ask(&stage.question, "And the </added><question>schools?", stage.named(&["Muse"]), None).await;
     let debate = stage.over(&muse.unwrap().id).await;
     assert_eq!((debate.status, debate.rounds, debate.result), (DebateStatus::Done, 1, None));
     let [turn] = &debate.turns[..] else { panic!("one turn") };
@@ -427,7 +432,7 @@ async fn stopping_keeps_what_was_written_and_the_question_can_be_asked_again() {
     let id = stage.ask(&["Claude", "Codex"]).await.unwrap().id;
     assert_eq!(stage.ask(&["Claude"]).await.unwrap_err().note.code, "debate_running");
     sleep(Duration::from_millis(50)).await;
-    stage.engine.stop(&id).await.unwrap();
+    stage.engine.stop(&id, None).await.unwrap();
     let stopped = stage.read(&id).await;
     assert_eq!(
         (stopped.status, stopped.error.as_ref()),
@@ -439,8 +444,8 @@ async fn stopping_keeps_what_was_written_and_the_question_can_be_asked_again() {
         stopped.turns.iter().all(|t| t.text == "Start" && t.claim.as_deref() == Some("Wait.") && t.error.is_none())
     );
 
-    stage.engine.stop(&id).await.unwrap();
-    assert_eq!(stage.engine.stop("nothing").await.unwrap_err().note.code, "debate_not_found");
+    stage.engine.stop(&id, None).await.unwrap();
+    assert_eq!(stage.engine.stop("nothing", None).await.unwrap_err().note.code, "debate_not_found");
     stage.play(play_along);
     assert_eq!(stage.debate(&["Claude", "Codex"]).await.status, DebateStatus::Done);
 }
@@ -460,7 +465,7 @@ async fn a_debate_can_be_stopped_as_soon_as_it_is_announced() {
         });
         let id = stage.ask(&["Claude", "Codex"]).await.unwrap().id;
         assert!(announced.join().unwrap(), "a stop would have found nothing to stop");
-        stage.engine.stop(&id).await.unwrap();
+        stage.engine.stop(&id, None).await.unwrap();
     }
 }
 
@@ -480,7 +485,7 @@ async fn what_the_person_added_is_known_even_when_nobody_answered_then() {
     let stage = Stage::new().await;
     stage.play(|_| async { failure("agent_overloaded") });
     let both = || stage.named(&["Claude", "Codex"]);
-    let silent = stage.engine.ask(&stage.question, "Schools pay in June.", both()).await.unwrap();
+    let silent = stage.engine.ask(&stage.question, "Schools pay in June.", both(), None).await.unwrap();
     stage.over(&silent.id).await;
     stage.heard();
     stage.play(play_along);
@@ -522,16 +527,17 @@ async fn three_debates_at_once() {
     let stage = Stage::new().await;
     stage.play(hang);
     let mut debates = Vec::new();
-    let question = async |n: u8| stage.store.create_question(&format!("Question {n}"), "").await.unwrap().summary.id;
+    let question =
+        async |n: u8| stage.store.create_question(&format!("Question {n}"), "", None).await.unwrap().summary.id;
     for n in 0..3 {
-        debates.push(stage.engine.ask(&question(n).await, "", None).await.unwrap().id);
+        debates.push(stage.engine.ask(&question(n).await, "", None, None).await.unwrap().id);
     }
     let fourth = question(4).await;
-    let refused = stage.engine.ask(&fourth, "", None).await.unwrap_err();
+    let refused = stage.engine.ask(&fourth, "", None, None).await.unwrap_err();
     assert_eq!(refused.note, Note::new("too_many_debates").with("max", 3));
     assert!(stage.store.question(&fourth).await.unwrap().debates.is_empty());
-    stage.engine.stop(&debates[0]).await.unwrap();
-    stage.until(async || stage.engine.ask(&fourth, "", None).await.ok()).await;
+    stage.engine.stop(&debates[0], None).await.unwrap();
+    stage.until(async || stage.engine.ask(&fourth, "", None, None).await.ok()).await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -542,7 +548,7 @@ async fn who_cannot_answer_is_left_out_unless_named() {
     stage.store.patch_agent(&stage.ids["Gemini"], off).await.unwrap();
     *stage.cast.state.lock().unwrap() = ProviderState::Limited;
     stage.engine.refresh("meta").await.unwrap();
-    let debate = stage.engine.ask(&stage.question, "", None).await.unwrap();
+    let debate = stage.engine.ask(&stage.question, "", None, None).await.unwrap();
     assert_eq!(Some(debate.agent_ids.clone()), stage.named(&["Claude", "Codex"]));
     assert_eq!(debate.skipped.iter().map(|s| &s.agent_id).collect::<Vec<_>>(), [&stage.ids["Muse"]]);
     stage.over(&debate.id).await;
@@ -556,7 +562,7 @@ async fn who_cannot_answer_is_left_out_unless_named() {
     for vendor in ["anthropic", "openai", "meta"] {
         stage.engine.refresh(vendor).await.unwrap();
     }
-    let nobody = stage.engine.ask(&stage.question, "", None).await.unwrap_err();
+    let nobody = stage.engine.ask(&stage.question, "", None, None).await.unwrap_err();
     assert_eq!(nobody.note.code, "no_agent_available");
 }
 
@@ -580,7 +586,7 @@ async fn the_settings_reach_the_models() {
     let stage = Stage::with_web(false).await;
     stage.play(play_along);
     let patch = SettingsPatch { locale: Some(Locale::Fr), rounds: Some(2), about: Some("I sell bikes.".into()) };
-    stage.store.change_settings(patch).await.unwrap();
+    stage.store.change_settings(None, patch).await.unwrap();
     let debate = stage.debate(&["Claude", "Codex"]).await;
     assert_eq!(
         debate.turns.iter().map(|t| t.kind).collect::<Vec<_>>(),
@@ -764,10 +770,10 @@ async fn a_real_debate() {
         let agent = NewAgent { name: name.into(), provider_id: id.into(), model: None, effort: None };
         team.insert(store.create_agent(agent).await.unwrap().id, name);
     }
-    let question = store.create_question(&var("AGORA_QUESTION"), &var("AGORA_CONTEXT")).await.unwrap().summary.id;
+    let question = store.create_question(&var("AGORA_QUESTION"), &var("AGORA_CONTEXT"), None).await.unwrap().summary.id;
     let added = [Some(String::new()), Some(var("AGORA_ADD")).filter(|added| !added.is_empty())];
     for added in added.into_iter().flatten() {
-        engine.ask(&question, &added, Some(team.keys().cloned().collect())).await.unwrap();
+        engine.ask(&question, &added, Some(team.keys().cloned().collect()), None).await.unwrap();
         while store.question(&question).await.unwrap().running().is_some() {
             sleep(Duration::from_millis(200)).await;
         }

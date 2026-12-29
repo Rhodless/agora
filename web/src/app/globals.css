@@ -39,6 +39,15 @@
   --color-tag-blue-ink: #1f4a70;
   --color-tag-red: #fde2de;
   --color-tag-red-ink: #7c2b26;
+  /* Only for the tiles of people. */
+  --color-tag-orange: #fae3d0;
+  --color-tag-orange-ink: #7d4413;
+  --color-tag-purple: #eae0f2;
+  --color-tag-purple-ink: #533670;
+  --color-tag-pink: #f7e0ea;
+  --color-tag-pink-ink: #713350;
+  --color-tag-brown: #f0e4dc;
+  --color-tag-brown-ink: #6a4732;
 
   --shadow-pop: 0 0 0 1px #e3e2df, 0 4px 10px -2px #0000001a, 0 14px 30px -8px #00000026;
   --shadow-dialog: 0 0 0 1px #dddcd8, 0 24px 60px -12px #00000040;

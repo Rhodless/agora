@@ -1,31 +1,38 @@
 'use client';
 
 import {
+  CaretUpDownIcon,
   CircleNotchIcon,
   GearSixIcon,
   MagnifyingGlassIcon,
   NotePencilIcon,
+  SignOutIcon,
   TrashIcon,
+  UserCircleIcon,
   XIcon,
 } from '@phosphor-icons/react';
 import { type ReactNode, useState } from 'react';
 import {
+  useAdmin,
+  useAuthor,
   useDeletedQuestions,
   useDeleteQuestion,
   useForgetQuestion,
+  useLeave,
+  useMe,
   useQuestions,
   useRestoreQuestion,
   useSearch,
 } from '@/lib/client/api';
 import { useOffline } from '@/lib/client/live';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/i18n';
-import { Link, usePath } from '@/lib/router';
+import { useDates, useT } from '@/lib/i18n';
+import { Link, navigate, usePath } from '@/lib/router';
 import { useKept } from '@/lib/storage';
-import type { QuestionSummary } from '@/lib/types';
+import type { Person, QuestionSummary } from '@/lib/types';
 import { Button } from './ui/controls';
-import { Skeleton } from './ui/display';
-import { ConfirmDialog, Dialog, Tip } from './ui/overlay';
+import { Avatar, Skeleton } from './ui/display';
+import { ConfirmDialog, Dialog, Menu, MenuItem, Tip } from './ui/overlay';
 
 /** On a phone the sidebar is a popover: any button opens it with `popoverTarget={SIDEBAR}`. */
 export const SIDEBAR = 'sidebar';
@@ -55,6 +62,7 @@ function Sidebar() {
   const t = useT('ask');
   const common = useT('common');
   const path = usePath();
+  const person = useMe().data?.person;
   const { data: questions } = useQuestions();
   const [words, setWords] = useKept('search', '');
   const { data: found, isPlaceholderData } = useSearch(words);
@@ -120,12 +128,42 @@ function Sidebar() {
 
       <div className="mt-2 space-y-px border-t border-line pt-2">
         <Bin />
-        <Link href="/settings" className={item('/settings')}>
+        <Link href="/settings" className={item(path?.startsWith('/settings') ? path : '/settings')}>
           <GearSixIcon size={18} weight="fill" className="shrink-0 text-soft" />
           {common('settings')}
         </Link>
+        {person && <You person={person} />}
       </div>
     </nav>
+  );
+}
+
+/** Who is signed in, and the way out. */
+function You({ person: { id, name } }: { person: Person }) {
+  const t = useT('common');
+  const leave = useLeave();
+  return (
+    <Menu
+      side="top"
+      within={SIDEBAR}
+      trigger={
+        <button type="button" className={cn(ITEM, 'text-ink data-[state=open]:bg-hover')}>
+          <Avatar of={{ who: 'person', id, name }} size={20} className="-mx-px" />
+          <span className="flex-1 truncate">{name}</span>
+          <CaretUpDownIcon size={14} weight="bold" aria-hidden className="shrink-0 text-icon" />
+        </button>
+      }
+    >
+      <MenuItem
+        icon={<UserCircleIcon size={16} weight="fill" />}
+        onSelect={() => (closeSidebar(), navigate('/settings/account'))}
+      >
+        {t('yourAccount')}
+      </MenuItem>
+      <MenuItem icon={<SignOutIcon size={16} weight="bold" />} onSelect={() => leave.mutate()}>
+        {t('signOut')}
+      </MenuItem>
+    </Menu>
   );
 }
 
@@ -181,6 +219,7 @@ function Bin() {
   const t = useT('ask');
   const { data: questions = [] } = useDeletedQuestions();
   const [open, setOpen] = useState(false);
+  const admin = useAdmin();
   return (
     <>
       <button type="button" className={ITEM} onClick={() => (closeSidebar(), setOpen(true))}>
@@ -189,11 +228,14 @@ function Bin() {
       </button>
       <Dialog open={open} onOpenChange={setOpen} title={t('bin')}>
         {questions.length ? (
-          <ul className="-mx-2">
-            {questions.map((q) => (
-              <Deleted key={q.id} question={q} onLeave={() => setOpen(false)} />
-            ))}
-          </ul>
+          <>
+            <ul className="-mx-2">
+              {questions.map((q) => (
+                <Deleted key={q.id} question={q} admin={admin} onLeave={() => setOpen(false)} />
+              ))}
+            </ul>
+            {!admin && <p className="mt-3 text-[13px] text-soft">{t('eraseAdmins')}</p>}
+          </>
         ) : (
           <p className="text-soft">{t('binEmpty')}</p>
         )}
@@ -202,32 +244,37 @@ function Bin() {
   );
 }
 
-function Deleted({ question: q, onLeave }: { question: QuestionSummary; onLeave: () => void }) {
+function Deleted({ question: q, admin, onLeave }: { question: QuestionSummary; admin: boolean; onLeave: () => void }) {
   const t = useT('ask');
+  const { when } = useDates();
+  const { who, name } = useAuthor()(q.deletedBy);
   const common = useT('common');
   const [asking, setAsking] = useState(false);
   const restore = useRestoreQuestion();
   const forget = useForgetQuestion();
   return (
     <li tabIndex={-1} className="flex items-center gap-1 rounded-md py-1 pr-1 pl-2 hover:bg-wash max-md:flex-wrap">
-      <Link
-        href={`/q/${q.number}`}
-        onClick={onLeave}
-        className="mr-auto line-clamp-2 min-w-0 py-1 wrap-anywhere hover:underline max-md:w-full"
-      >
-        {q.title}
-      </Link>
+      <div className="mr-auto min-w-0 py-1 max-md:w-full">
+        <Link href={`/q/${q.number}`} onClick={onLeave} className="line-clamp-2 wrap-anywhere hover:underline">
+          {q.title}
+        </Link>
+        {who !== 'you' && q.deletedAt && (
+          <p className="text-[13px] text-soft">{t('deletedBy', { who, name, when: when(q.deletedAt) })}</p>
+        )}
+      </div>
       <Button variant="quiet" loading={restore.isPending} onClick={() => restore.mutate(q)}>
         {common('restore')}
       </Button>
-      <Button variant="quiet" onClick={() => setAsking(true)}>
-        {t('erase')}
-      </Button>
+      {admin && (
+        <Button variant="quiet" onClick={() => setAsking(true)}>
+          {t('erase')}
+        </Button>
+      )}
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
         title={t('eraseTitle')}
-        text={t('eraseText', { title: q.title })}
+        text={t('eraseText', { title: q.title, who })}
         action={t('erase')}
         loading={forget.isPending}
         onConfirm={() => forget.mutate(q, { onSuccess: () => setAsking(false) })}

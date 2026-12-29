@@ -44,7 +44,7 @@ impl Engine {
                     return Ok(desk.now.clone());
                 }
             }
-            self.cancel(&work).await; // Someone signed out, and its tool is not gone yet.
+            self.cancel(&work, None).await; // Someone signed out, and its tool is not gone yet.
         }
     }
 
@@ -75,7 +75,7 @@ impl Engine {
         // A sign-in under way ends first.
         lock(&self.desks).remove(&row.id);
         self.store.sign_in(&row.id);
-        self.cancel(&work(&row.id)).await;
+        self.cancel(&work(&row.id), None).await;
         match backend.sign_out().await {
             Err(AgentError::Failed(note)) => return Err(Error { kind: ErrorKind::Conflict, note, cause: None }),
             Ok(()) | Err(AgentError::Stopped) => {}

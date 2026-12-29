@@ -3,10 +3,11 @@
 use agora_types::*;
 use axum::extract::{Path, State};
 use axum::routing::{get, patch, post};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 
 use super::models::STALE;
 use crate::App;
+use crate::caller::Caller;
 use crate::error::{DONE, Done, Reply};
 
 pub fn routes() -> Router<App> {
@@ -24,16 +25,21 @@ async fn providers(State(app): State<App>) -> Reply<Vec<Provider>> {
     Ok(Json(app.engine.providers().await?))
 }
 
-async fn add_provider(State(app): State<App>, Json(provider): Json<NewProvider>) -> Reply<Provider> {
-    Ok(Json(app.engine.add_provider(provider).await?))
+async fn add_provider(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Json(provider): Json<NewProvider>,
+) -> Reply<Provider> {
+    Ok(Json(app.engine.writing_in(caller.store(&app)).add_provider(provider).await?))
 }
 
 async fn patch_provider(
     State(app): State<App>,
+    Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
     Json(patch): Json<ProviderPatch>,
 ) -> Reply<Provider> {
-    Ok(Json(app.engine.patch_provider(&id, patch).await?))
+    Ok(Json(app.engine.writing_in(caller.store(&app)).patch_provider(&id, patch).await?))
 }
 
 async fn delete_provider(State(app): State<App>, Path(id): Path<String>) -> Done {

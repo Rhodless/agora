@@ -2,7 +2,6 @@
   "questions": "Questions",
   "conversation": "Conversation",
   "debate": "Debate",
-  "you": "You",
   "back": "Back to the conversation",
   "closeDebate": "Close the debate",
   "replay": "Watch the debate again",
@@ -10,7 +9,7 @@
   "download": "Download as a web page",
   "delete": "Delete this question",
   "backToLatest": "Back to latest",
-  "askedAgain": "You asked them again.",
+  "askedAgain": "{who, select, you {You asked them again.} other {Asked them again.}}",
   "showMore": "Show more",
   "showLess": "Show less",
   "elapsedSeconds": "{s} s",
@@ -56,7 +55,7 @@
   },
   "choose": "What do you choose?",
   "chooseThis": "Choose",
-  "chosen": "Your choice",
+  "chosen": "{who, select, you {Your choice} person {Chosen by {name}} other {Chosen}}",
   "own": "Or decide in your own words",
   "decideAlone": "What do you decide?",
   "decide": "Decide",
@@ -86,5 +85,7 @@
   "removeLink": "Remove link",
   "gaveUp": "They gave up {count, plural, =1 {one idea} =2 {two ideas} =3 {three ideas} =4 {four ideas} =5 {five ideas} =6 {six ideas} =7 {seven ideas} =8 {eight ideas} =9 {nine ideas} =10 {ten ideas} other {# ideas}}",
   "before": "{count, plural, =1 {One thing to check before you act} =2 {Two things to check before you act} =3 {Three things to check before you act} other {# things to check before you act}}",
-  "disagree": "They still disagree on {count, plural, =1 {one point} =2 {two points} =3 {three points} other {# points}}"
+  "disagree": "They still disagree on {count, plural, =1 {one point} =2 {two points} =3 {three points} other {# points}}",
+  "stoppedBy": "{name} stopped it at round {round} of {rounds}, before the result.",
+  "answerStoppedBy": "Answer stopped by {name}"
 }

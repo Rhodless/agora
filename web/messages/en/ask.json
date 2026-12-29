@@ -18,7 +18,7 @@
   "example": "Fill in an example",
   "exampleQuestion": "Raise our prices, or keep them for another year?",
   "exampleContext": "We sell a booking tool to 210 climbing gyms, at €29 a month since 2022. Our costs rose by 18% this year. Two competitors charge €39 and €45. Six customers leave each month, most of them because they close.",
-  "past": "Your questions",
+  "past": "{who, select, you {Your questions} other {Everyone’s questions}}",
   "search": "Search",
   "nothingFound": "No question matches “{words}”.",
   "state": {
@@ -29,7 +29,7 @@
   "delete": "Delete “{title}”",
   "erase": "Delete for good",
   "eraseTitle": "Delete this question for good?",
-  "eraseText": "“{title}” will be gone, with its debates and your decision.",
+  "eraseText": "“{title}” will be gone, with its debates and {who, select, you {your} other {its}} decision.",
   "new": "New question",
   "toDecide": "To decide",
   "bin": "Trash",
@@ -41,5 +41,8 @@
     "changed": "Changed"
   },
   "decidedOnes": "Decided",
-  "clear": "Clear the search"
+  "clear": "Clear the search",
+  "deletedBy": "{who, select, person {Deleted by {name}, {when}} other {Deleted: {when}}}",
+  "eraseAdmins": "Only an admin can delete a question for good.",
+  "askAdmin": "No model can answer right now. An admin sets them up."
 }

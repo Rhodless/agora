@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT"
@@ -21,6 +21,12 @@ debug = "line-tables-only"
 # Dependencies are not debugged here: without their symbols, `target` is several times smaller.
 [profile.dev.package."*"]
 debug = false
+
+# A password takes 20 ms to check, and a second without this.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

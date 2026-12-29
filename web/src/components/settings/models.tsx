@@ -22,7 +22,7 @@ import { Link } from '@/lib/router';
 import type { Agent, Provider } from '@/lib/types';
 import { AddModel, KeyForm, Sources } from './add';
 import { Repair } from './command';
-import { modelGroups, modelOf, newAgent, planName, tightest, windowOf, withModel, works } from './rules';
+import { modelGroups, modelName, modelOf, newAgent, planName, tightest, windowOf, withModel, works } from './rules';
 import { SignInWindow, SignOut } from './sign-in';
 import { useTrouble } from './trouble';
 
@@ -109,6 +109,44 @@ export function Models() {
           onClose={() => setSigningIn({ ...signingIn, open: false })}
         />
       )}
+    </section>
+  );
+}
+
+/** For whoever cannot change them: who takes part, with which model, and what keeps one from answering. */
+export function ModelList() {
+  const t = useT('settings');
+  const level = useLevel();
+  const trouble = useTrouble();
+  const { data: everyone } = useAgents();
+  const { data: providers } = useProviders();
+  if (!everyone || !providers) return <Loading />;
+  const agents = everyone.filter((a) => !a.deleted);
+  return (
+    <section aria-labelledby="models">
+      <h1 id="models" className="title text-balance">
+        {t('takePart', { count: agents.filter((a) => a.available).length })}
+      </h1>
+      <p className="mt-1.5 text-pretty text-soft">{t('modelsAdmins')}</p>
+      <ul className="mt-5 border-b border-line empty:hidden">
+        {agents.map((a) => {
+          const provider = providers.find((p) => p.id === a.providerId);
+          const effort = a.effort ?? (provider && modelOf(provider, a.model)?.defaultEffort);
+          return (
+            <li key={a.id} className="grid grid-cols-[20px_1fr] items-center gap-x-2.5 border-t border-line py-2.5">
+              <Mark vendor={a.vendor} size={20} className={a.enabled ? undefined : 'grayscale'} />
+              <p className="flex flex-wrap items-baseline gap-x-3">
+                <span className={cn('font-[600]', !a.enabled && 'text-faint')}>{a.name}</span>
+                <span className="text-soft">{provider && modelName(provider, a.model)}</span>
+                <span className="text-soft">{effort && level(effort)}</span>
+              </p>
+              <p className="col-start-2 text-[13px] text-soft">
+                {!a.enabled ? t('state.off') : a.available || !provider ? t('state.ready') : trouble(provider)}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -260,6 +298,12 @@ function ModelPicker({
   );
 }
 
+/** A tool can name a level that we do not know: it is shown as it is. */
+function useLevel() {
+  const t = useT('settings');
+  return (id: string) => (t.has(`level.${id as 'low'}`) ? t(`level.${id as 'low'}`) : id);
+}
+
 /** Nothing when the tool or the API lists no level for this model. */
 function EffortPicker({
   agent: { name, model, effort },
@@ -271,10 +315,9 @@ function EffortPicker({
   onPick: (effort: string | null) => void;
 }) {
   const t = useT('settings');
+  const level = useLevel();
   const { efforts, defaultEffort } = modelOf(provider, model) ?? { efforts: [], defaultEffort: null };
   if (!efforts.length) return null;
-  // A tool can name a level that we do not know: it is shown as it is.
-  const level = (id: string) => (t.has(`level.${id as 'low'}`) ? t(`level.${id as 'low'}`) : id);
   return (
     <div className={PLACE}>
       <Picker

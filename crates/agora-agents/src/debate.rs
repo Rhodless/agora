@@ -143,7 +143,11 @@ impl Session {
             Ok(result) => DebateChange { status: Some(DebateStatus::Done), result, ..Default::default() },
             // Nobody asked to stop when it is the server that does: people read why, and can go again.
             Err(AgentError::Stopped) if self.engine.closing.is_cancelled() => error(Note::new("server_restarted")),
-            Err(AgentError::Stopped) => DebateChange { status: Some(DebateStatus::Stopped), ..Default::default() },
+            Err(AgentError::Stopped) => DebateChange {
+                status: Some(DebateStatus::Stopped),
+                stopped_by: self.run.stopped_by(),
+                ..Default::default()
+            },
             Err(AgentError::Failed(note)) => error(note),
         })
         .await

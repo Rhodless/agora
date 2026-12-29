@@ -18,7 +18,7 @@
   "example": "Remplir avec un exemple",
   "exampleQuestion": "Augmenter nos prix, ou les garder un an de plus ?",
   "exampleContext": "Nous vendons un outil de réservation à 210 salles d’escalade, 29 € par mois depuis 2022. Nos coûts ont augmenté de 18 % cette année. Deux concurrents demandent 39 € et 45 €. Six clients partent chaque mois, le plus souvent parce qu’ils ferment.",
-  "past": "Vos questions",
+  "past": "{who, select, you {Vos questions} other {Les questions de tous}}",
   "search": "Rechercher",
   "nothingFound": "Aucune question ne correspond à « {words} ».",
   "state": {
@@ -29,7 +29,7 @@
   "delete": "Supprimer « {title} »",
   "erase": "Supprimer pour de bon",
   "eraseTitle": "Supprimer cette question pour de bon ?",
-  "eraseText": "« {title} » disparaîtra, avec ses débats et votre décision.",
+  "eraseText": "« {title} » disparaîtra, avec ses débats et {who, select, you {votre} other {sa}} décision.",
   "new": "Nouvelle question",
   "toDecide": "À décider",
   "bin": "Corbeille",
@@ -41,5 +41,8 @@
     "changed": "Modifiée"
   },
   "decidedOnes": "Décidées",
-  "clear": "Effacer la recherche"
+  "clear": "Effacer la recherche",
+  "deletedBy": "{who, select, person {Supprimée par {name}, {when}} other {Supprimée : {when}}}",
+  "eraseAdmins": "Seul un administrateur peut supprimer une question pour de bon.",
+  "askAdmin": "Aucun modèle ne peut répondre pour l’instant. C’est un administrateur qui les configure."
 }

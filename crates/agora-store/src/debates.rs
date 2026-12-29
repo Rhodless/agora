@@ -11,6 +11,8 @@ pub struct NewDebate {
     pub question_id: String,
     /// What the person added. Empty for the first one.
     pub text: String,
+    /// The person who starts it. `None` where nobody signs in.
+    pub asked_by: Option<String>,
     pub agent_ids: Vec<String>,
     pub skipped: Vec<SkippedAgent>,
     pub rounds: u8,
@@ -23,6 +25,8 @@ pub struct DebateChange {
     pub status: Option<DebateStatus>,
     pub result: Option<DebateResult>,
     pub error: Option<Note>,
+    /// With `Stopped`: the person who did it.
+    pub stopped_by: Option<String>,
 }
 
 pub struct NewTurn {
@@ -56,11 +60,13 @@ impl Store {
             }
             let id = new.id;
             tx.execute(
-                "INSERT INTO debates (id, question_id, text, agent_ids, skipped, rounds, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO debates (id, question_id, text, asked_by, agent_ids, skipped, rounds, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 params![
                     id,
                     question_id,
                     text,
+                    new.asked_by,
                     row::to_json(&new.agent_ids),
                     row::to_json(&new.skipped),
                     new.rounds,
@@ -153,12 +159,13 @@ fn change_debate(db: &Connection, events: &mut Vec<Event>, id: &str, change: &De
     let ended_at = over.then(now);
     db.execute(
         "UPDATE debates SET round = coalesce(?, round), status = coalesce(?, status), result = coalesce(?, result),
-           error = coalesce(?, error), ended_at = ? WHERE id = ?",
+           error = coalesce(?, error), stopped_by = ?, ended_at = ? WHERE id = ?",
         params![
             change.round,
             change.status.map(DebateStatus::as_str),
             change.result.as_ref().map(row::to_json),
             change.error.as_ref().map(row::to_json),
+            change.stopped_by,
             ended_at,
             id
         ],
@@ -196,6 +203,8 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Debate> {
         id: row.get("id")?,
         question_id: row.get("question_id")?,
         text: row.get("text")?,
+        asked_by: row.get("asked_by")?,
+        stopped_by: row.get("stopped_by")?,
         agent_ids: row::json(row, "agent_ids")?,
         skipped: row::json(row, "skipped")?,
         rounds: row.get("rounds")?,
@@ -250,6 +259,7 @@ pub(crate) mod tests {
             id: new_id(),
             question_id: question_id.into(),
             text: " A new fact ".into(),
+            asked_by: None,
             agent_ids: vec!["claude".into(), "codex".into()],
             skipped: vec![SkippedAgent { agent_id: "gemini".into(), reason: Note::new("agent_limited") }],
             rounds: 3,
@@ -298,7 +308,7 @@ pub(crate) mod tests {
 
     async fn store() -> (Store, String) {
         let store = Store::memory().unwrap();
-        let id = store.create_question("Raise the price?", "").await.unwrap().summary.id;
+        let id = store.create_question("Raise the price?", "", None).await.unwrap().summary.id;
         (store, id)
     }
 
@@ -378,7 +388,7 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("questions.db");
         let store = Store::open(&path).unwrap();
-        let id = store.create_question("Raise the price?", "").await.unwrap().summary.id;
+        let id = store.create_question("Raise the price?", "", None).await.unwrap().summary.id;
         let over = ask(&store, &id).await;
         end(&store, &over, agreed("Yes")).await;
         let before = last(&store, &id).await;

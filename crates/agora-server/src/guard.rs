@@ -1,37 +1,142 @@
-//! Who may call. There is no account: the data is private because only this machine is answered, or whoever a proxy lets
-//! through, and because the pages of other sites, which the same browser runs too, can neither read nor start anything.
+//! Who may call. On one's own computer there is no account: the data is private because only this machine is answered. As
+//! soon as others are, people sign in. Everywhere, the pages of other sites, which the same browser runs too, can neither
+//! read nor start anything.
 
 use std::net::IpAddr;
 use std::panic::resume_unwind;
+use std::time::Duration;
 
-use agora_store::{Error, Result};
-use axum::extract::{Request, State};
+use agora_store::{Error, ErrorKind, Result};
+use axum::body::{Body, Bytes};
+use axum::extract::{MatchedPath, Request, State};
 use axum::http::header::{HOST, ORIGIN};
+use axum::http::request::Parts;
 use axum::http::uri::Authority;
-use axum::http::{HeaderMap, Uri};
+use axum::http::{HeaderMap, Method, Uri};
 use axum::middleware::Next;
 use axum::response::Response;
+use futures_util::StreamExt;
 use tokio::task::JoinHandle;
 use tracing::Instrument;
 
 use crate::App;
+use crate::caller::{Caller, FORWARDED_FOR};
 use crate::error::Failure;
 
-/// The addresses a request went through. Each proxy adds the one it was called from.
-const FORWARDED_FOR: &str = "x-forwarded-for";
 /// The host in the address bar, when a proxy such as the one of `next dev` rewrites `Host`. A page of another site cannot
 /// set it without our consent.
 const FORWARDED_HOST: &str = "x-forwarded-host";
 
+/// Largest body kept. Our longest text takes a third of it, with every character escaped: whoever pastes a novel is told which
+/// limit it breaks.
+const MAX_BODY: usize = 1_000_000;
+/// The same for someone who has not signed in where people do: an address, a name and a password.
+const MAX_STRANGER_BODY: usize = 16_000;
+/// Where reading a body stops, kept or not.
+const MAX_READ: usize = 16_000_000;
+/// Time to send a body. Longer than the longest context takes on a slow phone.
+const BODY_TIME: Duration = Duration::from_secs(60);
+
 /// Stands in front of every route.
 pub async fn guard(State(app): State<App>, req: Request, next: Next) -> Result<Response, Failure> {
-    check(req.headers(), req.uri().path(), app.allow_open, &app.host_names)?;
+    let (mut parts, mut body) = req.into_parts();
+    check(&parts.headers, parts.uri.path(), app.allow_open, &app.host_names)?;
+    let mut caller = admit(&app, &parts).await?;
+    if !parts.method.is_safe() {
+        let is_stranger = app.has_accounts() && caller.person.is_none();
+        body = whole(body, if is_stranger { MAX_STRANGER_BODY } else { MAX_BODY }).await?.into();
+        // It may have taken its time on purpose: whoever lost their rights meanwhile does nothing more.
+        if !is_stranger {
+            caller = admit(&app, &parts).await?;
+        }
+    }
+    parts.extensions.insert(caller);
     // A key can take 20 seconds to check: whoever cancels meanwhile must not find it saved.
-    if req.uri().path().starts_with("/api/providers") {
-        return Ok(next.run(req).await);
+    let checks_a_key = parts.uri.path().starts_with("/api/providers");
+    let handled = next.run(Request::from_parts(parts, body));
+    if checks_a_key {
+        return Ok(handled.await);
     }
     // A client that leaves must not cut the others between two writes: the work goes on without it.
-    Ok(finished(tokio::spawn(next.run(req).instrument(tracing::Span::current()))).await)
+    Ok(finished(tokio::spawn(handled.instrument(tracing::Span::current()))).await)
+}
+
+/// The bytes of a body. The excess is read without being kept: hanging up in the middle would lose the answer that says why.
+async fn whole(body: Body, max: usize) -> Result<Bytes> {
+    let read = async {
+        let (mut chunks, mut kept, mut size) = (body.into_data_stream(), Vec::new(), 0);
+        while let Some(chunk) = chunks.next().await {
+            let chunk = chunk.map_err(|_| Error::invalid("invalid_body").with("reason", "cut"))?;
+            size += chunk.len();
+            match size {
+                _ if size <= max => kept.extend_from_slice(&chunk),
+                _ if size <= MAX_READ => kept = Vec::new(),
+                _ => break,
+            }
+        }
+        if size > max { Err(Error::new(ErrorKind::TooLarge, "body_too_large")) } else { Ok(kept.into()) }
+    };
+    let late = |_| Error::invalid("invalid_body").with("reason", "too slow");
+    tokio::time::timeout(BODY_TIME, read).await.map_err(late)?
+}
+
+/// What a route asks of its caller, where people sign in.
+#[derive(Debug, PartialEq)]
+enum Needs {
+    Nothing,
+    Session,
+    Admin,
+}
+
+/// A route that nobody listed here is for admins: one added later is closed until someone decides otherwise. `None` is for
+/// what is no route: a file of the web app, which holds nothing, or a wrong address of the API.
+fn needs(method: &Method, path: &str, route: Option<&str>) -> Needs {
+    let Some(route) = route else {
+        return if path.starts_with("/api") { Needs::Session } else { Needs::Nothing };
+    };
+    match route.strip_prefix("/api").unwrap_or_default() {
+        "/me" if method.is_safe() => Needs::Nothing,
+        "/sign-in" | "/sign-out" | "/links/{token}" => Needs::Nothing,
+        "/me" | "/me/key" | "/settings" | "/stream" | MCP => Needs::Session,
+        "/people" | "/agents" | "/providers" if method.is_safe() => Needs::Session,
+        "/questions" | "/questions/{id}" | "/questions/{id}/restore" | "/questions/{id}/debates" => Needs::Session,
+        "/questions/{id}/decision" | "/questions/{id}/export" | "/debates/{id}/stop" => Needs::Session,
+        _ => Needs::Admin,
+    }
+}
+
+const MCP: &str = "/mcp";
+
+/// Whether a route is only about people who sign in.
+fn is_about_people(method: &Method, route: &str) -> bool {
+    let route = route.strip_prefix("/api").unwrap_or_default();
+    route == "/me" && !method.is_safe()
+        || matches!(route, "/me/key" | "/sign-in" | "/sign-out" | "/links/{token}")
+        || route.starts_with("/people")
+}
+
+/// Finds who calls, and refuses whoever may not. The only place that does, but for the number of rounds.
+async fn admit(app: &App, parts: &Parts) -> Result<Caller> {
+    let (method, route) = (&parts.method, parts.extensions.get::<MatchedPath>().map(MatchedPath::as_str));
+    if !app.has_accounts() {
+        let off = route.is_some_and(|route| is_about_people(method, route));
+        return if off { Err(Error::conflict("accounts_off")) } else { Ok(Caller::default()) };
+    }
+    let needs = needs(method, parts.uri.path(), route);
+    if needs == Needs::Nothing && route.is_none() {
+        return Ok(Caller::default());
+    }
+    let is_mcp = route.is_some_and(|route| route.ends_with(MCP));
+    let mut caller = Caller::find(app, &parts.headers, is_mcp).await?;
+    caller.as_admin = needs == Needs::Admin;
+    match (&caller.person, needs) {
+        (None, Needs::Session | Needs::Admin) => {
+            let code = if is_mcp { "key_refused" } else { "signed_out" };
+            Err(Error::new(ErrorKind::Unauthorized, code))
+        }
+        (Some(person), Needs::Admin) if !person.admin => Err(Error::forbidden("admins_only")),
+        _ => Ok(caller),
+    }
 }
 
 fn check(headers: &HeaderMap, path: &str, allow_open: bool, names: &[String]) -> Result<()> {
@@ -72,7 +177,7 @@ fn is_ours(host: &str, names: &[String]) -> bool {
 }
 
 /// Whether this names the machine itself. No site can take an IP address for its name.
-fn is_here(host: &str, allow_open: bool) -> bool {
+pub fn is_here(host: &str, allow_open: bool) -> bool {
     let Ok(host) = host.parse::<Authority>() else { return false };
     let name = host.host().trim_matches(['[', ']']);
     name.eq_ignore_ascii_case("localhost")
@@ -87,7 +192,7 @@ fn authority(url: &str) -> Option<String> {
 }
 
 /// What a task gives, when nobody aborts it. Dropping this future leaves the task running.
-async fn finished<T>(task: JoinHandle<T>) -> T {
+pub async fn finished<T>(task: JoinHandle<T>) -> T {
     match task.await {
         Ok(out) => out,
         Err(e) => match e.try_into_panic() {
@@ -101,8 +206,21 @@ async fn finished<T>(task: JoinHandle<T>) -> T {
 #[cfg(test)]
 mod tests {
     use axum::http::{HeaderName, HeaderValue};
+    use futures_util::stream;
 
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_body_that_never_ends_or_is_too_long_is_given_up() {
+        let first = stream::iter([Ok::<_, std::io::Error>("{")]);
+        let endless = Body::from_stream(first.chain(stream::pending()));
+        let gave_up = tokio::time::timeout(2 * BODY_TIME, whole(endless, 10)).await.expect("an end").unwrap_err();
+        assert_eq!((gave_up.kind, gave_up.note.params["reason"].as_str()), (ErrorKind::Invalid, "too slow"));
+        assert_eq!(whole(Body::from("12345"), 4).await.unwrap_err().kind, ErrorKind::TooLarge);
+        let flood = Body::from_stream(stream::repeat_with(|| Ok::<_, std::io::Error>(vec![b' '; 100_000])));
+        assert_eq!(whole(flood, 4).await.unwrap_err().kind, ErrorKind::TooLarge, "it does not wait for the end");
+        assert_eq!(whole(Body::from("12345"), 5).await.unwrap(), "12345");
+    }
 
     type Headers<const N: usize> = [(&'static str, &'static str); N];
 

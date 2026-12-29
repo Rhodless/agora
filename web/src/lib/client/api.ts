@@ -4,18 +4,30 @@ import { type QueryClient, type QueryKey, useMutation, useQuery, useQueryClient 
 import { useLocale } from 'use-intl';
 import { toast } from '@/components/ui/toast';
 import { curly } from '@/lib/debate';
-import { common, noteText } from '@/lib/i18n';
+import { common, noteText, useT } from '@/lib/i18n';
+import type { Author } from '@/lib/people';
+import { navigate } from '@/lib/router';
+import { forget, keepFor } from '@/lib/storage';
 import type {
   Agent,
   AgentPatch,
+  Credentials,
   Debate,
   DecisionInput,
   Event,
   GoAgain,
+  LinkInfo,
+  LinkUse,
+  Me,
+  MePatch,
   NewAgent,
+  NewKey,
+  NewLink,
   NewProvider,
   NewQuestion,
   Note,
+  Person,
+  PersonPatch,
   Provider,
   Question,
   QuestionSummary,
@@ -40,6 +52,9 @@ export class ApiError extends Error {
     super(noteText(note));
   }
 }
+
+/** The session is over, here or because an admin ended it. */
+export const isSignedOut = (e: unknown) => e instanceof ApiError && e.note.code === 'signed_out';
 
 /** The server answered no: asking again changes nothing. */
 export const isRefusal = (e: unknown): e is ApiError => e instanceof ApiError && e.status >= 400 && e.status < 500;
@@ -68,6 +83,9 @@ async function api<T>(path: string, init: { method?: string; body?: unknown; sig
 }
 
 const keys = {
+  me: ['me'],
+  people: ['people'],
+  link: (token: string) => ['link', token],
   settings: ['settings'],
   providers: ['providers'],
   agents: ['agents'],
@@ -80,11 +98,58 @@ const keys = {
 
 /* ---------- Reads ---------- */
 
-/** Nothing can be drawn without the language: they are asked for until the server answers. */
-export const useSettings = () =>
+/** Whether people sign in here, and who has: nothing can be drawn before. Asked for until the server answers. */
+export function useMe() {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.me,
+    queryFn: () => readMe(qc),
+    retry: false,
+    // While nobody has an account, the page also waits for the first one.
+    refetchInterval: ({ state }) => (!state.data || state.data.empty ? 1500 : false),
+  });
+}
+async function readMe(qc: QueryClient): Promise<Me> {
+  const me = await api<Me>('/me');
+  const before = qc.getQueryData<Me>(keys.me)?.person;
+  // What was read for one person is not for the next one.
+  if (before && before.id !== me.person?.id) qc.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.me[0] });
+  if (me.person) keepFor(me.person.id);
+  return me;
+}
+/** May change the people and the models. Where nobody signs in, whoever is there may. */
+export function useAdmin() {
+  const { data: me } = useMe();
+  return !!me && (!me.accounts || !!me.person?.admin);
+}
+/** Everyone who has an account, the removed ones last. Nothing where nobody signs in. */
+export const usePeople = () =>
   useQuery({
-    queryKey: keys.settings,
-    queryFn: () => api<Settings>('/settings'),
+    queryKey: keys.people,
+    queryFn: () => api<Person[]>('/people'),
+    enabled: !!useMe().data?.accounts,
+  });
+/** Gives who did something, from the id that the server keeps. */
+export function useAuthor() {
+  const t = useT('common');
+  const { data: me } = useMe();
+  const { data: people } = usePeople();
+  return (id: string | null): Author => {
+    if (!me?.accounts) return { who: 'you', id: '', name: t('you') };
+    if (id === null) return { who: 'nobody', id: '', name: t('nobody') };
+    return { who: 'person', id, name: people?.find((p) => p.id === id)?.name ?? '…' };
+  };
+}
+/** What a link opens. An error that is a refusal says that it no longer works. */
+export const useLink = (token: string) =>
+  useQuery({ queryKey: keys.link(token), queryFn: () => api<LinkInfo>(`/links/${encodeURIComponent(token)}`) });
+
+const settingsQuery = { queryKey: keys.settings, queryFn: () => api<Settings>('/settings') };
+/** Nothing can be drawn without the language: they are asked for until the server answers. */
+export const useSettings = (enabled = true) =>
+  useQuery({
+    ...settingsQuery,
+    enabled,
     retry: false,
     refetchInterval: ({ state }) => (state.data ? false : 1500),
   });
@@ -174,6 +239,59 @@ function useOptimistic<V, R>(
   });
 }
 
+/* People */
+
+/** The session is open. What the app needs first is read before the form leaves: the page is never blank. */
+async function enter(qc: QueryClient) {
+  await qc.prefetchQuery(settingsQuery);
+  await qc.refetchQueries({ queryKey: keys.me });
+}
+/** The form shows the refusal, as in the next two that send a password: no toast. */
+export function useEnter() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (credentials: Credentials) => api<Person>('/sign-in', { body: credentials }),
+    onSuccess: () => enter(qc),
+  });
+}
+/** Creates an account, or changes a password, and signs in. */
+export function useJoin(token: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (use: LinkUse) => api<Person>(`/links/${encodeURIComponent(token)}`, { body: use }),
+    onSuccess: async () => (await enter(qc), navigate('/', { replace: true })),
+  });
+}
+/** Nothing of what was read or typed stays in this tab: the page is loaded again. */
+export const useLeave = () =>
+  useMutation({
+    mutationFn: () => api<void>('/sign-out', { method: 'POST' }),
+    onSuccess: () => (forget(), location.replace('/')),
+    onError: fail,
+  });
+export function usePatchMe() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: MePatch) => api<Person>('/me', { method: 'PATCH', body: patch }),
+    onSuccess: () => reread(qc, keys.me, keys.people),
+  });
+}
+/** Replaces the one before. It is only in this answer. */
+export const useNewKey = () => useWrite((_: void) => api<NewKey>('/me/key', { method: 'POST' }), keys.me);
+export const useDeleteKey = () => useWrite((_: void) => api<void>('/me/key', { method: 'DELETE' }), keys.me);
+
+/** A link to send: for `person` to choose a new password, else for anyone to create an account. Only in this answer. */
+export const useNewLink = (person?: Person) =>
+  useWrite((_: void) => api<NewLink>(person ? `/people/${person.id}/link` : '/people/link', { method: 'POST' }));
+export const usePatchPerson = () =>
+  useWrite(
+    ({ id, admin }: Pick<Person, 'id' | 'admin'>) =>
+      api<Person>(`/people/${id}`, { method: 'PATCH', body: { admin } satisfies PersonPatch }),
+    keys.people,
+  );
+export const useRemovePerson = () =>
+  useWrite((id: string) => api<void>(`/people/${id}`, { method: 'DELETE' }), keys.people);
+
 /* Questions */
 
 /** Creates the question and starts its debate. Then go to `/q/{number}`. The form shows the refusal: no toast. */
@@ -195,21 +313,30 @@ function editQuestion(qc: QueryClient, q: Question, patch: Partial<Question>) {
   qc.setQueryData<Question>(keys.question(q.number), (old) => old && { ...old, ...patch });
 }
 /** An option (`choice`, with an empty `text`), or the person's own words. */
-export const useDecide = (q: Question) =>
-  useOptimistic(
+export function useDecide(q: Question) {
+  const { data: me } = useMe();
+  return useOptimistic(
     () => [keys.question(q.number)],
     (qc, { text, choice }) => {
       const debate = q.debates.find((d) => d.id === choice?.debateId);
       const option = choice && debate?.result?.options[choice.option]?.title;
       const decision = text.trim() || option || null;
-      editQuestion(qc, q, { state: 'decided', decision, decisionFrom: choice ?? null, decidedAt: Date.now() });
+      editQuestion(qc, q, {
+        state: 'decided',
+        decision,
+        decisionFrom: choice ?? null,
+        decidedAt: Date.now(),
+        decidedBy: me?.person?.id ?? null,
+      });
     },
     (decision: DecisionInput) => api<Question>(`/questions/${q.id}/decision`, { method: 'PUT', body: decision }),
   );
+}
 export const useUndecide = (q: Question) =>
   useOptimistic(
     () => [keys.question(q.number)],
-    (qc) => editQuestion(qc, q, { state: 'your_turn', decision: null, decisionFrom: null, decidedAt: null }),
+    (qc) =>
+      editQuestion(qc, q, { state: 'your_turn', decision: null, decisionFrom: null, decidedAt: null, decidedBy: null }),
     (_: void) => api<Question>(`/questions/${q.id}/decision`, { method: 'DELETE' }),
   );
 
@@ -305,6 +432,9 @@ export const useDeleteAgent = () =>
 
 /* ---------- Live events ---------- */
 
+/** The stream ended: the session may be over. */
+export const rereadMe = (qc: QueryClient) => reread(qc, keys.me);
+
 /** Reads everything on screen again. What is being read now may already be out of date: it starts over. */
 export const rereadAll = (qc: QueryClient) => void qc.cancelQueries().then(() => reread(qc, []));
 
@@ -328,6 +458,9 @@ export function receive(qc: QueryClient, e: Event) {
       return reread(qc, keys.signIn(e.providerId));
     case 'settings':
       return reread(qc, keys.settings);
+    case 'people':
+      // Someone may have made this person an admin, or removed them.
+      return reread(qc, keys.people, keys.me);
     case 'resync':
       return rereadAll(qc);
   }

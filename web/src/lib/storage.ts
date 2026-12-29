@@ -6,6 +6,8 @@ import { useState } from 'react';
 //   search               the words looked for in the past questions
 //   decision:<number>    a decision in one's own words
 //   again:<number>       a fact or an objection
+//   about                what the models should know about the person, until it is saved
+//   person               whose texts these are, where people sign in
 //
 // Storage can be full, refused or damaged: the app then works without it, and forgets.
 
@@ -22,6 +24,20 @@ function write(key: string, value: unknown) {
     sessionStorage.setItem(`agora:${key}`, JSON.stringify(value));
   } catch {
     // It stays on screen, and is not found next time.
+  }
+}
+
+/** A session that ends keeps what was being typed, for the same person only: somebody else finds nothing. */
+export function keepFor(person: string) {
+  if (read('person', person) !== person) forget();
+  write('person', person);
+}
+
+export function forget() {
+  try {
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith('agora:')) sessionStorage.removeItem(key);
+  } catch {
+    // Nothing was kept either.
   }
 }
 

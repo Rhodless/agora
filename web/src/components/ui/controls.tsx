@@ -1,9 +1,10 @@
 'use client';
 
-import { CircleNotchIcon } from '@phosphor-icons/react';
+import { CircleNotchIcon, EyeIcon, EyeSlashIcon } from '@phosphor-icons/react';
 import { Switch as RSwitch } from 'radix-ui';
-import { type ComponentProps, type ReactNode, useId } from 'react';
+import { type ComponentProps, type ReactNode, useId, useState } from 'react';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/i18n';
 import { Tip } from './overlay';
 
 /** With a finger, the touch area reaches 40 px around the control, without changing its drawing or the layout. */
@@ -88,6 +89,32 @@ export const FIELD =
 export const Input = ({ className, ...p }: ComponentProps<'input'>) => (
   <input className={cn(FIELD, 'h-8 px-2.5 text-sm pointer-coarse:h-10', className)} {...p} />
 );
+
+/** With an eye, to read what was typed. */
+export function PasswordInput({ className, ...p }: ComponentProps<'input'>) {
+  const t = useT('common');
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="relative">
+      <Input
+        type={shown ? 'text' : 'password'}
+        autoCapitalize="none"
+        spellCheck={false}
+        className={cn('pr-10', className)}
+        {...p}
+      />
+      <IconButton
+        label={t(shown ? 'hidePassword' : 'showPassword')}
+        // The caret stays in the field.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setShown(!shown)}
+        className="absolute inset-y-0 right-1.5 my-auto"
+      >
+        {shown ? <EyeSlashIcon size={18} weight="fill" /> : <EyeIcon size={18} weight="fill" />}
+      </IconButton>
+    </div>
+  );
+}
 
 /** Grows with its text. */
 export const Textarea = ({ className, ...p }: ComponentProps<'textarea'>) => (

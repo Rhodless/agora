@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use agora_agents::{Engine, Secrets, sandbox_name};
-use agora_server::{App, english, export, serve};
-use agora_store::Store;
+use agora_server::{App, create_link, english, export, is_here, serve};
+use agora_store::{LinkTo, Store, text::printable};
 use agora_types::{Provider, ProviderState};
 use anyhow::{Context, bail};
 use clap::builder::FalseyValueParser;
@@ -34,11 +34,10 @@ struct Cli {
     /// Open the app in the browser.
     #[arg(long)]
     open: bool,
-    /// Answer other machines too. There is no password: whoever reaches it can read everything and use your plans.
+    /// Answer other machines too, at the IP address of this one. People then sign in.
     #[arg(long, env = "AGORA_ALLOW_OPEN", value_parser = FalseyValueParser::new())]
     allow_open: bool,
-    /// Answer at this name too, for a proxy or a tunnel in front of Agora: agora.example.com. It has to check who comes in:
-    /// there is no password.
+    /// Answer at this name too, for a proxy or a tunnel in front of Agora: agora.example.com. People then sign in.
     #[arg(long, env = "AGORA_HOST_NAMES", value_name = "NAME", value_delimiter = ',', value_parser = host_name)]
     host_name: Vec<String>,
     /// Keep the models off the web, without any tool: they answer from what they know and what you tell them.
@@ -66,6 +65,11 @@ enum Command {
         #[arg(long)]
         md: bool,
     },
+    /// Print a link that creates the account of an admin or, with an email address, that gives this person a new password.
+    Link {
+        /// Address of someone who has an account.
+        email: Option<String>,
+    },
 }
 
 impl Cli {
@@ -74,6 +78,22 @@ impl Cli {
             Some(dir) => Ok(std::path::absolute(dir)?),
             None => default_data_dir().context("no home folder: choose one with --data-dir"),
         }
+    }
+
+    /// The data of an Agora that was started at least once. It may be running.
+    fn existing(&self) -> anyhow::Result<Store> {
+        let file = database(&self.data_dir()?);
+        if !file.exists() {
+            bail!("nothing in {} yet: start Agora first", file.display());
+        }
+        Ok(Store::open(&file)?)
+    }
+
+    /// What other people type to reach Agora, as far as these options say. A proxy may speak http or https.
+    fn address(&self, port: u16) -> Option<String> {
+        let name = self.host_name.iter().find(|name| !is_here(name, false)).cloned();
+        let ip = || network_ip().map_or("localhost".to_owned(), |ip| ip.to_string());
+        name.or_else(|| self.allow_open.then(|| format!("http://{}:{port}", ip())))
     }
 }
 
@@ -88,6 +108,7 @@ async fn main() -> ExitCode {
         None => start(&cli).await,
         Some(Command::Doctor) => doctor(&cli).await,
         Some(Command::Export { number, md }) => print_question(&cli, number, *md).await,
+        Some(Command::Link { email }) => print_link(&cli, email.as_deref()).await,
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
@@ -143,13 +164,21 @@ async fn start(cli: &Cli) -> anyhow::Result<()> {
     for name in &cli.host_name {
         println!("  {name}  through your proxy");
     }
-    if open {
-        println!("\n  There is no password: whoever reaches it can read everything and use your plans.");
+    let engine = Engine::new(store.clone(), secrets, cli.no_web);
+    let app = App { store, engine, allow_open: cli.allow_open, host_names: cli.host_name.clone().into() };
+    if !app.has_accounts() {
+        if open {
+            println!("\n  There is no password: whoever reaches it can read everything and use your plans.");
+        }
+    } else if app.store.is_empty().await? {
+        let link = create_link(&app.store, LinkTo::Admin).await?.path;
+        println!("\n  Nobody has an account yet. This link creates the first one, once:");
+        println!("  {}{link}", cli.address(port).unwrap_or_default());
+    } else {
+        println!("\n  People sign in. For someone who no longer can: agora link their@address");
     }
     println!("\n  Your data stays in {}\n  Press Ctrl+C to stop.\n", dir.display());
 
-    let engine = Engine::new(store.clone(), secrets, cli.no_web);
-    let app = App { store, engine, allow_open: cli.allow_open, host_names: cli.host_name.clone().into() };
     let preparing = app.clone();
     tokio::spawn(async move {
         if let Err(e) = preparing.prepare().await {
@@ -164,16 +193,41 @@ async fn start(cli: &Cli) -> anyhow::Result<()> {
 
 /// On the standard output, so that it goes to a file or to another command.
 async fn print_question(cli: &Cli, number: &str, md: bool) -> anyhow::Result<()> {
-    let file = database(&cli.data_dir()?);
-    if !file.exists() {
-        bail!("no question in {} yet: start Agora and ask one", file.display());
-    }
-    let store = Store::open(&file)?;
+    let store = cli.existing()?;
     let question = store.question(number.trim_start_matches('#')).await?;
-    let (agents, locale) = (store.agents().await?, store.settings().await?.language());
+    let (agents, people) = (store.agents().await?, store.people().await?);
+    // Nobody signs in here: whoever asked chose a language.
+    let locale = store.settings(question.summary.asked_by.as_deref()).await?.language();
     let page = if md { export::markdown } else { export::html };
     // Not `print!`, which panics when the other command stops reading.
-    Ok(std::io::stdout().write_all(page(&question, &agents, locale).as_bytes())?)
+    Ok(std::io::stdout().write_all(page(&question, &agents, &people, locale).as_bytes())?)
+}
+
+/// The link alone on the standard output, for another command to take. The rest is for whoever reads.
+async fn print_link(cli: &Cli, email: Option<&str>) -> anyhow::Result<()> {
+    let store = cli.existing()?;
+    let (to, what) = match email {
+        Some(email) => {
+            let Some((person, _)) = store.credentials(email).await? else {
+                bail!(
+                    "nobody with the address {email} can come in: check it, or let them in with the link of the team"
+                );
+            };
+            let what = format!("It gives {} a new password. It works once, for 24 hours.", printable(&person.name));
+            (LinkTo::PasswordFromTerminal(person.id), what)
+        }
+        None => (LinkTo::Admin, "It creates the account of an admin. It works once, for 7 days.".to_owned()),
+    };
+    let link = create_link(&store, to).await?.path;
+    let address = cli.address(cli.port);
+    println!("{}{link}", address.as_deref().unwrap_or_default());
+    if address.is_none() {
+        eprintln!(
+            "\nPut it after the address of Agora, which has to run with --host-name or --allow-open: nobody signs in otherwise."
+        );
+    }
+    eprintln!("\n{what}");
+    Ok(())
 }
 
 async fn doctor(cli: &Cli) -> anyhow::Result<()> {
@@ -192,7 +246,11 @@ async fn doctor(cli: &Cli) -> anyhow::Result<()> {
     // Behind a proxy, it depends on what the proxy asks for: docs/mcp.md.
     if cli.host_name.is_empty() {
         println!("\nTo ask from Claude Code, while Agora runs:");
-        println!("claude mcp add --scope user --transport http agora http://localhost:{}/api/mcp", cli.port);
+        let key = if cli.allow_open { " --header \"X-Agora-Key: your key\"" } else { "" };
+        println!("claude mcp add --scope user --transport http agora http://localhost:{}/api/mcp{key}", cli.port);
+        if cli.allow_open {
+            println!("Your key is in the settings of Agora.");
+        }
     }
     Ok(())
 }
@@ -297,9 +355,12 @@ mod tests {
         assert_eq!(cli.data_dir, Some("/tmp/a".into()));
         assert!(matches!(cli.command, Some(Command::Export { number, md: true }) if number == "12"));
         let cli = Cli::parse_from(["agora", "--port", "4000"]);
-        assert!(!cli.allow_open && cli.host_name.is_empty());
+        assert!(!cli.allow_open && cli.host_name.is_empty() && cli.address(4000).is_none());
         let cli = Cli::parse_from(["agora", "--host-name", "a.example.com, b.example.com", "--host-name", "c"]);
         assert_eq!(cli.host_name, ["a.example.com", "b.example.com", "c"]);
+        let cli = Cli::parse_from(["agora", "--host-name", "localhost,a.example.com", "link", "ada@example.com"]);
+        assert_eq!(cli.address(3400).as_deref(), Some("a.example.com"));
+        assert!(matches!(cli.command, Some(Command::Link { email: Some(email) }) if email == "ada@example.com"));
         for wrong in ["", "a,", "https://a.example.com", "a.example.com:443", "*.example.com", "a.example.com/x"] {
             assert!(Cli::try_parse_from(["agora", "--host-name", wrong]).is_err(), "{wrong}");
         }
@@ -313,7 +374,7 @@ mod tests {
         let file = database(dir.path());
         create_private_file(&file).unwrap();
         let store = Store::open(&file).unwrap();
-        store.settings().await.unwrap();
+        store.settings(None).await.unwrap();
         for entry in std::fs::read_dir(dir.path()).unwrap() {
             let entry = entry.unwrap();
             assert_eq!(entry.metadata().unwrap().permissions().mode() & 0o777, 0o600, "{:?}", entry.file_name());

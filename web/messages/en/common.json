@@ -18,9 +18,15 @@
   "notFoundTitle": "There is nothing at this address",
   "notFoundText": "The question may have been deleted for good, or the address is incomplete.",
   "questionDeleted": "Question deleted",
-  "questionIsDeleted": "You deleted this question.",
-  "youDecided": "You decided:",
+  "questionIsDeleted": "{who, select, you {You deleted this question.} person {{name} deleted this question.} other {This question is deleted.}}",
   "movedBy": "{name} objected.",
   "search": "Search",
-  "nothing": "No results"
+  "nothing": "No results",
+  "you": "You",
+  "nobody": "Someone, before accounts",
+  "decided": "{who, select, you {You decided:} person {{name} decided:} other {Decided:}}",
+  "showPassword": "Show the password",
+  "hidePassword": "Hide the password",
+  "signOut": "Sign out",
+  "yourAccount": "Your account"
 }

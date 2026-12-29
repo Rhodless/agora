@@ -118,11 +118,11 @@ With models on your own server only, no question leaves your network. [Details a
 
 ## What it does not do
 
-It does not decide for you, and an answer is not right because it comes out of a debate. It is for one person: no accounts, no
-team, no votes.
+It does not decide for you, and an answer is not right because it comes out of a debate. Nobody votes, and no question is private:
+people who share an Agora see everything in it, with the name of who asked and who decided.
 
-Agora has no password either. Whoever reaches it reads your questions and uses your plans, so it only answers the machine it runs
-on. To open it from elsewhere, [put something in front that checks who comes in](docs/self-hosting.md#from-anywhere).
+On your computer, there is no account: Agora only answers the machine it runs on. To share it or to reach it from elsewhere,
+[put it on a server](docs/self-hosting.md#from-anywhere). Everyone then signs in.
 
 ## Documentation
 

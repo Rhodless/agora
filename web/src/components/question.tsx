@@ -1,6 +1,6 @@
 'use client';
 
-import { isRefusal, useAgents, useQuestion, useRestoreQuestion } from '@/lib/client/api';
+import { isRefusal, useAgents, useAuthor, usePeople, useQuestion, useRestoreQuestion } from '@/lib/client/api';
 import { useT } from '@/lib/i18n';
 import type { QuestionSummary } from '@/lib/types';
 import { Chat } from './chat/chat';
@@ -13,6 +13,7 @@ import { Skeleton } from './ui/display';
 export function QuestionPage({ number }: { number: number }) {
   const { data: question, error, refetch } = useQuestion(number);
   const agents = useAgents();
+  const people = usePeople();
   // A question that was erased while it was open no longer exists either.
   if (isRefusal(error)) return <NotFound />;
   const failure = (!question && error) || (!agents.data && agents.error);
@@ -22,7 +23,7 @@ export function QuestionPage({ number }: { number: number }) {
         <Failed text={failure.message} retry={() => (void refetch(), void agents.refetch())} />
       </Page>
     );
-  if (!question || !agents.data) return <Loading />;
+  if (!question || !agents.data || people.isLoading) return <Loading />;
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       {question.deletedAt !== null && <Deleted question={question} />}
@@ -35,9 +36,10 @@ export function QuestionPage({ number }: { number: number }) {
 function Deleted({ question }: { question: QuestionSummary }) {
   const t = useT('common');
   const restore = useRestoreQuestion();
+  const { who, name } = useAuthor()(question.deletedBy);
   return (
     <p className="flex items-center justify-center gap-3 bg-tag-yellow px-5 py-1 text-tag-yellow-ink">
-      {t('questionIsDeleted')}
+      {t('questionIsDeleted', { who, name })}
       <Button loading={restore.isPending} onClick={() => restore.mutate(question)}>
         {t('restore')}
       </Button>

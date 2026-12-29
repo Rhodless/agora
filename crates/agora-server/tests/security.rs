@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use agora_types::*;
 use common::*;
-use reqwest::header::{HOST, ORIGIN};
+use reqwest::header::{COOKIE, HOST, ORIGIN};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
@@ -46,7 +46,9 @@ async fn behind_a_proxy_it_answers_to_its_public_name() {
     let server = Server::with(false, &["agora.example.com"]).await;
     let me = server.person();
     let through = |method: &Method, path: &str, host: &str| {
-        let request = me.request(method.clone(), path).header(HOST, host);
+        // As a browser holds it once it was given over https.
+        let request =
+            me.request(method.clone(), path).header(HOST, host).header(COOKIE, format!("__Host-{}", me.cookie()));
         request.header("x-forwarded-for", "203.0.113.9").header("x-forwarded-proto", "https")
     };
     let page = through(&Method::GET, "/questions", "agora.example.com").header(ORIGIN, "https://agora.example.com");
@@ -141,6 +143,22 @@ async fn a_key_is_not_saved_for_someone_who_cancelled_its_check() {
 }
 
 #[tokio::test]
+async fn a_program_that_looks_for_another_way_in_is_told_that_there_is_none() {
+    // Claude Code does when its key is refused. It took the page of the app for an answer, and could not read it.
+    for server in [Server::new().await, Server::with(false, &["agora.example.com"]).await] {
+        for path in ["oauth-protected-resource/api/mcp", "oauth-authorization-server", "openid-configuration"] {
+            let asked = server.visitor().http.get(format!("{}/.well-known/{path}", server.url)).send().await.unwrap();
+            assert_eq!(asked.status(), StatusCode::NOT_FOUND, "{path}");
+            assert!(asked.text().await.unwrap().is_empty(), "{path}");
+        }
+        // The last thing it tries, and the only answer it shows.
+        let asked = server.visitor().http.post(format!("{}/register", server.url)).send().await.unwrap();
+        assert_eq!(asked.status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert!(asked.text().await.unwrap().contains("send it as X-Agora-Key"));
+    }
+}
+
+#[tokio::test]
 async fn what_cannot_be_read_is_refused_politely() {
     let server = Server::new().await;
     let me = server.person();
@@ -152,10 +170,19 @@ async fn what_cannot_be_read_is_refused_politely() {
     // The longest context goes through, even written with escapes: it is only refused because no model is there.
     let longest = format!("{{\"title\":\"Long\",\"context\":\"{}\"}}", "\\ud83e\\udd14".repeat(24_000));
     assert_eq!(send(longest).await, (409, "no_agent_available".into()));
-    let about = json!({ "about": "a".repeat(10_000_000) });
-    assert_eq!(me.refused(Method::PATCH, "/settings", about).await, (400, "about_too_long".into()));
+    let about = |length: usize| json!({ "about": "a".repeat(length) });
+    assert_eq!(me.refused(Method::PATCH, "/settings", about(900_000)).await, (400, "about_too_long".into()));
+    // Beyond that, nothing is kept, and whoever sent it still reads why.
+    for length in [1_000_000, 3_000_000, 10_000_000] {
+        for _ in 0..3 {
+            assert_eq!(me.refused(Method::PATCH, "/settings", about(length)).await, (413, "body_too_large".into()));
+        }
+    }
     let plain = me.request(Method::POST, "/questions").body("{\"title\":\"Forged by a form\"}").send().await.unwrap();
     assert_eq!(refusal(plain).await, (415, "invalid_body".into()));
+    let team = Server::with(false, &["agora.example.com"]).await;
+    let long = json!({ "email": "a".repeat(20_000), "password": "" });
+    assert_eq!(team.visitor().refused(Method::POST, "/sign-in", long).await, (413, "body_too_large".into()));
     // One shape for every refusal, the ones of the framework included.
     assert_eq!(me.refused(Method::PUT, "/questions", json!({})).await, (405, "invalid_body".into()));
     assert_eq!(me.refused(Method::GET, "/questions?deleted=maybe", json!({})).await, (400, "invalid_body".into()));

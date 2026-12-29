@@ -23,7 +23,7 @@ export const works = (p: Provider) => p.state === 'ok' || p.state === 'limited' 
 export const modelOf = (p: Provider, id: string | null) => p.models.find((m) => m.id === (id ?? p.defaultModel));
 
 /** Its name as people say it, or its id when it is not in the list. */
-function modelName(p: Provider, id: string | null): string | null {
+export function modelName(p: Provider, id: string | null): string | null {
   const known = modelOf(p, id);
   return known ? companyAndName(known)[1] : (id ?? p.defaultModel);
 }
