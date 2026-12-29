@@ -202,14 +202,13 @@ fn line(name: &str, text: &str) {
 }
 
 fn describe(provider: &Provider) -> String {
-    let hint = |command: &Option<String>| command.as_ref().map(|c| format!(": {c}")).unwrap_or_default();
     match provider.state {
         ProviderState::Ok => match &provider.plan {
             Some(plan) => format!("ready, {plan}"),
             None => "ready".to_owned(),
         },
-        ProviderState::Missing => format!("not installed{}", hint(&provider.install_command)),
-        ProviderState::SignedOut => format!("signed out{}", hint(&provider.login_command)),
+        ProviderState::Missing => format!("not installed: {}", provider.install_command.as_deref().unwrap_or_default()),
+        ProviderState::SignedOut => "signed out: sign in from the settings of Agora".to_owned(),
         state => provider.detail.as_ref().map_or_else(|| state.to_string(), english),
     }
 }

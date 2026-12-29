@@ -215,7 +215,6 @@ fn provider(row: ProviderRow) -> Provider {
         models: status.models,
         default_model: status.default_model,
         install_command: tool.map(|tool| tool.install.to_owned()),
-        login_command: tool.map(|tool| tool.login.to_owned()),
     }
 }
 

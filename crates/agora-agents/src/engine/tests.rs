@@ -733,7 +733,7 @@ async fn detection_lists_the_tools_once() {
     let tools: Vec<_> = providers.iter().filter(|p| p.access == Access::Subscription).collect();
     let ids: Vec<_> = tools.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(ids, ["claude-code", "codex", "gemini-cli", "muse", "grok"]);
-    assert!(tools.iter().all(|p| p.login_command.is_some() && p.state != ProviderState::Unchecked));
+    assert!(tools.iter().all(|p| p.install_command.is_some() && p.state != ProviderState::Unchecked));
     assert_eq!(tools[4].state, ProviderState::Missing, "nobody plays Grok here");
 }
 

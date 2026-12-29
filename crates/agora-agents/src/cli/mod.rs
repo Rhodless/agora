@@ -44,9 +44,8 @@ pub(crate) struct Listing {
     /// Id of its provider.
     pub id: &'static str,
     pub label: &'static str,
-    /// Commands to paste in a terminal.
+    /// To paste in a terminal.
     pub install: &'static str,
-    pub login: &'static str,
 }
 
 /// Every tool Agora knows how to drive.
@@ -56,35 +55,30 @@ pub(crate) const TOOLS: &[Listing] = &[
         id: "claude-code",
         label: "Claude Code",
         install: "curl -fsSL https://claude.ai/install.sh | bash",
-        login: "claude auth login",
     },
     Listing {
         vendor: Vendor::Openai,
         id: "codex",
         label: "Codex",
         install: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
-        login: "codex login",
     },
     Listing {
         vendor: Vendor::Google,
         id: "gemini-cli",
         label: "Antigravity",
         install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
-        login: "agy login",
     },
     Listing {
         vendor: Vendor::Meta,
         id: "muse",
         label: "Muse",
         install: "curl -fsSL https://dev.meta.ai/install.sh | bash",
-        login: "muse login",
     },
     Listing {
         vendor: Vendor::Xai,
         id: "grok",
         label: "Grok",
         install: "curl -fsSL https://x.ai/cli/install.sh | bash",
-        login: "grok login",
     },
 ];
 

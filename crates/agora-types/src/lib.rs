@@ -241,9 +241,8 @@ pub struct Provider {
     pub models: Vec<Model>,
     /// Model used when an agent does not pick one.
     pub default_model: Option<String>,
-    /// Commands to paste in a terminal, for tools that are not installed or signed out.
+    /// To paste in a terminal, for a tool that is not installed.
     pub install_command: Option<String>,
-    pub login_command: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

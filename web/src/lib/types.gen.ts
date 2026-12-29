@@ -222,9 +222,9 @@ plan: string | null, limits: Array<Limit>, models: Array<Model>,
  */
 defaultModel: string | null, 
 /**
- * Commands to paste in a terminal, for tools that are not installed or signed out.
+ * To paste in a terminal, for a tool that is not installed.
  */
-installCommand: string | null, loginCommand: string | null, };
+installCommand: string | null, };
 
 export type ProviderPatch = { 
 /**
