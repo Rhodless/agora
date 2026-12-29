@@ -184,7 +184,7 @@ fn debate(topic: &Topic, turns: &[Turn]) -> String {
 /* ---------- Instructions ---------- */
 
 fn rules(topic: &Topic) -> String {
-    let language = match topic.settings.locale {
+    let language = match topic.settings.language() {
         Locale::En => "English",
         Locale::Fr => "French",
     };

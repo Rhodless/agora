@@ -167,7 +167,7 @@ async fn print_question(cli: &Cli, number: &str, md: bool) -> anyhow::Result<()>
     }
     let store = Store::open(&file)?;
     let question = store.question(number.trim_start_matches('#')).await?;
-    let (agents, locale) = (store.agents().await?, store.settings().await?.locale);
+    let (agents, locale) = (store.agents().await?, store.settings().await?.language());
     let page = if md { export::markdown } else { export::html };
     // Not `print!`, which panics when the other command stops reading.
     Ok(std::io::stdout().write_all(page(&question, &agents, locale).as_bytes())?)

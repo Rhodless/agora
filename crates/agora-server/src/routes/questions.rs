@@ -104,7 +104,7 @@ async fn export(
 ) -> Result<Response, Failure> {
     let question = app.store.question(&id).await?;
     let agents = app.store.agents().await?;
-    let locale = app.store.settings().await?.locale;
+    let locale = app.store.settings().await?.language();
     let (kind, extension, text) = match format {
         Format::Html => ("text/html; charset=utf-8", "html", export::html(&question, &agents, locale)),
         Format::Md => ("text/markdown; charset=utf-8", "md", export::markdown(&question, &agents, locale)),

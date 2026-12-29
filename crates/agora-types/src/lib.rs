@@ -175,7 +175,8 @@ pub struct Instance {
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
-    pub locale: Locale,
+    /// `null` until somebody chooses one: the web app then saves the browser's.
+    pub locale: Option<Locale>,
     /// From 2 to 5.
     pub rounds: u8,
     /// What every model should know about the person, sent with each question.
@@ -595,6 +596,13 @@ pub enum Event {
     Settings,
     /// Events may have been missed: read everything again.
     Resync,
+}
+
+impl Settings {
+    /// Whoever writes something needs a language, even when nobody chose one.
+    pub fn language(&self) -> Locale {
+        self.locale.unwrap_or(Locale::En)
+    }
 }
 
 impl Note {

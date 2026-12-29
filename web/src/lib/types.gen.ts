@@ -291,7 +291,11 @@ answer: string | null, decision: string | null, createdAt: number, updatedAt: nu
  */
 deletedAt: number | null, };
 
-export type Settings = { locale: Locale, 
+export type Settings = { 
+/**
+ * `null` until somebody chooses one: the web app then saves the browser's.
+ */
+locale: Locale | null, 
 /**
  * From 2 to 5.
  */
