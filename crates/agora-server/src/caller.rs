@@ -13,7 +13,11 @@ use axum::http::{Extensions, HeaderMap, HeaderName};
 use crate::App;
 use crate::password::{digest, secret};
 
+/// Named [`SAFE`] behind https.
 const SESSION_COOKIE: &str = "agora_session";
+/// A browser takes a name that begins so from this very host alone, over https: a neighbour under the same domain can plant
+/// none.
+const SAFE: &str = "__Host-";
 const SESSION_SECONDS: Millis = 30 * 24 * 3600;
 /// For the tools that call MCP. A proxy may want `Authorization` for itself.
 const KEY: &str = "x-agora-key";
@@ -85,13 +89,22 @@ impl Caller {
 
 fn session(headers: &HeaderMap) -> Option<String> {
     let lists = headers.get_all(COOKIE).iter().filter_map(|list| list.to_str().ok());
-    let mut cookies = lists.flat_map(|list| list.split(';')).filter_map(|cookie| cookie.trim().split_once('='));
-    cookies.find(|(name, _)| *name == SESSION_COOKIE).map(|(_, token)| digest(token))
+    let cookies = lists.flat_map(|list| list.split(';')).filter_map(|cookie| cookie.trim().split_once('='));
+    let name = cookie_name(headers);
+    let mut found = cookies.filter(|(found, _)| *found == name).map(|(_, token)| token);
+    // With two of them, one was planted, and nothing says which.
+    let token = found.next()?;
+    found.next().is_none().then(|| digest(token))
+}
+
+fn cookie_name(headers: &HeaderMap) -> String {
+    format!("{}{SESSION_COOKIE}", if is_https(headers) { SAFE } else { "" })
 }
 
 fn cookie(headers: &HeaderMap, token: &str, seconds: Millis) -> Cookie {
     let secure = if is_https(headers) { "; Secure" } else { "" };
-    let cookie = format!("{SESSION_COOKIE}={token}; Path=/; Max-Age={seconds}; HttpOnly; SameSite=Lax{secure}");
+    let name = cookie_name(headers);
+    let cookie = format!("{name}={token}; Path=/; Max-Age={seconds}; HttpOnly; SameSite=Lax{secure}");
     [(SET_COOKIE, cookie)]
 }
 
@@ -195,6 +208,16 @@ mod tests {
         let found = |list| session(&over("http", list));
         assert_eq!(found("theme=dark; agora_session=token; a=b"), Some(digest("token")));
         assert_eq!(found("not_agora_session=token; agora_session_=token"), None);
+        // Nothing says which one this browser was given here.
+        assert_eq!(found("agora_session=planted; agora_session=token"), None);
+    }
+
+    #[test]
+    fn behind_https_a_neighbour_cannot_plant_a_session() {
+        // A browser takes this name from this very host alone.
+        let found = |list| session(&over("https", list));
+        assert_eq!(found("agora_session=planted; __Host-agora_session=token"), Some(digest("token")));
+        assert_eq!(found("agora_session=planted"), None);
     }
 
     #[test]
@@ -204,6 +227,6 @@ mod tests {
             assert_eq!(is_https(&over(proto, "a=b")), expected, "{proto}");
         }
         let [(_, cookie)] = cookie(&over("https, http", "a=b"), "token", 60);
-        assert_eq!(cookie, "agora_session=token; Path=/; Max-Age=60; HttpOnly; SameSite=Lax; Secure");
+        assert_eq!(cookie, "__Host-agora_session=token; Path=/; Max-Age=60; HttpOnly; SameSite=Lax; Secure");
     }
 }

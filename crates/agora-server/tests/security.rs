@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use agora_types::*;
 use common::*;
-use reqwest::header::{HOST, ORIGIN};
+use reqwest::header::{COOKIE, HOST, ORIGIN};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
@@ -46,7 +46,9 @@ async fn behind_a_proxy_it_answers_to_its_public_name() {
     let server = Server::with(false, &["agora.example.com"]).await;
     let me = server.person();
     let through = |method: &Method, path: &str, host: &str| {
-        let request = me.request(method.clone(), path).header(HOST, host);
+        // As a browser holds it once it was given over https.
+        let request =
+            me.request(method.clone(), path).header(HOST, host).header(COOKIE, format!("__Host-{}", me.cookie()));
         request.header("x-forwarded-for", "203.0.113.9").header("x-forwarded-proto", "https")
     };
     let page = through(&Method::GET, "/questions", "agora.example.com").header(ORIGIN, "https://agora.example.com");

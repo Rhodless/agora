@@ -132,7 +132,7 @@ nothing.
 
 - Without a session, the API only says that people sign in here, whether somebody has an account yet, and what a link you hold
   opens. The files of the web app are public, and hold nothing of yours. A session lasts 30 days, in a cookie that scripts cannot
-  read.
+  read and, behind https, that a neighbour under the same domain can neither read nor replace.
 - After 8 wrong passwords for an account from one address, 100 from everywhere, or 40 from one address for any account, the next ones wait
   up to 15 minutes. The count starts again with the server. An unknown address gets the same answer, in the same time. Behind a proxy
   that does not [say who calls](configuration.md#behind-a-proxy), only the 100 tries for an account count.
