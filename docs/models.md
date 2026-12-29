@@ -9,8 +9,8 @@ Your plan comes with a command line tool. Agora runs that tool on your machine, 
 against your plan.
 
 Install the tool, then sign in from the settings of Agora: it opens the page of the vendor, and never sees your password.
-Claude and Gemini end with a code to paste back in Agora; OpenAI, Meta and xAI ask you for the code that Agora shows. It works
-the same when Agora runs on a server. You can also sign in from a terminal:
+Claude and Gemini end with a code to paste back in Agora. OpenAI asks you to type the code that Agora shows. Meta and xAI show
+the same code as Agora, for you to compare. It works the same when Agora runs on a server. You can also sign in from a terminal:
 
 | Vendor | Install | Sign in from a terminal |
 | --- | --- | --- |
@@ -22,14 +22,12 @@ the same when Agora runs on a server. You can also sign in from a terminal:
 
 - Before the first time with OpenAI, allow device codes in the security settings of ChatGPT. In a workspace, its administrator
   does.
-- You have 15 minutes to finish, 5 with Google. After a code that is refused, start again: the address changes too.
+- You have 15 minutes to finish, 10 with Meta, 5 with Google. After a code that is refused, start again: the address changes too.
 - Signing in or out in Agora does the same for the tool everywhere on that machine.
 - Claude ends a sign-in after some time, even if you use it. The settings then offer to sign in again.
 
 The first time it starts, Agora looks for these tools and adds a model for each plan that answers. A plan you sign in to from the
 settings gets its model too. You can add others there, and see what is not ready. `agora doctor` says the same in a terminal.
-
-Your plan is yours: this is meant for your own use, on your own machine. Read what your vendor says about it.
 
 The tools run in a [sandbox](security.md#the-sandbox). macOS has one. Linux needs
 [bubblewrap](https://github.com/containers/bubblewrap) (`apt install bubblewrap`, `dnf install bubblewrap`) and must let
@@ -39,6 +37,23 @@ the tools.
 Agora looks for a tool in the usual install folders, then in `PATH`, and skips the small scripts that version managers
 leave under the same name. To settle the question, give its path in a [variable](configuration.md#other-variables) such as
 `AGORA_CLAUDE_BIN`.
+
+### What the companies say
+
+Agora runs each tool as its company ships it, for the person who signed in. Companies do not agree on whether another app may do
+that, and they change their minds. Here is what they wrote in December 2026:
+
+- **Anthropic** [does not let other apps](https://code.claude.com/docs/en/legal-and-compliance) offer its sign-in or use the plans
+  of their users, and asks them to use API keys. It does let you sign in yourself to its unmodified Claude Code, which is what
+  Agora runs. It does not say on which side an app like this one falls, so an API key is the safe choice.
+- **OpenAI** [recommends an API key](https://learn.chatgpt.com/docs/auth) when a program runs Codex.
+- **Google** [allows](https://antigravity.google/terms) its unmodified tool behind the interface of another app, or run by a
+  program, but not as a mere way to its models for another agent. Breaking that can suspend your access to the tool.
+- **Meta** [keeps the sign-in of a plan](https://dev.meta.ai/legal/terms-of-service) for its own tool, which is what Agora runs.
+- **xAI** [opened its plans to one other app](https://grok.com/news/grok-opencode). Read its terms for the rest.
+
+If you have a doubt, or an account you cannot afford to lose, use an API key for that company. Either way, a plan is for its
+owner: do not share an Agora that runs on yours.
 
 ## API keys
 
@@ -56,7 +71,7 @@ Ollama, vLLM, LM Studio and others speak the OpenAI format. Give the address up 
 | LM Studio | `http://localhost:1234/v1` |
 | vLLM | `http://localhost:8000/v1` |
 
-If every model runs on such a server, nothing leaves your network. Mind the context window: a debate can need tens of
+If every model runs on such a server, no question leaves your network. Mind the context window: a debate can need tens of
 thousands of tokens, and some servers cut without a word what does not fit.
 
 ## Model and thinking level
