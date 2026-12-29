@@ -39,9 +39,13 @@ Kubernetes wants the same, said its own way:
 ```yaml
 spec:
   hostUsers: false
+  # A Service named `agora` would set AGORA_PORT.
+  enableServiceLinks: false
   securityContext:
     runAsNonRoot: true
     fsGroup: 10001
+    # The first time only: later, it would open the sign-ins to the group.
+    fsGroupChangePolicy: OnRootMismatch
     seccompProfile: { type: Unconfined }
     # On Ubuntu 24.04. Elsewhere: { type: Unconfined }
     appArmorProfile: { type: Localhost, localhostProfile: crun }
@@ -53,7 +57,8 @@ spec:
         capabilities: { drop: [ALL] }
 ```
 
-Run one copy only, and probe `/` with `localhost` as `Host`.
+Run one copy only, and probe `/` with `localhost` as `Host`. Agora believes whoever reaches its port here too: a `NetworkPolicy`
+that lets in nobody but your proxy is part of the installation.
 
 ## Keep and update
 
