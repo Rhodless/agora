@@ -59,6 +59,21 @@ pub(super) async fn enter(
     show: &Show<'_>,
     cancel: &CancellationToken,
 ) -> Result<bool, AgentError> {
+    match attempt(host, login, &mut answers, show, cancel).await? {
+        Some(through) => Ok(through),
+        // Codex gives up as soon as its vendor is busy for a moment. Nobody has seen anything yet: once more.
+        None => attempt(host, login, &mut answers, show, cancel).await.map(|through| through == Some(true)),
+    }
+}
+
+/// `None` when the tool ended without an address to open.
+async fn attempt(
+    host: &Host,
+    login: &'static Login,
+    answers: &mut mpsc::UnboundedReceiver<String>,
+    show: &Show<'_>,
+    cancel: &CancellationToken,
+) -> Result<Option<bool>, AgentError> {
     let failed = |e: io::Error| {
         tracing::warn!(tool = host.name, error = %e, "cannot start a sign-in");
         AgentError::Failed(Note::new("sign_in_refused"))
@@ -95,14 +110,14 @@ pub(super) async fn enter(
         }
     };
     group.stop().await;
-    if ended.is_ok() {
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let rest = async { tokio::join!(tail(&mut stdout, &mut out), tail(&mut stderr, &mut err)) };
-        let _ = timeout(LAST_WORDS, rest).await;
-        page.hear(&[out, err].concat());
-        show(SignIn { step: SignInStep::Checking, error: None, ..page.now });
-    }
-    ended
+    let through = ended?;
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let rest = async { tokio::join!(tail(&mut stdout, &mut out), tail(&mut stderr, &mut err)) };
+    let _ = timeout(LAST_WORDS, rest).await;
+    page.hear(&[out, err].concat());
+    let asked = page.now.url.is_some();
+    show(SignIn { step: SignInStep::Checking, error: None, ..page.now });
+    Ok((through || asked).then_some(through))
 }
 
 fn too_late(now: &SignIn) -> Note {
@@ -377,6 +392,21 @@ mod tests {
         };
         let played = play::<Muse>(dir.path(), &format!("{MUSE}; exec sleep 100"), person).await;
         assert_eq!(played.ended, Err("sign_in_expired".into()));
+    }
+
+    #[tokio::test]
+    async fn a_vendor_that_is_busy_for_a_moment_is_asked_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let tries = dir.path().join("tries");
+        let count = || std::fs::read_to_string(&tries).unwrap().lines().count();
+        let busy = format!("echo try >> {}; echo '503 Service Unavailable' >&2", tries.display());
+        let second = format!("{busy}; [ $(wc -l < {}) = 2 ] || exit 1; {MUSE}", tries.display());
+        let played = play::<Muse>(dir.path(), &second, |_| None).await;
+        assert_eq!((played.ended, count()), (Ok(true), 2));
+
+        let played = play::<Muse>(dir.path(), &format!("{busy}; exit 1"), |_| None).await;
+        assert_eq!((&played.ended, count()), (&Ok(false), 4));
+        assert_eq!(played.last().said, "503 Service Unavailable");
     }
 
     #[tokio::test]
