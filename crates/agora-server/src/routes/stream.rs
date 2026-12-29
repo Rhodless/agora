@@ -6,6 +6,7 @@ use agora_types::Event;
 use axum::Router;
 use axum::extract::State;
 use axum::http::HeaderMap;
+use axum::http::header::{CACHE_CONTROL, HeaderName};
 use axum::response::IntoResponse;
 use axum::response::sse::{self, KeepAlive, Sse};
 use axum::routing::get;
@@ -18,14 +19,20 @@ pub fn routes() -> Router<App> {
     Router::new().route("/stream", get(open))
 }
 
+/// A proxy that keeps or compresses an answer waits for more of it: nothing would come before the end of the debate. nginx
+/// reads the second one, the others the first.
+const AT_ONCE: [(HeaderName, &str); 2] =
+    [(CACHE_CONTROL, "no-store, no-transform"), (HeaderName::from_static("x-accel-buffering"), "no")];
+
 async fn open(State(app): State<App>, headers: HeaderMap) -> impl IntoResponse {
     let events = app.store.events();
     // A browser that reconnects gives back the id it received: it missed what happened in between.
     let hello = sse::Event::default().id("1").comment("connected");
     let missed = headers.contains_key("last-event-id").then(|| to_sse(&Event::Resync));
     let live = stream::unfold(events, async |mut events| Some((to_sse(&next(&mut events).await?), events)));
-    Sse::new(stream::iter([hello]).chain(stream::iter(missed)).chain(live).map(Ok::<_, Infallible>))
-        .keep_alive(KeepAlive::default())
+    let all = stream::iter([hello]).chain(stream::iter(missed)).chain(live).map(Ok::<_, Infallible>);
+    // A comment every 15 seconds: a proxy cuts what stays silent, Cloudflare after 100.
+    (AT_ONCE, Sse::new(all).keep_alive(KeepAlive::default()))
 }
 
 /// `None` once nothing more can happen.
