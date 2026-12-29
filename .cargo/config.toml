@@ -1,0 +1,4 @@
+# For `just types`, which writes the contract of the web app from the Rust types.
+[env]
+TS_RS_EXPORT_DIR = { value = "web/src/lib", relative = true }
+TS_RS_LARGE_INT = "number"

@@ -1,0 +1,35 @@
+{
+ "models": {
+  "grok-4.6": {
+   "info": {
+    "id": "grok-4.6",
+    "name": "Grok 4.6",
+    "description": "Latest frontier model",
+    "reasoning_effort": "high",
+    "supports_reasoning_effort": true,
+    "reasoning_efforts": [
+     {
+      "id": "xhigh",
+      "value": "xhigh",
+      "default": false
+     },
+     {
+      "id": "high",
+      "value": "high",
+      "default": true
+     },
+     {
+      "id": "medium",
+      "value": "medium",
+      "default": false
+     },
+     {
+      "id": "low",
+      "value": "low",
+      "default": false
+     }
+    ]
+   }
+  }
+ }
+}

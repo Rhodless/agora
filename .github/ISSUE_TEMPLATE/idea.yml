@@ -1,0 +1,16 @@
+name: Something could be better
+description: A need the app does not meet
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: The situation, rather than the feature. What do you do today instead?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: Your idea, if you have one, and what it would make worse.
