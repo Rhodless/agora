@@ -138,12 +138,6 @@ export type GoAgain = {
  */
 text: string, agentIds?: Array<string>, };
 
-export type Instance = { version: string, locale: Locale, 
-/**
- * At least one enabled agent is available: a question can be asked.
- */
-ready: boolean, };
-
 export type Limit = { 
 /**
  * Length of the window in minutes: 300 is five hours, 10080 a week.
@@ -230,7 +224,7 @@ defaultModel: string | null,
 /**
  * Commands to paste in a terminal, for tools that are not installed or signed out.
  */
-installCommand: string | null, loginCommand: string | null, checkedAt: number | null, };
+installCommand: string | null, loginCommand: string | null, };
 
 export type ProviderPatch = { 
 /**
@@ -269,8 +263,6 @@ answer: string | null, decision: string | null, createdAt: number, updatedAt: nu
  * Out of the list, and read-only until it is restored.
  */
 deletedAt: number | null, };
-
-export type QuestionPatch = { title?: string, context?: string, };
 
 /**
  * Computed from the debates and the decision: nobody sets it, and it is never stored.

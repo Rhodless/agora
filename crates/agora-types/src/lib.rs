@@ -164,16 +164,6 @@ pub struct ApiError {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
 #[serde(rename_all = "camelCase")]
-pub struct Instance {
-    pub version: String,
-    pub locale: Locale,
-    /// At least one enabled agent is available: a question can be asked.
-    pub ready: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase")]
 pub struct Settings {
     /// `null` until somebody chooses one: the web app then saves the browser's.
     pub locale: Option<Locale>,
@@ -245,7 +235,6 @@ pub struct Provider {
     /// Commands to paste in a terminal, for tools that are not installed or signed out.
     pub install_command: Option<String>,
     pub login_command: Option<String>,
-    pub checked_at: Option<Millis>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -379,15 +368,6 @@ pub struct NewQuestion {
     #[serde(default)]
     #[ts(optional)]
     pub agent_ids: Option<Vec<String>>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "types.gen.ts")]
-#[serde(rename_all = "camelCase", default)]
-#[ts(optional_fields)]
-pub struct QuestionPatch {
-    pub title: Option<String>,
-    pub context: Option<String>,
 }
 
 /// Starts again with what was said so far. A single agent answers alone, without a result.

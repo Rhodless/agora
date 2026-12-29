@@ -14,8 +14,7 @@ use tokio::net::TcpListener;
 use tokio::time::sleep;
 
 /// Every kind of route, the stream and the tools included.
-const ROUTES: [(Method, &str); 9] = [
-    (Method::GET, "/instance"),
+const ROUTES: [(Method, &str); 8] = [
     (Method::GET, "/questions"),
     (Method::POST, "/questions"),
     (Method::GET, "/questions/1/export"),

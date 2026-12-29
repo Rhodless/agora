@@ -45,12 +45,10 @@ async fn a_question_goes_from_the_first_answers_to_the_decision() {
     let models = Models::new(debating).await;
     let server = Server::new().await;
     let me = server.person();
-    assert!(!me.get::<Instance>("/instance").await.ready);
     assert_eq!(me.refused(Method::POST, "/questions", json!({ "title": "Which?" })).await.1, "no_agent_available");
     assert!(me.questions("").await.is_empty() && me.questions("?deleted=true").await.is_empty(), "nothing is left");
 
     let agents = me.hire(&models, ["Alpha", "Beta", "Gamma"]).await;
-    assert!(me.get::<Instance>("/instance").await.ready);
     let mut tab = me.live().await;
     let asked: Question = me.post("/questions", json!({ "title": "Which database?", "context": "One server." })).await;
     let id = asked.summary.id.clone();
@@ -164,12 +162,12 @@ async fn a_deleted_question_comes_back_until_it_is_erased() {
     eventually("both hung up", async || (models.open() == 0).then_some(())).await;
     assert!(me.questions("").await.is_empty() && me.questions("?q=heberger").await.is_empty());
     assert_eq!(me.questions("?deleted=true").await[0].id, id);
-    assert_eq!(me.refused(Method::PATCH, &path, json!({ "title": "?" })).await, (409, "question_deleted".into()));
+    let decided = me.refused(Method::PUT, &format!("{path}/decision"), json!({ "text": "Here." })).await;
+    assert_eq!(decided, (409, "question_deleted".into()));
 
     let back: Question = me.post(&format!("{path}/restore"), json!({})).await;
     assert_eq!((back.summary.deleted_at, back.debates[0].status), (None, DebateStatus::Stopped));
-    let _: Question = me.patch(&path, json!({ "title": "Où héberger le site ?" })).await;
-    assert_eq!(me.questions("?q=HEBERGER%20site").await[0].id, id);
+    assert_eq!(me.questions("?q=HEBERGER").await[0].id, id);
 
     me.send(Method::DELETE, &path).await;
     me.send(Method::DELETE, &format!("{path}/forever")).await;
@@ -187,7 +185,7 @@ async fn nothing_is_debated_on_a_question_deleted_at_the_same_moment() {
     store.create_agent(alpha).await.unwrap();
     let id = store.create_question("Which database?", "").await.unwrap().summary.id;
 
-    let app = App { store: store.clone(), engine: engine.clone(), allow_open: false };
+    let app = App { store: store.clone(), engine: engine.clone(), allow_open: false, host_names: Default::default() };
     let mut deleting = pin!(app.delete(&id));
     // Begun, then left there while the other request gets through.
     assert!(deleting.as_mut().now_or_never().is_none());

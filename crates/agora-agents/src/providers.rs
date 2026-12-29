@@ -181,7 +181,6 @@ fn vendor_name(vendor: Vendor) -> &'static str {
 }
 
 fn provider(row: ProviderRow) -> Provider {
-    let checked_at = row.status.as_ref().map(|s| s.checked_at);
     let status = row.status.unwrap_or_else(|| ProviderStatus::new(ProviderState::Unchecked, None));
     let tool = cli::TOOLS.iter().find(|tool| row.access == Access::Subscription && tool.vendor == row.vendor);
     Provider {
@@ -199,7 +198,6 @@ fn provider(row: ProviderRow) -> Provider {
         default_model: status.default_model,
         install_command: tool.map(|tool| tool.install.to_owned()),
         login_command: tool.map(|tool| tool.login.to_owned()),
-        checked_at,
     }
 }
 

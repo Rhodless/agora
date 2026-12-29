@@ -125,9 +125,15 @@ impl Stage {
         self.engine.ask(&self.question, "", self.named(names)).await
     }
 
+    /// The debate as it is now.
+    async fn read(&self, id: &str) -> Debate {
+        let debates = self.store.question(&self.question).await.unwrap().debates;
+        debates.into_iter().find(|debate| debate.id == id).unwrap()
+    }
+
     /// The debate once it has ended.
     async fn over(&self, id: &str) -> Debate {
-        self.until(async || Some(self.store.debate(id).await.unwrap()).filter(|debate| debate.ended_at.is_some())).await
+        self.until(async || Some(self.read(id).await).filter(|debate| debate.ended_at.is_some())).await
     }
 
     async fn debate(&self, names: &[&str]) -> Debate {
@@ -383,7 +389,7 @@ async fn stopping_keeps_what_was_written_and_the_question_can_be_asked_again() {
     assert_eq!(stage.ask(&["Claude"]).await.unwrap_err().note.code, "debate_running");
     sleep(Duration::from_millis(50)).await;
     stage.engine.stop(&id).await.unwrap();
-    let stopped = stage.store.debate(&id).await.unwrap();
+    let stopped = stage.read(&id).await;
     assert_eq!(
         (stopped.status, stopped.error.as_ref()),
         (DebateStatus::Stopped, None),
@@ -467,7 +473,7 @@ async fn shutdown_stops_and_waits() {
     let id = stage.ask(&["Claude", "Codex"]).await.unwrap().id;
     sleep(Duration::from_millis(50)).await;
     stage.engine.shutdown().await;
-    let debate = stage.store.debate(&id).await.unwrap();
+    let debate = stage.read(&id).await;
     assert_eq!(debate.error, Some(Note::new("server_restarted")), "nobody pressed Stop");
     assert!(debate.turns.len() == 2 && debate.turns.iter().all(|t| t.text == "Start"));
 }
@@ -688,7 +694,7 @@ async fn detection_lists_the_tools_once() {
     let tools: Vec<_> = providers.iter().filter(|p| p.access == Access::Subscription).collect();
     let ids: Vec<_> = tools.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(ids, ["claude-code", "codex", "gemini-cli", "muse", "grok"]);
-    assert!(tools.iter().all(|p| p.login_command.is_some() && p.checked_at.is_some()));
+    assert!(tools.iter().all(|p| p.login_command.is_some() && p.state != ProviderState::Unchecked));
     assert_eq!(tools[4].state, ProviderState::Missing, "nobody plays Grok here");
 }
 
@@ -722,11 +728,11 @@ async fn a_real_debate() {
     let question = store.create_question(&var("AGORA_QUESTION"), &var("AGORA_CONTEXT")).await.unwrap().summary.id;
     let added = [Some(String::new()), Some(var("AGORA_ADD")).filter(|added| !added.is_empty())];
     for added in added.into_iter().flatten() {
-        let id = engine.ask(&question, &added, Some(team.keys().cloned().collect())).await.unwrap().id;
-        while store.debate(&id).await.unwrap().ended_at.is_none() {
+        engine.ask(&question, &added, Some(team.keys().cloned().collect())).await.unwrap();
+        while store.question(&question).await.unwrap().running().is_some() {
             sleep(Duration::from_millis(200)).await;
         }
-        let debate = store.debate(&id).await.unwrap();
+        let debate = store.question(&question).await.unwrap().debates.pop().unwrap();
         let name = |id: &String| team[id];
         for turn in &debate.turns {
             let seconds = (turn.ended_at.unwrap() - turn.created_at) / 1000;

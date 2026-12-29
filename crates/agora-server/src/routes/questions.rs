@@ -15,7 +15,7 @@ use crate::export::{self, CONTENT_POLICY};
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/questions", get(list).post(ask))
-        .route("/questions/{id}", get(read).patch(change).delete(remove))
+        .route("/questions/{id}", get(read).delete(remove))
         .route("/questions/{id}/restore", post(restore))
         .route("/questions/{id}/forever", delete(forget))
         .route("/questions/{id}/debates", post(go_again))
@@ -42,10 +42,6 @@ async fn ask(State(app): State<App>, Json(question): Json<NewQuestion>) -> Reply
 
 async fn read(State(app): State<App>, Path(id): Path<String>) -> Reply<Question> {
     Ok(Json(app.store.question(&id).await?))
-}
-
-async fn change(State(app): State<App>, Path(id): Path<String>, Json(patch): Json<QuestionPatch>) -> Reply<Question> {
-    Ok(Json(app.store.change_question(&id, patch).await?))
 }
 
 async fn remove(State(app): State<App>, Path(id): Path<String>) -> Done {
