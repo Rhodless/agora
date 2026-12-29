@@ -1,8 +1,8 @@
 'use client';
 
 import { XIcon } from '@phosphor-icons/react';
-import { AlertDialog, Dialog as RDialog, Popover as RPopover, Tooltip } from 'radix-ui';
-import { type ReactNode, useId, useRef } from 'react';
+import { AlertDialog, DropdownMenu, Dialog as RDialog, Popover as RPopover, Tooltip } from 'radix-ui';
+import { type ReactNode, useId, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import { Button, IconButton } from './controls';
@@ -82,6 +82,70 @@ export function Popover({
   );
 }
 
+/** A few actions under or above their button, named by it. */
+export function Menu({
+  trigger,
+  children,
+  side = 'bottom',
+  align = 'start',
+  within,
+}: {
+  trigger: ReactNode;
+  children: ReactNode;
+  side?: 'top' | 'bottom';
+  align?: 'start' | 'end';
+  /** Id of the element that holds it. On a phone, the sidebar is above the page: its menu has to be inside. */
+  within?: string;
+}) {
+  const [holder, setHolder] = useState<HTMLElement | null>(null);
+  return (
+    <DropdownMenu.Root modal={false} onOpenChange={() => setHolder(within ? document.getElementById(within) : null)}>
+      <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
+      <DropdownMenu.Portal container={holder}>
+        <DropdownMenu.Content
+          loop
+          side={side}
+          align={align}
+          sideOffset={5}
+          collisionPadding={10}
+          // The focus goes back to the button, unless a window that the menu opened has it.
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            if (document.activeElement === document.body) buttonOf(e.currentTarget as Element)?.focus();
+          }}
+          className="z-50 min-w-48 origin-(--radix-popper-transform-origin) rounded-lg bg-paper p-1 shadow-pop outline-none data-[state=closed]:animate-pop-out data-[state=open]:animate-pop"
+        >
+          {children}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+const buttonOf = (menu: Element) => document.getElementById(menu.getAttribute('aria-labelledby') ?? '');
+
+export const MenuItem = ({
+  icon,
+  danger,
+  children,
+  onSelect,
+}: {
+  icon: ReactNode;
+  danger?: boolean;
+  children: ReactNode;
+  onSelect: () => void;
+}) => (
+  <DropdownMenu.Item
+    onSelect={onSelect}
+    className={cn(
+      'flex min-h-[30px] cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm outline-none select-none data-[highlighted]:bg-hover pointer-coarse:min-h-10',
+      danger && 'text-red',
+    )}
+  >
+    <span className={cn('flex shrink-0', !danger && 'text-soft')}>{icon}</span>
+    {children}
+  </DropdownMenu.Item>
+);
+
 const OVERLAY = 'fixed inset-0 z-50 bg-[#0f0f0f66] data-[state=closed]:animate-fade-out data-[state=open]:animate-fade';
 const PANEL =
   'fixed inset-x-0 z-50 mx-auto w-[calc(100vw-24px)] rounded-xl bg-paper shadow-dialog data-[state=closed]:animate-dialog-out data-[state=open]:animate-dialog';
@@ -91,7 +155,10 @@ function useFocusBack() {
   const from = useRef<HTMLElement | null>(null);
   return {
     onOpenAutoFocus: () => {
-      from.current = document.activeElement as HTMLElement | null;
+      const at = document.activeElement as HTMLElement | null;
+      // An action of a menu, which is closing: its button stays.
+      const menu = at?.closest('[role=menu]');
+      from.current = menu ? buttonOf(menu) : at;
     },
     onCloseAutoFocus: (e: Event) => {
       e.preventDefault();

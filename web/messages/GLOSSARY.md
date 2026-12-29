@@ -6,7 +6,7 @@ One word for one thing, in the app, the export, the MCP server and the README. E
 | --- | --- | --- |
 | What a person asks | question, context | question, contexte |
 | What the models do with it | debate | débat |
-| What the person chooses | decision, "You decided:" | décision, « Vous avez décidé : » |
+| What the person chooses | decision, "You decided:", "Ada decided:" | décision, « Vous avez décidé : », « Ada a décidé : » |
 | Something they could do, in a result | option | option |
 | Round 1 | first answers | premières réponses |
 | The rounds in the middle | objections, "Claude objects" | objections, « Claude objecte » |
@@ -19,7 +19,11 @@ One word for one thing, in the app, the export, the MCP server and the README. E
 | A state in the list | debating, to decide, decided | en débat, à décider, décidé |
 | Who debates | model, never "agent" | modèle, jamais « agent » |
 | How a model is reached | plan, API key | abonnement, clé d’API |
-| What a plan asks first | sign in, sign out | se connecter, se déconnecter |
+| What a plan asks first, and a person | sign in, sign out | se connecter, se déconnecter |
+| Someone who signs in | person, people, never "user" or "member" | personne, personnes, jamais « utilisateur » ni « membre » |
+| Whoever manages the people and the models | admin | administrateur, « Admin » sur une étiquette |
+| What lets people in, or changes a password | link | lien |
+| What was done before people signed in | "Someone, before accounts" | « Quelqu’un, avant les comptes » |
 
 - Short sentences, everyday verbs. A button names its effect, and the message that follows uses the same verb.
 - French says "vous". It needs a no-break space inside « » and before `:`, `;`, `?` and `!`: `bun run i18n` says where one

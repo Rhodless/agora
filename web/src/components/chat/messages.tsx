@@ -1,18 +1,18 @@
 'use client';
 
-import { Fragment, type ReactNode, useState } from 'react';
+import { type ComponentProps, Fragment, type ReactNode, useState } from 'react';
 import { Markdown } from '@/components/markdown';
 import { Button } from '@/components/ui/controls';
 import { Avatar } from '@/components/ui/display';
 import { Tip } from '@/components/ui/overlay';
-import { useUndecide, useWho } from '@/lib/client/api';
+import { useAuthor, useUndecide, useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { noteText, useDates, useT } from '@/lib/i18n';
-import type { Debate, Question, Turn, Vendor } from '@/lib/types';
+import type { Debate, Question, Turn } from '@/lib/types';
 import { Dots, Notice } from './bits';
 import { DebateCard } from './debate-card';
 
-/** What the person asked and added, a card for each debate, and the decision, in the order they came. */
+/** What people asked and added, a card for each debate, and the decision, in the order they came. */
 export function Conversation({
   question,
   open,
@@ -24,12 +24,13 @@ export function Conversation({
   onOpen: (debate: string) => void;
 }) {
   const t = useT('chat');
+  const author = useAuthor();
   const { debates, decision, decidedAt } = question;
   // The decision stays where it was taken, between two debates or after the last one.
   const after = decision === null ? -1 : debates.findLastIndex((d) => d.createdAt <= (decidedAt ?? 0));
   return (
     <>
-      <Message from="you" at={question.createdAt}>
+      <Message of={author(question.askedBy)} at={question.createdAt}>
         <p className="font-semibold wrap-anywhere">{question.title}</p>
         <Long text={question.context} />
       </Message>
@@ -37,15 +38,15 @@ export function Conversation({
       {debates.map((d, i) => (
         <Fragment key={d.id}>
           {(i > 0 || d.text) && (
-            <Message from="you" at={d.createdAt}>
+            <Message of={author(d.askedBy)} at={d.createdAt}>
               {d.agentIds.length === 1 && <Mention id={d.agentIds[0]!} />}
-              <Long text={d.text || t('askedAgain')} />
+              <Long text={d.text || t('askedAgain', { who: author(d.askedBy).who })} />
             </Message>
           )}
           {d.agentIds.length === 1 ? (
-            d.turns.map((turn) => <Said key={turn.id} turn={turn} />)
+            d.turns.map((turn) => <Said key={turn.id} turn={turn} stoppedBy={d.stoppedBy} />)
           ) : (
-            <Message id={d.id} from="all" at={d.createdAt}>
+            <Message id={d.id} of="all" name={t('debate')} at={d.createdAt}>
               <DebateCard
                 question={question}
                 debate={d}
@@ -62,16 +63,19 @@ export function Conversation({
   );
 }
 
-/** What the person decided. Another option, or other words, replace it. */
+/** What was decided. Another option, or other words, replace it. */
 function Decision({ question }: { question: Question }) {
   const t = useT('chat');
   const common = useT('common');
   const undecide = useUndecide(question);
+  const author = useAuthor()(question.decidedBy);
   return (
-    <Message from="you" at={question.decidedAt}>
+    <Message of={author} at={question.decidedAt}>
       <div className="mt-1 mb-1 flex max-w-[720px] items-start gap-3 rounded-lg bg-tag-green px-4 py-3">
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-semibold text-tag-green-ink">{common('youDecided')}</p>
+          <p className="text-[13px] font-semibold text-tag-green-ink">
+            {common('decided', { who: author.who, name: author.name })}
+          </p>
           <p className="mt-0.5 font-semibold whitespace-pre-line wrap-anywhere">{question.decision}</p>
         </div>
         {question.deletedAt === null && (
@@ -105,7 +109,7 @@ export function Exchanges({ debate, step }: { debate: Debate; step?: number }) {
         </Fragment>
       ))}
       {debate.status === 'concluding' && (
-        <Message from="all">
+        <Message of="all" name={t('debate')}>
           <p className="text-soft">
             {t('concluding')}
             <Dots />
@@ -126,31 +130,31 @@ const Mark = ({ children }: { children: ReactNode }) => (
 
 const Mention = ({ id }: { id: string }) => <span className="mention">@{useWho()(id).name}</span>;
 
-/** `from`: the person, all the models together, or one of them. */
+/** `of`: a person, all the models together, or the company of one of them. A person brings their name. */
 function Message({
   id,
-  from,
+  of,
+  name = typeof of === 'object' ? of.name : '',
   at,
   children,
 }: {
   id?: string;
-  from: 'you' | 'all' | { name: string; vendor: Vendor };
+  of: ComponentProps<typeof Avatar>['of'];
+  name?: string;
   at?: number | null;
   children: ReactNode;
 }) {
-  const t = useT('chat');
   const { time, date } = useDates();
-  const name = from === 'you' ? t('you') : from === 'all' ? t('debate') : from.name;
   return (
     <article
       id={id}
       aria-label={name}
       className={cn(
         'flex animate-fade gap-2.5 px-4 pt-2 pb-[3px] transition-colors duration-100',
-        from !== 'all' && 'hover:bg-side',
+        of !== 'all' && 'hover:bg-side',
       )}
     >
-      <Avatar of={typeof from === 'string' ? from : from.vendor} className="mt-0.5" />
+      <Avatar of={of} className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <p className="flex items-baseline gap-2 leading-[22px]">
           <span className="truncate text-[15px] font-semibold">{name}</span>
@@ -168,16 +172,20 @@ function Message({
   );
 }
 
-/** What a model says in one round. `waiting`: it is about to speak, in a debate that is played again. */
-function Said({ turn, waiting }: { turn: Turn; waiting?: boolean }) {
+/**
+ * What a model says in one round. `waiting`: it is about to speak, in a debate that is played again. `stoppedBy`: who
+ * stopped a model asked alone, as no card says it.
+ */
+function Said({ turn, waiting, stoppedBy = null }: { turn: Turn; waiting?: boolean; stoppedBy?: string | null }) {
   const t = useT('chat');
   const common = useT('common');
   const who = useWho();
+  const author = useAuthor();
   const { name, vendor } = who(turn.agentId);
   const { against, claim } = turn;
   if (waiting || (!claim && !against && !turn.text && turn.endedAt === null))
     return (
-      <Message from={{ name, vendor }}>
+      <Message of={vendor} name={name}>
         <p className="text-soft">
           {t(turn.kind === 'attack' ? 'agent.reading' : 'agent.thinking', { name })}
           <Dots />
@@ -185,7 +193,7 @@ function Said({ turn, waiting }: { turn: Turn; waiting?: boolean }) {
       </Message>
     );
   return (
-    <Message from={{ name, vendor }} at={turn.endedAt ?? turn.createdAt}>
+    <Message of={vendor} name={name} at={turn.endedAt ?? turn.createdAt}>
       <div className="prose">
         {claim && <p className="font-semibold">{claim}</p>}
         {against && (
@@ -217,12 +225,16 @@ function Said({ turn, waiting }: { turn: Turn; waiting?: boolean }) {
           {t('agent.silent', { name })}. {turn.error && noteText(turn.error)}
         </Notice>
       )}
-      {turn.status === 'stopped' && <Notice tone="quiet">{t('answerStopped')}</Notice>}
+      {turn.status === 'stopped' && (
+        <Notice tone="quiet">
+          {stoppedBy ? t('answerStoppedBy', { name: author(stoppedBy).name }) : t('answerStopped')}
+        </Notice>
+      )}
     </Message>
   );
 }
 
-/** What the person wrote. A long text shows its beginning. */
+/** What a person wrote. A long text shows its beginning. */
 function Long({ text }: { text: string }) {
   const t = useT('chat');
   const [open, setOpen] = useState(false);

@@ -4,7 +4,7 @@ import { notifyManager, useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { curly } from '../debate';
 import type { Event } from '../types';
-import { receive, rereadAll } from './api';
+import { receive, rereadAll, rereadMe } from './api';
 
 const Offline = createContext(false);
 /** True when the server no longer answers. It turns false by itself, once everything on screen is being read again. */
@@ -45,6 +45,8 @@ export function Live({ children }: { children: ReactNode }) {
       };
       stream.onerror = () => {
         lost ||= window.setTimeout(() => setOffline(true), 2000);
+        // The server also ends the stream of a session that is over: the sign-in page then comes back.
+        rereadMe(qc);
         // The browser tries again by itself, unless the server refused.
         if (stream.readyState === EventSource.CLOSED) retry = window.setTimeout(connect, 2000);
       };

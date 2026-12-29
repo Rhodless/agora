@@ -2,7 +2,6 @@
   "questions": "Questions",
   "conversation": "Conversation",
   "debate": "Débat",
-  "you": "Vous",
   "back": "Revenir à la conversation",
   "closeDebate": "Fermer le débat",
   "replay": "Revoir le débat",
@@ -10,7 +9,7 @@
   "download": "Télécharger en page web",
   "delete": "Supprimer cette question",
   "backToLatest": "Revenir en bas",
-  "askedAgain": "Vous avez relancé le débat.",
+  "askedAgain": "{who, select, you {Vous avez relancé le débat.} other {A relancé le débat.}}",
   "showMore": "Lire la suite",
   "showLess": "Réduire",
   "elapsedSeconds": "{s} s",
@@ -56,7 +55,7 @@
   },
   "choose": "Que choisissez-vous ?",
   "chooseThis": "Choisir",
-  "chosen": "Votre choix",
+  "chosen": "{who, select, you {Votre choix} person {Choisie par {name}} other {Choisie}}",
   "own": "Ou décidez avec vos propres mots",
   "decideAlone": "Que décidez-vous ?",
   "decide": "Décider",
@@ -86,5 +85,7 @@
   "removeLink": "Retirer le lien",
   "gaveUp": "Ils ont abandonné {count, plural, =1 {une idée} =2 {deux idées} =3 {trois idées} =4 {quatre idées} =5 {cinq idées} =6 {six idées} =7 {sept idées} =8 {huit idées} =9 {neuf idées} =10 {dix idées} other {# idées}}",
   "before": "{count, plural, =1 {Une chose à vérifier avant d’agir} =2 {Deux choses à vérifier avant d’agir} =3 {Trois choses à vérifier avant d’agir} other {# choses à vérifier avant d’agir}}",
-  "disagree": "Ils restent en désaccord sur {count, plural, =1 {un point} =2 {deux points} =3 {trois points} other {# points}}"
+  "disagree": "Ils restent en désaccord sur {count, plural, =1 {un point} =2 {deux points} =3 {trois points} other {# points}}",
+  "stoppedBy": "{name} l’a arrêté au tour {round} sur {rounds}, avant le résultat.",
+  "answerStoppedBy": "Réponse arrêtée par {name}"
 }

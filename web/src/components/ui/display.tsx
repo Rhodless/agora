@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { STATE_COLOR, TAG_CLASS, type TagColor } from '@/lib/colors';
 import { useT } from '@/lib/i18n';
+import { type Author, initials, tile } from '@/lib/people';
 import type { QuestionState, Vendor } from '@/lib/types';
 
 /** The mark of the company behind a model, from public/agents. Always beside its name: a screen reader skips it. */
@@ -29,31 +30,41 @@ export const Empty = ({ title, children, action }: { title: string; children?: R
   </div>
 );
 
-/** Square tile of an author: the person, Agora when it speaks for all of them, or the mark of a model. */
+/** Square tile of an author: a person, Agora when it speaks for all the models, or the mark of one of them. */
 export function Avatar({
   of,
   size = 36,
   className,
 }: {
-  of: 'you' | 'all' | Vendor;
+  of: Author | 'all' | Vendor;
   size?: number;
   className?: string;
 }) {
   const box = { width: size, height: size, borderRadius: Math.max(4, Math.round(size / 5)) };
   const base = cn('inline-flex shrink-0 items-center justify-center', className);
-  if (of !== 'you' && of !== 'all')
+  if (typeof of === 'object')
+    return of.who === 'person' ? (
+      <span
+        aria-hidden
+        style={{ ...box, fontSize: Math.max(9, size * 0.4) }}
+        className={cn(base, 'leading-none font-semibold select-none', tile(of.id))}
+      >
+        {initials(of.name)}
+      </span>
+    ) : (
+      <span aria-hidden style={box} className={cn(base, of.who === 'you' ? TAG_CLASS.blue : 'bg-active text-soft')}>
+        <UserIcon size={size * 0.56} weight="fill" />
+      </span>
+    );
+  if (of !== 'all')
     return (
       <span aria-hidden style={box} className={cn(base, 'bg-paper shadow-[inset_0_0_0_1px_var(--color-line-strong)]')}>
         <Mark vendor={of} size={size * 0.62} />
       </span>
     );
   return (
-    <span aria-hidden style={box} className={cn(base, of === 'you' ? TAG_CLASS.blue : 'bg-ink text-white')}>
-      {of === 'you' ? (
-        <UserIcon size={size * 0.56} weight="fill" />
-      ) : (
-        <UsersThreeIcon size={size * 0.62} weight="fill" />
-      )}
+    <span aria-hidden style={box} className={cn(base, 'bg-ink text-white')}>
+      <UsersThreeIcon size={size * 0.62} weight="fill" />
     </span>
   );
 }

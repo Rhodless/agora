@@ -18,9 +18,15 @@
   "notFoundTitle": "Il n’y a rien à cette adresse",
   "notFoundText": "La question a peut-être été supprimée pour de bon, ou l’adresse est incomplète.",
   "questionDeleted": "Question supprimée",
-  "questionIsDeleted": "Vous avez supprimé cette question.",
-  "youDecided": "Vous avez décidé :",
+  "questionIsDeleted": "{who, select, you {Vous avez supprimé cette question.} person {{name} a supprimé cette question.} other {Cette question est supprimée.}}",
   "movedBy": "Objection de {name}.",
   "search": "Rechercher",
-  "nothing": "Aucun résultat"
+  "nothing": "Aucun résultat",
+  "you": "Vous",
+  "nobody": "Quelqu’un, avant les comptes",
+  "decided": "{who, select, you {Vous avez décidé :} person {{name} a décidé :} other {Décidé :}}",
+  "showPassword": "Afficher le mot de passe",
+  "hidePassword": "Masquer le mot de passe",
+  "signOut": "Se déconnecter",
+  "yourAccount": "Votre compte"
 }

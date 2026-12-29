@@ -1,12 +1,18 @@
+import { useAdmin } from '@/lib/client/api';
 import { noteText, useDates, useT } from '@/lib/i18n';
 import type { Provider } from '@/lib/types';
 import { backAt } from './rules';
 
-/** Why a plan or a key does not answer, in one sentence: "Codex is not installed on this computer." */
+/**
+ * Why a plan or a key does not answer, in one sentence: "Codex is not installed on this computer." Whoever cannot repair
+ * it is told who can.
+ */
 export function useTrouble() {
   const t = useT('settings');
   const { time, date } = useDates();
+  const admin = useAdmin();
   return ({ state, access, label, keyHint, baseUrl, limits, detail }: Provider) => {
+    if (!admin && state !== 'limited') return t('state.askAdmin');
     const own = baseUrl ? 'yes' : 'no';
     if (state === 'missing') return t('state.missing', { tool: label });
     if (state === 'signed_out') {

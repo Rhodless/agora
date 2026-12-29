@@ -1,6 +1,9 @@
 import { ChatsIcon, CheckSquareIcon, CircleHalfIcon, ClockIcon, type Icon } from '@phosphor-icons/react';
-import { Skeleton, State } from '@/components/ui/display';
+import { Avatar, Skeleton, State } from '@/components/ui/display';
+import { Tip } from '@/components/ui/overlay';
+import { useAuthor, useMe } from '@/lib/client/api';
 import { useDates, useT } from '@/lib/i18n';
+import type { Author } from '@/lib/people';
 import { Link } from '@/lib/router';
 import type { QuestionSummary } from '@/lib/types';
 
@@ -12,9 +15,12 @@ const CELL = 'min-w-0 px-2';
 export function QuestionTable({ questions }: { questions?: QuestionSummary[] }) {
   const t = useT('ask');
   const { when } = useDates();
+  const author = useAuthor();
+  const { accounts } = useMe().data!;
+  const title = t('past', { who: accounts ? 'person' : 'you' });
   return (
-    <section aria-label={t('past')} className="mt-7">
-      <h2 className="heading">{t('past')}</h2>
+    <section aria-label={title} className="mt-7">
+      <h2 className="heading">{title}</h2>
       <div aria-hidden className={`${ROW} mt-2 h-8 text-soft max-md:hidden`}>
         <Head Icon={ChatsIcon}>{t('column.question')}</Head>
         <Head Icon={CircleHalfIcon}>{t('column.state')}</Head>
@@ -29,7 +35,10 @@ export function QuestionTable({ questions }: { questions?: QuestionSummary[] }) 
                   href={`/q/${q.number}`}
                   className={`${ROW} min-h-9 py-1.5 transition-colors duration-100 -outline-offset-2 hover:bg-wash`}
                 >
-                  <span className={`${CELL} truncate font-[500]`}>{q.title}</span>
+                  <span className={`${CELL} flex items-center gap-2 font-[500]`}>
+                    {accounts && <Asker {...author(q.askedBy)} />}
+                    <span className="truncate">{q.title}</span>
+                  </span>
                   <span className={CELL}>
                     <State state={q.state} />
                   </span>
@@ -54,6 +63,15 @@ export function QuestionTable({ questions }: { questions?: QuestionSummary[] }) 
     </section>
   );
 }
+
+const Asker = (author: Author) => (
+  <Tip label={author.name} side="top">
+    <span className="flex shrink-0">
+      <Avatar of={author} size={20} />
+      <span className="sr-only">{author.name}</span>
+    </span>
+  </Tip>
+);
 
 const Head = ({ Icon, children }: { Icon: Icon; children: string }) => (
   <span className={`${CELL} flex items-center gap-1.5`}>

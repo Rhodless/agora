@@ -6,11 +6,12 @@ import { Markdown } from '@/components/markdown';
 import { Button, button, HIT, Textarea } from '@/components/ui/controls';
 import { Avatar, Pill } from '@/components/ui/display';
 import { Popover, Tip } from '@/components/ui/overlay';
-import { useAgents, useDecide, useGoAgain, useWho } from '@/lib/client/api';
+import { useAgents, useAuthor, useDecide, useGoAgain, useWho } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 import { AGREEMENT_COLOR, STAND_COLOR, TAG_CLASS } from '@/lib/colors';
 import { isRunning } from '@/lib/debate';
 import { noteText, useT } from '@/lib/i18n';
+import type { Author } from '@/lib/people';
 import { Link } from '@/lib/router';
 import { useKept } from '@/lib/storage';
 import {
@@ -43,6 +44,7 @@ export function DebateCard({
   onOpen: () => void;
 }) {
   const t = useT('chat');
+  const author = useAuthor();
   const box = useSmoothHeight<HTMLDivElement>(d.status);
   const live = isRunning(d);
   const locked = question.deletedAt !== null;
@@ -82,7 +84,11 @@ export function DebateCard({
               <span className="font-semibold">{d.status === 'stopped' ? t('debateStopped') : t('debateFailed')}</span>
             </div>
             <Notice tone={d.status === 'stopped' ? 'quiet' : 'error'}>
-              {d.error ? noteText(d.error) : t('stoppedAt', { round: d.round, rounds: d.rounds })}
+              {d.error
+                ? noteText(d.error)
+                : d.stoppedBy
+                  ? t('stoppedBy', { name: author(d.stoppedBy).name, round: d.round, rounds: d.rounds })
+                  : t('stoppedAt', { round: d.round, rounds: d.rounds })}
             </Notice>
             <LeftOut d={d} />
             <div className="mt-3 flex flex-wrap gap-2">
@@ -225,6 +231,7 @@ function Result({
   choose?: (decision: DecisionInput) => void;
 }) {
   const t = useT('chat');
+  const author = useAuthor()(question.decidedBy);
   const { decisionFrom } = question;
   return (
     <>
@@ -246,7 +253,7 @@ function Result({
             <Option
               key={option.title}
               option={option}
-              chosen={decisionFrom?.debateId === d.id && decisionFrom.option === i}
+              chosen={decisionFrom?.debateId === d.id && decisionFrom.option === i ? author : undefined}
               onChoose={choose && (() => choose({ text: '', choice: { debateId: d.id, option: i } }))}
             />
           ))}
@@ -271,8 +278,8 @@ function Result({
   );
 }
 
-/** What one can do: what it is, who is for it, and the button that decides. */
-function Option({ option, chosen, onChoose }: { option: Opt; chosen: boolean; onChoose?: () => void }) {
+/** What one can do: what it is, who is for it, and the button that decides, or who `chose` it. */
+function Option({ option, chosen, onChoose }: { option: Opt; chosen?: Author; onChoose?: () => void }) {
   const t = useT('chat');
   return (
     <li className="py-3.5">
@@ -287,7 +294,7 @@ function Option({ option, chosen, onChoose }: { option: Opt; chosen: boolean; on
         {chosen ? (
           <span className="inline-flex h-7 items-center gap-1.5 text-[13px] font-[550] text-tag-green-ink">
             <CheckCircleIcon size={16} weight="fill" className="text-green" />
-            {t('chosen')}
+            {t('chosen', { who: chosen.who, name: chosen.name })}
           </span>
         ) : (
           onChoose && (
