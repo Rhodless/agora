@@ -68,6 +68,11 @@ impl Engine {
         }
     }
 
+    /// This engine, writing in another store: that of the person who adds a key, who may lose their rights while it is checked.
+    pub fn writing_in(&self, store: Store) -> Self {
+        Self { store, ..self.clone() }
+    }
+
     /// Creates a question and starts its debate, or creates nothing when no debate can start.
     /// `by`: the person who asks, here and below. `None` where nobody signs in.
     pub async fn open(&self, new: NewQuestion, by: Option<&str>) -> Result<Question> {

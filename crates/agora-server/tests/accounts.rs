@@ -7,6 +7,7 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::time::Duration;
 
 use agora_types::*;
@@ -15,6 +16,7 @@ use futures_util::StreamExt;
 use reqwest::header::{HOST, HeaderMap, SET_COOKIE};
 use reqwest::{Method, RequestBuilder, Response};
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 
 const NAME: &str = "agora.example.com";
 
@@ -255,6 +257,47 @@ async fn a_link_or_a_key_under_way_does_not_outlive_the_rights_it_needed() {
         let (keys, _) = meanwhile(ask, laptop.patch::<Value>("/me", change)).await;
         assert!(!keys.is_empty());
         assert!(!laptop.get::<Me>("/me").await.has_key, "round {round}");
+    }
+}
+
+#[tokio::test]
+async fn a_key_being_checked_is_not_saved_for_someone_who_lost_their_rights() {
+    // A model server that takes its time with one key: an admin can be gone before it answers.
+    let (asked, go) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let (arrived, wait) = (Arc::clone(&asked), Arc::clone(&go));
+    let models = async move |headers: HeaderMap| {
+        if headers["authorization"] == "Bearer sk-of-mal" {
+            arrived.notify_one();
+            wait.notified().await;
+        }
+        axum::Json(json!({ "data": [{ "id": "alpha" }] }))
+    };
+    let slow = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", slow.local_addr().unwrap());
+    tokio::spawn(async {
+        axum::serve(slow, axum::Router::new().route("/v1/models", axum::routing::get(models))).await
+    });
+
+    for (is_removed, method) in
+        [(true, Method::POST), (false, Method::POST), (true, Method::PATCH), (false, Method::PATCH)]
+    {
+        let (_server, ada, mal, _) = two_admins().await;
+        let provider = |key: &str| json!({ "vendor": "custom", "key": key, "baseUrl": url });
+        let hers: Provider = ada.post("/providers", provider("sk-of-ada")).await;
+        let path = if method == Method::POST { "/providers".into() } else { format!("/providers/{}", hers.id) };
+        let saving = tokio::spawn(mal.request(method, &path).json(&provider("sk-of-mal")).send());
+        within("the key is being checked", asked.notified()).await;
+        let mal = format!("/people/{}", mal.me().await.id);
+        let expected = if is_removed {
+            ada.send(Method::DELETE, &mal).await;
+            (401, "signed_out".into())
+        } else {
+            let _: Value = ada.patch(&mal, json!({ "admin": false })).await;
+            (403, "admins_only".into())
+        };
+        go.notify_one();
+        assert_eq!(refusal(saving.await.unwrap().unwrap()).await, expected, "{path}");
+        assert_eq!(ada.get::<Vec<Provider>>("/providers").await, [hers], "{path}");
     }
 }
 
