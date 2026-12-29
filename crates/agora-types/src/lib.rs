@@ -168,7 +168,119 @@ pub struct ApiError {
     pub message: String,
 }
 
+/* ---------- People ---------- */
+
+/// Shortest password accepted, in characters.
+pub const MIN_PASSWORD: u32 = 10;
+
+/// Someone with an account. Only a server that other machines reach has any: alone on a computer, nobody signs in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct Person {
+    pub id: String,
+    pub name: String,
+    pub email: String,
+    /// Manages the people and the models.
+    pub admin: bool,
+    pub created_at: Millis,
+    /// Last seen, to the minute.
+    pub seen_at: Option<Millis>,
+    /// Can no longer come in. Still listed, so that what this person did keeps a name.
+    pub removed: bool,
+}
+
+/// `GET /api/me`, the first thing the web app reads. Anyone may ask.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct Me {
+    /// People sign in here. `false` on one's own computer.
+    pub accounts: bool,
+    /// Accounts, but nobody has one yet: the server prints the link that creates the first.
+    pub empty: bool,
+    /// Who is signed in.
+    pub person: Option<Person>,
+    /// This person has a key for Claude Code and other tools.
+    pub has_key: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct Credentials {
+    pub email: String,
+    pub password: String,
+}
+
+/// What a link opens, shown before anything is typed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct LinkInfo {
+    /// Whose password it changes. `null`: it creates an account.
+    pub person: Option<Person>,
+}
+
+/// Creates an account, or changes a password: then `name` and `email` are left out.
+#[derive(Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct LinkUse {
+    #[serde(default)]
+    #[ts(optional)]
+    pub name: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub email: Option<String>,
+    pub password: String,
+}
+
+/// A link to send to someone. It is only readable here: the server keeps its digest.
+#[derive(Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct NewLink {
+    /// `/join/…`, to put after the address of the server.
+    pub path: String,
+    pub expires_at: Millis,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase", default)]
+#[ts(optional_fields)]
+pub struct MePatch {
+    pub name: Option<String>,
+    pub password: Option<PasswordChange>,
+}
+
+#[derive(Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct PasswordChange {
+    pub current: String,
+    pub next: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct PersonPatch {
+    pub admin: bool,
+}
+
+/// For Claude Code and other tools, sent as `X-Agora-Key`. Only readable here.
+#[derive(Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "types.gen.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct NewKey {
+    pub key: String,
+}
+
 /* ---------- Settings ---------- */
+
+/// `locale` and `about` belong to whoever is signed in. `rounds` is the same for everyone.
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "types.gen.ts")]
@@ -350,10 +462,13 @@ pub struct QuestionSummary {
     /// Where the last debate with a result ended up, in one sentence. Without any, what a model asked alone said last.
     pub answer: Option<String>,
     pub decision: Option<String>,
+    /// Id of the person who asked. `null` where nobody signs in, here and below.
+    pub asked_by: Option<String>,
     pub created_at: Millis,
     pub updated_at: Millis,
     /// Out of the list, and read-only until it is restored.
     pub deleted_at: Option<Millis>,
+    pub deleted_by: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -367,6 +482,7 @@ pub struct Question {
     /// The option the decision was taken from. `null`: the person's own words.
     pub decision_from: Option<Choice>,
     pub decided_at: Option<Millis>,
+    pub decided_by: Option<String>,
     /// Oldest first.
     pub debates: Vec<Debate>,
 }
@@ -447,6 +563,10 @@ pub struct Debate {
     pub question_id: String,
     /// What the person added. Empty for the first debate.
     pub text: String,
+    /// Who started it.
+    pub asked_by: Option<String>,
+    /// Who stopped it before its end.
+    pub stopped_by: Option<String>,
     pub agent_ids: Vec<String>,
     /// Agents left out because they could not answer.
     pub skipped: Vec<SkippedAgent>,
@@ -612,6 +732,8 @@ pub enum Event {
         provider_id: String,
     },
     Settings,
+    /// Someone came, left, or changed their name.
+    People,
     /// Events may have been missed: read everything again.
     Resync,
 }
