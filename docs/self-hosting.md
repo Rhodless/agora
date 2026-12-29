@@ -58,7 +58,8 @@ spec:
 ```
 
 Run one copy only, and probe `/` with `localhost` as `Host`. Agora believes whoever reaches its port here too: a `NetworkPolicy`
-that lets in nobody but your proxy is part of the installation.
+that lets in nobody but your proxy is part of the installation. Have it close your own services to the pod as well, since the
+tools read the web, then try them over IPv6: every pod has such an address, and a cluster made for IPv4 does not filter it.
 
 ## Keep and update
 
