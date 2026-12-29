@@ -59,6 +59,7 @@
   "agent_bad_address": "Cette adresse ne peut pas être utilisée. Elle doit commencer par http:// ou https://.",
   "agent_wrong_address": "Cette adresse répond, mais pas comme un serveur de modèles. Vérifiez son chemin : elle finit souvent par /v1.",
   "agent_timeout": "Pas de réponse complète après {seconds} secondes. Réessayez, ou baissez le niveau de réflexion dans les réglages.",
+  "agent_left_behind": "Toujours pas de réponse complète {seconds} secondes après tous les autres : le débat a continué sans lui. Relancez le débat, ou baissez le niveau de réflexion dans les réglages.",
   "agent_silent": "Rien reçu pendant {seconds} secondes. Réessayez.",
   "agent_too_long": "La réponse ne finissait pas. Réessayez, ou choisissez un autre modèle.",
   "agent_used_tool": "Le modèle a utilisé un outil, ce que --no-web interdit. Relancez le débat, ou désactivez ce modèle dans les réglages.",

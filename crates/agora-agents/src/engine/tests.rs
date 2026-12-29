@@ -147,7 +147,7 @@ impl Stage {
                 if let Some(value) = check().await {
                     return value;
                 }
-                sleep(Duration::from_millis(5)).await;
+                sleep(Duration::from_millis(100)).await;
             }
         };
         timeout(Duration::from_secs(600), wait).await.expect("nothing comes")
@@ -290,6 +290,45 @@ async fn an_agent_that_fails_leaves_and_the_debate_goes_on() {
     assert!(failed.against.is_some(), "what was written before the failure is kept");
     assert_eq!(debate.status, DebateStatus::Done);
     assert_eq!(debate.result.unwrap().options[0].stands.len(), 3, "it said something before it left");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_last_one_has_two_minutes_once_the_others_are_done() {
+    let stage = Stage::new().await;
+    let slow = |minutes: u64, round: &'static str| {
+        move |call: Call| async move {
+            if (call.who, part(&call.ask)) != ("Muse", round) {
+                sleep(Duration::from_secs(60)).await;
+                return play_along(call).await;
+            }
+            call.sink.send("CLAIM: Wait.\n\nHalf".to_owned()).unwrap();
+            tokio::select! {
+                () = sleep(Duration::from_secs(60 * minutes)) => play_along(call).await,
+                () = call.cancel.cancelled() => Err(AgentError::Stopped),
+            }
+        }
+    };
+    let everyone = ["Claude", "Codex", "Muse"];
+    stage.play(slow(2, "first"));
+    let waited = stage.debate(&everyone).await;
+    assert_eq!(stage.turns(&waited)[2..6], ["1 Muse done", "2 Claude done", "2 Codex done", "2 Muse done"]);
+
+    stage.play(slow(4, "first"));
+    let debate = stage.debate(&everyone).await;
+    assert_eq!(stage.turns(&debate)[2..5], ["1 Muse error", "2 Claude done", "2 Codex done"]);
+    let left = &debate.turns[2];
+    assert_eq!(left.error, Some(Note::new("agent_left_behind").with("seconds", 120)));
+    assert_eq!((left.text.as_str(), debate.status), ("Half", DebateStatus::Done));
+    assert_eq!((left.ended_at.is_some(), debate.error), (true, None));
+
+    // With a single other answer there would be no debate at all. Once both have spoken, there is a result to give.
+    stage.play(slow(4, "first"));
+    let two = stage.debate(&["Claude", "Muse"]).await;
+    assert_eq!(stage.turns(&two)[..3], ["1 Claude done", "1 Muse done", "2 Claude done"]);
+    stage.play(slow(4, "attack"));
+    let two = stage.debate(&["Claude", "Muse"]).await;
+    assert_eq!(stage.turns(&two)[2..], ["2 Claude done", "2 Muse error"]);
+    assert!(two.result.is_some());
 }
 
 #[tokio::test(start_paused = true)]

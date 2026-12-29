@@ -12,6 +12,7 @@ use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
 
 use crate::backend::state_after;
+use crate::debate::LAST_ONE;
 use crate::engine::public;
 use crate::headers::{Floor, Spoken};
 use crate::{AgentError, Ask, Engine, Target, TextSink};
@@ -82,6 +83,8 @@ impl Engine {
     ///
     /// Clients add up the pieces they receive. Each save sends the whole turn, with exactly the text shown so far, so
     /// one that connected midway catches up at the next save.
+    ///
+    /// `stop` ends the debate, and `late` only this turn: the others have waited long enough.
     pub(crate) async fn speak(
         &self,
         turn: Turn,
@@ -89,9 +92,10 @@ impl Engine {
         ask: &Ask,
         floor: &Floor<'_>,
         stop: &CancellationToken,
+        late: &CancellationToken,
     ) -> Result<Turn, AgentError> {
         let (sink, mut pieces) = mpsc::unbounded_channel();
-        let mut answer = pin!(self.put(agent, ask, sink, stop.clone()));
+        let mut answer = pin!(self.put(agent, ask, sink, late.clone()));
         let (mut raw, mut unread) = (String::new(), false);
         let mut shown = Spoken::default();
         let mut frame_at = Instant::now();
@@ -128,6 +132,12 @@ impl Engine {
         while let Ok(piece) = pieces.try_recv() {
             raw.push_str(&piece);
         }
+        let result = match result {
+            Err(AgentError::Stopped) if !stop.is_cancelled() => {
+                Err(AgentError::Failed(Note::new("agent_left_behind").with("seconds", LAST_ONE.as_secs())))
+            }
+            result => result,
+        };
         // Of an answer that was cut, not the header it was writing.
         let spoken = floor.read(result.as_ref().unwrap_or(&raw), result.is_ok());
         let (status, error) = match &result {

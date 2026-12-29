@@ -59,6 +59,7 @@
   "agent_bad_address": "This address cannot be used. It must start with http:// or https://.",
   "agent_wrong_address": "This address answers, but not like a model server. Check its path: it often ends in /v1.",
   "agent_timeout": "No complete answer after {seconds} seconds. Try again, or choose a lower thinking level in the settings.",
+  "agent_left_behind": "Still no complete answer {seconds} seconds after all the others, so the debate went on without it. Run the debate again, or choose a lower thinking level in the settings.",
   "agent_silent": "Nothing received for {seconds} seconds. Try again.",
   "agent_too_long": "The answer never ended. Try again, or choose another model.",
   "agent_used_tool": "The model used a tool, which --no-web forbids. Ask again, or turn this model off in the settings.",
