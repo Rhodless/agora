@@ -233,6 +233,7 @@ fn environment(work: &Workdir, home: &Path) -> Vec<(&'static str, OsString)> {
         ("CODEX_SQLITE_HOME", tmp.into()),
         // An update would write outside of the cage.
         ("DISABLE_AUTOUPDATER", "1".into()),
+        ("AGY_CLI_DISABLE_AUTO_UPDATE", "1".into()),
         ("GROK_DISABLE_AUTOUPDATER", "1".into()),
         ("MUSE_NO_AUTO_UPDATE", "1".into()),
     ];

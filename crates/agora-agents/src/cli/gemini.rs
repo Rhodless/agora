@@ -27,7 +27,7 @@ impl Tool for Gemini {
         folder: None,
         sessions: None,
         programs: &["/usr/bin/security"],
-        empty_home: Some(&["Library", TOKEN]),
+        empty_home: Some(&["Library", TOKEN, UNIFIED[0], UNIFIED[1]]),
     };
     const LOGIN: &'static Login = &Login {
         enter: &["login", "--no-browser"],
@@ -95,6 +95,11 @@ const SCOPE: &str = "Library/Application Support/Antigravity/credential-user-sco
 
 /// Where the tool keeps its token when the machine has no keychain.
 const TOKEN: &str = ".gemini/antigravity-cli/antigravity-oauth-token";
+/// Where a sign-in puts it now. The second file is empty, and yet the tool is signed out without it.
+const UNIFIED: [&str; 2] = [
+    ".gemini/antigravity-cli/antigravity-oauth-token-unified",
+    ".gemini/antigravity-cli/antigravity-oauth-token-unified-session",
+];
 
 /// Web search is all that is left. It must run without asking, since nobody is there to approve. For this call only.
 ///
