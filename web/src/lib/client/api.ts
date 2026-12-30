@@ -383,6 +383,16 @@ export function useSaveKey(of?: Provider) {
 }
 export const useDeleteProvider = () =>
   useWrite((id: string) => api<void>(`/providers/${id}`, { method: 'DELETE' }), keys.providers);
+/** Forgets a key with the models that use it: it cannot go while one does. */
+export const useForgetKey = () =>
+  useWrite(
+    async ({ id, agents }: { id: string; agents: Agent[] }) => {
+      for (const a of agents) if (a.providerId === id) await api<void>(`/agents/${a.id}`, { method: 'DELETE' });
+      await api<void>(`/providers/${id}`, { method: 'DELETE' });
+    },
+    keys.providers,
+    keys.agents,
+  );
 /** Asks a provider for its state and its models. It costs nothing. */
 export const useRefreshProvider = () =>
   useWrite((id: string) => api<Provider>(`/providers/${id}/refresh`, { method: 'POST' }), keys.providers, keys.agents);

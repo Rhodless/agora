@@ -54,6 +54,9 @@
   "howToInstall": "Comment l’installer",
   "signIn": "Se connecter",
   "signOut": "Se déconnecter",
+  "reload": "Recharger les modèles",
+  "reloaded": "{count, plural, =0 {Aucun modèle dans la liste} =1 {Liste à jour : un modèle} other {Liste à jour : # modèles}}{fresh, plural, =0 {.} =1 {, dont un nouveau.} other {, dont # nouveaux.}}",
+  "forgetText": "Ses modèles ne participeront plus, et les débats où ils étaient gardent leur nom. {own, select, yes {Agora oublie l’adresse de ce serveur.} other {Agora oublie votre clé, qui fonctionne tant que vous ne la supprimez pas chez {key}.}}",
   "signOutTitle": "Se déconnecter de {tool} ?",
   "signOutText": "Ses modèles ne répondront plus jusqu’à votre prochaine connexion. {tool} sera déconnecté partout là où Agora tourne.",
   "signing": {

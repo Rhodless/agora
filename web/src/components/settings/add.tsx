@@ -9,6 +9,7 @@ import { noteText, useT } from '@/lib/i18n';
 import type { Agent, Provider, Vendor } from '@/lib/types';
 import { Repair } from './command';
 import { newAgent, planName, works } from './rules';
+import { Disconnect } from './sign-in';
 
 /** Where each company hands out keys. */
 const KEY_PAGE: Partial<Record<Vendor, string>> = {
@@ -94,6 +95,7 @@ export function Sources({
             key={p.id}
             provider={p}
             used={used(p)}
+            agents={agents}
             loading={adding === p.id}
             onAdd={() => onAdd(p)}
             onSignIn={() => onSignIn(p)}
@@ -106,12 +108,14 @@ export function Sources({
 function Source({
   provider: p,
   used,
+  agents,
   loading,
   onAdd,
   onSignIn,
 }: {
   provider: Provider;
   used: boolean;
+  agents: Agent[];
   loading: boolean;
   onAdd: () => void;
   onSignIn: () => void;
@@ -130,6 +134,8 @@ function Source({
         <p className="min-w-0 flex-1 wrap-anywhere">
           {name} <span className="text-[13px] text-soft max-md:block">{about}</span>
         </p>
+        {/* Without a model, it has no line of its own to leave it from. */}
+        {works(p) && !used && <Disconnect provider={p} agents={agents} />}
         {works(p) ? (
           <Button
             variant={used ? 'quiet' : 'secondary'}
